@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 43: ⚡🔢 usmol &amp; Morris · 8-bit 浮点概率计数器与极限微位宽实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050811;
+      --panel-bg: rgba(9, 14, 27, 0.97);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #0c1730 0%, #050914 74%, #02050b 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: clip;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(9, 15, 30, 0.88);
+      color: var(--text-main);
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      transform: translateY(-1px);
+    }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.2));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    .pill-btn.warn {
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fda4af;
+    }
+    .pill-btn.warn:hover {
+      border-color: var(--accent-rose);
+      color: #fff;
+    }
+
+    .badge-title {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.2), rgba(167, 139, 250, 0.18));
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      color: #e0f2fe;
+      white-space: nowrap;
+      letter-spacing: 0.2px;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px 13px;
+      gap: 9px;
+      overflow-y: auto;
+      z-index: 30;
+    }
+
+    .side-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      padding-bottom: 8px;
+    }
+    .side-head h2 {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.2px;
+    }
+    .side-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: #6ee7b7;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .metric-box {
+      background: rgba(6, 10, 22, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+    .metric-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .ctrl-row strong {
+      font-family: var(--font-mono);
+      color: var(--text-main);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .btn-sm {
+      flex: 1;
+      min-width: 68px;
+      padding: 6px 7px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 25, 48, 0.85);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .btn-sm:hover {
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+    .btn-sm.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-cyan);
+      color: #e0f2fe;
+    }
+    .btn-sm.mint {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+    .btn-sm.mint.active, .btn-sm.mint:hover {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+    .btn-sm.rose {
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fecdd3;
+    }
+    .btn-sm.rose.active, .btn-sm.rose:hover {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #fff;
+    }
+
+    .code-box {
+      font-family: var(--font-mono);
+      font-size: 10.2px;
+      line-height: 1.45;
+      background: rgba(3, 6, 15, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      padding: 8px 9px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      user-select: text;
+    }
+    .code-hl { color: var(--accent-gold); font-weight: 700; }
+    .code-ok { color: var(--accent-mint); font-weight: 700; }
+    .code-err { color: var(--accent-rose); font-weight: 700; }
+
+    .note-text {
+      font-size: 11px;
+      line-height: 1.48;
+      color: #cbd5e1;
+    }
+    .note-text b { color: #f8fafc; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">🐾 猫窝</a>
+          <div class="badge-title">⚡🔢 No.43 usmol · 8-bit 浮点概率计数器</div>
+          <button class="pill-btn active" data-mod="m1">M1 位解剖</button>
+          <button class="pill-btn" data-mod="m2">M2 轨迹 &amp; DP</button>
+          <button class="pill-btn" data-mod="m3">M3 Morris/Redis</button>
+          <button class="pill-btn" data-mod="m4">M4 矩阵 &amp; 溢出</button>
+        </div>
+        <div class="top-right" id="topRightBar">
+          <button class="pill-btn warn" id="btnTriggerBug">⚠️ 240+ 溢出</button>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="side-head">
+      <h2 id="sideModuleTitle">M1 · 位布局与 ffsll() 无分支推进</h2>
+      <span class="side-tag" id="sideTag">C23 _BitInt(8)</span>
+    </div>
+
+    <!-- M1 controls -->
+    <div id="panel-m1" class="mod-panel" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="card">
+        <div class="card-title">
+          <span>当前 1-Byte 寄存器状态</span>
+          <span id="m1StateHex" style="font-family:var(--font-mono); color:#fbbf24;">0x00</span>
+        </div>
+        <div class="metric-grid">
+          <div class="metric-box">
+            <div class="metric-lbl">64-bit 安全解包值</div>
+            <div class="metric-val" id="m1ValSafe" style="color:#34d399;">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">原版 uint32_t 解包</div>
+            <div class="metric-val" id="m1ValU32">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">递增概率 p = 2^-(e-1)</div>
+            <div class="metric-val" id="m1Prob" style="color:#38bdf8;">100%</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">步长台阶 Δ / 累计事件</div>
+            <div class="metric-val" id="m1StepEvents">Δ1 | 0</div>
+          </div>
+        </div>
+        <div class="ctrl-row" style="margin-top:2px;">
+          <span>手动滑动 state (0..255):</span>
+          <strong id="m1SliderVal">0</strong>
+        </div>
+        <input type="range" id="m1StateSlider" min="0" max="255" value="15">
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>单步 / 批量 bump() 推进</span>
+          <span id="m1RngMode" style="font-family:var(--font-mono); color:#93aac9; white-space:nowrap;">64-bit ffsll</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn-sm mint" id="m1Step1">+1 事件</button>
+          <button class="btn-sm" id="m1Step100">+100</button>
+          <button class="btn-sm" id="m1Step10k">+10,000</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn-sm active" id="btnPreset53">5+3 (161亿)</button>
+          <button class="btn-sm" id="btnPreset44">4+4 (507K)</button>
+          <button class="btn-sm" id="m1Jump239">239 (4.02B)</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn-sm rose" id="m1Toggle32">切 32-bit ffs</button>
+          <button class="btn-sm" id="m1Reset0">归零</button>
+        </div>
+        <div class="code-box" id="m1CodeBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>为何仅 4 行且完全无分支？</span></div>
+        <div class="note-text">
+          <b>1. 巧合抵消：</b>POSIX <code>ffsll(r)</code> 返回最低位 1 的 <b>1-based 编号</b>（<code>r=0</code> 返 <code>0</code>），正好抵消非规约数（<code>exp=0</code>）导致的指数 off-by-one！<br>
+          <b>2. 尾数自动进位：</b>当 <code>M=111</code> 满槽加 1 时直接溢出到指数位，一条 <code>approx + (z >= e)</code> 搞定。<br>
+          <b>3. 实测陷阱：</b>在 Tony 原文里 <code>ubig</code> 用了 <code>uint32_t</code>，一到 <code>approx=240</code>（<code>8 &lt;&lt; 29</code>）便 32 位回卷归零！
+        </div>
+      </div>
+    </div>
+
+    <!-- M2 controls -->
+    <div id="panel-m2" class="mod-panel hidden" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>精确马尔可夫链 DP 验证</span></div>
+        <div class="btn-row" id="m2DpBtns">
+          <button class="btn-sm" data-dp="16">N=16</button>
+          <button class="btn-sm" data-dp="64">N=64</button>
+          <button class="btn-sm" data-dp="256">N=256</button>
+          <button class="btn-sm active" data-dp="1024">N=1024</button>
+          <button class="btn-sm" data-dp="4096">N=4096</button>
+        </div>
+        <div class="metric-grid">
+          <div class="metric-box">
+            <div class="metric-lbl">DP 精确期望 E[X]</div>
+            <div class="metric-val" id="m2DpMean" style="color:#34d399;">1024.000</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">精确误差 Bias</div>
+            <div class="metric-val" id="m2DpBias">0.0000%</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">理论相对标准差 RSE</div>
+            <div class="metric-val" id="m2DpRse" style="color:#38bdf8;">21.38%</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">Csűrös 界限 √(3/8M)</div>
+            <div class="metric-val" id="m2DpBound">21.65%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>大数轨迹对比 &amp; Clang C23 实测点</span></div>
+        <div class="btn-row">
+          <button class="btn-sm active" id="m2TogMorris">叠加 Morris(b=2)</button>
+          <button class="btn-sm active" id="m2TogC23">叠加 C23 金标</button>
+          <button class="btn-sm mint" id="m2Reroll">重抽样本轨迹</button>
+        </div>
+        <div class="note-text">
+          图上青色阴影为 <code>usmol (5+3)</code> 的 <b>5%–95% 分位区间</b>，金星 ★ 为本机 <code>Apple Clang 21 -std=c23</code> 真编译 <code>_BitInt(8)</code> 跑 200 轮实测均值。可见：<b>从 100 到 10,000,000，RSE 死死稳在 ~21%</b>；<code>4+4</code> 更准（15%）却在 <code>507K</code> 早早撞顶封死！
+        </div>
+      </div>
+    </div>
+
+    <!-- M3 controls -->
+    <div id="panel-m3" class="mod-panel hidden" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>8 条并发流 · 每 Key 仅 1 字节比武</span></div>
+        <div class="btn-row" id="m3WorkloadBtns">
+          <button class="btn-sm active" data-wl="zipf">Zipf 热 Key (8~5M)</button>
+          <button class="btn-sm" data-wl="ddos">突发攻击流 (30M)</button>
+          <button class="btn-sm" data-wl="warm">温冷分布 (5~50K)</button>
+        </div>
+        <div class="ctrl-row">
+          <span>Redis <code>lfu-log-factor</code>:</span>
+          <strong id="m3FactorVal">10</strong>
+        </div>
+        <input type="range" id="m3FactorSlider" min="1" max="100" value="10">
+        <div class="ctrl-row">
+          <span>Morris (1978) 对数底数 b:</span>
+          <strong id="m3MorrisBaseVal">1.08</strong>
+        </div>
+        <input type="range" id="m3BaseSlider" min="102" max="200" value="108">
+        <div class="btn-row">
+          <button class="btn-sm mint" id="m3Reroll">🎲 重新采样全部 8 路流量</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>为何 Redis LFU 到了 31 万就撞墙？</span></div>
+        <div class="note-text">
+          Redis `server.c` 的 8-bit LFU 采用 <code>p = 1 / ((c - 5) * factor + 1)</code>（线性衰减概率而非指数衰减）。当 <code>factor=10</code> 且无时间衰减时，从 5 爬到 255 期望只需 <b>311,500 次命中</b>！此后 50 万、150 万、500 万热 Key 全堵在 <code>255/255</code> 无法区分；而同为 1 字节的 <code>usmol (5+3)</code> 照样稳稳分辨出 <b>50万 &lt; 150万 &lt; 500万</b>！
+        </div>
+      </div>
+    </div>
+
+    <!-- M4 controls -->
+    <div id="panel-m4" class="mod-panel hidden" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>自定义位宽矩阵 EXPBITS × SIGBITS</span></div>
+        <div class="ctrl-row">
+          <span>指数位 EXPBITS:</span>
+          <strong id="m4ExpVal">5 bits (max e=31)</strong>
+        </div>
+        <input type="range" id="m4ExpSlider" min="3" max="6" value="5">
+        <div class="ctrl-row">
+          <span>尾数位 SIGBITS:</span>
+          <strong id="m4SigVal">3 bits (M=8)</strong>
+        </div>
+        <input type="range" id="m4SigSlider" min="1" max="10" value="3">
+        <div class="metric-grid">
+          <div class="metric-box">
+            <div class="metric-lbl">总位宽 / 千万 Key 内存</div>
+            <div class="metric-val" id="m4RamBox" style="color:#34d399;">8b / 10 MB</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">最大可数范围</div>
+            <div class="metric-val" id="m4MaxBox">16.1B (2^33.9)</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">渐近 RSE √(3/8M)</div>
+            <div class="metric-val" id="m4RseBox" style="color:#38bdf8;">21.65%</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-lbl">精确无损界限</div>
+            <div class="metric-val" id="m4ExactBox">0 .. 15</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>溢出钳位 &amp; 多核缓存行写入压测</span></div>
+        <div class="btn-row">
+          <button class="btn-sm active" id="m4SatBtn">饱和钳位: 开</button>
+          <button class="btn-sm" id="m4Preset16">切 16-bit (6+10)</button>
+        </div>
+        <div class="note-text" id="m4Notes">
+          <b>缓存行写入奇迹：</b>即便计满 <b>10 亿次事件</b>，一个 8-bit <code>usmol (5+3)</code> 计数器一生总共也最多只执行 <b>255 次内存写入</b>（99.99997% 的事件在读到 RNG 失败后根本不碰内存），完全消灭多核 atomic CAS 缓存行乒乓！但若不加饱和钳位，第 256 次进位会让 161 亿计数瞬间归零。
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      C23_BENCHMARKS,
+      makeMulberry32,
+      splitmix64Step,
+      ffs64,
+      ffs32,
+      usmolMeta,
+      usmolExponent,
+      usmolMantissa,
+      unpackUsmol,
+      unpackUsmolBig,
+      unpackUsmolU32Bug,
+      bumpUsmolStep,
+      simulateUsmolFast,
+      exactMarkovUsmol,
+      unpackMorris,
+      simulateMorrisFast,
+      simulateRedisLfuFast,
+      expectedRedisLfuHits,
+      multiTrialCurve,
+    } from "./usmol_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Global state
+    const S = {
+      mod: "m1",
+      expBits: 5,
+      sigBits: 3,
+      // M1 state
+      approx: 15,
+      eventsTotal: 15,
+      rngState: 0x9e3779b97f4a7c15n,
+      lastWord: 0x0040a1f800001080n,
+      lastZ: 8,
+      lastIncremented: true,
+      use32BitFfs: false,
+      // M2 state
+      dpN: 1024,
+      dpCache: {},
+      showMorris: true,
+      showC23: true,
+      m2Seed: 20261203,
+      m2Curves: null,
+      // M3 state
+      workload: "zipf",
+      redisFactor: 10,
+      morrisBase: 1.08,
+      m3Seed: 888123,
+      m3Results: null,
+      // M4 state
+      m4Exp: 5,
+      m4Sig: 3,
+      saturateGuard: true,
+      hoverInfo: null,
+      hitRegions: [],
+    };
+
+    const NS_GRID = [10, 30, 100, 300, 1000, 3000, 10000, 30000, 100000, 300000, 1000000, 3000000, 10000000, 100000000, 1000000000, 10000000000];
+
+    function fmtNum(n) {
+      if (typeof n === "bigint") {
+        if (n < 1000000n) return n.toLocaleString("en-US");
+        if (n < 1000000000n) return (Number(n) / 1e6).toFixed(2) + "M";
+        if (n < 1000000000000n) return (Number(n) / 1e9).toFixed(2) + "B";
+        return n.toString().slice(0, 4) + "e" + (n.toString().length - 1);
+      }
+      if (!isFinite(n)) return "∞";
+      if (n >= 1e12) return (n / 1e12).toFixed(2) + "T";
+      if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+      if (n >= 1e4) return Math.round(n).toLocaleString("en-US");
+      return Math.round(n).toLocaleString("en-US");
+    }
+
+    function fmtExact(n) {
+      if (typeof n === "bigint") {
+        return n <= 999999999999n ? n.toLocaleString("en-US") : n.toString();
+      }
+      return Math.round(n).toLocaleString("en-US");
+    }
+
+    function buildM2Curves() {
+      S.m2Curves = {
+        c53: multiTrialCurve(NS_GRID, 320, "usmol", { expBits: 5, sigBits: 3, seed: S.m2Seed }),
+        c44: multiTrialCurve(NS_GRID, 320, "usmol", { expBits: 4, sigBits: 4, seed: S.m2Seed + 11 }),
+        c62: multiTrialCurve(NS_GRID, 320, "usmol", { expBits: 6, sigBits: 2, seed: S.m2Seed + 22 }),
+        morris: multiTrialCurve(NS_GRID, 320, "morris", { base: 2.0, seed: S.m2Seed + 33 }),
+      };
+    }
+
+    function getDp(N) {
+      const k = `${N}_${S.expBits}_${S.sigBits}`;
+      if (!S.dpCache[k]) S.dpCache[k] = exactMarkovUsmol(N, S.expBits, S.sigBits);
+      return S.dpCache[k];
+    }
+
+    function buildM3Results() {
+      const rng = makeMulberry32(S.m3Seed);
+      const flows =
+        S.workload === "zipf"
+          ? [
+              { name: "hot:auth", N: 5000000 },
+              { name: "hot:feed", N: 1500000 },
+              { name: "hot:api", N: 500000 },
+              { name: "warm:img", N: 120000 },
+              { name: "warm:css", N: 25000 },
+              { name: "mid:cfg", N: 3200 },
+              { name: "cold:404", N: 180 },
+              { name: "tail:one", N: 8 },
+            ]
+          : S.workload === "ddos"
+          ? [
+              { name: "syn:flood", N: 30000000 },
+              { name: "bot:edge", N: 8000000 },
+              { name: "scan:ssh", N: 1200000 },
+              { name: "ok:index", N: 150000 },
+              { name: "ok:login", N: 42000 },
+              { name: "ok:post", N: 6500 },
+              { name: "ok:help", N: 420 },
+              { name: "ok:ping", N: 12 },
+            ]
+          : [
+              { name: "sess:top", N: 50000 },
+              { name: "sess:sub", N: 18000 },
+              { name: "sess:api", N: 6400 },
+              { name: "sess:doc", N: 2100 },
+              { name: "sess:tag", N: 750 },
+              { name: "sess:old", N: 190 },
+              { name: "sess:new", N: 45 },
+              { name: "sess:one", N: 5 },
+            ];
+
+      S.m3Results = flows.map((f) => {
+        const uState = simulateUsmolFast(f.N, rng, { expBits: 5, sigBits: 3 });
+        const uEst = unpackUsmol(uState, 5, 3);
+        const mState = simulateMorrisFast(f.N, rng, S.morrisBase, 255);
+        const mEst = unpackMorris(mState, S.morrisBase);
+        const rState = simulateRedisLfuFast(f.N, rng, S.redisFactor);
+        const rEst = expectedRedisLfuHits(rState, S.redisFactor);
+        return {
+          ...f,
+          uState,
+          uEst,
+          mState,
+          mEst,
+          rState,
+          rEst,
+        };
+      });
+    }
+
+    function updateSidebar() {
+      document.querySelectorAll(".mod-panel").forEach((el) => el.classList.add("hidden"));
+      document.getElementById(`panel-${S.mod}`).classList.remove("hidden");
+      document.querySelectorAll("[data-mod]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mod === S.mod);
+      });
+
+      const titles = {
+        m1: ["M1 · 位布局与 ffsll() 推进", `usmol (${S.expBits}+${S.sigBits})`],
+        m2: ["M2 · 百年轨迹 & 精确 DP", "Markov Chain"],
+        m3: ["M3 · 1-Byte 并发排行榜", "8-Stream Race"],
+        m4: ["M4 · 位宽矩阵 & 溢出实验", `${S.m4Exp + S.m4Sig}-bit 调优`],
+      };
+      document.getElementById("sideModuleTitle").textContent = titles[S.mod][0];
+      document.getElementById("sideTag").textContent = titles[S.mod][1];
+
+      if (S.mod === "m1") {
+        const e = usmolExponent(S.approx, S.sigBits);
+        S.lastIncremented = S.lastZ >= e;
+        const m = usmolMantissa(S.approx, S.sigBits);
+        const safeVal = unpackUsmolBig(S.approx, S.expBits, S.sigBits);
+        const u32Val = S.expBits === 5 && S.sigBits === 3 ? unpackUsmolU32Bug(S.approx, 3) : Number(safeVal);
+        const isBug = S.expBits === 5 && S.sigBits === 3 && BigInt(u32Val) !== safeVal;
+        const p = e <= 1 ? 1.0 : Math.pow(2, -(e - 1));
+        const stepSize = e <= 1 ? 1 : Math.pow(2, e - 1);
+
+        document.getElementById("m1StateHex").textContent = `state=${S.approx} (0x${S.approx.toString(16).padStart(2, "0").toUpperCase()})`;
+        document.getElementById("m1ValSafe").textContent = fmtExact(safeVal);
+        const u32El = document.getElementById("m1ValU32");
+        u32El.textContent = isBug ? `${fmtExact(u32Val)} ⚠️回卷!` : fmtExact(u32Val);
+        u32El.style.color = isBug ? "#fb7185" : "#cbd5e1";
+
+        document.getElementById("m1Prob").textContent = p >= 0.01 ? (p * 100).toFixed(2).replace(/\.00$/, "") + "%" : `1 / ${fmtNum(1 / p)}`;
+        document.getElementById("m1StepEvents").textContent = `Δ${fmtNum(stepSize)} | ${fmtNum(S.eventsTotal)}`;
+        document.getElementById("m1SliderVal").textContent = String(S.approx);
+        document.getElementById("m1StateSlider").value = String(S.approx);
+        document.getElementById("m1RngMode").textContent = S.use32BitFfs ? "32-bit ffs()" : "64-bit ffsll()";
+        document.getElementById("m1Toggle32").classList.toggle("active", S.use32BitFfs);
+
+        const hex64 = S.lastWord.toString(16).padStart(16, "0");
+        const cmpTxt = S.lastZ >= e ? `<span class="code-ok">TRUE (+1)</span>` : `<span class="code-hl">FALSE (+0)</span>`;
+        const bugHtml = isBug
+          ? `\n<span class="code-err">BUG: (uint32_t)${m | (1 << S.sigBits)} &lt;&lt; ${e - 1} == ${u32Val.toLocaleString()}</span>`
+          : "";
+        document.getElementById("m1CodeBox").innerHTML =
+          `ubig r = 0x${hex64};\n` +
+          `ubig z = ${S.use32BitFfs ? "ffs" : "ffsll"}(r) = <span class="code-hl">${S.lastZ}</span>;\n` +
+          `ubig e = exponent(${S.approx}) = ${e};\n` +
+          `return approx + (z >= e); // ${cmpTxt}${bugHtml}`;
+      } else if (S.mod === "m2") {
+        const dp = getDp(S.dpN);
+        const M = 1 << S.sigBits;
+        document.getElementById("m2DpMean").textContent = dp.mean.toFixed(3);
+        document.getElementById("m2DpBias").textContent = ((dp.bias / dp.N) * 100).toFixed(4) + "%";
+        document.getElementById("m2DpRse").textContent = (dp.rse * 100).toFixed(2) + "%";
+        document.getElementById("m2DpBound").textContent = (Math.sqrt(3 / (8 * M)) * 100).toFixed(2) + "%";
+      } else if (S.mod === "m3") {
+        document.getElementById("m3FactorVal").textContent = String(S.redisFactor);
+        document.getElementById("m3MorrisBaseVal").textContent = S.morrisBase.toFixed(2);
+      } else if (S.mod === "m4") {
+        const meta = usmolMeta(S.m4Exp, S.m4Sig);
+        document.getElementById("m4ExpVal").textContent = `${S.m4Exp} bits (max e=${meta.maxExp})`;
+        document.getElementById("m4SigVal").textContent = `${S.m4Sig} bits (M=${meta.M})`;
+        document.getElementById("m4RamBox").textContent = `${meta.totalBits}b / ${(meta.bytes * 10).toFixed(0)} MB`;
+        const log2Max = Math.log2(Number(meta.maxSafeVal));
+        document.getElementById("m4MaxBox").textContent = `${fmtNum(meta.maxSafeVal)} (2^${log2Max.toFixed(1)})`;
+        document.getElementById("m4RseBox").textContent = (meta.asymptoticRse * 100).toFixed(2) + "%";
+        document.getElementById("m4ExactBox").textContent = `0 .. ${meta.exactLimit}`;
+        document.getElementById("m4SatBtn").textContent = S.saturateGuard ? "饱和钳位: 开" : "饱和钳位: 关 (回卷归零!)";
+        document.getElementById("m4SatBtn").classList.toggle("active", S.saturateGuard);
+        document.getElementById("m4SatBtn").classList.toggle("rose", !S.saturateGuard);
+      }
+    }
+
+    // Drawing helpers
+    function roundRect(x, y, w, h, r, fill, stroke, lineWidth = 1) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.lineWidth = lineWidth;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+      }
+    }
+
+    function drawText(txt, x, y, { color = "#e2e8f0", size = 12, weight = "600", align = "left", mono = false, baseline = "alphabetic" } = {}) {
+      ctx.fillStyle = color;
+      ctx.font = `${weight} ${size}px ${mono ? '"SF Mono", Monaco, Menlo, Consolas, monospace' : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif'}`;
+      ctx.textAlign = align;
+      ctx.textBaseline = baseline;
+      ctx.fillText(txt, x, y);
+    }
+
+    function renderM1(W, H) {
+      S.hitRegions = [];
+      const padX = 24;
+      const topY = 58;
+      const cw = W - padX * 2;
+      const expB = S.expBits;
+      const sigB = S.sigBits;
+      const M = 1 << sigB;
+      const e = usmolExponent(S.approx, sigB);
+      const m = usmolMantissa(S.approx, sigB);
+      const safeVal = unpackUsmolBig(S.approx, expB, sigB);
+      const u32Val = expB === 5 && sigB === 3 ? unpackUsmolU32Bug(S.approx, 3) : Number(safeVal);
+      const isBug = expB === 5 && sigB === 3 && BigInt(u32Val) !== safeVal;
+
+      // Section 1: 8-bit Register & Bit Anatomy Card
+      const s1H = Math.min(265, Math.round((H - topY - 24) * 0.48));
+      roundRect(padX, topY, cw, s1H, 12, "rgba(10, 17, 34, 0.88)", "rgba(56, 189, 248, 0.25)", 1.2);
+      drawText(`1. 寄存器位解剖: unsigned _BitInt(${expB + sigB}) usmol (点击任意位可实时翻转)`, padX + 16, topY + 24, {
+        color: "#38bdf8", size: 13, weight: "800"
+      });
+      drawText(e === 0 ? "非规约数区 (Denormal: exp = 0, 无隐式前导 1)" : `规约浮点区 (Normal: exp = ${e}, 隐式 1 + ${sigB}b 尾数, 左移 ${e - 1} 位)`, W - padX - 16, topY + 24, {
+        color: e === 0 ? "#a7f3d0" : "#fbbf24", size: 11.5, weight: "700", align: "right"
+      });
+
+      // Draw 8 bit tiles on left, math decoding box on right
+      const bitAreaW = Math.min(440, cw * 0.50);
+      const tileGap = 7;
+      const tileW = Math.floor((bitAreaW - tileGap * 7) / 8);
+      const tileH = 54;
+      const bitStartX = padX + 16;
+      const bitStartY = topY + 46;
+
+      for (let b = 7; b >= 0; b--) {
+        const idx = 7 - b;
+        const bx = bitStartX + idx * (tileW + tileGap);
+        const isExp = b >= sigB;
+        const bitOn = (S.approx >> b) & 1;
+        const fill = bitOn
+          ? (isExp ? "rgba(56, 189, 248, 0.28)" : "rgba(52, 211, 153, 0.28)")
+          : "rgba(15, 23, 42, 0.9)";
+        const stroke = bitOn
+          ? (isExp ? "#38bdf8" : "#34d399")
+          : "rgba(148, 163, 184, 0.28)";
+        roundRect(bx, bitStartY, tileW, tileH, 8, fill, stroke, 1.5);
+        drawText(String(bitOn), bx + tileW / 2, bitStartY + 25, {
+          color: bitOn ? "#ffffff" : "#64748b", size: 22, weight: "800", align: "center", mono: true, baseline: "middle"
+        });
+        drawText(isExp ? `E${b - sigB}` : `M${b}`, bx + tileW / 2, bitStartY + 44, {
+          color: isExp ? "#7dd3fc" : "#6ee7b7", size: 10, weight: "700", align: "center", mono: true
+        });
+        S.hitRegions.push({
+          x: bx, y: bitStartY, w: tileW, h: tileH,
+          onClick: () => {
+            S.approx = S.approx ^ (1 << b);
+            updateSidebar();
+            render();
+          }
+        });
+      }
+
+      // Group labels under bits
+      const expSpanW = expB * tileW + (expB - 1) * tileGap;
+      const sigSpanW = sigB * tileW + (sigB - 1) * tileGap;
+      drawText(`指数 E = ${e} (概率 2^-${Math.max(0, e - 1)})`, bitStartX + expSpanW / 2, bitStartY + tileH + 17, {
+        color: "#7dd3fc", size: 11, weight: "700", align: "center", mono: true
+      });
+      drawText(`尾数 M = ${m}`, bitStartX + expSpanW + tileGap + sigSpanW / 2, bitStartY + tileH + 17, {
+        color: "#6ee7b7", size: 11, weight: "700", align: "center", mono: true
+      });
+
+      // Right side math breakdown box
+      const rx = bitStartX + bitAreaW + 20;
+      const rw = cw - bitAreaW - 52;
+      roundRect(rx, bitStartY, rw, 84, 9, "rgba(4, 8, 19, 0.9)", isBug ? "rgba(251, 113, 133, 0.65)" : "rgba(52, 211, 153, 0.35)", 1.2);
+      const leadStr = e === 0 ? `0 (Denormal)` : `1 (隐式前导位 | M=${m | M})`;
+      drawText(`解码公式: ${e === 0 ? `${m}` : `(${M} + ${m}) << ${e - 1}`}`, rx + 12, bitStartY + 21, {
+        color: "#cbd5e1", size: 12, weight: "700", mono: true
+      });
+      drawText(`安全解包 (uint64): ${fmtExact(safeVal)}`, rx + 12, bitStartY + 45, {
+        color: "#34d399", size: 14, weight: "800", mono: true
+      });
+      if (isBug) {
+        drawText(`原版 uint32 回卷 Bug: ${fmtExact(u32Val)} ⚠️`, rx + 12, bitStartY + 69, {
+          color: "#fb7185", size: 12.5, weight: "800", mono: true
+        });
+      } else {
+        drawText(`前导位模式: ${leadStr}`, rx + 12, bitStartY + 69, {
+          color: "#93aac9", size: 11, weight: "600", mono: true
+        });
+      }
+
+      // 0..255 Full State Strip (clickable scrubber!)
+      const stripY = topY + s1H - 72;
+      const stripW = cw - 32;
+      const stripX = padX + 16;
+      const stripH = 26;
+      drawText("0 .. 255 全域状态编码条（点击任意处跳转：绿=精确整数0..15｜蓝=指数增长｜红=240..255 原版 uint32 溢出区）", stripX, stripY - 8, {
+        color: "#93aac9", size: 10.8, weight: "600"
+      });
+      const cellW = stripW / 256;
+      for (let s = 0; s < 256; s++) {
+        const sx = stripX + s * cellW;
+        let col = "#1e3a5f";
+        if (s < M * 2) col = "#059669";
+        else if (expB === 5 && sigB === 3 && s >= 240) col = "#be123c";
+        else if ((s >> sigB) % 2 === 0) col = "#0284c7";
+        else col = "#1d4ed8";
+        ctx.fillStyle = s === S.approx ? "#fbbf24" : col;
+        ctx.fillRect(sx, stripY, Math.max(1, cellW - 0.3), stripH);
+      }
+      // Marker arrow
+      const mx = stripX + (S.approx + 0.5) * cellW;
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(mx - 2.5, stripY - 2, 5, stripH + 4);
+      drawText(`state=${S.approx}`, Math.max(stripX + 32, Math.min(stripX + stripW - 36, mx)), stripY + stripH + 15, {
+        color: "#fbbf24", size: 10.5, weight: "800", align: "center", mono: true
+      });
+      S.hitRegions.push({
+        x: stripX, y: stripY - 6, w: stripW, h: stripH + 16,
+        onClick: (px) => {
+          const idx = Math.max(0, Math.min(255, Math.floor((px - stripX) / cellW)));
+          S.approx = idx;
+          updateSidebar();
+          render();
+        }
+      });
+
+      // Section 2: 64-bit ffsll() Hardware Bit-Scanner Visualization
+      const s2Y = topY + s1H + 14;
+      const s2H = H - s2Y - 14;
+      roundRect(padX, s2Y, cw, s2H, 12, "rgba(10, 17, 34, 0.88)", "rgba(52, 211, 153, 0.25)", 1.2);
+      drawText(`2. bump(rng, approx) 硬件位扫描现场 · ${S.use32BitFfs ? "32-bit ffs(r)" : "64-bit ffsll(r)"} 实时判决`, padX + 16, s2Y + 24, {
+        color: "#34d399", size: 13, weight: "800"
+      });
+      drawText(`要求 z >= exp (${e})  |  本次 z = ${S.lastZ}  →  ${S.lastIncremented ? "✅ 命中！尾数进位 +1" : "⏭️ 跳过！概率抽样保持不变"}`, W - padX - 16, s2Y + 24, {
+        color: S.lastIncremented ? "#34d399" : "#fbbf24", size: 12, weight: "800", align: "right"
+      });
+
+      // Draw 64-bit word grid (4 rows of 16 bits, MSB 63 down to LSB 0)
+      const gridTop = s2Y + 46;
+      const gridH = Math.max(120, s2H - 96);
+      const cellRowH = Math.min(44, Math.floor((gridH - 18) / 4));
+      const gridGap = 4;
+      const cellBoxW = Math.floor((cw - 32 - gridGap * 15) / 16);
+      const wordShow = S.use32BitFfs ? (S.lastWord & 0xffffffffn) : S.lastWord;
+
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 16; col++) {
+          // Display bit 63..0 left-to-right, top-to-bottom so LSB bit 0 is at bottom-right!
+          const bitPos = 63 - (row * 16 + col);
+          const bit1Based = bitPos + 1; // POSIX ffsll 1-indexed
+          const bitVal = Number((wordShow >> BigInt(bitPos)) & 1n);
+          const bx = padX + 16 + col * (cellBoxW + gridGap);
+          const by = gridTop + row * (cellRowH + 5);
+
+          const disabled32 = S.use32BitFfs && bitPos >= 32;
+          const isTargetZ = bit1Based === S.lastZ && S.lastZ > 0;
+          const inZeroTail = S.lastZ === 0 ? !disabled32 : bit1Based < S.lastZ;
+          const isThresholdZone = bit1Based >= e && e > 0;
+
+          let bg = "rgba(15, 23, 42, 0.72)";
+          let bd = "rgba(148, 163, 184, 0.16)";
+          let tc = bitVal ? "#e2e8f0" : "#475569";
+
+          if (disabled32) {
+            bg = "rgba(7, 10, 18, 0.5)";
+            bd = "rgba(71, 85, 105, 0.14)";
+            tc = "#334155";
+          } else if (isTargetZ) {
+            bg = S.lastIncremented ? "rgba(52, 211, 153, 0.35)" : "rgba(251, 191, 36, 0.32)";
+            bd = S.lastIncremented ? "#34d399" : "#fbbf24";
+            tc = "#ffffff";
+          } else if (inZeroTail) {
+            bg = "rgba(56, 189, 248, 0.12)";
+            bd = "rgba(56, 189, 248, 0.35)";
+            tc = "#7dd3fc";
+          } else if (isThresholdZone && bit1Based === e) {
+            bd = "rgba(251, 113, 133, 0.55)";
+          }
+
+          roundRect(bx, by, cellBoxW, cellRowH, 6, bg, bd, isTargetZ ? 2 : 1);
+          drawText(disabled32 ? "×" : String(bitVal), bx + cellBoxW / 2, by + cellRowH * 0.42, {
+            color: tc, size: 13, weight: "800", align: "center", mono: true, baseline: "middle"
+          });
+          drawText(`#${bit1Based}`, bx + cellBoxW / 2, by + cellRowH - 6, {
+            color: isTargetZ ? "#fff" : "#64748b", size: 9, weight: "600", align: "center", mono: true
+          });
+        }
+      }
+
+      const footY = s2Y + s2H - 16;
+      drawText(
+        `底部右侧为 LSB (#1) | 浅蓝位=低位连续0 | 亮色框=ffsll 命中的最低 1 (#${S.lastZ}) | 要求落入 #${Math.max(1, e)}..#${S.use32BitFfs ? 32 : 64} 才递增`,
+        padX + 16, footY,
+        { color: "#93aac9", size: 11, weight: "600" }
+      );
+    }
+
+    function renderM2(W, H) {
+      S.hitRegions = [];
+      if (!S.m2Curves) buildM2Curves();
+      const padX = 24;
+      const topY = 58;
+      const cw = W - padX * 2;
+      const topH = Math.round((H - topY - 22) * 0.62);
+      const botY = topY + topH + 12;
+      const botH = H - botY - 14;
+      const leftChartW = Math.round(cw * 0.54);
+      const rightChartX = padX + leftChartW + 12;
+      const rightChartW = cw - leftChartW - 12;
+
+      // Top Left Chart: Log-Log Scale 10 .. 10^10
+      roundRect(padX, topY, leftChartW, topH, 12, "rgba(10, 17, 34, 0.9)", "rgba(56, 189, 248, 0.25)", 1.2);
+      drawText("1A. 跨百亿级无偏期望与封顶对比 (N = 10 → 10^10)", padX + 14, topY + 23, {
+        color: "#38bdf8", size: 12.5, weight: "800"
+      });
+
+      const plotX = padX + 52;
+      const plotY = topY + 42;
+      const plotW = leftChartW - 68;
+      const plotH = topH - 72;
+
+      const minLog = 1;
+      const maxLog = 10;
+      const xOf = (val) => plotX + ((Math.log10(Math.max(10, val)) - minLog) / (maxLog - minLog)) * plotW;
+      const yOf = (val) => plotY + plotH - ((Math.log10(Math.max(5, Math.min(4e10, val))) - minLog) / (maxLog - minLog)) * plotH;
+
+      for (let p = 1; p <= 10; p++) {
+        const gx = xOf(Math.pow(10, p));
+        const gy = yOf(Math.pow(10, p));
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.11)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(gx, plotY); ctx.lineTo(gx, plotY + plotH); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(plotX, gy); ctx.lineTo(plotX + plotW, gy); ctx.stroke();
+        if (p % 2 === 0 || p === 1) {
+          drawText(`10^${p}`, gx, plotY + plotH + 14, { color: "#64748b", size: 9.5, align: "center", mono: true });
+          drawText(`10^${p}`, plotX - 6, gy + 3, { color: "#64748b", size: 9.5, align: "right", mono: true });
+        }
+      }
+
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(xOf(10), yOf(10)); ctx.lineTo(xOf(1e10), yOf(1e10)); ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+      ctx.beginPath();
+      S.m2Curves.c53.forEach((pt, idx) => {
+        const x = xOf(pt.N), y = yOf(pt.p95);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      for (let i = S.m2Curves.c53.length - 1; i >= 0; i--) {
+        const pt = S.m2Curves.c53[i];
+        ctx.lineTo(xOf(pt.N), yOf(pt.p05));
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      const drawCurve = (arr, color, width = 2.0, getVal = (p) => p.mean) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        arr.forEach((pt, idx) => {
+          const x = xOf(pt.N), y = yOf(getVal(pt));
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+
+      drawCurve(S.m2Curves.c62, "#a78bfa", 1.8);
+      drawCurve(S.m2Curves.c44, "#34d399", 2.1);
+      drawCurve(S.m2Curves.c53, "#38bdf8", 2.5);
+      if (S.showMorris) drawCurve(S.m2Curves.morris, "#fbbf24", 1.7);
+
+      if (S.showC23) {
+        for (const b of C23_BENCHMARKS) {
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(xOf(b.N), yOf(b.mean), 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#050811";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+
+      const legItems = [
+        ["--- 理想 y=x", "#94a3b8"],
+        ["— 5+3 (16.1B上限)", "#38bdf8"],
+        ["— 4+4 (507K撞顶!)", "#34d399"],
+        ["— 6+2 (3.2e19上限)", "#a78bfa"],
+      ];
+      if (S.showMorris) legItems.push(["— Morris b=2", "#fbbf24"]);
+      if (S.showC23) legItems.push(["● Clang C23实测", "#fde047"]);
+      legItems.forEach((it, idx) => {
+        drawText(it[0], plotX + 10, plotY + 14 + idx * 14, { color: it[1], size: 10, weight: "700" });
+      });
+
+      // Top Right Chart: Relative Standard Error (RSE %) comparison!
+      roundRect(rightChartX, topY, rightChartW, topH, 12, "rgba(10, 17, 34, 0.9)", "rgba(167, 139, 250, 0.25)", 1.2);
+      drawText("1B. 相对标准误差 RSE (%) 稳定对比", rightChartX + 14, topY + 23, {
+        color: "#a78bfa", size: 12.5, weight: "800"
+      });
+
+      const rX = rightChartX + 44;
+      const rY = topY + 42;
+      const rW = rightChartW - 60;
+      const rH = topH - 72;
+      const rxOf = (val) => rX + ((Math.log10(Math.max(10, val)) - minLog) / (maxLog - minLog)) * rW;
+      const ryOf = (rsePct) => rY + rH - (Math.min(80, Math.max(0, rsePct)) / 80) * rH;
+
+      [0, 20, 40, 60, 80].forEach((pct) => {
+        const gy = ryOf(pct);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+        ctx.beginPath(); ctx.moveTo(rX, gy); ctx.lineTo(rX + rW, gy); ctx.stroke();
+        drawText(`${pct}%`, rX - 6, gy + 3, { color: "#64748b", size: 9.5, align: "right", mono: true });
+      });
+      for (let p = 1; p <= 10; p += 2) {
+        const gx = rxOf(Math.pow(10, p));
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.09)";
+        ctx.beginPath(); ctx.moveTo(gx, rY); ctx.lineTo(gx, rY + rH); ctx.stroke();
+        drawText(`10^${p}`, gx, rY + rH + 14, { color: "#64748b", size: 9.5, align: "center", mono: true });
+      }
+
+      const drawRse = (arr, color, width = 2.0) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        arr.forEach((pt, idx) => {
+          const x = rxOf(pt.N), y = ryOf(pt.rse * 100);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+      if (S.showMorris) drawRse(S.m2Curves.morris, "#fbbf24", 1.8);
+      drawRse(S.m2Curves.c62, "#a78bfa", 1.8);
+      drawRse(S.m2Curves.c53, "#38bdf8", 2.5);
+      drawRse(S.m2Curves.c44.filter((p) => p.N <= 500000), "#34d399", 2.0);
+
+      if (S.showC23) {
+        for (const b of C23_BENCHMARKS) {
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(rxOf(b.N), ryOf(b.rsePct), 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#050811";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      // Clean non-overlapping legend box in top-right corner of Chart 1B
+      const leg1bX = rX + rW - 144;
+      const leg1bY = rY + 6;
+      roundRect(leg1bX, leg1bY, 138, 66, 6, "rgba(5, 9, 20, 0.85)", "rgba(148, 163, 184, 0.22)", 1);
+      drawText("— Morris b=2 (~58%)", leg1bX + 8, leg1bY + 15, { color: "#fbbf24", size: 9.8, weight: "700" });
+      drawText("— usmol 6+2 (~31%)", leg1bX + 8, leg1bY + 30, { color: "#a78bfa", size: 9.8, weight: "700" });
+      drawText("— usmol 5+3 (~21.6%)", leg1bX + 8, leg1bY + 45, { color: "#38bdf8", size: 9.8, weight: "700" });
+      drawText("— usmol 4+4 (~15%)", leg1bX + 8, leg1bY + 60, { color: "#34d399", size: 9.8, weight: "700" });
+
+      // Bottom Chart: Exact Markov Chain DP Distribution
+      roundRect(padX, botY, cw, botH, 12, "rgba(10, 17, 34, 0.9)", "rgba(52, 211, 153, 0.25)", 1.2);
+      const dp = getDp(S.dpN);
+      drawText(`2. 精确马尔可夫链分布 P(approx = s | N = ${S.dpN}) — 期望 E[X] = ${dp.mean.toFixed(4)} (绝对零偏差!)`, padX + 16, botY + 22, {
+        color: "#34d399", size: 12.5, weight: "800"
+      });
+
+      const dpX = padX + 48;
+      const dpY = botY + 38;
+      const dpW = cw - 68;
+      const dpH = botH - 64;
+      const maxP = Math.max(...dp.dist.map((d) => d.prob), 0.01);
+      const vis = dp.dist.filter((d) => d.prob > maxP * 0.005);
+      const barW = Math.max(4, Math.min(26, Math.floor((dpW - 10) / Math.max(1, vis.length)) - 2));
+      const totalBarsW = vis.length * (barW + 2);
+      const startBarX = dpX + Math.max(0, (dpW - totalBarsW) / 2);
+
+      vis.forEach((d, idx) => {
+        const bh = (d.prob / maxP) * dpH;
+        const bx = startBarX + idx * (barW + 2);
+        const by = dpY + dpH - bh;
+        const nearTrue = Math.abs(d.val - S.dpN) / S.dpN < 0.15;
+        roundRect(bx, by, barW, bh, 3, nearTrue ? "#34d399" : "#38bdf8", null);
+        if (idx % Math.max(1, Math.floor(vis.length / 10)) === 0 || d.prob === maxP) {
+          drawText(String(d.val), bx + barW / 2, dpY + dpH + 13, {
+            color: nearTrue ? "#6ee7b7" : "#93aac9", size: 9.5, align: "center", mono: true
+          });
+        }
+      });
+      drawText(`${(maxP * 100).toFixed(1)}%`, dpX - 6, dpY + 8, { color: "#64748b", size: 9.5, align: "right", mono: true });
+      drawText("0%", dpX - 6, dpY + dpH, { color: "#64748b", size: 9.5, align: "right", mono: true });
+    }
+
+    function renderM3(W, H) {
+      S.hitRegions = [];
+      if (!S.m3Results) buildM3Results();
+      const padX = 24;
+      const topY = 58;
+      const cw = W - padX * 2;
+      const ch = H - topY - 16;
+
+      roundRect(padX, topY, cw, ch, 12, "rgba(10, 17, 34, 0.9)", "rgba(56, 189, 248, 0.25)", 1.2);
+      drawText("8 路并发流量 · 每路仅 1-Byte 内存：usmol (5+3) vs Morris (1978) vs Redis 8-bit LFU", padX + 16, topY + 25, {
+        color: "#38bdf8", size: 13.5, weight: "800"
+      });
+      drawText(`Redis factor=${S.redisFactor} (满槽饱和 ~${fmtNum(expectedRedisLfuHits(255, S.redisFactor))}) | Morris b=${S.morrisBase.toFixed(2)}`, W - padX - 16, topY + 25, {
+        color: "#fbbf24", size: 11.5, weight: "700", align: "right"
+      });
+
+      const rows = S.m3Results;
+      const headY = topY + 52;
+      const rowH = Math.floor((ch - 82) / rows.length);
+      const colNameX = padX + 18;
+      const colTrueX = padX + 106;
+      const barStart = padX + 190;
+      const barMaxW = Math.max(180, cw - 470);
+      const colRightX = barStart + barMaxW + 18;
+
+      drawText("Key", colNameX, headY, { color: "#93aac9", size: 11, weight: "700" });
+      drawText("真实命中 N", colTrueX, headY, { color: "#93aac9", size: 11, weight: "700" });
+      drawText("估计值对比 (对数刻度 1 .. 10^8)", barStart, headY, { color: "#93aac9", size: 11, weight: "700" });
+      drawText("原始 8-bit 字节与还原读数", colRightX, headY, { color: "#93aac9", size: 11, weight: "700" });
+
+      const maxLog = 8.0; // 10^8
+      const barLen = (val) => Math.max(4, (Math.min(maxLog, Math.log10(Math.max(1, val))) / maxLog) * barMaxW);
+
+      rows.forEach((r, idx) => {
+        const ry = headY + 14 + idx * rowH;
+        if (idx % 2 === 0) {
+          roundRect(padX + 10, ry, cw - 20, rowH - 4, 7, "rgba(15, 23, 42, 0.55)", null);
+        }
+        drawText(r.name, colNameX, ry + rowH * 0.5, { color: "#e2e8f0", size: 12, weight: "800", mono: true, baseline: "middle" });
+        drawText(fmtNum(r.N), colTrueX, ry + rowH * 0.5, { color: "#ffffff", size: 12.5, weight: "800", mono: true, baseline: "middle" });
+
+        const bh = Math.max(6, Math.floor((rowH - 22) / 3));
+        const b0 = ry + 6;
+        // True N tick line
+        const tx = barStart + barLen(r.N);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(tx, b0 - 2); ctx.lineTo(tx, b0 + bh * 3 + 8); ctx.stroke();
+
+        // 1. usmol bar
+        roundRect(barStart, b0, barLen(r.uEst), bh, 3, "#38bdf8", null);
+        // 2. Morris bar
+        roundRect(barStart, b0 + bh + 3, barLen(r.mEst), bh, 3, "#34d399", null);
+        // 3. Redis LFU bar (highlight saturation at 255)
+        const rSat = r.rState >= 255;
+        roundRect(barStart, b0 + (bh + 3) * 2, barLen(r.rEst), bh, 3, rSat ? "#fb7185" : "#fbbf24", null);
+
+        const rx = colRightX;
+        drawText(`usmol[${r.uState}]→${fmtNum(r.uEst)}`, rx, b0 + bh * 0.7, { color: "#7dd3fc", size: 10.5, weight: "700", mono: true });
+        drawText(`Morris[${r.mState}]→${fmtNum(r.mEst)}`, rx, b0 + bh * 1.9, { color: "#6ee7b7", size: 10.5, weight: "700", mono: true });
+        drawText(
+          rSat ? `Redis[255/255 ⚠️饱和! 无法区分]` : `Redis[${r.rState}]→~${fmtNum(r.rEst)}`,
+          rx, b0 + bh * 3.1,
+          { color: rSat ? "#fb7185" : "#fbbf24", size: 10.5, weight: "800", mono: true }
+        );
+      });
+
+      const legY = topY + ch - 18;
+      drawText("图例:  | 白色竖线 = 真实 N", padX + 16, legY + 7, { color: "#93aac9", size: 10.8, weight: "600" });
+      const swatches = [
+        { x: padX + 195, col: "#38bdf8", lbl: "usmol (5+3)" },
+        { x: padX + 292, col: "#34d399", lbl: "Morris (1978)" },
+        { x: padX + 398, col: "#fbbf24", lbl: "Redis LFU (未满)" },
+        { x: padX + 516, col: "#fb7185", lbl: "Redis 255 满槽饱和!" },
+      ];
+      swatches.forEach((sw) => {
+        roundRect(sw.x, legY - 2, 11, 11, 2, sw.col, null);
+        drawText(sw.lbl, sw.x + 15, legY + 7, { color: sw.col, size: 10.8, weight: "700" });
+      });
+    }
+
+    function renderM4(W, H) {
+      S.hitRegions = [];
+      const padX = 24;
+      const topY = 58;
+      const cw = W - padX * 2;
+      const leftW = Math.round(cw * 0.56);
+      const rightX = padX + leftW + 12;
+      const rightW = cw - leftW - 12;
+      const ch = H - topY - 16;
+
+      // Left Panel: Pareto Grid of (EXPBITS x SIGBITS)
+      roundRect(padX, topY, leftW, ch, 12, "rgba(10, 17, 34, 0.9)", "rgba(56, 189, 248, 0.25)", 1.2);
+      drawText("1. 位宽设计帕累托矩阵 (点选任意格立即切换 EXP × SIG)", padX + 16, topY + 25, {
+        color: "#38bdf8", size: 13, weight: "800"
+      });
+
+      const expVals = [3, 4, 5, 6];
+      const sigVals = [2, 3, 4, 5, 6, 8, 10];
+      const gx = padX + 70;
+      const gy = topY + 72;
+      const cellW = Math.floor((leftW - 92) / sigVals.length);
+      const cellH = Math.floor((ch - 125) / expVals.length);
+
+      sigVals.forEach((sv, ci) => {
+        drawText(`SIG=${sv}`, gx + ci * cellW + cellW / 2, gy - 14, { color: "#6ee7b7", size: 11, weight: "800", align: "center", mono: true });
+      });
+
+      expVals.forEach((ev, ri) => {
+        const y = gy + ri * cellH;
+        drawText(`EXP=${ev}`, gx - 10, y + cellH / 2, { color: "#7dd3fc", size: 11, weight: "800", align: "right", mono: true, baseline: "middle" });
+        sigVals.forEach((sv, ci) => {
+          const x = gx + ci * cellW;
+          const totalB = ev + sv;
+          const meta = usmolMeta(ev, sv);
+          const isSel = ev === S.m4Exp && sv === S.m4Sig;
+          const isByte = totalB === 8;
+          const is2Byte = totalB === 16;
+          const bg = isSel
+            ? "rgba(56, 189, 248, 0.34)"
+            : isByte
+            ? "rgba(52, 211, 153, 0.14)"
+            : is2Byte
+            ? "rgba(167, 139, 250, 0.14)"
+            : "rgba(15, 23, 42, 0.72)";
+          const bd = isSel ? "#38bdf8" : isByte ? "rgba(52, 211, 153, 0.45)" : is2Byte ? "rgba(167, 139, 250, 0.45)" : "rgba(148, 163, 184, 0.16)";
+          roundRect(x + 2, y + 2, cellW - 4, cellH - 4, 7, bg, bd, isSel ? 2.2 : 1);
+
+          drawText(`${totalB}b`, x + cellW / 2, y + cellH * 0.27, {
+            color: isByte ? "#6ee7b7" : is2Byte ? "#c4b5fd" : "#e2e8f0", size: 12, weight: "800", align: "center", mono: true
+          });
+          drawText(`${(meta.asymptoticRse * 100).toFixed(1)}%`, x + cellW / 2, y + cellH * 0.54, {
+            color: "#cbd5e1", size: 10.5, weight: "700", align: "center", mono: true
+          });
+          const logMax = Math.log10(Number(meta.maxSafeVal));
+          drawText(`10^${logMax.toFixed(1)}`, x + cellW / 2, y + cellH * 0.78, {
+            color: "#93aac9", size: 9.8, weight: "600", align: "center", mono: true
+          });
+
+          S.hitRegions.push({
+            x: x + 2, y: y + 2, w: cellW - 4, h: cellH - 4,
+            onClick: () => {
+              S.m4Exp = ev;
+              S.m4Sig = sv;
+              document.getElementById("m4ExpSlider").value = String(ev);
+              document.getElementById("m4SigSlider").value = String(sv);
+              updateSidebar();
+              render();
+            }
+          });
+        });
+      });
+
+      drawText("绿底=整 1 Byte (8b) 黄金组合  |  紫底=整 2 Byte (16b) 超低误差组合", padX + 16, topY + ch - 14, {
+        color: "#93aac9", size: 11, weight: "600"
+      });
+
+      // Right Panel: Saturation Trap & Cache-Line Write Economy
+      roundRect(rightX, topY, rightW, ch, 12, "rgba(10, 17, 34, 0.9)", "rgba(251, 191, 36, 0.25)", 1.2);
+      drawText("2. 工程深坑与缓存行写入奇迹", rightX + 16, topY + 25, {
+        color: "#fbbf24", size: 13, weight: "800"
+      });
+
+      const meta = usmolMeta(S.m4Exp, S.m4Sig);
+      const boxes = [
+        {
+          title: "⚠️ 陷阱 A：_BitInt(N) 无钳位溢出归零",
+          color: S.saturateGuard ? "#34d399" : "#fb7185",
+          lines: S.saturateGuard
+            ? [
+                `当前状态: 饱和钳位保护已开启`,
+                `if (approx == ${meta.maxState}) return ${meta.maxState};`,
+                `越过上限 ${fmtNum(meta.maxSafeVal)} 后稳态锁定最大值`,
+              ]
+            : [
+                `当前状态: ❌ 危险！裸跑 approx + (z >= e)`,
+                `${meta.maxState} + 1 在 _BitInt(${meta.totalBits}) 下模回卷成 0！`,
+                `后果：第 ${fmtNum(meta.maxSafeVal)} 次事件瞬间清零！`,
+              ],
+        },
+        {
+          title: "⚡ 奇迹 B：十亿事件仅需 200 次内存写入",
+          color: "#38bdf8",
+          lines: [
+            `普通原子加 atomic_fetch_add: 10^9 次缓存行失效`,
+            `usmol(${S.m4Exp}+${S.m4Sig}): 满槽最多仅写入 ${meta.maxState} 次`,
+            `99.99997% 的事件在 z < exp 时直接跳过写操作！`,
+          ],
+        },
+        {
+          title: "🧠 对比 C：千万级并发流 RAM 足迹",
+          color: "#a78bfa",
+          lines: [
+            `uint64_t 精确数组 (10M Keys): 80.0 MB (爆 L3)`,
+            `usmol (5+3, 1B/Key): 10.0 MB (省 87.5%, RSE 21.6%)`,
+            `usmol (6+10, 2B/Key): 20.0 MB (省 75%, RSE 1.9%!)`,
+          ],
+        },
+      ];
+
+      const boxGap = 12;
+      const boxH = Math.floor((ch - 68 - boxGap * 2) / 3);
+      boxes.forEach((b, i) => {
+        const by = topY + 48 + i * (boxH + boxGap);
+        roundRect(rightX + 14, by, rightW - 28, boxH, 9, "rgba(5, 9, 20, 0.85)", b.color + "66", 1.2);
+        drawText(b.title, rightX + 26, by + 23, { color: b.color, size: 12, weight: "800" });
+        b.lines.forEach((ln, li) => {
+          drawText(ln, rightX + 26, by + 48 + li * 21, {
+            color: li === 1 && !S.saturateGuard && i === 0 ? "#fda4af" : "#cbd5e1",
+            size: 11,
+            weight: "600",
+            mono: li > 0 && i === 0,
+          });
+        });
+      });
+    }
+
+    function render() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.max(300, Math.floor(rect.width));
+      const H = Math.max(300, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+        canvas.width = Math.floor(W * dpr);
+        canvas.height = Math.floor(H * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      if (S.mod === "m1") renderM1(W, H);
+      else if (S.mod === "m2") renderM2(W, H);
+      else if (S.mod === "m3") renderM3(W, H);
+      else if (S.mod === "m4") renderM4(W, H);
+    }
+
+    // Event bindings
+    document.querySelectorAll("[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        S.mod = btn.dataset.mod;
+        updateSidebar();
+        render();
+      });
+    });
+
+    document.getElementById("btnPreset53").addEventListener("click", () => {
+      S.expBits = 5; S.sigBits = 3;
+      S.dpCache = {};
+      document.getElementById("btnPreset53").classList.add("active");
+      document.getElementById("btnPreset44").classList.remove("active");
+      updateSidebar(); render();
+    });
+    document.getElementById("btnPreset44").addEventListener("click", () => {
+      S.expBits = 4; S.sigBits = 4;
+      S.dpCache = {};
+      document.getElementById("btnPreset44").classList.add("active");
+      document.getElementById("btnPreset53").classList.remove("active");
+      updateSidebar(); render();
+    });
+    document.getElementById("btnTriggerBug").addEventListener("click", () => {
+      S.mod = "m1";
+      S.expBits = 5; S.sigBits = 3;
+      S.approx = 240;
+      S.eventsTotal = 4294967296;
+      updateSidebar(); render();
+    });
+
+    // M1 controls
+    document.getElementById("m1StateSlider").addEventListener("input", (ev) => {
+      S.approx = Number(ev.target.value);
+      S.eventsTotal = unpackUsmol(S.approx, S.expBits, S.sigBits);
+      updateSidebar(); render();
+    });
+
+    function runSteps(count) {
+      for (let i = 0; i < count; i++) {
+        const st = splitmix64Step(S.rngState);
+        S.rngState = st.state;
+        const res = bumpUsmolStep(S.approx, st.word, {
+          expBits: S.expBits, sigBits: S.sigBits, saturate: true, use32BitFfs: S.use32BitFfs
+        });
+        S.lastWord = st.word;
+        S.lastZ = res.z;
+        S.lastIncremented = res.incremented;
+        S.approx = res.next;
+        S.eventsTotal++;
+      }
+      updateSidebar(); render();
+    }
+
+    document.getElementById("m1Step1").addEventListener("click", () => runSteps(1));
+    document.getElementById("m1Step100").addEventListener("click", () => runSteps(100));
+    document.getElementById("m1Step10k").addEventListener("click", () => runSteps(10000));
+    document.getElementById("m1Jump239").addEventListener("click", () => {
+      S.expBits = 5; S.sigBits = 3;
+      S.approx = 239;
+      S.eventsTotal = 4026531840;
+      updateSidebar(); render();
+    });
+    document.getElementById("m1Toggle32").addEventListener("click", () => {
+      S.use32BitFfs = !S.use32BitFfs;
+      S.lastZ = S.use32BitFfs ? ffs32(Number(S.lastWord & 0xffffffffn)) : ffs64(S.lastWord);
+      updateSidebar(); render();
+    });
+    document.getElementById("m1Reset0").addEventListener("click", () => {
+      S.approx = 0; S.eventsTotal = 0;
+      updateSidebar(); render();
+    });
+
+    // M2 controls
+    document.querySelectorAll("[data-dp]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-dp]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        S.dpN = Number(btn.dataset.dp);
+        updateSidebar(); render();
+      });
+    });
+    document.getElementById("m2TogMorris").addEventListener("click", (e) => {
+      S.showMorris = !S.showMorris;
+      e.target.classList.toggle("active", S.showMorris);
+      render();
+    });
+    document.getElementById("m2TogC23").addEventListener("click", (e) => {
+      S.showC23 = !S.showC23;
+      e.target.classList.toggle("active", S.showC23);
+      render();
+    });
+    document.getElementById("m2Reroll").addEventListener("click", () => {
+      S.m2Seed += 1337;
+      buildM2Curves();
+      render();
+    });
+
+    // M3 controls
+    document.querySelectorAll("[data-wl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-wl]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        S.workload = btn.dataset.wl;
+        buildM3Results();
+        updateSidebar(); render();
+      });
+    });
+    document.getElementById("m3FactorSlider").addEventListener("input", (e) => {
+      S.redisFactor = Number(e.target.value);
+      buildM3Results();
+      updateSidebar(); render();
+    });
+    document.getElementById("m3BaseSlider").addEventListener("input", (e) => {
+      S.morrisBase = Number(e.target.value) / 100.0;
+      buildM3Results();
+      updateSidebar(); render();
+    });
+    document.getElementById("m3Reroll").addEventListener("click", () => {
+      S.m3Seed += 919;
+      buildM3Results();
+      render();
+    });
+
+    // M4 controls
+    document.getElementById("m4ExpSlider").addEventListener("input", (e) => {
+      S.m4Exp = Number(e.target.value);
+      updateSidebar(); render();
+    });
+    document.getElementById("m4SigSlider").addEventListener("input", (e) => {
+      S.m4Sig = Number(e.target.value);
+      updateSidebar(); render();
+    });
+    document.getElementById("m4SatBtn").addEventListener("click", () => {
+      S.saturateGuard = !S.saturateGuard;
+      updateSidebar(); render();
+    });
+    document.getElementById("m4Preset16").addEventListener("click", () => {
+      S.m4Exp = 6; S.m4Sig = 10;
+      document.getElementById("m4ExpSlider").value = "6";
+      document.getElementById("m4SigSlider").value = "10";
+      updateSidebar(); render();
+    });
+
+    // Canvas pointer hit-testing
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      for (const r of S.hitRegions) {
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+          r.onClick(x, y);
+          break;
+        }
+      }
+    });
+    canvas.addEventListener("mousemove", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const hit = S.hitRegions.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      canvas.classList.toggle("pointer", hit);
+    });
+
+    window.addEventListener("resize", render);
+    updateSidebar();
+    render();
+  </script>
+</body>
+</html>

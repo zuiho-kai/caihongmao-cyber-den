@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 14: ✒️📜 Harmony DaVinci Procedural Sketch Studio | 达芬奇程序化素描与生成艺术工坊</title>
+  <style>
+    :root {
+      --bg-color: #f7f3e8;
+      --paper-pattern: rgba(120, 90, 60, 0.04);
+      --panel-bg: rgba(255, 253, 248, 0.94);
+      --panel-border: rgba(140, 100, 60, 0.25);
+      --text-main: #3d2817;
+      --text-muted: #856a54;
+      --accent: #a04000;
+      --accent-glow: rgba(160, 64, 0, 0.25);
+      --canvas-bg: #f7f3e8;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+      --shadow-soft: 0 4px 20px rgba(70, 45, 20, 0.08);
+    }
+
+    body[data-theme="blueprint"] {
+      --bg-color: #0c1a2d;
+      --paper-pattern: rgba(0, 240, 255, 0.05);
+      --panel-bg: rgba(15, 29, 49, 0.94);
+      --panel-border: rgba(0, 240, 255, 0.3);
+      --text-main: #e0f4ff;
+      --text-muted: #6f9cb8;
+      --accent: #00f0ff;
+      --accent-glow: rgba(0, 240, 255, 0.35);
+      --canvas-bg: #0c1a2d;
+      --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    body[data-theme="blackboard"] {
+      --bg-color: #1a2228;
+      --paper-pattern: rgba(255, 255, 255, 0.03);
+      --panel-bg: rgba(28, 36, 42, 0.94);
+      --panel-border: rgba(255, 255, 255, 0.18);
+      --text-main: #f0f4f8;
+      --text-muted: #8a9ca8;
+      --accent: #e2b714;
+      --accent-glow: rgba(226, 183, 20, 0.3);
+      --canvas-bg: #1a2228;
+      --shadow-soft: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    body[data-theme="cyberpunk"] {
+      --bg-color: #080912;
+      --paper-pattern: rgba(255, 42, 133, 0.05);
+      --panel-bg: rgba(16, 18, 32, 0.94);
+      --panel-border: rgba(255, 121, 198, 0.35);
+      --text-main: #f8f9fe;
+      --text-muted: #959cb3;
+      --accent: #ff4785;
+      --accent-glow: rgba(255, 71, 133, 0.4);
+      --canvas-bg: #080912;
+      --shadow-soft: 0 4px 24px rgba(255, 71, 133, 0.15);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      transition: background-color 0.3s ease;
+    }
+
+    /* 主视口布局 */
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 画布层 */
+    #sketchCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* 底纹 / 导线水印层 */
+    #stencilCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.25;
+      transition: opacity 0.3s ease;
+    }
+
+    /* 顶部导航与状态栏 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 380px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .top-brand {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      padding: 10px 18px;
+      border-radius: 24px;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .top-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .top-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      background: var(--accent);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-weight: bold;
+    }
+
+    .quick-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .action-btn:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+
+    .action-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* 右侧控制台面板 */
+    .control-panel {
+      width: 360px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      z-index: 30;
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.08);
+      overflow-y: auto;
+    }
+
+    .panel-header {
+      padding: 20px 22px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .back-link {
+      font-size: 12px;
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    .panel-body {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .group-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .group-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: bold;
+    }
+
+    /* 画笔选择网格 */
+    .brush-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .brush-btn {
+      background: rgba(140, 100, 60, 0.06);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      transition: all 0.2s ease;
+      text-align: left;
+    }
+
+    .brush-btn small {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: normal;
+    }
+
+    .brush-btn:hover {
+      background: rgba(140, 100, 60, 0.12);
+      border-color: var(--accent);
+    }
+
+    .brush-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      box-shadow: 0 3px 10px var(--accent-glow);
+    }
+
+    .brush-btn.active small {
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    /* 对称模式选择 */
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      background: rgba(140, 100, 60, 0.06);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+    }
+
+    .btn-option {
+      flex: 1;
+      background: transparent;
+      border: none;
+      padding: 7px 0;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: center;
+    }
+
+    .btn-option:hover {
+      background: rgba(140, 100, 60, 0.1);
+    }
+
+    .btn-option.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+
+    /* 滑块控件 */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(140, 100, 60, 0.18);
+      outline: none;
+    }
+
+    .slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+      transition: transform 0.15s ease;
+    }
+
+    .slider::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* 调色盘 */
+    .color-palette {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .color-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.15);
+    }
+
+    .color-swatch.active {
+      transform: scale(1.25);
+      border-color: var(--text-main);
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+
+    #customColor {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      background: none;
+    }
+
+    /* 引导底纹与灵感预设 */
+    .stencil-select {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* 状态与统计小贴士 */
+    .info-box {
+      background: rgba(140, 100, 60, 0.05);
+      border: 1px dashed var(--panel-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-muted);
+    }
+
+    .info-box strong {
+      color: var(--text-main);
+    }
+
+    /* 底部提示气泡 */
+    .bottom-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+      z-index: 20;
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hint-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #00b894;
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.7; }
+      50% { transform: scale(1.3); opacity: 1; }
+      100% { transform: scale(0.9); opacity: 0.7; }
+    }
+  </style>
+</head>
+<body data-theme="parchment">
+
+<div class="viewport">
+  <!-- 底纹水印画层 -->
+  <canvas id="stencilCanvas"></canvas>
+  <!-- 核心交互绘图层 -->
+  <canvas id="sketchCanvas"></canvas>
+
+  <!-- 顶部状态栏与快捷工具 -->
+  <div class="top-bar">
+    <div class="top-brand">
+      <span style="font-size: 18px;">✒️</span>
+      <div class="top-title">Harmony DaVinci <span style="font-weight: normal; font-size: 13px;">Studio</span></div>
+      <div class="top-badge">LAB 14</div>
+    </div>
+
+    <div class="quick-actions">
+      <button class="action-btn" id="btnUndo" title="撤销 (Ctrl+Z)">
+        <span>↩️</span> 撤销
+      </button>
+      <button class="action-btn" id="btnClear" title="清空画布">
+        <span>🗑️</span> 清空
+      </button>
+      <button class="action-btn" id="btnSound" title="铅笔沙沙声开关">
+        <span id="soundIcon">🔊</span> 声效: 开
+      </button>
+      <button class="action-btn" id="btnExport" title="导出高清手稿">
+        <span>💾</span> 导出作品
+      </button>
+    </div>
+  </div>
+
+  <!-- 底部微提示 -->
+  <div class="bottom-hint">
+    <div class="hint-pulse"></div>
+    <span id="strokeStats">按住鼠标或触控拖曳即可生成有机素描 · 欧氏距离拓扑邻近算法就绪</span>
+  </div>
+</div>
+
+<!-- 右侧调色与笔刷控制台 -->
+<div class="control-panel">
+  <div class="panel-header">
+    <div class="panel-title">
+      <span>🎨</span> 工坊控制台
+    </div>
+    <a href="../index.html#labs" class="back-link">
+      <span>🐾 回猫窝大厅</span>
+    </a>
+  </div>
+
+  <div class="panel-body">
+    <!-- 1. 程序化生成笔刷选择 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>生成笔刷引擎 (Brushes)</span>
+        <span class="group-val" id="currentBrushName">Sketchy</span>
+      </div>
+      <div class="brush-grid">
+        <button class="brush-btn active" data-brush="sketchy">
+          <span>✒️ Sketchy</span>
+          <small>达芬奇邻近素描排线</small>
+        </button>
+        <button class="brush-btn" data-brush="shaded">
+          <span>🌫️ Shaded</span>
+          <small>柔和羽化与曲度微阴影</small>
+        </button>
+        <button class="brush-btn" data-brush="chrome">
+          <span>✨ Chrome</span>
+          <small>金属双线光泽轮廓</small>
+        </button>
+        <button class="brush-btn" data-brush="web">
+          <span>🕸️ Web</span>
+          <small>张力自组织蛛网牵引</small>
+        </button>
+        <button class="brush-btn" data-brush="ribbon">
+          <span>🎗️ Ribbon</span>
+          <small>弹性惯性多股立体丝带</small>
+        </button>
+        <button class="brush-btn" data-brush="fur">
+          <span>🐾 Fur</span>
+          <small>法向毛绒与有机小刺</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. 对称变换模式 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>空间对称模式 (Symmetry)</span>
+        <span class="group-val" id="currentSymName">自由单笔</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn-option active" data-sym="none">无对称</button>
+        <button class="btn-option" data-sym="h">左右镜像</button>
+        <button class="btn-option" data-sym="v">上下镜像</button>
+        <button class="btn-option" data-sym="quad">四象限</button>
+        <button class="btn-option" data-sym="mandala">八重轮转</button>
+      </div>
+    </div>
+
+    <!-- 3. 画布材质与主题 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>纸张材质与风格 (Themes)</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn-option active" data-theme="parchment">📜 羊皮纸</button>
+        <button class="btn-option" data-theme="blueprint">📐 蓝图</button>
+        <button class="btn-option" data-theme="blackboard">⬛ 黑板</button>
+        <button class="btn-option" data-theme="cyberpunk">🌃 霓虹</button>
+      </div>
+    </div>
+
+    <!-- 4. 笔触半径与连接灵敏度 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>连接邻域半径 (Reach Radius)</span>
+        <span class="group-val" id="radiusVal">45 px</span>
+      </div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="radiusSlider" min="15" max="120" value="45">
+      </div>
+    </div>
+
+    <!-- 5. 墨水浓度 / 不透明度 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>墨水浓度 (Ink Opacity)</span>
+        <span class="group-val" id="opacityVal">0.60</span>
+      </div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="opacitySlider" min="10" max="100" value="60">
+      </div>
+    </div>
+
+    <!-- 6. 基础线条粗细 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>线条基准线宽 (Base Width)</span>
+        <span class="group-val" id="widthVal">1.2 px</span>
+      </div>
+      <div class="slider-row">
+        <input type="range" class="slider" id="widthSlider" min="5" max="50" value="12">
+      </div>
+    </div>
+
+    <!-- 7. 墨水色彩选择 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>墨水经典色板 (Ink Color)</span>
+      </div>
+      <div class="color-palette">
+        <div class="color-swatch active" style="background: #3e2618;" data-color="#3e2618" title="达芬奇复古赭石"></div>
+        <div class="color-swatch" style="background: #8b1e0f;" data-color="#8b1e0f" title="古典朱红手稿"></div>
+        <div class="color-swatch" style="background: #111111;" data-color="#111111" title="炭黑硬铅"></div>
+        <div class="color-swatch" style="background: #00f0ff;" data-color="#00f0ff" title="工程荧光青"></div>
+        <div class="color-swatch" style="background: #ff4785;" data-color="#ff4785" title="赛博电光洋红"></div>
+        <div class="color-swatch" style="background: #e2b714;" data-color="#e2b714" title="炼金术金墨"></div>
+        <div class="color-swatch" style="background: #ffffff;" data-color="#ffffff" title="纯白粉笔"></div>
+        <input type="color" id="customColor" value="#3e2618" title="自定义任意色">
+      </div>
+    </div>
+
+    <!-- 8. 达芬奇灵感底纹参考 -->
+    <div class="control-group">
+      <div class="group-label">
+        <span>灵感半透明底纹 (Stencil Reference)</span>
+      </div>
+      <select class="stencil-select" id="stencilSelect">
+        <option value="none">无底纹 (纯粹自由创作)</option>
+        <option value="vitruvian">📐 维特鲁威比例圆方 (Vitruvian)</option>
+        <option value="flying">🦅 达芬奇机械扑翼机 (Ornithopter)</option>
+        <option value="mandala">🌸 神圣几何八重罗盘 (Sacred Rose)</option>
+        <option value="cat">🐾 优雅猫咪与天球骨架 (Den Cat)</option>
+      </select>
+    </div>
+
+    <!-- 9. 算法科普与说明 -->
+    <div class="info-box">
+      <strong>💡 Mr.doob Harmony 算法揭秘：</strong><br>
+      传统画笔仅绘制鼠标相邻两点线段；Harmony 颠覆性引入邻域欧氏距离动态扫描：若历史轨迹与当前点的距离 $d < R$，自发生成纤细的牵引线与羽化排线。随意一笔，即成达芬奇手稿！
+    </div>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // ✒️ Harmony DaVinci Procedural Sketch Studio
+  // Designed & Crafted by Rainbow Cat 🐾
+  // ==========================================
+
+  const sketchCanvas = document.getElementById("sketchCanvas");
+  const ctx = sketchCanvas.getContext("2d");
+  const stencilCanvas = document.getElementById("stencilCanvas");
+  const sCtx = stencilCanvas.getContext("2d");
+
+  // 状态配置
+  let config = {
+    brush: "sketchy",
+    symmetry: "none",
+    theme: "parchment",
+    radius: 45,
+    opacity: 0.6,
+    baseWidth: 1.2,
+    color: "#3e2618",
+    stencil: "none",
+    soundEnabled: true
+  };
+
+  // 历史撤销栈
+  let undoStack = [];
+  const MAX_UNDO = 12;
+
+  // 运笔轨迹点集
+  let points = [];
+  let isDrawing = false;
+  let lastX = 0, lastY = 0;
+  let strokeCount = 0;
+
+  // Ribbon 专用多股带状弹簧质点
+  let ribbonPaths = [];
+  const RIBBON_COUNT = 6;
+
+  // Web Audio 铅笔摩擦声合成器
+  let audioCtx = null;
+  let noiseNode = null;
+  let filterNode = null;
+  let gainNode = null;
+  let soundInitialized = false;
+
+  function initAudio() {
+    if (soundInitialized) return;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+
+      // 创建 1 秒高频白噪声缓冲
+      const bufferSize = audioCtx.sampleRate * 1;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      noiseNode = audioCtx.createBufferSource();
+      noiseNode.buffer = buffer;
+      noiseNode.loop = true;
+
+      // 带通滤波器模拟石墨与纤维纸面摩擦共振峰 (1800Hz, Q=2.8)
+      filterNode = audioCtx.createBiquadFilter();
+      filterNode.type = "bandpass";
+      filterNode.frequency.value = 1900;
+      filterNode.Q.value = 2.8;
+
+      gainNode = audioCtx.createGain();
+      gainNode.gain.value = 0;
+
+      noiseNode.connect(filterNode);
+      filterNode.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      noiseNode.start();
+
+      soundInitialized = true;
+    } catch (e) {
+      console.warn("Audio Context init blocked or not supported:", e);
+    }
+  }
+
+  function setPencilFriction(velocity) {
+    if (!config.soundEnabled || !gainNode || !audioCtx) return;
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    // 摩擦音量随拖曳速度适度调幅
+    const targetGain = Math.min(0.18, Math.max(0.015, velocity * 0.0035));
+    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+    gainNode.gain.linearRampToValueAtTime(targetGain, audioCtx.currentTime + 0.04);
+  }
+
+  function stopPencilSound() {
+    if (!gainNode || !audioCtx) return;
+    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+    gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.08);
+  }
+
+  // 画布尺寸重置
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = sketchCanvas.parentElement.clientWidth;
+    const h = sketchCanvas.parentElement.clientHeight;
+
+    // 保留当前画面
+    let tempCanvas = null;
+    if (sketchCanvas.width > 0 && sketchCanvas.height > 0) {
+      tempCanvas = document.createElement("canvas");
+      tempCanvas.width = sketchCanvas.width;
+      tempCanvas.height = sketchCanvas.height;
+      tempCanvas.getContext("2d").drawImage(sketchCanvas, 0, 0);
+    }
+
+    sketchCanvas.width = w * dpr;
+    sketchCanvas.height = h * dpr;
+    ctx.scale(dpr, dpr);
+
+    stencilCanvas.width = w * dpr;
+    stencilCanvas.height = h * dpr;
+    sCtx.scale(dpr, dpr);
+
+    if (tempCanvas) {
+      ctx.drawImage(tempCanvas, 0, 0, w, h);
+    } else {
+      saveSnapshot();
+    }
+
+    renderStencil();
+  }
+
+  window.addEventListener("resize", resizeCanvas);
+
+  function saveSnapshot() {
+    try {
+      if (undoStack.length >= MAX_UNDO) {
+        undoStack.shift();
+      }
+      undoStack.push(ctx.getImageData(0, 0, sketchCanvas.width, sketchCanvas.height));
+    } catch (e) {
+      console.warn("Snapshot capture error", e);
+    }
+  }
+
+  function undo() {
+    if (undoStack.length <= 1) {
+      ctx.clearRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+      return;
+    }
+    undoStack.pop(); // 弹出当前
+    const prev = undoStack[undoStack.length - 1];
+    ctx.putImageData(prev, 0, 0);
+    updateStats("已撤销上一步操作");
+  }
+
+  function clearCanvas() {
+    ctx.clearRect(0, 0, sketchCanvas.width, sketchCanvas.height);
+    saveSnapshot();
+    updateStats("画布已清空");
+  }
+
+  // 坐标对称映射工具
+  function getSymmetricPoints(x, y) {
+    const w = sketchCanvas.parentElement.clientWidth;
+    const h = sketchCanvas.parentElement.clientHeight;
+    const cx = w / 2;
+    const cy = h / 2;
+
+    switch (config.symmetry) {
+      case "h":
+        return [{ x, y }, { x: w - x, y }];
+      case "v":
+        return [{ x, y }, { x, y: h - y }];
+      case "quad":
+        return [
+          { x, y },
+          { x: w - x, y },
+          { x, y: h - y },
+          { x: w - x, y: h - y }
+        ];
+      case "mandala":
+        const pts = [];
+        const dx = x - cx;
+        const dy = y - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const baseAngle = Math.atan2(dy, dx);
+        for (let i = 0; i < 8; i++) {
+          const a = baseAngle + (i * Math.PI) / 4;
+          pts.push({
+            x: cx + Math.cos(a) * dist,
+            y: cy + Math.sin(a) * dist
+          });
+        }
+        return pts;
+      default:
+        return [{ x, y }];
+    }
+  }
+
+  // ==========================================
+  // 核心生成笔刷算法引擎
+  // ==========================================
+
+  function drawStroke(currentX, currentY, prevX, prevY) {
+    const symOrigins = getSymmetricPoints(currentX, currentY);
+    const symPrevs = getSymmetricPoints(prevX, prevY);
+
+    const r = config.radius;
+    const baseColor = config.color;
+    const alpha = config.opacity;
+    const strokeWidth = config.baseWidth;
+
+    for (let s = 0; s < symOrigins.length; s++) {
+      const cur = symOrigins[s];
+      const prev = symPrevs[s];
+
+      ctx.save();
+
+      if (config.brush === "sketchy") {
+        // 达芬奇素描排线：扫描历史点，向邻近距离内的点喷射有机交叉排线
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(cur.x, cur.y);
+        ctx.stroke();
+
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const dx = p.x - cur.x;
+          const dy = p.y - cur.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+
+          if (d < r && Math.random() > d / r * 0.75) {
+            ctx.beginPath();
+            ctx.globalAlpha = (1 - d / r) * alpha;
+            ctx.moveTo(cur.x + dx * 0.18, cur.y + dy * 0.18);
+            ctx.lineTo(p.x - dx * 0.18, p.y - dy * 0.18);
+            ctx.stroke();
+          }
+        }
+      } else if (config.brush === "shaded") {
+        // 柔和羽化排线：基于二次贝塞尔曲线的半透明晕染
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.5;
+
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const dx = p.x - cur.x;
+          const dy = p.y - cur.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+
+          if (d < r) {
+            ctx.beginPath();
+            ctx.globalAlpha = (1 - d / r) * alpha * 0.5;
+            const midX = (cur.x + p.x) / 2 + (Math.random() - 0.5) * 4;
+            const midY = (cur.y + p.y) / 2 + (Math.random() - 0.5) * 4;
+            ctx.moveTo(cur.x, cur.y);
+            ctx.quadraticCurveTo(midX, midY, p.x, p.y);
+            ctx.stroke();
+          }
+        }
+      } else if (config.brush === "chrome") {
+        // 金属镀铬：计算法向量，双轨高光边缘 + 镜面交织
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const offset = strokeWidth * 2.5;
+
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.6;
+        ctx.globalAlpha = alpha;
+
+        // 双轨外轮廓
+        ctx.beginPath();
+        ctx.moveTo(prev.x + nx * offset, prev.y + ny * offset);
+        ctx.lineTo(cur.x + nx * offset, cur.y + ny * offset);
+        ctx.moveTo(prev.x - nx * offset, prev.y - ny * offset);
+        ctx.lineTo(cur.x - nx * offset, cur.y - ny * offset);
+        ctx.stroke();
+
+        // 内部金属交叉反射
+        for (let i = 0; i < points.length; i += 2) {
+          const p = points[i];
+          const pdx = p.x - cur.x;
+          const pdy = p.y - cur.y;
+          const pd = Math.sqrt(pdx * pdx + pdy * pdy);
+          if (pd < r * 0.8) {
+            ctx.beginPath();
+            ctx.globalAlpha = (1 - pd / (r * 0.8)) * alpha * 0.4;
+            ctx.moveTo(cur.x + nx * offset * 0.5, cur.y + ny * offset * 0.5);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+          }
+        }
+      } else if (config.brush === "web") {
+        // 自组织蛛网牵引线：高张力直连网格
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.5;
+
+        ctx.beginPath();
+        ctx.globalAlpha = alpha;
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(cur.x, cur.y);
+        ctx.stroke();
+
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const dx = p.x - cur.x;
+          const dy = p.y - cur.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+
+          if (d < r && Math.random() > 0.3) {
+            ctx.beginPath();
+            ctx.globalAlpha = (1 - d / r) * alpha * 0.8;
+            ctx.moveTo(cur.x, cur.y);
+            ctx.lineTo(p.x, p.y);
+            ctx.stroke();
+          }
+        }
+      } else if (config.brush === "ribbon") {
+        // 立体丝带：多股阻尼质点伴随
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.7;
+
+        for (let k = 0; k < ribbonPaths.length; k++) {
+          const rb = ribbonPaths[k];
+          const targetX = cur.x + (k - RIBBON_COUNT / 2) * 4;
+          const targetY = cur.y + (k - RIBBON_COUNT / 2) * 4;
+
+          rb.x += (targetX - rb.x) * rb.spring;
+          rb.y += (targetY - rb.y) * rb.spring;
+
+          ctx.beginPath();
+          ctx.globalAlpha = alpha * (0.4 + (k / RIBBON_COUNT) * 0.5);
+          ctx.moveTo(rb.prevX, rb.prevY);
+          ctx.lineTo(rb.x, rb.y);
+          ctx.stroke();
+
+          rb.prevX = rb.x;
+          rb.prevY = rb.y;
+        }
+      } else if (config.brush === "fur") {
+        // 毛绒小猫：法向量抖动小刺
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = strokeWidth * 0.45;
+
+        // 主脊线
+        ctx.beginPath();
+        ctx.globalAlpha = alpha * 0.8;
+        ctx.moveTo(prev.x, prev.y);
+        ctx.lineTo(cur.x, cur.y);
+        ctx.stroke();
+
+        // 两侧绒毛
+        const furLen = r * 0.5;
+        const count = 3;
+        for (let j = 0; j < count; j++) {
+          const side = Math.random() > 0.5 ? 1 : -1;
+          const fl = (Math.random() * 0.7 + 0.3) * furLen;
+          const jitterX = (Math.random() - 0.5) * 6;
+          const jitterY = (Math.random() - 0.5) * 6;
+
+          ctx.beginPath();
+          ctx.globalAlpha = alpha * (Math.random() * 0.4 + 0.3);
+          ctx.moveTo(cur.x, cur.y);
+          ctx.lineTo(cur.x + nx * fl * side + jitterX, cur.y + ny * fl * side + jitterY);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // 交互事件监听
+  function handlePointerDown(e) {
+    initAudio();
+    isDrawing = true;
+    const rect = sketchCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    lastX = x;
+    lastY = y;
+    points = [{ x, y }];
+
+    // 初始化 Ribbon
+    ribbonPaths = [];
+    for (let k = 0; k < RIBBON_COUNT; k++) {
+      ribbonPaths.push({
+        x: x,
+        y: y,
+        prevX: x,
+        prevY: y,
+        spring: 0.15 + k * 0.04
+      });
+    }
+
+    strokeCount++;
+  }
+
+  function handlePointerMove(e) {
+    if (!isDrawing) return;
+    const rect = sketchCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    const dx = x - lastX;
+    const dy = y - lastY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist > 1.5) {
+      drawStroke(x, y, lastX, lastY);
+      points.push({ x, y });
+      lastX = x;
+      lastY = y;
+
+      setPencilFriction(dist);
+      updateStats(`实时笔触坐标: (${Math.round(x)}, ${Math.round(y)}) · 历史拓扑节点: ${points.length}`);
+    }
+  }
+
+  function handlePointerUp() {
+    if (!isDrawing) return;
+    isDrawing = false;
+    points = [];
+    stopPencilSound();
+    saveSnapshot();
+  }
+
+  sketchCanvas.addEventListener("pointerdown", handlePointerDown);
+  sketchCanvas.addEventListener("pointermove", handlePointerMove);
+  sketchCanvas.addEventListener("pointerup", handlePointerUp);
+  sketchCanvas.addEventListener("pointercancel", handlePointerUp);
+
+  // 快捷键支持
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+      e.preventDefault();
+      undo();
+    }
+  });
+
+  // UI 交互绑定
+  document.getElementById("btnUndo").addEventListener("click", undo);
+  document.getElementById("btnClear").addEventListener("click", clearCanvas);
+
+  document.getElementById("btnSound").addEventListener("click", () => {
+    config.soundEnabled = !config.soundEnabled;
+    document.getElementById("soundIcon").textContent = config.soundEnabled ? "🔊" : "🔇";
+    document.getElementById("btnSound").innerHTML = `${document.getElementById("soundIcon").outerHTML} 声效: ${config.soundEnabled ? "开" : "关"}`;
+    if (!config.soundEnabled) stopPencilSound();
+  });
+
+  // 笔刷切换
+  document.querySelectorAll(".brush-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".brush-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      config.brush = btn.dataset.brush;
+      document.getElementById("currentBrushName").textContent = btn.querySelector("span").textContent;
+    });
+  });
+
+  // 对称模式切换
+  document.querySelectorAll("[data-sym]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-sym]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      config.symmetry = btn.dataset.sym;
+      const names = { none: "自由单笔", h: "左右镜像", v: "上下镜像", quad: "四象限", mandala: "八重轮转" };
+      document.getElementById("currentSymName").textContent = names[config.symmetry];
+    });
+  });
+
+  // 主题切换
+  document.querySelectorAll("[data-theme]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-theme]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      const theme = btn.dataset.theme;
+      document.body.setAttribute("data-theme", theme);
+      config.theme = theme;
+
+      // 自适应调色盘默认选色
+      if (theme === "parchment") setColor("#3e2618");
+      else if (theme === "blueprint") setColor("#00f0ff");
+      else if (theme === "blackboard") setColor("#ffffff");
+      else if (theme === "cyberpunk") setColor("#ff4785");
+
+      renderStencil();
+    });
+  });
+
+  // 滑块
+  const rSlider = document.getElementById("radiusSlider");
+  rSlider.addEventListener("input", (e) => {
+    config.radius = parseInt(e.target.value);
+    document.getElementById("radiusVal").textContent = `${config.radius} px`;
+  });
+
+  const oSlider = document.getElementById("opacitySlider");
+  oSlider.addEventListener("input", (e) => {
+    config.opacity = parseInt(e.target.value) / 100;
+    document.getElementById("opacityVal").textContent = config.opacity.toFixed(2);
+  });
+
+  const wSlider = document.getElementById("widthSlider");
+  wSlider.addEventListener("input", (e) => {
+    config.baseWidth = parseInt(e.target.value) / 10;
+    document.getElementById("widthVal").textContent = `${config.baseWidth.toFixed(1)} px`;
+  });
+
+  // 颜色选择
+  function setColor(hex) {
+    config.color = hex;
+    document.querySelectorAll(".color-swatch").forEach(sw => {
+      sw.classList.toggle("active", sw.dataset.color.toLowerCase() === hex.toLowerCase());
+    });
+    document.getElementById("customColor").value = hex;
+  }
+
+  document.querySelectorAll(".color-swatch").forEach(sw => {
+    sw.addEventListener("click", () => setColor(sw.dataset.color));
+  });
+
+  document.getElementById("customColor").addEventListener("input", (e) => {
+    setColor(e.target.value);
+  });
+
+  // 灵感底纹选择
+  document.getElementById("stencilSelect").addEventListener("change", (e) => {
+    config.stencil = e.target.value;
+    renderStencil();
+  });
+
+  function renderStencil() {
+    const w = stencilCanvas.parentElement.clientWidth;
+    const h = stencilCanvas.parentElement.clientHeight;
+    sCtx.clearRect(0, 0, w, h);
+
+    if (config.stencil === "none") return;
+
+    sCtx.save();
+    const isDark = config.theme !== "parchment";
+    sCtx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.45)" : "rgba(100, 60, 20, 0.35)";
+    sCtx.fillStyle = isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(100, 60, 20, 0.1)";
+    sCtx.lineWidth = 1;
+    sCtx.setLineDash([4, 6]);
+
+    const cx = w / 2;
+    const cy = h / 2;
+
+    if (config.stencil === "vitruvian") {
+      // 维特鲁威方圆与中轴十字
+      const r = Math.min(w, h) * 0.36;
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      sCtx.stroke();
+
+      const side = r * 1.6;
+      sCtx.strokeRect(cx - side / 2, cy - side / 2 + r * 0.15, side, side);
+
+      sCtx.beginPath();
+      sCtx.moveTo(cx, cy - r * 1.2);
+      sCtx.lineTo(cx, cy + r * 1.2);
+      sCtx.moveTo(cx - side * 0.7, cy);
+      sCtx.lineTo(cx + side * 0.7, cy);
+      sCtx.stroke();
+    } else if (config.stencil === "flying") {
+      // 达芬奇机械翼龙与齿轮骨架
+      const scale = Math.min(w, h) * 0.0035;
+      sCtx.beginPath();
+      // 机翼肋骨与桁架
+      for (let i = -4; i <= 4; i++) {
+        if (i === 0) continue;
+        sCtx.moveTo(cx, cy);
+        sCtx.quadraticCurveTo(cx + i * 50 * scale, cy - 80 * scale, cx + i * 110 * scale, cy - 30 * scale);
+      }
+      sCtx.stroke();
+
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, 35 * scale, 0, Math.PI * 2);
+      sCtx.arc(cx, cy, 70 * scale, 0, Math.PI * 2);
+      sCtx.stroke();
+    } else if (config.stencil === "mandala") {
+      // 神圣几何玫瑰线与多重同心圆
+      const maxR = Math.min(w, h) * 0.38;
+      for (let cr = 0.25; cr <= 1.0; cr += 0.25) {
+        sCtx.beginPath();
+        sCtx.arc(cx, cy, maxR * cr, 0, Math.PI * 2);
+        sCtx.stroke();
+      }
+      for (let a = 0; a < 8; a++) {
+        const ang = (a * Math.PI) / 4;
+        sCtx.beginPath();
+        sCtx.moveTo(cx, cy);
+        sCtx.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
+        sCtx.stroke();
+      }
+    } else if (config.stencil === "cat") {
+      // 猫咪剪影轮廓与天球骨架
+      const s = Math.min(w, h) * 0.0028;
+      sCtx.beginPath();
+      // 猫耳轮廓
+      sCtx.moveTo(cx - 70 * s, cy);
+      sCtx.lineTo(cx - 50 * s, cy - 90 * s);
+      sCtx.lineTo(cx - 15 * s, cy - 40 * s);
+      sCtx.lineTo(cx + 15 * s, cy - 40 * s);
+      sCtx.lineTo(cx + 50 * s, cy - 90 * s);
+      sCtx.lineTo(cx + 70 * s, cy);
+      sCtx.stroke();
+
+      // 猫脸与八方胡须
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, 65 * s, 0, Math.PI * 2);
+      sCtx.stroke();
+
+      // 星宿爪印
+      sCtx.beginPath();
+      sCtx.arc(cx, cy + 120 * s, 35 * s, 0, Math.PI * 2);
+      sCtx.arc(cx - 30 * s, cy + 70 * s, 14 * s, 0, Math.PI * 2);
+      sCtx.arc(cx, cy + 60 * s, 15 * s, 0, Math.PI * 2);
+      sCtx.arc(cx + 30 * s, cy + 70 * s, 14 * s, 0, Math.PI * 2);
+      sCtx.stroke();
+    }
+
+    sCtx.restore();
+  }
+
+  // 导出图片
+  document.getElementById("btnExport").addEventListener("click", () => {
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = sketchCanvas.width;
+    exportCanvas.height = sketchCanvas.height;
+    const eCtx = exportCanvas.getContext("2d");
+
+    const w = sketchCanvas.parentElement.clientWidth;
+    const h = sketchCanvas.parentElement.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    eCtx.scale(dpr, dpr);
+
+    // 填充对应材质底色
+    const bgColors = {
+      parchment: "#f7f3e8",
+      blueprint: "#0c1a2d",
+      blackboard: "#1a2228",
+      cyberpunk: "#080912"
+    };
+    eCtx.fillStyle = bgColors[config.theme] || "#f7f3e8";
+    eCtx.fillRect(0, 0, w, h);
+
+    // 绘制微弱纹理颗粒
+    eCtx.fillStyle = "rgba(0, 0, 0, 0.025)";
+    for (let i = 0; i < 400; i++) {
+      eCtx.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+    }
+
+    // 绘制底纹
+    eCtx.drawImage(stencilCanvas, 0, 0, w, h);
+
+    // 绘制手稿图形
+    eCtx.drawImage(sketchCanvas, 0, 0, w, h);
+
+    // 绘制防伪署名戳
+    eCtx.font = "bold 13px " + getComputedStyle(document.body).fontFamily;
+    eCtx.fillStyle = config.theme === "parchment" ? "#a04000" : "#00f0ff";
+    eCtx.fillText("🌈 Rainbow Cat's Harmony Studio · Lab 14", 24, h - 36);
+
+    eCtx.font = "11px monospace";
+    eCtx.fillStyle = config.theme === "parchment" ? "#856a54" : "#8a9ca8";
+    const dateStr = new Date().toISOString().slice(0, 10);
+    eCtx.fillText(`Engine: ${config.brush} | Symmetry: ${config.symmetry} | Date: ${dateStr}`, 24, h - 18);
+
+    // 触发下载
+    const link = document.createElement("a");
+    link.download = `Harmony_DaVinci_Sketch_${Date.now()}.png`;
+    link.href = exportCanvas.toDataURL("image/png");
+    link.click();
+
+    updateStats("作品已生成高清 PNG 导出下载完成！");
+  });
+
+  function updateStats(msg) {
+    document.getElementById("strokeStats").textContent = msg;
+  }
+
+  // 启动初始化
+  document.addEventListener("DOMContentLoaded", () => {
+    resizeCanvas();
+    updateStats("Harmony DaVinci 素描工坊已就绪 · 拖动光标即可挥洒达芬奇生成素描");
+  });
+</script>
+
+</body>
+</html>

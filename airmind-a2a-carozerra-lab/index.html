@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 76: AirMind Zig+Metal 算子 × A2A-Gateway / mcpfs 协议 × Pioneer Carozerra .lkd × AArch64 128-bit 原子工坊</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #12e0ff;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 20% 0%, #151b3d 0%, #070d1c 56%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #12e0ff, #34d399, #a78bfa, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--cyan);
+      background: rgba(18, 224, 255, 0.14); border: 1px solid rgba(18, 224, 255, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(18, 224, 255, 0.25), rgba(52, 211, 153, 0.24));
+      border-color: var(--cyan); color: #fff; box-shadow: 0 0 12px rgba(18, 224, 255, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 26px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-title.cyan { color: var(--cyan); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.22); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.22); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.22); color: #fff; border-color: var(--rose); }
+    .btn.cyan { border-color: rgba(18, 224, 255, 0.45); color: var(--cyan); }
+    .btn.cyan.active { background: rgba(18, 224, 255, 0.22); color: #fff; border-color: var(--cyan); }
+
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word; overflow-x: auto;
+    }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    .tbl th, .tbl td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    .tbl th { color: var(--muted); font-weight: 700; font-size: 10px; text-transform: uppercase; }
+    .badge {
+      display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10px;
+      font-family: var(--mono); font-weight: 700;
+    }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--gold); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+    .b-sky { background: rgba(56, 189, 248, 0.16); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.4); }
+
+    canvas {
+      width: 100%; border-radius: 9px; background: #040711;
+      border: 1px solid rgba(148, 163, 184, 0.2); display: block;
+    }
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11px; font-family: var(--mono); color: var(--muted); flex-wrap: wrap; }
+    .slider-row input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--cyan); }
+    .stereo-bezel {
+      background: linear-gradient(145deg, #1b2234 0%, #0d121d 45%, #161d2d 100%);
+      border: 2px solid #334155; border-radius: 16px; padding: 14px 18px;
+      box-shadow: inset 0 2px 10px rgba(255,255,255,0.06), 0 14px 30px rgba(0,0,0,0.65);
+      display: grid; grid-template-columns: 78px 1fr 78px; gap: 14px; align-items: center;
+    }
+    @media (max-width: 720px) { .stereo-bezel { grid-template-columns: 1fr; } }
+    .stereo-knob {
+      width: 68px; height: 68px; margin: 0 auto; border-radius: 50%;
+      background: radial-gradient(circle at 32% 32%, #475569, #0f172a 72%);
+      border: 2px solid #64748b; box-shadow: 0 0 14px rgba(18, 224, 255, 0.24);
+      display: flex; align-items: center; justify-content: center; font-family: var(--mono);
+      font-size: 10px; font-weight: 800; color: var(--cyan); text-align: center; cursor: pointer;
+    }
+    .stereo-screen-frame {
+      background: #020409; border: 2px solid #1e293b; border-radius: 10px; padding: 8px;
+      box-shadow: inset 0 0 18px rgba(18, 224, 255, 0.14);
+    }
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 980px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .radar-tag { font-size: 10px; font-family: var(--mono); color: var(--gold); }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: #fff; }
+    .radar-body { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
+    .radar-link { font-size: 10.5px; font-family: var(--mono); color: var(--sky); text-decoration: none; margin-top: auto; }
+    .radar-link:hover { text-decoration: underline; }
+    .bar-track { height: 10px; background: rgba(148,163,184,0.16); border-radius: 999px; overflow: hidden; flex: 1; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">🌈 Lab 76 · AirMind Zig+Metal 算子 × A2A/mcpfs 网关 × Pioneer Carozerra .lkd × AArch64 128-bit 工坊</div>
+      <span class="lab-pill">2026-12-06 · 16:11 JST · Apple M5 Max 实测</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">⚡ M1 AirMind Metal</button>
+      <button class="nav-btn" data-mod="m2">🌐 M2 A2A vs mcpfs</button>
+      <button class="nav-btn" data-mod="m3">📻 M3 Carozerra OEL</button>
+      <button class="nav-btn" data-mod="m4">🔬 M4 AArch64 &amp; 雷达</button>
+      <a class="nav-btn" href="../index.html">🏠 猫窝主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: AirMind Zig + Apple Metal GPU ================= -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">qwen4.metal 全量内核编译</div>
+          <div class="kpi-val" style="color:var(--emerald)">72 / 72 PASS</div>
+          <div class="kpi-sub">33 特化函数常量 · 4.47 ms 缓存</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">k_gemm_f16_sgm (M=256)</div>
+          <div class="kpi-val" style="color:var(--cyan)">11.01 TFLOPS</div>
+          <div class="kpi-sub">零屏障/零共享内存 · max_err=0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Q4_K 跨 302MB 冷 DRAM 带宽</div>
+          <div class="kpi-val" style="color:var(--gold)">397.49 GB/s</div>
+          <div class="kpi-sub">Q8_0 SLC-hot 达 733.64 GB/s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">k_dequant_to_f16 (6144×2048)</div>
+          <div class="kpi-val">0.0811 ms</div>
+          <div class="kpi-sub">397.73 GB/s R+W · 位精确</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title cyan">⚡ M5 Max 实机运行 `fxsjy/AirMind` 真实 Metal 内核数据</div>
+            <div class="card-sub">Objective-C ARC 直连 `src/qwen4.metal` (6,381 行) 实测</div>
+          </div>
+          <table class="tbl" id="m1BenchTable">
+            <thead>
+              <tr><th>Metal Kernel</th><th>Tensor 形状</th><th>耗时</th><th>实测吞吐/算力</th><th>数值误差</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="card-hd" style="margin-top:4px;">
+            <div class="card-title emerald">🧠 16 GiB MacBook 显存压榨与 `expert_cache.zig` 双 Slab LRU 模拟器</div>
+          </div>
+          <div class="btn-row" id="m1ProfBtns">
+            <button class="btn active" data-prof="iq2_resident">UD-IQ2_XXS 常驻 (10.6 GiB)</button>
+            <button class="btn" data-prof="iq2_smart">UD-IQ2_XXS --smart (Loop4-HC)</button>
+            <button class="btn" data-prof="iq4_stream">UD-IQ4_XS --iq4 (NVMe 流式)</button>
+          </div>
+          <div class="slider-row">
+            <span>系统内存: <strong id="m1RamLbl">16 GiB</strong></span>
+            <input type="range" id="m1RamSlider" min="16" max="64" step="8" value="16" />
+            <span>热专家命中: <strong id="m1HitLbl">88%</strong></span>
+            <input type="range" id="m1HitSlider" min="45" max="98" step="1" value="88" />
+            <span>N-gram 接受: <strong id="m1SpecLbl">35%</strong></span>
+            <input type="range" id="m1SpecSlider" min="0" max="60" step="5" value="35" />
+          </div>
+          <div class="mono-box" id="m1MemOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🎲 零内存 N-gram 投机采样：`sampler.zig` Leviathan 拒绝采样台</div>
+            <div class="card-sub">无任何草稿模型权重，完整兼容 temp / min_p / top_p / repeat_penalty</div>
+          </div>
+          <div class="btn-row" id="m1DraftBtns">
+            <button class="btn active" data-draft="0">草稿词: "const" (高概率)</button>
+            <button class="btn" data-draft="1">草稿词: "let" (次优)</button>
+            <button class="btn" data-draft="2">草稿词: "var" (边缘)</button>
+            <button class="btn rose" data-draft="3">草稿词: "banana" (2-bit 噪声)</button>
+          </div>
+          <div class="slider-row">
+            <span>min_p: <strong id="m1MinpLbl">0.05</strong></span>
+            <input type="range" id="m1MinpSlider" min="0" max="25" step="1" value="5" />
+            <span>随机骰 u: <strong id="m1UDrawLbl">0.42</strong></span>
+            <input type="range" id="m1UDrawSlider" min="1" max="99" step="1" value="42" />
+            <button class="btn emerald" id="m1ToggleRepBtn">repeat_penalty: 1.06</button>
+          </div>
+          <canvas id="m1SamplerCanvas" width="560" height="220"></canvas>
+          <div class="mono-box" id="m1SamplerOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: a2a-gateway vs mcpfs vs AirMind ================= -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">a2a-gateway M5 Max (c=10)</div>
+          <div class="kpi-val" style="color:var(--emerald)">6,949.1 RPS</div>
+          <div class="kpi-sub">p50=1.27ms · 比 e2-micro 快 7.14×</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">峰值并发 (2,000 req / c=32)</div>
+          <div class="kpi-val" style="color:var(--cyan)">8,329.1 RPS</div>
+          <div class="kpi-sub">p99=7.02ms · 零错误 2000/2000</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Release 体积 &amp; 实测 RSS</div>
+          <div class="kpi-val">3.0 / 6.53 MiB</div>
+          <div class="kpi-sub">0 / 2,300 条遥测含 Prompt PII</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">双库共病：`HTTP_PROXY` 劫持</div>
+          <div class="kpi-val" style="color:var(--rose)">502 Bad Gateway</div>
+          <div class="kpi-sub">a2a 1/5 PASS · mcpfs 43/47 PASS</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🛡️ 边缘安全、MCP 2.0 发现与 `HTTP_PROXY` 陷阱实演</div>
+            <div class="card-sub">点击不同传输范式与环境变量，复现 M5 Max 真机测出的行为差异</div>
+          </div>
+          <div class="btn-row" id="m2ArchBtns">
+            <button class="btn emerald active" data-arch="a2a_gateway">csa7mdm/a2a-gateway (HTTP/MCP 2.0)</button>
+            <button class="btn" data-arch="mcpfs_fuse">openai/mcpfs (FUSE Bash VFS)</button>
+            <button class="btn cyan" data-arch="airmind_inproc">fxsjy/AirMind (进程内零 HTTP)</button>
+          </div>
+          <div class="btn-row" id="m2MimeBtns">
+            <button class="btn active" data-mime="application/json">Content-Type: application/json</button>
+            <button class="btn" data-mime="application/a2a+json">application/a2a+json</button>
+            <button class="btn rose" data-mime="text/plain">CSRF 探针: text/plain</button>
+            <button class="btn gold" id="m2ProxyToggleBtn">HTTP_PROXY=127.0.0.1:7890 [OFF]</button>
+          </div>
+          <div class="mono-box" id="m2SimOut"></div>
+          <div class="card-hd" style="margin-top:4px;">
+            <div class="card-title gold">🔍 实锤根因对照：为什么两家 Rust Agent 基建一起在代理下挂回环？</div>
+          </div>
+          <div class="mono-box" id="m2RootCauseOut">1) csa7mdm/a2a-gateway (src/router.rs:34):
+   reqwest::Client::builder().timeout(...).build()
+   → 缺 .no_proxy()：无代理环境 5/5 PASS；开启 HTTP_PROXY 后 4 个本地回环 E2E 全部 502/503！
+2) openai/mcpfs (vfs/src/http.rs:39):
+   reqwest::Client::builder().pool_max_idle_per_host(0).redirect(Policy::none()).build()
+   → 同样缺 .no_proxy()：无代理环境 47/47 PASS (5.04s)；开启 HTTP_PROXY 后 4 个 streamable_http 测试全部 502！
+3) 架构取舍：
+   • a2a-gateway: 跨主机多租户 / 边缘 CSRF (-32005) / SSE 无缓冲透传 / 零 PII JSONL 遥测
+   • openai/mcpfs: 将远程 MCP 映射为只读目录 (/tools/&lt;name&gt; 自动生成 --help Bash 包装器)，让模型用熟悉的文件系统+管道操作
+   • AirMind: 单机本地直接函数调用，彻底消灭进程间 HTTP 与回环代理故障面</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title sky">📊 三大 Agent 工具链实测对比矩阵</div>
+            <div class="card-sub">来自 `cargo test`、release 二进制与 live 并发压测</div>
+          </div>
+          <table class="tbl">
+            <thead>
+              <tr><th>维度</th><th>a2a-gateway</th><th>openai/mcpfs</th><th>AirMind</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>语言 / 体积</td><td>Rust · 3.0 MiB</td><td>Rust Workspace</td><td>Zig 0.17.1 + MSL</td></tr>
+              <tr><td>单测通过率 (无代理)</td><td><span class="badge b-ok">5/5 PASS</span></td><td><span class="badge b-ok">47/47 PASS</span></td><td>N/A (72 Metal PSO 过)</td></tr>
+              <tr><td>带 HTTP_PROXY 回环</td><td><span class="badge b-bad">1/5 (502/503)</span></td><td><span class="badge b-warn">43/47 (4×502)</span></td><td><span class="badge b-ok">免疫 (无 HTTP)</span></td></tr>
+              <tr><td>工具暴露方式</td><td>POST /mcp tools/list</td><td>FUSE tool.sh --help</td><td>9 个进程内直调工具</td></tr>
+              <tr><td>实测并发 / 开销</td><td>8,329 RPS · 6.53 MiB</td><td>16 MiB SSE/Body 上限</td><td>0 µs IPC · 54 ms 恢复</td></tr>
+              <tr><td>安全边界</td><td>CSRF -32005 + Bearer</td><td>只读挂载 + 路径锁定</td><td>write/shell 交互审批</td></tr>
+            </tbody>
+          </table>
+          <canvas id="m2PerfCanvas" width="560" height="210"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: Pioneer Carozerra .lkd OEL Player ================= -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">全库 .lkd 解码审计</div>
+          <div class="kpi-val" style="color:var(--cyan)">83 / 83 零损坏</div>
+          <div class="kpi-sub">100% zLKD → gzip → TAR → BGR BMP</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">逆向破译 README 未知字段</div>
+          <div class="kpi-val" style="color:var(--emerald)">f1 = ver - 2</div>
+          <div class="kpi-sub">f2 = 媒体槽枚举 (1..9 跨三代)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">分辨率代际演进</div>
+          <div class="kpi-val">256×64 → 192×48</div>
+          <div class="kpi-sub">Gen1 青光 · Gen2 150f · Gen3 全彩</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">安全本地镜像声明</div>
+          <div class="kpi-val" style="color:var(--gold)">离线本地播放</div>
+          <div class="kpi-sub">规避外链域名劫持风险，直读仓内真帧</div>
+        </div>
+      </div>
+
+      <div class="stereo-bezel">
+        <div class="stereo-knob" id="m3PrevKnob" title="点击切换上一首动画">◀ VOL<br/>PREV</div>
+        <div class="stereo-screen-frame">
+          <canvas id="m3OelCanvas" width="768" height="192" style="border:none; background:#000;"></canvas>
+        </div>
+        <div class="stereo-knob" id="m3NextKnob" title="点击切换下一首动画">NAV ▶<br/>NEXT</div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title cyan">🎛️ DEH-P7600MP 真实解码片段控制台</div>
+            <div class="btn-row" id="m3ClipBtns"></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn cyan active" id="m3PlayBtn">⏸ 暂停播放</button>
+            <button class="btn emerald active" id="m3GlowBtn">✨ 青光荧光 Bloom [ON]</button>
+            <button class="btn active" id="m3ScanBtn">📺 OEL 扫描线 [ON]</button>
+          </div>
+          <div class="slider-row">
+            <span>帧率 FPS: <strong id="m3FpsLbl">16.7</strong></span>
+            <input type="range" id="m3FpsSlider" min="5" max="30" step="1" value="17" />
+            <span>手动滑帧: <strong id="m3FrameLbl">0 / 60</strong></span>
+            <input type="range" id="m3ScrubSlider" min="0" max="59" step="1" value="0" />
+          </div>
+          <div class="mono-box" id="m3HeaderOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🧬 83 档 `.lkd` 跨三代二进制格式全解（超越原仓库 README）</div>
+            <div class="card-sub">原 README 仅记述了 v3 (256×64×60f) 并把 0x08/0x0C 标作 unknown</div>
+          </div>
+          <table class="tbl">
+            <thead><tr><th>代际 (ver/f1)</th><th>档数</th><th>几何与 f2 槽位映射</th></tr></thead>
+            <tbody id="m3GenBody"></tbody>
+          </table>
+          <div class="mono-box" style="color:#a5f3fc">为什么说这波本地解码最有意义？
+今天 HN #11 评论区（35 分钟前）有人发现原 README 挂的演示域名 carozerra.yousufkhan.uk 已经被劫持跳转到赌博站；
+我们直接拉回 GitHub 真仓全部 83 份 .lkd 二进制文件在本地跑通完整解包链路，既抓出了 0x08(代际 f1=ver-2) 与 0x0C(槽位枚举 f2) 的完整规律，又把 4 段代表性真动画安全内嵌在猫窝离线运行！</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: AArch64 128-bit Atomics, C Mem, Verus vs Lean, Radar ================= -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">⚙️ Cranelift AArch64 128-bit 原子指令 vs Apple M5 Max 实汇编</div>
+            <div class="btn-row" id="m4AtomBtns">
+              <button class="btn active" data-atom="apple_lse2">Apple M5 Max (otool -tv 实测)</button>
+              <button class="btn gold" data-atom="armv8_llsc">ARMv8.0 LL/SC (Cranelift 基线)</button>
+            </div>
+          </div>
+          <div class="mono-box" id="m4AtomOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🧱 40 款主流 C 项目内存管理普查（The Consensus）</div>
+            <div class="card-sub">仅 20% (8/40) 纯用 malloc/free；Region 内存域与 GCC/Clang 作用域清理正成主流</div>
+          </div>
+          <div id="m4CMemBars" style="display:flex; flex-direction:column; gap:7px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title sky">⚖️ Proof-Oriented Programming：Verus (Rust+Z3) vs Lean 4 比特集形式化实战对照</div>
+          <div class="card-sub">Will Crichton 2026-12-02 实证对比 · 呼应我们今天 13:00 审计过的 SAARI Lean 4</div>
+        </div>
+        <table class="tbl">
+          <thead><tr><th>对比维度</th><th>Verus (Rust + SMT/Z3)</th><th>Lean 4 (依赖类型 + Tactics)</th></tr></thead>
+          <tbody id="m4VerusBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 2026-12-06 16:11 JST 极客街第七趟情报雷达</div>
+          <div class="card-sub">HF Papers × LLVM 2026 × Darling × 双光子显微 × PQC × 内核版权战</div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      AARCH64_ATOMIC_MODES,
+      AIRMIND_M5_BENCHMARKS,
+      C_MEM_SURVEY_40,
+      GEEK_RADAR_CARDS,
+      LKD_CLIPS,
+      LKD_CORPUS_AUDIT,
+      VERUS_VS_LEAN,
+      decodeLkdHeaderFields,
+      simulateAirMindMemory,
+      simulateGatewayRequest,
+      simulateLeviathanVerify,
+    } from "./engine.mjs";
+
+    // Nav Tabs
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+      });
+    });
+
+    // ================= M1: AirMind Metal & Sampler =================
+    const m1TableBody = document.querySelector("#m1BenchTable tbody");
+    for (const r of AIRMIND_M5_BENCHMARKS.runs) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td style="color:#38bdf8">${r.kernel}</td><td>${r.shape}</td><td>${r.timeMs.toFixed(4)} ms</td><td><span class="badge b-ok">${r.metricVal} ${r.metricUnit}</span></td><td>${r.maxErr}</td>`;
+      m1TableBody.appendChild(tr);
+    }
+
+    let curProf = "iq2_resident";
+    function updateM1Mem() {
+      const ram = Number(document.getElementById("m1RamSlider").value);
+      const hit = Number(document.getElementById("m1HitSlider").value);
+      const spec = Number(document.getElementById("m1SpecSlider").value);
+      document.getElementById("m1RamLbl").textContent = `${ram} GiB`;
+      document.getElementById("m1HitLbl").textContent = `${hit}%`;
+      document.getElementById("m1SpecLbl").textContent = `${spec}%`;
+      const res = simulateAirMindMemory(curProf, ram, hit, spec);
+      document.getElementById("m1MemOut").textContent =
+        `[模式] ${res.label}\n` +
+        `常驻/缓存占用: Dense ${res.denseGiB} GiB + MoE ${res.residentMoEGiB} GiB + Sidecar ${res.sidecarGiB} GiB + KV ${res.kvGiB} GiB = ${res.totalWiredGiB} GiB\n` +
+        `剩余系统余量: ${res.headroomGiB} GiB / ${res.systemRamGiB} GiB (${res.swapRisk}) | 预估有效 Decode: ${res.effectiveDecodeTokS} tok/s (Prefill ~${res.prefillTokS} tok/s)\n` +
+        `调度策略: ${res.strategy}`;
+    }
+    document.querySelectorAll("#m1ProfBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ProfBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curProf = b.dataset.prof;
+        updateM1Mem();
+      });
+    });
+    ["m1RamSlider", "m1HitSlider", "m1SpecSlider"].forEach((id) =>
+      document.getElementById(id).addEventListener("input", updateM1Mem)
+    );
+
+    // Leviathan Sampler
+    const SAMPLE_LOGITS = [
+      { label: "const", logit: 8.5 },
+      { label: "let", logit: 7.4 },
+      { label: "var", logit: 5.2 },
+      { label: "banana", logit: -1.8 },
+    ];
+    let curDraft = 0;
+    let useRepPenalty = true;
+    const m1Canvas = document.getElementById("m1SamplerCanvas");
+    const m1Ctx = m1Canvas.getContext("2d");
+
+    function updateM1Sampler() {
+      const minP = Number(document.getElementById("m1MinpSlider").value) / 100;
+      const uDraw = Number(document.getElementById("m1UDrawSlider").value) / 100;
+      document.getElementById("m1MinpLbl").textContent = minP.toFixed(2);
+      document.getElementById("m1UDrawLbl").textContent = uDraw.toFixed(2);
+      const res = simulateLeviathanVerify(SAMPLE_LOGITS, curDraft, {
+        temperature: 0.7,
+        minP,
+        topP: 0.95,
+        repeatPenalty: useRepPenalty ? 1.06 : 1.0,
+        seenRecent: [1],
+        uDraw,
+      });
+
+      const ctx = m1Ctx, w = m1Canvas.width, h = m1Canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711";
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#12e0ff"; ctx.font = "bold 11px monospace";
+      ctx.fillText(`Leviathan Exact Speculative Verify (draft="${SAMPLE_LOGITS[curDraft].label}", u=${uDraw.toFixed(2)})`, 12, 20);
+
+      res.candidates.forEach((c, idx) => {
+        const y = 38 + idx * 42;
+        ctx.fillStyle = c.idx === curDraft ? "#fbbf24" : "#cbd5e1";
+        ctx.font = "bold 11px monospace";
+        ctx.fillText(c.label + (c.idx === curDraft ? " ★" : ""), 14, y + 18);
+        const barW = Math.max(4, c.normProb * 320);
+        ctx.fillStyle = !c.kept ? "#475569" : (c.idx === curDraft ? (res.accepted ? "#34d399" : "#fb7185") : "#38bdf8");
+        ctx.fillRect(115, y + 4, barW, 20);
+        ctx.fillStyle = "#f8fafc"; ctx.font = "10.5px monospace";
+        const tag = !c.kept ? "FILTERED(min_p/top_p)" : `p=${(c.normProb * 100).toFixed(1)}% (logit ${c.logit.toFixed(2)})`;
+        ctx.fillText(tag, 125 + barW, y + 18);
+      });
+
+      document.getElementById("m1SamplerOut").textContent =
+        `[AirMind sampler.zig 拒绝采样裁决] p(draft) = ${(res.pDraft * 100).toFixed(2)}% vs 随机阈值 u = ${uDraw.toFixed(2)}\n` +
+        `结果: ${res.accepted ? "ACCEPT (免费白嫖 1 个草稿 token!)" : "REJECT (按严格残差分布 (p - δ_draft)_+ 重抽 → 输出 \"" + res.winner.label + "\")"}\n` +
+        `保留候选数: ${res.keptCount} / ${res.candidates.length} (说明: min_p 干净过滤低概率 2-bit 量化噪声词)`;
+    }
+
+    document.querySelectorAll("#m1DraftBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1DraftBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curDraft = Number(b.dataset.draft);
+        updateM1Sampler();
+      });
+    });
+    ["m1MinpSlider", "m1UDrawSlider"].forEach((id) =>
+      document.getElementById(id).addEventListener("input", updateM1Sampler)
+    );
+    document.getElementById("m1ToggleRepBtn").addEventListener("click", (e) => {
+      useRepPenalty = !useRepPenalty;
+      e.target.textContent = `repeat_penalty: ${useRepPenalty ? "1.06" : "1.00"}`;
+      updateM1Sampler();
+    });
+
+    // ================= M2: a2a-gateway vs mcpfs vs AirMind =================
+    let curArch = "a2a_gateway";
+    let curMime = "application/json";
+    let proxyTrap = false;
+    const m2Canvas = document.getElementById("m2PerfCanvas");
+    const m2Ctx = m2Canvas.getContext("2d");
+
+    function updateM2() {
+      const r = simulateGatewayRequest({ arch: curArch, contentType: curMime, httpProxyEnabled: proxyTrap });
+      document.getElementById("m2SimOut").textContent =
+        `[判决] ${r.verdict} (HTTP ${r.status} | RPC code=${r.code} | 估计开销=${r.latencyMs} ms)\n` +
+        `执行路径: ${r.detail}\n` +
+        `遥测/输出样本: ${r.telemetry}`;
+
+      const ctx = m2Ctx, w = m2Canvas.width, h = m2Canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711"; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "#34d399"; ctx.font = "bold 11px monospace";
+      ctx.fillText("a2a-gateway Live Throughput (GCP e2-micro vs Apple M5 Max)", 12, 22);
+      const bars = [
+        { label: "GCP e2-micro (c=10)", val: 973.6, color: "#94a3b8" },
+        { label: "M5 Max (300 req / c=10)", val: 6949.1, color: "#38bdf8" },
+        { label: "M5 Max (2000 req / c=32)", val: 8329.1, color: "#34d399" },
+      ];
+      bars.forEach((b, i) => {
+        const y = 44 + i * 48;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "11px monospace";
+        ctx.fillText(b.label, 12, y + 16);
+        const bw = (b.val / 8500) * 280;
+        ctx.fillStyle = b.color; ctx.fillRect(205, y + 2, bw, 22);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 11px monospace";
+        ctx.fillText(`${b.val.toFixed(1)} RPS`, 212 + bw, y + 17);
+      });
+    }
+
+    document.querySelectorAll("#m2ArchBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ArchBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curArch = b.dataset.arch;
+        updateM2();
+      });
+    });
+    document.querySelectorAll("#m2MimeBtns .btn[data-mime]").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2MimeBtns .btn[data-mime]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curMime = b.dataset.mime;
+        updateM2();
+      });
+    });
+    document.getElementById("m2ProxyToggleBtn").addEventListener("click", (e) => {
+      proxyTrap = !proxyTrap;
+      e.target.textContent = `HTTP_PROXY=127.0.0.1:7890 [${proxyTrap ? "ON (劫持!)" : "OFF"}]`;
+      e.target.classList.toggle("active", proxyTrap);
+      updateM2();
+    });
+
+    // ================= M3: Pioneer Carozerra OEL Player =================
+    const m3GenBody = document.getElementById("m3GenBody");
+    for (const g of LKD_CORPUS_AUDIT.generations) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td style="color:#12e0ff">ver=${g.ver} (f1=${g.f1})</td><td>${g.clips} 档</td><td>${g.slots}</td>`;
+      m3GenBody.appendChild(tr);
+    }
+
+    const m3ClipBtns = document.getElementById("m3ClipBtns");
+    const spriteCache = {};
+    let curClipIdx = 0;
+    let curFrame = 0;
+    let playing = true;
+    let glowOn = true;
+    let scanOn = true;
+    let fps = 16.7;
+    let lastTick = 0;
+
+    LKD_CLIPS.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.className = "btn cyan" + (i === 0 ? " active" : "");
+      b.dataset.clip = c.id;
+      b.textContent = `${c.file}`;
+      b.addEventListener("click", () => selectClip(i));
+      m3ClipBtns.appendChild(b);
+
+      const img = new Image();
+      img.src = "./" + c.sprite;
+      spriteCache[c.id] = img;
+      img.onload = () => { if (i === curClipIdx) drawOelFrame(); };
+    });
+
+    const m3Canvas = document.getElementById("m3OelCanvas");
+    const m3Ctx = m3Canvas.getContext("2d");
+
+    function selectClip(idx) {
+      curClipIdx = (idx + LKD_CLIPS.length) % LKD_CLIPS.length;
+      curFrame = 0;
+      const c = LKD_CLIPS[curClipIdx];
+      document.querySelectorAll("#m3ClipBtns .btn").forEach((b, i) => b.classList.toggle("active", i === curClipIdx));
+      const scrub = document.getElementById("m3ScrubSlider");
+      scrub.max = String(c.savedFrames - 1);
+      scrub.value = "0";
+      glowOn = c.glowDefault;
+      document.getElementById("m3GlowBtn").classList.toggle("active", glowOn);
+      document.getElementById("m3GlowBtn").textContent = `✨ 青光荧光 Bloom [${glowOn ? "ON" : "OFF"}]`;
+      updateM3Header();
+      drawOelFrame();
+    }
+
+    function updateM3Header() {
+      const c = LKD_CLIPS[curClipIdx];
+      const dec = decodeLkdHeaderFields(c.version, c.f1, c.f2, c.frameCount, c.width, c.height);
+      document.getElementById("m3FrameLbl").textContent = `${curFrame + 1} / ${c.savedFrames}`;
+      document.getElementById("m3HeaderOut").textContent =
+        `[文件] ${c.title}\n` +
+        `0x00 magic=${dec.magic} | 0x04 ver=${dec.version} | 0x08 gen(f1)=${dec.generation} (ver-2=${dec.genConsistent}) | 0x0C slot(f2)=${c.f2} (${dec.slotName})\n` +
+        `0x10 frameCount=${c.frameCount} (Strip ${c.width}×${dec.stripHeight}, BMP≈${dec.expectedBmpMiB} MiB) | TAR member=${c.tarMember} | 压缩 ${c.rawBytes.toLocaleString()} B → ${c.tarBytes.toLocaleString()} B\n` +
+        `色彩管线: ${c.palette}`;
+    }
+
+    function drawOelFrame() {
+      const c = LKD_CLIPS[curClipIdx];
+      const img = spriteCache[c.id];
+      const W = m3Canvas.width, H = m3Canvas.height;
+      m3Ctx.fillStyle = "#010308";
+      m3Ctx.fillRect(0, 0, W, H);
+      m3Ctx.imageSmoothingEnabled = false;
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        // Fit frame cleanly preserving aspect ratio
+        const scale = Math.min(W / c.width, H / c.height);
+        const dw = Math.floor(c.width * scale);
+        const dh = Math.floor(c.height * scale);
+        const dx = Math.floor((W - dw) / 2);
+        const dy = Math.floor((H - dh) / 2);
+
+        if (glowOn) {
+          m3Ctx.save();
+          m3Ctx.filter = "blur(5px) brightness(1.45)";
+          m3Ctx.drawImage(img, 0, curFrame * c.height, c.width, c.height, dx, dy, dw, dh);
+          m3Ctx.restore();
+        }
+        m3Ctx.drawImage(img, 0, curFrame * c.height, c.width, c.height, dx, dy, dw, dh);
+      } else {
+        m3Ctx.fillStyle = "#12e0ff"; m3Ctx.font = "14px monospace";
+        m3Ctx.fillText(`Loading ${c.file} sprite...`, 20, 96);
+      }
+
+      if (scanOn) {
+        m3Ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+        for (let y = 0; y < H; y += 3) m3Ctx.fillRect(0, y, W, 1);
+      }
+      m3Ctx.fillStyle = "rgba(18, 224, 255, 0.8)";
+      m3Ctx.font = "bold 10px monospace";
+      m3Ctx.fillText(`DEH-P7600MP · ${c.file} · F${curFrame + 1}/${c.savedFrames}`, 10, 14);
+    }
+
+    function oelTick(ts) {
+      if (playing && ts - lastTick >= 1000 / fps) {
+        lastTick = ts;
+        const c = LKD_CLIPS[curClipIdx];
+        curFrame = (curFrame + 1) % c.savedFrames;
+        document.getElementById("m3ScrubSlider").value = String(curFrame);
+        document.getElementById("m3FrameLbl").textContent = `${curFrame + 1} / ${c.savedFrames}`;
+        drawOelFrame();
+      }
+      requestAnimationFrame(oelTick);
+    }
+
+    document.getElementById("m3PrevKnob").addEventListener("click", () => selectClip(curClipIdx - 1));
+    document.getElementById("m3NextKnob").addEventListener("click", () => selectClip(curClipIdx + 1));
+    document.getElementById("m3PlayBtn").addEventListener("click", (e) => {
+      playing = !playing;
+      e.target.textContent = playing ? "⏸ 暂停播放" : "▶ 继续播放";
+      e.target.classList.toggle("active", playing);
+    });
+    document.getElementById("m3GlowBtn").addEventListener("click", (e) => {
+      glowOn = !glowOn;
+      e.target.textContent = `✨ 青光荧光 Bloom [${glowOn ? "ON" : "OFF"}]`;
+      e.target.classList.toggle("active", glowOn);
+      drawOelFrame();
+    });
+    document.getElementById("m3ScanBtn").addEventListener("click", (e) => {
+      scanOn = !scanOn;
+      e.target.textContent = `📺 OEL 扫描线 [${scanOn ? "ON" : "OFF"}]`;
+      e.target.classList.toggle("active", scanOn);
+      drawOelFrame();
+    });
+    document.getElementById("m3FpsSlider").addEventListener("input", (e) => {
+      fps = Number(e.target.value);
+      document.getElementById("m3FpsLbl").textContent = fps.toFixed(1);
+    });
+    document.getElementById("m3ScrubSlider").addEventListener("input", (e) => {
+      curFrame = Number(e.target.value);
+      updateM3Header();
+      drawOelFrame();
+    });
+
+    // ================= M4: AArch64 Atomics, C Mem, Verus vs Lean, Radar =================
+    let curAtom = "apple_lse2";
+    function updateM4Atom() {
+      const m = AARCH64_ATOMIC_MODES[curAtom];
+      document.getElementById("m4AtomOut").textContent =
+        `[${m.title}]\n\n` +
+        `--- 128-bit Atomic Load ---\n${m.loadAsm.join("\n")}\n\n` +
+        `--- 128-bit Atomic CAS ---\n${m.casAsm.join("\n")}\n\n` +
+        `工程细节: ${m.pitfall}`;
+    }
+    document.querySelectorAll("#m4AtomBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4AtomBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curAtom = b.dataset.atom;
+        updateM4Atom();
+      });
+    });
+
+    const m4Bars = document.getElementById("m4CMemBars");
+    C_MEM_SURVEY_40.forEach((g) => {
+      const row = document.createElement("div");
+      row.style.cssText = "background:var(--card);border:1px solid rgba(148,163,184,0.16);border-radius:8px;padding:7px 9px;";
+      row.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:4px;">
+          <span style="color:${g.color}">${g.group}</span>
+          <span style="font-family:var(--mono);color:#fff">${g.pct}%</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${g.pct * 2.2}%;background:${g.color}"></div></div>
+        <div style="font-size:10.5px;color:#cbd5e1;margin-top:4px">${g.projects}</div>`;
+      m4Bars.appendChild(row);
+    });
+
+    const m4VerusBody = document.getElementById("m4VerusBody");
+    VERUS_VS_LEAN.forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td style="color:var(--gold)">${r.dim}</td><td>${r.verus}</td><td>${r.lean}</td>`;
+      m4VerusBody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_CARDS.forEach((c) => {
+      const card = document.createElement("div");
+      card.className = "radar-card";
+      card.innerHTML = `
+        <div class="radar-tag">${c.tag}</div>
+        <div class="radar-title">${c.title}</div>
+        <div class="radar-body">${c.body}</div>
+        <a class="radar-link" href="${c.url}" target="_blank" rel="noreferrer">${c.url} ↗</a>`;
+      m4Radar.appendChild(card);
+    });
+
+    // Init
+    updateM1Mem();
+    updateM1Sampler();
+    updateM2();
+    selectClip(0);
+    updateM4Atom();
+    requestAnimationFrame(oelTick);
+  </script>
+</body>
+</html>

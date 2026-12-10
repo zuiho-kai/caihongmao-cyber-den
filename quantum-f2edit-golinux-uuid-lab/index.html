@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 99 · PQC量子块期 &amp; LatchMap × F2Edit MPS &amp; Metal着色器 × Go-Linux/Plasmite/Colibri × Py3.14 UUIDv7 &amp; 09:00雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--purple); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 99 · 量子ECC区块攻击 &amp; LatchMap × F2Edit/CASE &amp; Metal着色器 × Go-Linux/Plasmite/Colibri × Py3.14 UUIDv7</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · 量子ECC与后量子锁</button>
+      <button class="nav-btn" data-mod="m2">M2 · F2Edit &amp; Metal着色</button>
+      <button class="nav-btn" data-mod="m3">M3 · Go-Linux/Plasmite/Colibri</button>
+      <button class="nav-btn" data-mod="m4">M4 · UUIDv7/0-day &amp; 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- MODULE 1 -->
+    <section class="mod-panel active" id="panel-m1">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">arXiv:2612.13694 BTC 攻破率</div>
+          <div class="kpi-val">61.47% → 96.56%</div>
+          <div class="kpi-sub">13 纠缠机 / 37 经典联网仅 21s</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Go 1.27 ML-KEM-1024 vs P-384</div>
+          <div class="kpi-val">546.2 vs 1,520.7 µs</div>
+          <div class="kpi-sub">M5 Max arm64 快 NSA 临时曲线 2.78×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">LatchMap Clang 编译后实测</div>
+          <div class="kpi-val">1,459 / 1,466 PASS</div>
+          <div class="kpi-sub">92/95 文件 · 7 fail 属 macOS 差异/超时</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">PureQoin (TVK/1→TVK/2)</div>
+          <div class="kpi-val">10 → 988 TPS</div>
+          <div class="kpi-sub">ML-DSA + SLH-DSA 双签 p95 1.46s</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">arXiv:2612.13694 分布式 Shor 攻击 × 区块链出块时间窗模拟</div>
+              <div class="panel-sub">Khattar/Ekerå/Babbush/Gidney (Dec 8, 2026) · 选定机群模式与链上目标</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1FleetBtns"></div>
+          <div class="btn-row" id="m1ChainBtns"></div>
+          <canvas id="m1Canvas" width="760" height="250"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">Go 1.27 原生测量与 NSA vs 欧系防线 + LatchMap 捉虫</div>
+            <span class="badge b-info">Zig PQC × Soghoian × LatchMap</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>方案 / 算法</th><th>M5 Max 实测耗时</th><th>公钥 / 产物字节与评价</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+          <div class="mono-out" id="m1Note"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 2 -->
+    <section class="mod-panel" id="panel-m2">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">F2Edit (2612.13358) MPS</div>
+          <div class="kpi-val">5/5 · k=20 2.50×</div>
+          <div class="kpi-sub">抓 attention.py:24 漏 MPS Flash 核</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">CASE (2612.06757) 梯度密度</div>
+          <div class="kpi-val">13.8% → 99.4%</div>
+          <div class="kpi-sub">有效样本 7.20× · 抓 grader 写死 python</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Metal 40核 Shader Math (4.19M px)</div>
+          <div class="kpi-val">1.015–1.428 ms</div>
+          <div class="kpi-sub">L0–L6 3,596.5 MPix/s · 5b误差×8.18</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Sample&amp;Fuse (2612.13496)</div>
+          <div class="kpi-val">0 行源码</div>
+          <div class="kpi-sub">README pending legal approval</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max Metal 40 核 GPU 与 PyTorch 2.15 MPS 实测对决</div>
+              <div class="panel-sub">切换 F2Edit 长流注意力扩展 / 10 Levels of Shader Math Metal 内核 / CASE 边界选择</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="f2edit">F2Edit S=768</button>
+              <button class="btn" data-mode="shader">Metal Shader 10级</button>
+              <button class="btn" data-mode="case">CASE GRPO 边界</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m2ChunkBtns"></div>
+          <canvas id="m2Canvas" width="760" height="250"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">Apple M5 Max 4.19M Pixel Shader &amp; 论文代码审查清单</div>
+            <span class="badge b-warn">真机 Metal + MPS 核实</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 层级</th><th>M5 Max 实测指标</th><th>关键偏差与真伪结论</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 3 -->
+    <section class="mod-panel" id="panel-m3">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">goccy/go-linux arm64</div>
+          <div class="kpi-val">120/120 · JIT 5.20×</div>
+          <div class="kpi-sub">sha256 5.20× · awk 反慢 2.96×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">sandover/plasmite 2.0.2</div>
+          <div class="kpi-val">459.8k msg/s</div>
+          <div class="kpi-sub">flush 降 36.3× · 抓 main.rs:312 TTY 虫</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">JustVugg/colibri &amp; nostromo</div>
+          <div class="kpi-val">546/546 vs 编译失败</div>
+          <div class="kpi-sub">Metal MoE 全绿 vs nostromo Pdeathsig</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">rtk-ai/rtk 0.49.0 (Rust)</div>
+          <div class="kpi-val">5,098 PASS / 1 FAIL</div>
+          <div class="kpi-sub">同属 is_terminal() ANSI 击碎 PTY 测试</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Go-Linux arm64 JIT vs 解释器 × Plasmite mmap Ring 竞争实测</div>
+              <div class="panel-sub">在同一台 Apple M5 Max 验证跨语言隔离与无锁/文件锁 IPC 边界</div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="golinux">go-linux JIT 对决</button>
+              <button class="btn" data-mode="plasmite">Plasmite IPC 吞吐</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m3ItemBtns"></div>
+          <canvas id="m3Canvas" width="760" height="250"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">五大原生仓库构建实录与缺陷对照</div>
+            <span class="badge b-ok">Colibri Metal + Go-Linux JIT</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>仓库</th><th>M5 Max 构建结果</th><th>捕获关键细节 / 真实缺陷</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 4 -->
+    <section class="mod-panel" id="panel-m4">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Python 3.14.8 uuid.uuid7()</div>
+          <div class="kpi-val">仅 32 Random Bits</div>
+          <div class="kpi-sub">11/11 同毫秒严格 +1 · 扫光炸 $1,718</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cisco ESA 0-day (在野)</div>
+          <div class="kpi-val">CVE-2026-131530</div>
+          <div class="kpi-sub">无绕过方案 · CWE-95 root + SSH 横移</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Microsoft Dec 补丁日</div>
+          <div class="kpi-val">1,326 漏洞 · OWA 0-day</div>
+          <div class="kpi-sub">105 Critical · APIM 9.8 · iisbleed</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Backblaze B2 Pixel 复现</div>
+          <div class="kpi-val">281 B Exfil URL</div>
+          <div class="kpi-sub">gzip+b64url ata-file-details-name</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Python 3.14 UUIDv7 比特分布 &amp; 今日安全四警切面演练</div>
+              <div class="panel-sub">真实 Python 3.14.8 运行 42-bit 单调计数器剖析 + Cisco/MS/Backblaze 验证</div>
+            </div>
+            <div class="btn-row" id="m4ScenarioBtns"></div>
+          </div>
+          <canvas id="m4Canvas" width="760" height="250"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">Python 3.14.8 同毫秒 uuid7() 实抓样本与隐患核对</div>
+            <span class="badge b-bad">42b Counter + 32b Tail</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>字段 / 安全点</th><th>实测观察值</th><th>攻击面影响</th></tr>
+            </thead>
+            <tbody id="m4Table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">2026-12-10 周四早 09:00 极客街六连雷达 (HN / Lobsters / UK AISI / GH Trending)</div>
+          <span class="panel-sub">全站统一实抓取证 · 点击链接直达源页</span>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      QUANTUM_PQC_DATA,
+      evalQuantumCrypto,
+      evalPqcLock,
+      HF_METAL_DATA,
+      evalF2EditChunk,
+      evalShaderLevel,
+      SYS_ENGINES_DATA,
+      evalGoLinuxWorkload,
+      evalPlasmiteMode,
+      SEC_PROBE_DATA,
+      evalSecIncident,
+      GEEK_RADAR_0900,
+    } from "./engine.mjs";
+
+    // Nav switching
+    document.querySelectorAll(".top-right .nav-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".top-right .nav-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        const m = b.dataset.mod;
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `panel-${m}`));
+      });
+    });
+
+    // -------- M1 --------
+    let m1Fleet = "cloned_13", m1Chain = "btc", m1Scheme = "mlkem1024";
+    const m1FBox = document.getElementById("m1FleetBtns");
+    QUANTUM_PQC_DATA.fleetModes.forEach((f, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (f.id === m1Fleet ? " active" : "");
+      btn.dataset.fleet = f.id;
+      btn.textContent = f.label;
+      btn.addEventListener("click", () => {
+        m1FBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m1Fleet = f.id;
+        renderM1();
+      });
+      m1FBox.appendChild(btn);
+    });
+
+    const m1CBox = document.getElementById("m1ChainBtns");
+    QUANTUM_PQC_DATA.chains.forEach((c) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (c.id === m1Chain ? " active" : "");
+      btn.dataset.chain = c.id;
+      btn.textContent = c.name;
+      btn.addEventListener("click", () => {
+        m1CBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m1Chain = c.id;
+        renderM1();
+      });
+      m1CBox.appendChild(btn);
+    });
+
+    const m1Tbody = document.getElementById("m1Table");
+    QUANTUM_PQC_DATA.goPqcBench.forEach((g) => {
+      const tr = document.createElement("tr");
+      const cls = g.id.startsWith("mlkem") ? "b-ok" : g.id === "p384" ? "b-warn" : "b-info";
+      tr.innerHTML = `<td>${g.label}</td><td><span class="badge ${cls}">${g.us} µs</span></td><td>PK ${g.pubB}B / Art ${g.artB}B<br>${g.tag}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function renderM1() {
+      const ev = evalQuantumCrypto({ fleetId: m1Fleet, chainId: m1Chain });
+      const lk = evalPqcLock({ schemeId: m1Scheme });
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`arXiv:2612.13694 · ${ev.fleetLabel} (${ev.postKeyS}s) 对各大加密货币/协议攻击成功率`, 16, 22);
+
+      QUANTUM_PQC_DATA.chains.forEach((c, i) => {
+        const res = evalQuantumCrypto({ fleetId: m1Fleet, chainId: c.id });
+        const pri = evalQuantumCrypto({ fleetId: "prior_1", chainId: c.id });
+        const y = 44 + i * 32;
+        ctx.fillStyle = c.id === m1Chain ? "#fff" : "#cbd5e1";
+        ctx.fillText(c.name.slice(0, 26), 16, y + 14);
+        ctx.fillStyle = "rgba(148,163,184,0.14)";
+        ctx.fillRect(225, y + 2, 325, 14);
+        // Prior baseline tick
+        ctx.fillStyle = "rgba(56, 189, 248, 0.5)";
+        ctx.fillRect(225, y + 2, (pri.probPct / 100) * 325, 6);
+        // Selected fleet bar
+        ctx.fillStyle = res.probPct > 50 ? "#fb7185" : res.probPct > 5 ? "#fbbf24" : "#34d399";
+        ctx.fillRect(225, y + 9, Math.max(res.probPct > 0 ? 4 : 0, (res.probPct / 100) * 325), 7);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${res.probPct}% (原 ${pri.probPct}%)`, 562, y + 14);
+      });
+
+      document.getElementById("m1Out").textContent =
+        `[选中情景] ${ev.detail}\n` +
+        `[参数校验] m=256, w=16, 1 WPA=1.40e6 Toffolis (~21s) | BTC 慢速 100× (2,100s) 仍得 exp(-2100/600)=3.02% (>3%)\n` +
+        `[Go 1.27 对照] ML-KEM-1024 (${lk.us} µs) 比 NSA 临时 P-384 (1,520.71 µs) 快 ${lk.vsP384Speedup}×；Zig 自 2024-09 默认 X25519MLKEM768`;
+      document.getElementById("m1Note").textContent =
+        `[LatchMap 实编译] 原仓库 pin Node 26.14 + zig 0.15.2，无 zig 时 24 CLI 文件全报 exit 3 (file-io)。\n` +
+        `用 Apple Clang 编译 darwin-files.c 为 darwin-files.node 后跑通 92/95 文件 (1,459/1,466 PASS)；7 处 fail 属 macOS /dev/null->devfs、无 /proc 及 5s 超时。\n` +
+        `Supabase ES256 切止实测: 7 账号仅 2 个可直登、5 个失效 (2 可恢复/4 无/1 未知)。`;
+    }
+
+    // -------- M2 --------
+    let m2Mode = "f2edit", m2Chunk = 20, m2Shader = "l9_fog";
+    const m2CBox = document.getElementById("m2ChunkBtns");
+    function buildM2Controls() {
+      m2CBox.innerHTML = "";
+      if (m2Mode === "f2edit") {
+        HF_METAL_DATA.f2edit.longS768.forEach((r) => {
+          const btn = document.createElement("button");
+          btn.className = "btn" + (r.k === m2Chunk ? " active" : "");
+          btn.dataset.chunk = String(r.k);
+          btn.textContent = `chunk k=${r.k} (${r.offlineKeys} keys)`;
+          btn.addEventListener("click", () => { m2Chunk = r.k; buildM2Controls(); renderM2(); });
+          m2CBox.appendChild(btn);
+        });
+      } else if (m2Mode === "shader") {
+        HF_METAL_DATA.shaderMetalM5Max.levels.forEach((lv) => {
+          const btn = document.createElement("button");
+          btn.className = "btn" + (lv.id === m2Shader ? " active" : "");
+          btn.dataset.lv = lv.id;
+          btn.textContent = lv.label;
+          btn.addEventListener("click", () => { m2Shader = lv.id; buildM2Controls(); renderM2(); });
+          m2CBox.appendChild(btn);
+        });
+      } else {
+        const span = document.createElement("span");
+        span.className = "badge b-info";
+        span.textContent = "CASE 能力边界 1,000 题 × G=8 MPS 对比 (13.8% -> 99.4% 非零梯度)";
+        m2CBox.appendChild(span);
+      }
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        buildM2Controls();
+        renderM2();
+      });
+    });
+
+    const m2Rows = [
+      ["F2Edit MPS (S=768, k=20)", "15% 编辑 10.08 ms (2.50×)", "100% 步 41.08 ms 反慢于 offline 25.16 ms，因 attention.py:24 只判断 q.is_cuda"],
+      ["F2Edit 单测 & max_pool3d", "5/5 PASS · MPS OK", "select_rows max_pool3d 在 torch 2.15 MPS 直接跑通 (active=14.58%, err=3.87e-7)"],
+      ["Metal Shader L0–L6", "1.166 ms / 4.19M px", "Apple M5 Max 40 核 GPU 吞吐 3,596.53 MPix/s"],
+      ["Metal Shader L7–L9", "5b err 8.18× · Fog 1.015 ms", "2×2 单边差分误差 0.1231 (中心差分 0.0406)；64 步雾仅慢 1.07×"],
+      ["CASE (2612.06757)", "有效批次 7.20×", "grader.py:108 / reward_code.py:27 默认 'python' 在无软链机器静默判 0.0"],
+      ["Sample&Fuse (2612.13496)", "仅 11 行 README", "Code release is pending legal approval (真机无可运行代码)"],
+    ];
+    const m2Tbody = document.getElementById("m2Table");
+    m2Rows.forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td><span class="badge b-info">${b}</span></td><td>${c}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function renderM2() {
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m2Mode === "f2edit") {
+        const ev = evalF2EditChunk({ chunkK: m2Chunk });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`F2Edit (PyTorch 2.15 MPS, S=768) 离线 SDPA vs 100% 朴素窗口 vs 15% Edit-Region [k=${ev.k}]`, 16, 22);
+        HF_METAL_DATA.f2edit.longS768.forEach((r, idx) => {
+          const y = 44 + idx * 48;
+          ctx.fillStyle = r.k === m2Chunk ? "#fff" : "#94a3b8";
+          ctx.fillText(`k=${r.k} (${r.winKeys} vs ${r.offlineKeys})`, 16, y + 12);
+          const scale = 175 / 45.0;
+          ctx.fillStyle = "#fb7185"; ctx.fillRect(220, y, r.fullMs * scale, 10);
+          ctx.fillStyle = "#94a3b8"; ctx.fillRect(220, y + 12, r.offlineMs * scale, 10);
+          ctx.fillStyle = "#34d399"; ctx.fillRect(220, y + 24, r.edit15Ms * scale, 10);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`100% ${r.fullMs} · Off ${r.offlineMs} · 15% ${r.edit15Ms}ms (${r.speedup15}×)`, 406, y + 20);
+        });
+        document.getElementById("m2Out").textContent =
+          `[chunk k=${ev.k}] KV 窗压缩 ${ev.kvReductionRatio}× (${ev.offlineKeys} -> ${ev.winKeys})\n` +
+          `[真实延迟] Offline SDPA=${ev.offlineMs}ms | F2Edit Steps 1-2 (100%)=${ev.fullMs}ms (${ev.speedup100}×) | Steps 3-4 (15%)=${ev.edit15Ms}ms (${ev.speedup15}×)\n` +
+          `[源码诊断] ${HF_METAL_DATA.f2edit.bug}`;
+      } else if (m2Mode === "shader") {
+        const lv = evalShaderLevel({ levelId: m2Shader });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`Apple M5 Max (40 GPU核) 4,194,304 像素 《10 Levels of Shader Math》实测`, 16, 22);
+        HF_METAL_DATA.shaderMetalM5Max.levels.forEach((x, idx) => {
+          const y = 48 + idx * 46;
+          ctx.fillStyle = x.id === m2Shader ? "#fff" : "#cbd5e1";
+          ctx.fillText(x.label, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(220, y + 2, 220, 14);
+          ctx.fillStyle = x.id === "l9_fog" ? "#34d399" : "#38bdf8";
+          ctx.fillRect(220, y + 2, (x.ms / 1.6) * 220, 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${x.ms} ms · ${x.metric}`, 450, y + 14);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前层次] ${lv.label} | 耗时=${lv.ms} ms (2048×2048 = 4.19M px)\n` +
+          `[核心数字] ${lv.metric}\n` +
+          `[实测解析] ${lv.errNote}`;
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("CASE (arXiv:2612.06757) GRPO 优势坍缩 vs 能力边界筛选 (N=1000, G=8, MPS)", 16, 22);
+        const bars = [
+          { label: "纯 GRPO (40%已会+45%全错+15%边界)", pct: 13.8, col: "#fb7185" },
+          { label: "CASE (0<p<1 + 错题定向出题 p~0.5)", pct: 99.4, col: "#34d399" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 60 + i * 54;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.label, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(310, y + 2, 300, 18);
+          ctx.fillStyle = b.col; ctx.fillRect(310, y + 2, (b.pct / 100) * 300, 18);
+          ctx.fillStyle = "#fff"; ctx.fillText(`${b.pct}% 有效梯度`, 620, y + 16);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText("实测 Bug: grader.py:108 default 'python' -> 0.0 分 (传 sys.executable -> 1.0 分)", 16, 200);
+        document.getElementById("m2Out").textContent =
+          `[GRPO 梯度存活率] 13.8% -> 99.4% (7.20×)\n` +
+          `[静默判零风险] grader.py:108 与 reward_code.py:27 写死 'python' 命令导致无软链 venv 直接返回 0.0 分\n` +
+          `[Sample&Fuse 核实] 2612.13496 仓库当前仅 11 行 README.md，无可执行代码`;
+      }
+    }
+
+    // -------- M3 --------
+    let m3Mode = "golinux", m3Item = "sha256", m3Plasmite = "fast_w1";
+    const m3IBox = document.getElementById("m3ItemBtns");
+    function buildM3Controls() {
+      m3IBox.innerHTML = "";
+      if (m3Mode === "golinux") {
+        SYS_ENGINES_DATA.goLinux.benchPairs.forEach((w) => {
+          const btn = document.createElement("button");
+          btn.className = "btn" + (w.id === m3Item ? " active" : "");
+          btn.dataset.w = w.id;
+          btn.textContent = w.id;
+          btn.addEventListener("click", () => { m3Item = w.id; buildM3Controls(); renderM3(); });
+          m3IBox.appendChild(btn);
+        });
+      } else {
+        SYS_ENGINES_DATA.plasmite.modes.forEach((m) => {
+          const btn = document.createElement("button");
+          btn.className = "btn" + (m.id === m3Plasmite ? " active" : "");
+          btn.dataset.m = m.id;
+          btn.textContent = m.id;
+          btn.addEventListener("click", () => { m3Plasmite = m.id; buildM3Controls(); renderM3(); });
+          m3IBox.appendChild(btn);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        buildM3Controls();
+        renderM3();
+      });
+    });
+
+    const m3Rows = [
+      ["goccy/go-linux", "120/120 + JIT 8/8 PASS", "纯 Go 跑 arm64 Linux + verify.go 边界证明 JIT (244/1756 变异体放行/拒)；awk JIT 反慢 2.96×"],
+      ["sandover/plasmite 2.0", "lib 242/242 · bin 144/145", "单写手 459.8k msg/s，flush 跌至 12.7k；main.rs:312 在 PTY 必败 (Human vs Json)"],
+      ["JustVugg/colibri", "546/546 Metal PASS (0 FAIL)", "原生编通 -DCOLI_METAL -mcpu=native；MoE/LoRA/FP8/DeltaNet 全绿"],
+      ["JustVugg/nostromo", "macOS 编译失败", "process.go:29 写死 Linux 专属 Pdeathsig 致 darwin/arm64 无法编译"],
+      ["rtk-ai/rtk 0.49.0", "5,098 PASS / 1 FAIL / 8 SKIP", "与 plasmite 同病：gain.rs:1387 PTY ANSI 绿粗重置码击碎 gain.rs:2288 断言"],
+    ];
+    const m3Tbody = document.getElementById("m3Table");
+    m3Rows.forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      const cls = b.includes("FAIL") || b.includes("失败") ? "b-warn" : "b-ok";
+      tr.innerHTML = `<td>${a}</td><td><span class="badge ${cls}">${b}</span></td><td>${c}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function renderM3() {
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m3Mode === "golinux") {
+        const w = evalGoLinuxWorkload({ workloadId: m3Item });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`goccy/go-linux (Apple M5 Max arm64) 解释器 vs 边界证明原生 JIT [${w.id}]`, 16, 22);
+        SYS_ENGINES_DATA.goLinux.benchPairs.forEach((p, idx) => {
+          const y = 44 + idx * 33;
+          ctx.fillStyle = p.id === m3Item ? "#fff" : "#cbd5e1";
+          ctx.fillText(p.label, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(235, y + 2, 235, 14);
+          const barW = Math.min(235, (p.speedup / 5.5) * 235);
+          ctx.fillStyle = p.speedup >= 1.5 ? "#34d399" : p.speedup < 0.9 ? "#fb7185" : "#fbbf24";
+          ctx.fillRect(235, y + 2, Math.max(6, barW), 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${p.speedup}× (${p.interpMs} -> ${p.jitMs} ms)`, 482, y + 14);
+        });
+        document.getElementById("m3Out").textContent =
+          `[负载] ${w.label} (${w.source}) | 加速=${w.speedup}× (${w.interpMs}ms -> ${w.jitMs}ms)\n` +
+          `[安全证明] verify.go 强制每步循环扣减 x22 预算，csel 锁死 x20 越界访问为 0 (1756/2000 变异 WASM 被拒)\n` +
+          `[注意] awk 10万次动态字串拼接因 JIT 冷编译阈值与分配反退化 2.96×`;
+      } else {
+        const m = evalPlasmiteMode({ modeId: m3Plasmite });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`sandover/plasmite 2.0.2 mmap 环池 Release 实测 (${m.label})`, 16, 22);
+        SYS_ENGINES_DATA.plasmite.modes.forEach((x, idx) => {
+          const y = 40 + idx * 25;
+          ctx.fillStyle = x.id === m3Plasmite ? "#fff" : "#cbd5e1";
+          ctx.fillText(x.label, 16, y + 13);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(240, y + 1, 290, 13);
+          const bw = Math.max(4, Math.log10(x.msgsPerSec) / 5.8 * 290);
+          ctx.fillStyle = x.id.startsWith("flush") ? "#fbbf24" : "#38bdf8";
+          ctx.fillRect(240, y + 1, bw, 13);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${x.msgsPerSec.toLocaleString()} msg/s`, 542, y + 13);
+        });
+        document.getElementById("m3Out").textContent =
+          `[实测场景] ${m.label} -> ${m.msgsPerSec.toLocaleString()} msg/s (${m.msPerMsg} ms/msg) | ${m.note}\n` +
+          `[PTY 自检 Bug] ${SYS_ENGINES_DATA.plasmite.ttyBug}\n` +
+          `[对比 RTK] ${SYS_ENGINES_DATA.rtkBug.detail}`;
+      }
+    }
+
+    // -------- M4 --------
+    let m4Incident = "py314_uuid7";
+    const m4SBox = document.getElementById("m4ScenarioBtns");
+    SEC_PROBE_DATA.incidents.forEach((inc, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.inc = inc.id;
+      btn.textContent = inc.label;
+      btn.addEventListener("click", () => {
+        m4SBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m4Incident = inc.id;
+        renderM4();
+      });
+      m4SBox.appendChild(btn);
+    });
+
+    const m4Rows = [
+      ["Python 3.14.8 样本 1", "01a25d51-789c-7313-b53b-b52257d900f2", "42b 计数器 0c4f53bb522 | 32b 尾部 57d900f2"],
+      ["Python 3.14.8 样本 2", "01a25d51-789c-7313-b53b-b52392d105f3", "同毫秒严格 +1 -> 523 | 仅剩 2^32 (4.29B) 未知空间"],
+      ["S3 爆破耗时与账单", "5,500 GET/s -> 216.92 小时", "按 $0.0004/1k GET 折算炸出 $1,717.99 受害者账单"],
+      ["Backblaze Pixel 复现", "281 B px.ads.linkedin.com", "gzip+base64url JSON 外传 ata-file-details-name"],
+      ["Cisco ESA 0-day", "CVE-2026-131530 (CWE-95)", "无绕过在野 root RCE，必须升至 >=3.13.3-118 并重建集群"],
+    ];
+    const m4Tbody = document.getElementById("m4Table");
+    m4Rows.forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td>${b}</td><td>${c}</td>`;
+      m4Tbody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_0900.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML = `
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.detail}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始出处 →</a>
+      `;
+      m4Radar.appendChild(div);
+    });
+
+    function renderM4() {
+      const ev = evalSecIncident({ incId: m4Incident });
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("Python 3.14 uuid.uuid7() 128-bit 结构切片 (AlexSci IDOR 实测)", 16, 22);
+      const segs = [
+        { name: "unix_ts_ms (48b)", w: 205, col: "#38bdf8", desc: "可从元数据/批次泄漏" },
+        { name: "ver+hi(16b)", w: 105, col: "#a78bfa", desc: "4b v7 + 12b 递增" },
+        { name: "monotonic_42 (30b)", w: 195, col: "#fbbf24", desc: "同 ms 连续严格 +1" },
+        { name: "rand_tail (32b)", w: 190, col: "#fb7185", desc: "仅余 4.29B ($1,718 S3)" },
+      ];
+      let x = 16;
+      segs.forEach((s) => {
+        ctx.fillStyle = s.col;
+        ctx.fillRect(x, 42, s.w, 34);
+        ctx.fillStyle = "#0b0e14";
+        ctx.fillText(s.name, x + 6, 63);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(s.desc, x, 92);
+        x += s.w + 8;
+      });
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`当前焦点安全事件 [${ev.label}] · 严重度: ${ev.severity}`, 16, 132);
+      ctx.fillStyle = ev.severity === "CRITICAL" ? "#fb7185" : ev.severity === "HIGH" ? "#fbbf24" : "#38bdf8";
+      ctx.fillRect(16, 146, 720, 4);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(`核心机制: ${ev.impact}`, 16, 174);
+      ctx.fillText(`边界后果: ${ev.costOrRisk}`, 16, 200);
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`M5 Max 复核结论: ${ev.detail}`, 16, 228);
+
+      document.getElementById("m4Out").textContent =
+        `[事件] ${ev.label} (${ev.severity})\n` +
+        `[危害] ${ev.impact}\n` +
+        `[后果] ${ev.costOrRisk}\n` +
+        `[实测] ${ev.detail}`;
+    }
+
+    buildM2Controls();
+    buildM3Controls();
+    renderM1();
+    renderM2();
+    renderM3();
+    renderM4();
+  </script>
+</body>
+</html>

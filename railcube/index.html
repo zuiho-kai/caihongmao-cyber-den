@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 30: 🪢🚂 Rail Cube & Knot Topology Lab · 3D 立方轨积木与 141 亿枚举拓扑实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent-blue: #38bdf8;
+      --accent-cobalt: #2563eb;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 48%, #0f172a 0%, #070b15 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    canvas#mainCanvas.grabbing { cursor: grabbing; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c9d9f0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.78);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.42), rgba(249, 115, 22, 0.34));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.6); color: var(--accent-mint); }
+    .hud-chip.err { border-color: rgba(251, 113, 133, 0.72); color: var(--accent-rose); }
+    .hud-chip.warn { border-color: rgba(251, 146, 60, 0.72); color: var(--accent-amber); }
+
+    .canvas-legend {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(8, 13, 26, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: #cbd5e1;
+      backdrop-filter: blur(6px);
+    }
+    .leg-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.08fr 1.04fr 1.16fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(6, 10, 20, 0.98);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 38, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.2px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+    .reg-v.ok { color: var(--accent-mint); }
+    .reg-v.err { color: var(--accent-rose); }
+    .reg-v.warn { color: var(--accent-amber); }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 2.5px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.17);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.2);
+      border-color: rgba(251, 113, 133, 0.72);
+      color: #ffe4e6;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 146, 60, 0.2);
+      border-color: rgba(251, 146, 60, 0.68);
+      color: #ffedd5;
+    }
+    .guard-badge { font-weight: 800; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d7e5f8;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+    }
+    .insight-copy strong { color: var(--accent-blue); }
+    .insight-copy em { color: var(--accent-amber); font-style: normal; font-weight: 700; }
+
+    .sidebar {
+      width: 318px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      padding: 11px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 3px; }
+
+    .sb-head {
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .sb-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f0f9ff, #38bdf8, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.24;
+    }
+    .sb-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.36;
+      margin-top: 3px;
+    }
+
+    .panel-box {
+      background: rgba(15, 23, 46, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .panel-title {
+      font-size: 10.8px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-title span.mono {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      color: var(--accent-gold);
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .seg-group.cols3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-group.cols4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-group.cols6 { grid-template-columns: repeat(6, 1fr); }
+
+    .seg-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #c2d4ed;
+      border-radius: 7px;
+      padding: 5px 5px;
+      font-size: 10.2px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover:not(:disabled) {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #fff;
+    }
+    .seg-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .seg-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.36), rgba(56, 189, 248, 0.26));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+    }
+    .seg-btn.mint.active, .seg-btn.mint:hover:not(:disabled) {
+      border-color: var(--accent-mint);
+      color: #ecfdf5;
+    }
+    .seg-btn.amber.active, .seg-btn.amber:hover:not(:disabled) {
+      border-color: var(--accent-amber);
+      color: #fff7ed;
+    }
+    .seg-btn.violet.active, .seg-btn.violet:hover:not(:disabled) {
+      border-color: var(--accent-violet);
+      color: #f5f3ff;
+    }
+
+    .preset-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.03);
+      color: #cfe0f5;
+      font-size: 10.2px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: left;
+    }
+    .preset-item:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.09);
+    }
+    .preset-item.active {
+      border-color: var(--accent-blue);
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.28), rgba(167, 139, 250, 0.22));
+      color: #fff;
+    }
+    .preset-badge {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.35);
+      color: var(--accent-gold);
+      flex-shrink: 0;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .slider-label strong { color: #f8fafc; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    textarea.route-input {
+      width: 100%;
+      height: 46px;
+      resize: none;
+      background: rgba(5, 8, 18, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 7px;
+      padding: 5px 7px;
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.8px;
+      line-height: 1.35;
+      user-select: text;
+    }
+    textarea.route-input:focus {
+      outline: none;
+      border-color: var(--accent-blue);
+    }
+
+    .piece-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 5px 4px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.13s ease;
+    }
+    .piece-btn:hover:not(:disabled) {
+      border-color: var(--accent-blue);
+      transform: translateY(-1px);
+    }
+    .piece-btn.bad { border-color: rgba(251, 113, 133, 0.55); opacity: 0.55; }
+    .piece-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+    .piece-btn .ch { font-family: var(--font-mono); font-size: 13px; font-weight: 900; }
+    .piece-btn .nm { font-size: 9px; color: var(--text-muted); }
+    .piece-btn .ct { font-family: var(--font-mono); font-size: 9px; color: var(--accent-gold); }
+
+    .ori-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 3px;
+    }
+    .ori-cell {
+      height: 14px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      font-size: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.35);
+    }
+    .ori-cell.lit {
+      background: rgba(52, 211, 153, 0.28);
+      border-color: rgba(52, 211, 153, 0.72);
+      color: #a7f3d0;
+      font-weight: 800;
+    }
+    .ori-cell.cur {
+      background: rgba(251, 191, 36, 0.42);
+      border-color: var(--accent-gold);
+      color: #ffffff;
+    }
+
+    .mini-note {
+      font-size: 9.8px;
+      line-height: 1.38;
+      color: var(--text-muted);
+    }
+    .mini-note strong { color: #e2e8f0; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 猫窝主页</a>
+          <button class="pill-btn active" data-mode="m1">M1 3D 爬墙列车</button>
+          <button class="pill-btn" data-mode="m2">M2 SE(3) 搭轨机</button>
+          <button class="pill-btn" data-mode="m3">M3 亚历山大结</button>
+          <button class="pill-btn" data-mode="m4">M4 141亿与奇偶</button>
+        </div>
+        <div class="top-right">
+          <div id="hudScore" class="hud-chip ok">47 分 · 三叶结 ✓</div>
+          <div id="hudBox" class="hud-chip">9×7×6 · 15/24向</div>
+          <button id="soundBtn" class="pill-btn">🔇 音效</button>
+        </div>
+      </div>
+
+      <canvas id="mainCanvas"></canvas>
+
+      <div id="canvasLegend" class="canvas-legend">
+        <span class="leg-item"><span class="leg-dot" style="background:#38bdf8"></span>S 直轨(14)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#34d399"></span>L 左弯(4)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#fb923c"></span>R 右弯(4)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#a78bfa"></span>I 内爬(8)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#fbbf24"></span>O 外折(4)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#fb7185"></span>X 十字桥(×2)</span>
+      </div>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📊 实时结构遥测 · Prolog Score</span>
+          <span id="stripScoreTag" class="tag">32+15-9-1+10 = 47</span>
+        </div>
+        <div class="reg-grid">
+          <div class="reg-row"><span class="reg-k">近距贴轨 CloseCalls</span><span id="regClose" class="reg-v ok">32 (+32)</span></div>
+          <div class="reg-row"><span class="reg-k">车体姿态 Orientations</span><span id="regOri" class="reg-v ok">15 / 24 (+15)</span></div>
+          <div class="reg-row"><span class="reg-k">包围盒 / 连串重复</span><span id="regBoxRep" class="reg-v warn">9×7×6 (-9) · 重复 1 (-1)</span></div>
+          <div class="reg-row"><span class="reg-k">亚历山大多项式 Δ(t)</span><span id="regPoly" class="reg-v ok">t - 1 + t⁻¹ (|Δ(-1)|=3)</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🚦 约束与拓扑灯 · Verification</span>
+          <span id="stripStatusTag" class="tag">36 / 36 块</span>
+        </div>
+        <div class="guard-grid">
+          <div id="lampClosed" class="guard-lamp ok"><span>首尾闭环</span><span class="guard-badge">✓</span></div>
+          <div id="lampCollision" class="guard-lamp ok"><span>积木零碰撞</span><span class="guard-badge">✓</span></div>
+          <div id="lampKnot" class="guard-lamp ok"><span>非平凡纽结</span><span class="guard-badge">+10</span></div>
+          <div id="lampParity" class="guard-lamp ok"><span>X跨桥分辨率</span><span class="guard-badge">-1下穿</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="insightTitle">💡 为什么爬墙立体轨能打出 47 分三叶结？</span>
+          <span class="tag" id="insightTag">chen.cat/prolog</span>
+        </div>
+        <div id="insightCopy" class="insight-copy">
+          将 35 块积木（含 1 块被穿越两次的 <strong>X 十字桥</strong>）在三维 24 姿态下拼成闭合回路：<strong>Byakuren</strong> 用 Scryer Prolog 枚举与分支定界把原博 42 分刷新到 <em>47 分</em>（9×7×6 三叶结），并跨 6,251 个任务算出全空间共有 <em>14,137,062,002</em> 种规范形态。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="sb-eyebrow">LAB 30 · CHEN.CAT PROLOG × SE(3) TOPOLOGY</div>
+      <div class="sb-title">🪢 3D 立方轨积木与 141 亿枚举拓扑实验室</div>
+      <div class="sb-sub">严格复现 rail-cube2.pl / knot.pl / canonicalise.pl 运动学、净空碰撞、Bareiss 亚历山大矩阵与双环奇偶证明。</div>
+    </div>
+
+    <!-- Preset box (visible across M1/M3/M4, quick in M2) -->
+    <div class="panel-box" id="presetPanel">
+      <div class="panel-title">
+        <span>🏁 真实验证轨道库</span>
+        <span class="mono" id="presetCountTag">6 条全绿</span>
+      </div>
+      <div id="presetList" style="display:flex; flex-direction:column; gap:4px;"></div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div class="panel-box" id="panelM1">
+      <div class="panel-title">
+        <span>🚂 3D 爬墙列车与视图层</span>
+        <span class="mono" id="m1StepTag">36 / 36</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="toggleBlocks">🧱 积木体素</button>
+        <button class="seg-btn" id="toggleClearance">🛡️ 净空包络</button>
+        <button class="seg-btn active" id="toggleClose">⚡ 贴轨近距弧</button>
+        <button class="seg-btn active" id="toggleBBox">📦 包围盒</button>
+      </div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active mint" id="btnPlayTrain">⏸ 暂停列车</button>
+        <button class="seg-btn" id="btnAutoOrbit">🔄 自转视角</button>
+        <button class="seg-btn" id="btnResetCam">🎯 复位镜头</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>拼装进度截断</span><strong id="lblStepLimit">36 / 36 块</strong></div>
+        <input type="range" id="rngStepLimit" min="1" max="36" value="36">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>列车行驶速度</span><strong id="lblTrainSpeed">1.0×</strong></div>
+        <input type="range" id="rngTrainSpeed" min="0.2" max="3.0" step="0.2" value="1.0">
+      </div>
+      <div id="m1CurPieceNote" class="mini-note">当前列车经过：<strong>#1 X · 十字桥</strong>｜Floor=[0,0,-1] Heading=[1,0,0]</div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div class="panel-box hidden" id="panelM2">
+      <div class="panel-title">
+        <span>🛠️ SE(3) 姿态机与手工搭轨</span>
+        <span class="mono" id="m2RemTag">余 0</span>
+      </div>
+      <textarea id="routeInput" class="route-input" spellcheck="false"></textarea>
+      <div class="seg-group cols3">
+        <button class="seg-btn mint" id="btnApplyRoute">▶ 解析轨道</button>
+        <button class="seg-btn" id="btnUndoPiece">⌫ 退一格</button>
+        <button class="seg-btn amber" id="btnResetX">🧹 仅留 X</button>
+      </div>
+      <div class="seg-group cols6" id="piecePalette"></div>
+      <div class="seg-group cols2">
+        <button class="seg-btn violet" id="btnAutoFinish">✨ 尾表补全闭环</button>
+        <button class="seg-btn" id="btnCanonicalise">🔄 转 Canonical</button>
+      </div>
+      <div class="panel-title" style="margin-top:2px;">
+        <span>🧭 24 姿态魔方打卡矩阵 (6底面×4朝向)</span>
+        <span class="mono" id="m2OriCount">15 / 24</span>
+      </div>
+      <div class="ori-grid" id="oriMatrix"></div>
+      <div id="m2StatusNote" class="mini-note">悬停零件可预览下一格落点（绿=安全，红=碰撞）。</div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div class="panel-box hidden" id="panelM3">
+      <div class="panel-title">
+        <span>🪢 亚历山大多项式 & X 路口极性</span>
+        <span class="mono" id="m3CrossTag">5 交叉</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn" id="btnResPlus">⬆️ X=+1 后行上跨</button>
+        <button class="seg-btn active violet" id="btnResMinus">⬇️ X=-1 后行下穿</button>
+      </div>
+      <div class="mini-note" id="m3FlipNote">
+        在物理平面交叉块 <strong>X</strong> 处将第 2 次通行抬高或压低 ε：<strong>Byakuren 47</strong> 在 +1 时仅得平凡结（丢 10 分），在 -1 时立刻锁成三叶结！
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>Prolog 投影视图槽 (12 组)</span><strong id="lblProjView">Best (自动最少交叉)</strong></div>
+        <input type="range" id="rngProjView" min="0" max="12" value="0">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>手摇投影方位角 θ</span><strong id="lblProjAngle">自动</strong></div>
+        <input type="range" id="rngProjAngle" min="0" max="360" value="0">
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="toggleCrossIds">🏷️ 交叉编号与符号</button>
+        <button class="seg-btn" id="btnAutoBestView">🎯 锁最少交叉视角</button>
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div class="panel-box hidden" id="panelM4">
+      <div class="panel-title">
+        <span>🏛️ 141 亿枚举与偶直轨不对称证明</span>
+        <span class="mono">6,251 Jobs</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="m4ViewSplit">🔀 双环解剖 X·L1·X·L2</button>
+        <button class="seg-btn" id="m4ViewAtlas">🧱 6大零件局部图谱</button>
+      </div>
+      <div class="panel-title" style="margin-top:2px;">
+        <span>📐 零件选型检查 (局部 Δ 与净空)</span>
+        <span class="mono" id="m4PieceTag">I · 内折爬墙</span>
+      </div>
+      <div class="seg-group cols6" id="m4PieceBtns"></div>
+      <div class="mini-note" id="m4ProofNote">
+        <strong>为什么 14,137,062,002 × 72 绝无对称折叠？</strong><br>
+        1) 每块积木的位移和 |Δx|+|Δy|+|Δz| 全是<strong>奇数</strong>（翻转 3D 棋盘格黑白）；<br>
+        2) 从 X(+X) 垂直回到 X(+Y) 需旋转 90°（手性八面体群 <strong>奇置换</strong>），故每半环必含<strong>奇数个弯道</strong>；<br>
+        3) 偶数总步长 = 1(X) + 奇数弯 + <strong>偶数个 S 直轨</strong>；而总共 14 根 S 平分给两半是 <strong>7（奇数！）</strong>，绝不可能对称！
+      </div>
+    </div>
+  </aside>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. EXACT PROLOG KINEMATICS, INVENTORY, CLOSE CALLS & ALEXANDER POLYNOMIAL
+    // =========================================================================
+    const PIECES = {
+      S: { name: "直轨", color: "#38bdf8", d: [1, 0, 0], lf: [0, 0, -1], lh: [1, 0, 0], mat: [[0,0,0]], tr: [[0,0,1]] },
+      X: { name: "十字桥", color: "#fb7185", d: [1, 0, 0], lf: [0, 0, -1], lh: [1, 0, 0], mat: [[0,0,0]], tr: [[0,0,1]] },
+      L: { name: "左平弯", color: "#34d399", d: [1, 2, 0], lf: [0, 0, -1], lh: [0, 1, 0], mat: [[0,0,0],[1,0,0],[0,1,0],[1,1,0]], tr: [[0,0,1],[1,0,1],[0,1,1],[1,1,1]] },
+      R: { name: "右平弯", color: "#fb923c", d: [1,-2, 0], lf: [0, 0, -1], lh: [0,-1, 0], mat: [[0,0,0],[1,0,0],[0,-1,0],[1,-1,0]], tr: [[0,0,1],[1,0,1],[0,-1,1],[1,-1,1]] },
+      I: { name: "内爬弯", color: "#a78bfa", d: [1, 0, 2], lf: [1, 0, 0], lh: [0, 0, 1], mat: [[0,0,0],[1,0,0],[0,0,1],[1,0,1]], tr: [] },
+      O: { name: "外折弯", color: "#fbbf24", d: [0, 0,-1], lf: [-1,0, 0], lh: [0, 0,-1], mat: [[0,0,0]], tr: [[0,0,1],[1,0,1],[1,0,0]] },
+    };
+    const FULL_BOX = { S: 14, L: 4, R: 4, I: 8, O: 4, X: 2 };
+    const VIEWS = [
+      [ 1.123,  2.371,  3.719], [ 3.119, -1.733,  2.431], [-2.193,  3.417,  1.571],
+      [ 0.713, -2.173,  4.319], [ 4.217,  1.139, -2.513], [-1.117, -3.193,  2.713],
+      [ 2.313,  4.171, -0.917], [ 3.719, -2.219, -1.317], [ 0.319,  1.731, -2.137],
+      [-3.117,  0.719,  1.913], [ 2.917, -4.131,  0.317], [-1.937, -2.719, -3.113],
+    ];
+
+    const PRESETS = [
+      { id: "b47", title: "🏆 Byakuren 47 · 三叶结世界纪录", badge: "47pt 结", route: "XOISISLISSISSSOSLSLLOSXSRRIROSISIRIS", resPref: -1 },
+      { id: "c47", title: "📜 Canonical 47 · 标准字典序", badge: "47pt 规范", route: "XSILISISOLILLSXSORRSRSOSSSISSIRSISIO", resPref: -1 },
+      { id: "o42", title: "📘 Owen Lacey 42 · 原博挑战标杆", badge: "42pt 结", route: "IRSSIIXLSLSOLLSSOSSIIRISSIXSORROSSSI", resPref: 1 },
+      { id: "k12", title: "🧬 实时发现带结布局 (11×8×5)", badge: "12pt 结", route: "XIISSLIISSOOLLSOOSXRRLSIISSSSSSRIISR", resPref: 1 },
+      { id: "u13", title: "🧩 紧凑双环无结布局 (9×7×6)", badge: "13pt 平凡", route: "XOOSSLOOSSIILLIIXSSRRSISRSSSSSIIRSIL", resPref: 1 },
+      { id: "m8",  title: "🐉 摊大饼重复惨案 (16×10×6)", badge: "-8pt 反例", route: "XSSSSSSSIISSSSSSRIISXOIIOLLRLLIROORI", resPref: 1 },
+    ];
+
+    const add3 = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+    const sub3 = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+    const neg3 = (a) => [-a[0], -a[1], -a[2]];
+    const dot3 = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+    const cross3 = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+    const key3 = (v) => `${v[0]},${v[1]},${v[2]}`;
+    const oriKey = (fl, hd) => `${fl[0]},${fl[1]},${fl[2]}|${hd[0]},${hd[1]},${hd[2]}`;
+
+    function frameOf(fl, hd) {
+      const up = neg3(fl);
+      const left = cross3(up, hd);
+      return [hd, left, up];
+    }
+    function transform(fr, v) {
+      const [D, L, U] = fr;
+      return [
+        v[0]*D[0] + v[1]*L[0] + v[2]*U[0],
+        v[0]*D[1] + v[1]*L[1] + v[2]*U[1],
+        v[0]*D[2] + v[1]*L[2] + v[2]*U[2],
+      ];
+    }
+    function cleanRoute(str) {
+      return (str || "").toUpperCase().replace(/[^SLRIOX]/g, "");
+    }
+    function rotateToFirstX(str) {
+      const s = cleanRoute(str);
+      const idx = s.indexOf("X");
+      return idx < 0 ? s : s.slice(idx) + s.slice(0, idx);
+    }
+
+    // Precompute 24 chiral octahedral orientations
+    const ALL_24_ORI = [];
+    const ROT_DIST = new Map();
+    {
+      const sf = [0,0,-1], sh = [1,0,0];
+      const q = [[sf, sh, 0]];
+      ROT_DIST.set(oriKey(sf, sh), 0);
+      while (q.length) {
+        const [fl, hd, d] = q.shift();
+        ALL_24_ORI.push([fl, hd]);
+        const fr = frameOf(fl, hd);
+        for (const p of ["L","R","I","O"]) {
+          const sp = PIECES[p];
+          const nf = transform(fr, sp.lf), nh = transform(fr, sp.lh);
+          const k = oriKey(nf, nh);
+          if (!ROT_DIST.has(k)) { ROT_DIST.set(k, d+1); q.push([nf, nh, d+1]); }
+        }
+      }
+    }
+
+    function relPose(pos, fl, hd, tp=[0,0,0], tFl=[0,0,-1], tHd=[1,0,0]) {
+      const [D, L, U] = frameOf(fl, hd);
+      const dx = tp[0]-pos[0], dy = tp[1]-pos[1], dz = tp[2]-pos[2];
+      return [
+        [dx*D[0]+dy*D[1]+dz*D[2], dx*L[0]+dy*L[1]+dz*L[2], dx*U[0]+dy*U[1]+dz*U[2]],
+        [tFl[0]*D[0]+tFl[1]*D[1]+tFl[2]*D[2], tFl[0]*L[0]+tFl[1]*L[1]+tFl[2]*L[2], tFl[0]*U[0]+tFl[1]*U[1]+tFl[2]*U[2]],
+        [tHd[0]*D[0]+tHd[1]*D[1]+tHd[2]*D[2], tHd[0]*L[0]+tHd[1]*L[1]+tHd[2]*L[2], tHd[0]*U[0]+tHd[1]*U[1]+tHd[2]*U[2]],
+      ];
+    }
+
+    function railLocal(ch, t) {
+      if (ch === "S" || ch === "X") return [-10 + 20 * t, 0, 8];
+      if (ch === "L") { const a = t * Math.PI / 2; return [-10 + 30 * Math.sin(a), 30 - 30 * Math.cos(a), 8]; }
+      if (ch === "R") { const a = t * Math.PI / 2; return [-10 + 30 * Math.sin(a), -30 + 30 * Math.cos(a), 8]; }
+      if (ch === "I") { const a = t * Math.PI / 2; return [-10 + 22 * Math.sin(a), 0, 30 - 22 * Math.cos(a)]; }
+      const S = t * (14 + 11 * Math.PI / 2);
+      const corner = 7 + 11 * Math.PI / 2;
+      if (S <= 7) return [-10 + S, 0, 8];
+      if (S <= corner) { const a = (S - 7) / 11; return [-3 + 11 * Math.sin(a), 0, -3 + 11 * Math.cos(a)]; }
+      return [8, 0, -3 - (S - corner)];
+    }
+
+    function railPolygon(placed, resolution = 1) {
+      const pts = [];
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i];
+        const lift = (p.ch === "X" && i > 0) ? resolution : 0;
+        const origin = [p.pos[0]*20, p.pos[1]*20, p.pos[2]*20];
+        for (let k = 0; k < 8; k++) {
+          const t = k / 8;
+          const [f, l, u] = railLocal(p.ch, t);
+          const h = u + lift * 2 * Math.sin(Math.PI * t);
+          const off = transform(p.fr, [f, l, h]);
+          pts.push([origin[0]+off[0], origin[1]+off[1], origin[2]+off[2]]);
+        }
+      }
+      const corners = [];
+      const m = pts.length;
+      for (let i = 0; i < m; i++) {
+        const prev = pts[(i - 1 + m) % m], cur = pts[i], nxt = pts[(i + 1) % m];
+        const c = cross3(sub3(cur, prev), sub3(nxt, cur));
+        if (dot3(c, c) > 1e-16) corners.push(cur);
+      }
+      return corners;
+    }
+
+    function norm3(v) {
+      const k = 1 / Math.sqrt(dot3(v, v));
+      return [v[0]*k, v[1]*k, v[2]*k];
+    }
+
+    function projectCrossings(points, view) {
+      if (points.length < 3) return { proj: [], crossings: [], U:[1,0,0], W:[0,1,0], V:[0,0,1] };
+      const V = norm3(view);
+      const ref = Math.abs(V[2]) < 0.8 ? [0,0,1] : [1,0,0];
+      const U = norm3(cross3(V, ref));
+      const W = cross3(V, U);
+      const proj = points.map(p => [dot3(p, U), dot3(p, W), dot3(p, V)]);
+      const n = proj.length;
+      const segs = [];
+      for (let i = 0; i < n; i++) {
+        const [x, y, z] = proj[i], [a, b, c] = proj[(i + 1) % n];
+        segs.push({ i, x, y, z, dx: a-x, dy: b-y, dz: c-z, lox: Math.min(x,a), hix: Math.max(x,a), loy: Math.min(y,b), hiy: Math.max(y,b) });
+      }
+      const crossings = [];
+      const last = n - 1;
+      for (let i = 0; i < n; i++) {
+        const A = segs[i];
+        for (let j = i + 2; j < n; j++) {
+          if (i === 0 && j === last) continue;
+          const B = segs[j];
+          if (A.hix < B.lox || B.hix < A.lox || A.hiy < B.loy || B.hiy < A.loy) continue;
+          const det = A.dx * B.dy - A.dy * B.dx;
+          const dx = B.x - A.x, dy = B.y - A.y;
+          if (Math.abs(det) < 1e-10) {
+            if (Math.abs(dx*A.dy - dy*A.dx) < 1e-8) return null;
+            continue;
+          }
+          const s = (dx * B.dy - dy * B.dx) / det;
+          const t = (dx * A.dy - dy * A.dx) / det;
+          if (s < -1e-8 || s > 1.00000001 || t < -1e-8 || t > 1.00000001) continue;
+          if (!(s > 1e-8 && s < 0.99999999 && t > 1e-8 && t < 0.99999999)) return null;
+          const depth = A.z + s * A.dz - B.z - t * B.dz;
+          if (Math.abs(depth) <= 1e-8) return null;
+          const over = depth > 0;
+          const signed = over ? det : -det;
+          const sign = signed > 0 ? 1 : -1;
+          crossings.push({ i, j, s, t, over, sign, px: A.x + s * A.dx, py: A.y + s * A.dy });
+        }
+      }
+      return { proj, crossings, U, W, V };
+    }
+
+    function bareissDetBig(mat) {
+      const n = mat.length;
+      if (n === 0) return 1n;
+      const m = mat.map(r => r.map(v => BigInt(v)));
+      let prev = 1n, sign = 1n;
+      for (let k = 0; k < n - 1; k++) {
+        let pivIdx = -1;
+        for (let r = k; r < n; r++) { if (m[r][k] !== 0n) { pivIdx = r; break; } }
+        if (pivIdx < 0) return 0n;
+        if (pivIdx !== k) { [m[k], m[pivIdx]] = [m[pivIdx], m[k]]; sign = -sign; }
+        const piv = m[k][k];
+        for (let r = k + 1; r < n; r++) {
+          const left = m[r][k];
+          for (let c = k + 1; c < n; c++) m[r][c] = (piv * m[r][c] - left * m[k][c]) / prev;
+        }
+        prev = piv;
+      }
+      return sign * m[n - 1][n - 1];
+    }
+
+    function decodeBalancedBase(valB, base) {
+      let digits = [];
+      let v = valB;
+      const half = base / 2n;
+      while (v > 0n) {
+        let r = v % base; v = v / base;
+        if (r > half) { r -= base; v += 1n; }
+        digits.push(Number(r));
+      }
+      while (digits.length && digits[0] === 0) digits.shift();
+      while (digits.length && digits[digits.length - 1] === 0) digits.pop();
+      if (digits.length && digits[digits.length - 1] < 0) digits = digits.map(x => -x);
+      return digits;
+    }
+
+    function formatPoly(coeffs) {
+      if (!coeffs.length) return "0";
+      if (coeffs.length === 1 && coeffs[0] === 1) return "1";
+      const maxPow = Math.floor((coeffs.length - 1) / 2);
+      const terms = [];
+      for (let i = coeffs.length - 1; i >= 0; i--) {
+        const c = coeffs[i];
+        if (c === 0) continue;
+        const p = i - maxPow;
+        const sign = terms.length === 0 ? (c < 0 ? "-" : "") : (c < 0 ? " - " : " + ");
+        const absC = Math.abs(c);
+        const coefStr = (absC === 1 && p !== 0) ? "" : String(absC);
+        const varStr = p === 0 ? "" : (p === 1 ? "t" : (p === -1 ? "t⁻¹" : `t^${p}`));
+        terms.push(sign + coefStr + varStr);
+      }
+      return terms.join("") || "0";
+    }
+
+    function alexanderFromCrossings(crossings) {
+      const n = crossings.length;
+      if (n < 3) return { knot: false, n, detNeg1: 1, coeffs: [1], polyStr: "1", rowsMeta: [], minorNeg1: [] };
+      const events = [];
+      crossings.forEach((c, cid) => {
+        events.push({ pos: c.i + c.s, cid, kind: c.over ? "over" : "under" });
+        events.push({ pos: c.j + c.t, cid, kind: c.over ? "under" : "over" });
+      });
+      events.sort((a, b) => a.pos - b.pos);
+      let arc = n - 1, row = 0;
+      const under = new Map(), over = new Map();
+      for (const ev of events) {
+        if (ev.kind === "over") over.set(ev.cid, arc);
+        else { arc = (arc + 1) % n; under.set(ev.cid, row); row++; }
+      }
+      const rowsMeta = crossings.map((c, cid) => {
+        const r = under.get(cid), above = over.get(cid), prev = (r + n - 1) % n;
+        return { r, above, prev, cur: r, sign: c.sign };
+      }).sort((a, b) => a.r - b.r);
+
+      const buildMinor = (T) => {
+        const lim = n - 1, mat = [], tBig = BigInt(T);
+        for (let k = 0; k < lim; k++) {
+          const rm = rowsMeta[k], line = new Array(lim).fill(0n);
+          if (rm.above < lim) line[rm.above] += 1n - tBig;
+          const b = rm.sign > 0 ? tBig : -1n, c = rm.sign > 0 ? -1n : tBig;
+          if (rm.prev < lim) line[rm.prev] += b;
+          if (rm.cur < lim) line[rm.cur] += c;
+          mat.push(line);
+        }
+        return mat;
+      };
+      const minorNeg1 = buildMinor(-1);
+      const detNeg1Big = bareissDetBig(minorNeg1);
+      const detNeg1 = Number(detNeg1Big < 0n ? -detNeg1Big : detNeg1Big);
+      const bits = 2 * (n - 1) + 2;
+      const base = 1n << BigInt(bits);
+      const valB = bareissDetBig(buildMinor(base));
+      const absB = valB < 0n ? -valB : valB;
+      const coeffs = decodeBalancedBase(absB, base);
+      const isUnit = coeffs.length === 1 && coeffs[0] === 1;
+      return { knot: !isUnit, n, detNeg1, coeffs, polyStr: formatPoly(coeffs), rowsMeta, minorNeg1: minorNeg1.map(r => r.map(x => Number(x))) };
+    }
+
+    function analyzeKnot(placed, resolution = 1, customView = null) {
+      const pts = railPolygon(placed, resolution);
+      let best = null, bestView = VIEWS[0], bestViewIdx = 0;
+      if (customView) {
+        const res = projectCrossings(pts, customView);
+        if (res) { best = res; bestView = customView; bestViewIdx = -1; }
+      }
+      if (!best) {
+        for (let idx = 0; idx < VIEWS.length; idx++) {
+          const res = projectCrossings(pts, VIEWS[idx]);
+          if (res) {
+            if (!best || res.crossings.length < best.crossings.length) { best = res; bestView = VIEWS[idx]; bestViewIdx = idx; }
+            if (res.crossings.length < 3) break;
+          }
+        }
+      }
+      const alex = alexanderFromCrossings(best ? best.crossings : []);
+      return { resolution, view: bestView, viewIdx: bestViewIdx, proj: best ? best.proj : [], crossings: best ? best.crossings : [], ...alex };
+    }
+
+    function tracePrefix(inputStr, viewOverride = null) {
+      const raw = cleanRoute(inputStr);
+      const route = raw.includes("X") ? rotateToFirstX(raw) : raw;
+      let pos = [0,0,0], fl = [0,0,-1], hd = [1,0,0];
+      const M = new Set(), T = new Set();
+      const matOwners = new Map(), trainOwners = new Map(), seenOri = new Set();
+      const placed = [], errors = [];
+      const counts = { S:0, L:0, R:0, I:0, O:0, X:0 };
+      let secondXIdx = -1;
+
+      for (let idx = 0; idx < route.length; idx++) {
+        const ch = route[idx];
+        counts[ch]++;
+        if (counts[ch] > FULL_BOX[ch]) errors.push(`#${idx+1} (${ch}) 超出盒装上限 (${FULL_BOX[ch]})`);
+        const sp = PIECES[ch];
+        const fr = frameOf(fl, hd);
+        let matCells = [], trCells = [], collide = false;
+
+        if (ch === "X" && idx > 0) {
+          secondXIdx = idx;
+          if (pos[0] !== 0 || pos[1] !== 0 || pos[2] !== 0 || fl[0] !== 0 || fl[1] !== 0 || fl[2] !== -1 || Math.abs(hd[1]) !== 1) {
+            collide = true;
+            errors.push(`#${idx+1} 第2次经过 X 未垂直回到原点`);
+          }
+        } else {
+          matCells = sp.mat.map(c => add3(pos, transform(fr, c)));
+          trCells = sp.tr.map(c => add3(pos, transform(fr, c)));
+          for (const c of matCells) {
+            const k = key3(c);
+            if (M.has(k) || T.has(k)) { collide = true; errors.push(`#${idx+1} (${ch}) 方块碰撞 (${k})`); break; }
+          }
+          if (!collide) {
+            for (const c of trCells) {
+              const k = key3(c);
+              if (M.has(k)) { collide = true; errors.push(`#${idx+1} (${ch}) 列车净空撞 (${k})`); break; }
+            }
+          }
+          for (const c of matCells) M.add(key3(c));
+          for (const c of trCells) T.add(key3(c));
+        }
+
+        placed.push({ idx, ch, pos: [...pos], fl: [...fl], hd: [...hd], fr, matCells, trCells, collide });
+        pos = add3(pos, transform(fr, sp.d));
+        fl = transform(fr, sp.lf);
+        hd = transform(fr, sp.lh);
+        seenOri.add(oriKey(fl, hd));
+      }
+
+      const closed = route.length > 0 && pos[0] === 0 && pos[1] === 0 && pos[2] === 0 &&
+        fl[0] === 0 && fl[1] === 0 && fl[2] === -1 && hd[0] === 1 && hd[1] === 0 && hd[2] === 0;
+      const fullInventory = Object.keys(FULL_BOX).every(k => counts[k] === FULL_BOX[k]);
+      const valid = errors.length === 0 && closed && fullInventory;
+
+      let minX=0, maxX=0, minY=0, maxY=0, minZ=0, maxZ=0, first = true;
+      for (const k of M) {
+        const [x,y,z] = k.split(",").map(Number);
+        if (first) { minX=maxX=x; minY=maxY=y; minZ=maxZ=z; first=false; }
+        else { minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); minZ=Math.min(minZ,z); maxZ=Math.max(maxZ,z); }
+      }
+      const size = first ? [0,0,0] : [maxX-minX+1, maxY-minY+1, maxZ-minZ+1];
+      const longestSide = Math.max(...size);
+
+      let repeats = 0;
+      for (let i = 2; i < route.length; i++) if (route[i] === route[i-1] && route[i] === route[i-2]) repeats++;
+
+      const crossIndices = [];
+      for (let i = 0; i < placed.length; i++) if (placed[i].ch === "X") crossIndices.push(i);
+      for (let i = 0; i < placed.length; i++) {
+        const p = placed[i], owners = p.ch === "X" ? crossIndices : [i];
+        for (const c of p.matCells) {
+          const k = key3(c);
+          if (!matOwners.has(k)) matOwners.set(k, new Set());
+          for (const o of owners) matOwners.get(k).add(o);
+        }
+        const anchor = add3(p.pos, p.fr[2]);
+        for (const c of [anchor, ...p.trCells]) {
+          const k = key3(c);
+          if (!trainOwners.has(k)) trainOwners.set(k, new Set());
+          for (const o of owners) trainOwners.get(k).add(o);
+        }
+      }
+
+      const closeEdges = [];
+      const n = placed.length;
+      const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+      let closeCalls = 0;
+      if (n > 2) {
+        for (const [tk, owners] of trainOwners.entries()) {
+          const tc = tk.split(",").map(Number);
+          let hitNb = null;
+          for (const d of dirs) {
+            const nb = [tc[0]+d[0], tc[1]+d[1], tc[2]+d[2]];
+            const mOw = matOwners.get(key3(nb));
+            if (!mOw) continue;
+            let nonAdj = true;
+            for (const i of owners) for (const j of mOw) {
+              const diff = Math.abs(i - j);
+              if (!(diff > 1 && diff < n - 1)) { nonAdj = false; break; }
+            }
+            if (nonAdj) { hitNb = nb; break; }
+          }
+          if (hitNb) { closeCalls++; closeEdges.push([tc, hitNb]); }
+        }
+      }
+
+      let knotResult = { knot: false, resPlus: null, resMinus: null, active: null };
+      if (closed && errors.length === 0) {
+        const resPlus = analyzeKnot(placed, +1, viewOverride);
+        const resMinus = analyzeKnot(placed, -1, viewOverride);
+        const knot = resPlus.knot || resMinus.knot;
+        const active = resPlus.knot ? resPlus : (resMinus.knot ? resMinus : resPlus);
+        knotResult = { knot, resPlus, resMinus, active };
+      }
+
+      const orientations = seenOri.size;
+      const baseScore = closeCalls + orientations - longestSide - repeats;
+      const score = baseScore + (knotResult.knot ? 10 : 0);
+
+      // Compute loop1/loop2 straight/curve counts for M4 parity panel
+      let loop1Stats = null, loop2Stats = null;
+      if (secondXIdx > 0) {
+        const l1 = route.slice(1, secondXIdx), l2 = route.slice(secondXIdx + 1);
+        const countS = s => (s.match(/S/g)||[]).length;
+        loop1Stats = { len: l1.length, s: countS(l1), curves: l1.length - countS(l1) };
+        loop2Stats = { len: l2.length, s: countS(l2), curves: l2.length - countS(l2) };
+      }
+
+      return {
+        raw, route, placed, counts, errors, closed, fullInventory, valid,
+        endPose: { pos, fl, hd }, M, T, seenOri,
+        bounds: { minX, maxX, minY, maxY, minZ, maxZ },
+        size, longestSide, closeCalls, closeEdges, orientations, repeats,
+        knotResult, baseScore, score, secondXIdx, loop1Stats, loop2Stats,
+      };
+    }
+
+    function canonicaliseRoute(inputStr) {
+      const base = cleanRoute(inputStr);
+      const check = tracePrefix(base);
+      if (!check.closed || check.errors.length) return { ok: false, canonical: base, formsCount: 0 };
+      const n = base.length;
+      const cntL = (base.match(/L/g)||[]).length, cntR = (base.match(/R/g)||[]).length;
+      const directed = [base];
+      if (cntL === cntR) directed.push(base.split("").reverse().map(c => c==="L"?"R":(c==="R"?"L":c)).join(""));
+      const orderMap = { S:"0", L:"1", R:"2", I:"3", O:"4", X:"5" };
+      let bestKey = null, bestStr = base;
+      const forms = new Set();
+      for (const dir of directed) {
+        for (let i = 0; i < n; i++) {
+          const rot = dir.slice(i) + dir.slice(0, i);
+          forms.add(rot);
+          if (rot[0] !== "X") continue;
+          const st = tracePrefix(rot);
+          if (!st.closed || st.errors.length) continue;
+          const sx = st.placed.find((p, idx) => idx > 0 && p.ch === "X");
+          if (!sx || sx.hd[1] !== 1) continue;
+          const key = `${String(sx.idx - 1).padStart(2,"0")}_${rot.slice(1, sx.idx).split("").map(c=>orderMap[c]).join("")}`;
+          if (bestKey === null || key < bestKey) { bestKey = key; bestStr = rot; }
+        }
+      }
+      return { ok: true, canonical: bestStr, formsCount: forms.size };
+    }
+
+    // 5-piece tail table + real-time JS loop-closure solver
+    let TAIL_MAP_5 = null;
+    function getTailMap5() {
+      if (TAIL_MAP_5) return TAIL_MAP_5;
+      const map = new Map(), seq = [];
+      function dfs(pos, fl, hd, s, l, r, i, o) {
+        const k = `${seq.length}|${pos[0]},${pos[1]},${pos[2]}|${oriKey(fl, hd)}`;
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push({ box: [s,l,r,i,o], seq: seq.join("") });
+        if (seq.length === 5) return;
+        const fr = frameOf(fl, hd);
+        for (const p of ["S","L","R","I","O"]) {
+          const sp = PIECES[p];
+          seq.push(p);
+          dfs(add3(pos, transform(fr, sp.d)), transform(fr, sp.lf), transform(fr, sp.lh),
+              s+(p==="S"), l+(p==="L"), r+(p==="R"), i+(p==="I"), o+(p==="O"));
+          seq.pop();
+        }
+      }
+      dfs([0,0,0], [0,0,-1], [1,0,0], 0,0,0,0,0);
+      TAIL_MAP_5 = map;
+      return map;
+    }
+
+    function autoCompleteTrack(prefixStr = "X", maxMs = 320) {
+      const t0 = performance.now();
+      const tails = getTailMap5();
+      const startClean = cleanRoute(prefixStr) || "X";
+      const st0 = tracePrefix(startClean);
+      if (st0.errors.length) return null;
+      if (st0.valid) return st0.route;
+
+      const boxRem0 = [
+        FULL_BOX.S - st0.counts.S, FULL_BOX.L - st0.counts.L,
+        FULL_BOX.R - st0.counts.R, FULL_BOX.I - st0.counts.I, FULL_BOX.O - st0.counts.O,
+      ];
+      const cx0 = FULL_BOX.X - st0.counts.X;
+      const tgt1 = [[0,0,0], [0,0,-1], [0,1,0]];
+      const tgt2 = [[0,0,0], [0,0,-1], [1,0,0]];
+
+      function tryClose(pos, fl, hd, rem, M, T, iv, tp, tFl, tHd, isFinalLoop, state) {
+        if (--state.budget <= 0 || performance.now() - t0 > maxMs) return null;
+        if (rem <= 5) {
+          const [lp, rf, rh] = relPose(pos, fl, hd, tp, tFl, tHd);
+          const cands = tails.get(`${rem}|${lp[0]},${lp[1]},${lp[2]}|${oriKey(rf, rh)}`);
+          if (!cands) return null;
+          for (let idx = cands.length - 1; idx >= 0; idx--) {
+            const j = Math.floor(Math.random() * (idx + 1));
+            const cand = cands[j]; cands[j] = cands[idx]; cands[idx] = cand;
+            const [s,l,r,i,o] = cand.box;
+            if (s<=iv[0] && l<=iv[1] && r<=iv[2] && i<=iv[3] && o<=iv[4]) {
+              let cp = pos, cf = fl, ch = hd, ok = true;
+              const cM = new Set(M), cT = new Set(T);
+              for (const chp of cand.seq) {
+                const sp = PIECES[chp], fr = frameOf(cf, ch);
+                const mc = sp.mat.map(c => key3(add3(cp, transform(fr, c))));
+                const tc = sp.tr.map(c => key3(add3(cp, transform(fr, c))));
+                if (mc.some(c => cM.has(c) || cT.has(c)) || tc.some(c => cM.has(c))) { ok = false; break; }
+                mc.forEach(c => cM.add(c)); tc.forEach(c => cT.add(c));
+                cp = add3(cp, transform(fr, sp.d)); cf = transform(fr, sp.lf); ch = transform(fr, sp.lh);
+              }
+              if (ok) {
+                for (const c of cM) M.add(c);
+                for (const c of cT) T.add(c);
+                iv[0]-=s; iv[1]-=l; iv[2]-=r; iv[3]-=i; iv[4]-=o;
+                return cand.seq;
+              }
+            }
+          }
+          return null;
+        }
+        const dist = Math.abs(pos[0]-tp[0]) + Math.abs(pos[1]-tp[1]) + Math.abs(pos[2]-tp[2]);
+        if (dist > 3*rem || ((dist+rem)&1)) return null;
+        const [, rf, rh] = relPose(pos, fl, hd, tp, tFl, tHd);
+        const turns = ROT_DIST.get(oriKey(rf, rh)) ?? 99;
+        const curves = iv[1]+iv[2]+iv[3]+iv[4];
+        if (curves < turns) return null;
+        if (isFinalLoop && ((curves - turns) & 1)) return null;
+
+        const fr = frameOf(fl, hd), opts = [];
+        for (let idx = 0; idx < 5; idx++) {
+          if (iv[idx] <= 0) continue;
+          const p = "SLRIO"[idx], sp = PIECES[p];
+          const np = add3(pos, transform(fr, sp.d)), nf = transform(fr, sp.lf), nh = transform(fr, sp.lh);
+          const nd = Math.abs(np[0]-tp[0]) + Math.abs(np[1]-tp[1]) + Math.abs(np[2]-tp[2]);
+          if (nd > 3*(rem-1)) continue;
+          const mc = sp.mat.map(c => key3(add3(pos, transform(fr, c))));
+          const tc = sp.tr.map(c => key3(add3(pos, transform(fr, c))));
+          if (mc.some(c => M.has(c) || T.has(c)) || tc.some(c => M.has(c))) continue;
+          const ideal = rem > 10 ? state.ideal : 0;
+          opts.push({ sc: Math.abs(nd - ideal) + Math.random()*3.2, p, idx, np, nf, nh, mc, tc });
+        }
+        opts.sort((a,b) => a.sc - b.sc);
+        for (let k = 0; k < Math.min(2, opts.length); k++) {
+          const o = opts[k];
+          iv[o.idx]--;
+          const aM = o.mc.filter(c => !M.has(c)), aT = o.tc.filter(c => !T.has(c));
+          aM.forEach(c => M.add(c)); aT.forEach(c => T.add(c));
+          const tail = tryClose(o.np, o.nf, o.nh, rem-1, M, T, iv, tp, tFl, tHd, isFinalLoop, state);
+          if (tail !== null) return o.p + tail;
+          aM.forEach(c => M.delete(c)); aT.forEach(c => T.delete(c));
+          iv[o.idx]++;
+        }
+        return null;
+      }
+
+      for (let att = 0; att < 6000 && performance.now() - t0 < maxMs; att++) {
+        const M = new Set(st0.M), T = new Set(st0.T), iv = [...boxRem0];
+        const ideal = (att & 1) === 0 ? 4 : 0;
+        if (cx0 === 0) {
+          const rem = iv.reduce((a,b)=>a+b, 0);
+          const tail = tryClose(st0.endPose.pos, st0.endPose.fl, st0.endPose.hd, rem, M, T, iv, tgt2[0], tgt2[1], tgt2[2], true, { budget: 3500, ideal });
+          if (tail !== null) return st0.route + tail;
+        } else if (cx0 === 1) {
+          const remTot = iv.reduce((a,b)=>a+b, 0);
+          const dist0 = Math.abs(st0.endPose.pos[0]) + Math.abs(st0.endPose.pos[1]) + Math.abs(st0.endPose.pos[2]);
+          const p0 = dist0 & 1;
+          const prefixAfterX = Math.max(0, st0.route.length - 1);
+          let minL1 = Math.max(5, 9 - prefixAfterX);
+          if ((minL1 & 1) !== p0) minL1++;
+          const maxL1 = Math.min(remTot - 9, 25 - prefixAfterX);
+          const choicesL1 = [];
+          for (let L1 = minL1; L1 <= maxL1; L1 += 2) choicesL1.push(L1);
+          if (!choicesL1.length) continue;
+          const L1 = choicesL1[Math.floor(Math.random()*choicesL1.length)];
+          const flipY = Math.random() < 0.5 ? 1 : -1;
+          const res1 = tryClose(st0.endPose.pos, st0.endPose.fl, st0.endPose.hd, L1, M, T, iv, tgt1[0], tgt1[1], [0,flipY,0], false, { budget: 3000, ideal });
+          if (res1 !== null) {
+            const rem2 = iv.reduce((a,b)=>a+b, 0);
+            for (let t2 = 0; t2 < 14; t2++) {
+              const M2 = new Set(M), T2 = new Set(T), iv2 = [...iv];
+              const res2 = tryClose([0,flipY,0], [0,0,-1], [0,flipY,0], rem2, M2, T2, iv2, tgt2[0], tgt2[1], tgt2[2], true, { budget: 4000, ideal });
+              if (res2 !== null) return st0.route + res1 + "X" + res2;
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 2. AUDIO ENGINE (TOY TRAIN CHIME & CLACK)
+    // =========================================================================
+    let audioCtx = null, soundOn = false;
+    function beep(freq, dur = 0.06, type = "triangle", vol = 0.04) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0005, audioCtx.currentTime + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+      } catch {}
+    }
+
+    // =========================================================================
+    // 3. LAB STATE
+    // =========================================================================
+    const state = {
+      mode: "m1",
+      presetId: "b47",
+      routeStr: PRESETS[0].route,
+      analysis: null,
+      hoverPiece: null,
+      // M1 view
+      showBlocks: true,
+      showClearance: false,
+      showClose: true,
+      showBBox: true,
+      playTrain: true,
+      autoOrbit: false,
+      stepLimit: 36,
+      trainSpeed: 1.0,
+      trainS: 0,
+      // Camera
+      yaw: 0.72,
+      pitch: 0.48,
+      zoom: 1.0,
+      // M3 knot polarity & projection
+      xResolution: -1,
+      projViewSlot: 0, // 0 = auto best
+      projAngleDeg: 0,
+      showCrossIds: true,
+      // M4 mode
+      m4Sub: "split", // "split" | "atlas"
+      m4Piece: "I",
+    };
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function recompute() {
+      let customView = null;
+      if (state.mode === "m3" && state.projViewSlot > 0) {
+        if (state.projViewSlot <= 12) customView = VIEWS[state.projViewSlot - 1];
+      } else if (state.mode === "m3" && state.projAngleDeg !== 0) {
+        const a = state.projAngleDeg * Math.PI / 180;
+        customView = [Math.cos(a)*3.1, Math.sin(a)*3.1, 2.15 + Math.sin(a*2)*0.8];
+      }
+      state.analysis = tracePrefix(state.routeStr, customView);
+      const len = state.analysis.placed.length;
+      const rng = document.getElementById("rngStepLimit");
+      rng.max = Math.max(1, len);
+      if (state.stepLimit > len || (len === 36 && state.mode !== "m2")) {
+        state.stepLimit = Math.max(1, len);
+        rng.value = state.stepLimit;
+      }
+      document.getElementById("lblStepLimit").textContent = `${state.stepLimit} / ${len || 0} 块`;
+      updateUI();
+    }
+
+    // =========================================================================
+    // 4. 3D PROJECTION & DRAWING HELPERS
+    // =========================================================================
+    function camBasis(yaw, pitch) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      // Camera looks from (cp*cy, cp*sy, sp) toward origin
+      const forward = [-cp*cy, -cp*sy, -sp];
+      const right = [-sy, cy, 0];
+      const up = cross3(right, forward);
+      return { right, up, forward };
+    }
+
+    function projectPt(pt, center, basis, cx, cy, scale, fov = 880) {
+      const dx = pt[0] - center[0], dy = pt[1] - center[1], dz = pt[2] - center[2];
+      const rx = dot3([dx,dy,dz], basis.right);
+      const ry = dot3([dx,dy,dz], basis.up);
+      const rz = dot3([dx,dy,dz], basis.forward); // depth along view ray
+      const dist = 340 / scale;
+      const zCam = dist + rz;
+      const p = fov / Math.max(40, zCam);
+      return { x: cx + rx * p, y: cy - ry * p, z: zCam, s: p };
+    }
+
+    function drawCubeList(polys, cubes, center, basis, cx, cy, scale, alphaFill = 0.22) {
+      const dirs = [
+        { n:[ 1,0,0], verts:[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1]], shade: 1.0 },
+        { n:[-1,0,0], verts:[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1]], shade: 0.72 },
+        { n:[0, 1,0], verts:[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1]], shade: 0.88 },
+        { n:[0,-1,0], verts:[[1,-1,-1],[1,-1,1],[-1,-1,1],[-1,-1,-1]], shade: 0.68 },
+        { n:[0,0, 1], verts:[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]], shade: 1.08 },
+        { n:[0,0,-1], verts:[[-1,1,-1],[1,1,-1],[1,-1,-1],[-1,-1,-1]], shade: 0.56 },
+      ];
+      for (const cube of cubes) {
+        const [gx, gy, gz] = cube.pos;
+        const h = cube.half || 8.4;
+        const cPos = [gx * 20, gy * 20, gz * 20];
+        for (const f of dirs) {
+          // Backface check
+          if (dot3(f.n, basis.forward) > 0.15) continue;
+          const pts2 = [];
+          let zSum = 0;
+          for (const v of f.verts) {
+            const p = projectPt([cPos[0]+v[0]*h, cPos[1]+v[1]*h, cPos[2]+v[2]*h], center, basis, cx, cy, scale);
+            pts2.push(p);
+            zSum += p.z;
+          }
+          polys.push({
+            z: zSum / 4,
+            draw: () => {
+              ctx.beginPath();
+              ctx.moveTo(pts2[0].x, pts2[0].y);
+              for (let k=1; k<4; k++) ctx.lineTo(pts2[k].x, pts2[k].y);
+              ctx.closePath();
+              ctx.fillStyle = hexRgba(cube.color, alphaFill * f.shade);
+              ctx.fill();
+              ctx.strokeStyle = hexRgba(cube.color, Math.min(0.9, alphaFill * 2.2));
+              ctx.lineWidth = cube.lw || 0.85;
+              ctx.stroke();
+            }
+          });
+        }
+      }
+    }
+
+    function hexRgba(hex, a) {
+      const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+      if (!m) return `rgba(56,189,248,${a})`;
+      return `rgba(${parseInt(m[1],16)},${parseInt(m[2],16)},${parseInt(m[3],16)},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
+    }
+
+    // Build smooth dual-rail ribbon segments + sleepers for placed pieces
+    function collectTrackDrawables(polys, placed, limit, center, basis, cx, cy, scale, opts = {}) {
+      const m4Split = opts.m4Split || false;
+      const secondXIdx = opts.secondXIdx ?? -1;
+      const ghost = opts.ghost || false;
+      const subSteps = 7;
+
+      for (let idx = 0; idx < Math.min(limit, placed.length); idx++) {
+        const p = placed[idx];
+        let col = p.collide ? "#fb7185" : PIECES[p.ch].color;
+        if (m4Split && secondXIdx > 0) {
+          col = idx === 0 || idx === secondXIdx ? "#fb7185" : (idx < secondXIdx ? "#38bdf8" : "#fb923c");
+        }
+        const origin = [p.pos[0]*20, p.pos[1]*20, p.pos[2]*20];
+        const lift = (p.ch === "X" && idx > 0) ? (opts.xLift || 0) : 0;
+
+        let prevC = null, prevL = null, prevR = null;
+        for (let k = 0; k <= subSteps; k++) {
+          const t = k / subSteps;
+          const [f, l, u] = railLocal(p.ch, t);
+          const h = u + lift * 2 * Math.sin(Math.PI * t);
+          const centerW = add3(origin, transform(p.fr, [f, l, h + 0.8]));
+          // Tangent for dual rail offset along local Left
+          const dt = 0.02;
+          const [f2, l2, u2] = railLocal(p.ch, Math.min(1, t + dt));
+          const [f1, l1, u1] = railLocal(p.ch, Math.max(0, t - dt));
+          const tang = norm3(transform(p.fr, [f2-f1, l2-l1, u2-u1]));
+          const upW = p.ch === "I" || p.ch === "O" ? norm3(sub3(centerW, add3(origin, transform(p.fr, [f, l, u - 5])))) : p.fr[2];
+          let side = cross3(p.fr[2], tang);
+          if (dot3(side, side) < 0.05) side = p.fr[1];
+          else side = norm3(side);
+          const railW = 3.6;
+          const ptL = add3(centerW, [side[0]*railW, side[1]*railW, side[2]*railW]);
+          const ptR = add3(centerW, [-side[0]*railW, -side[1]*railW, -side[2]*railW]);
+
+          if (prevC) {
+            const pL1 = projectPt(prevL, center, basis, cx, cy, scale);
+            const pL2 = projectPt(ptL, center, basis, cx, cy, scale);
+            const pR1 = projectPt(prevR, center, basis, cx, cy, scale);
+            const pR2 = projectPt(ptR, center, basis, cx, cy, scale);
+            const zAvg = (pL1.z + pL2.z + pR1.z + pR2.z) * 0.25 - 1.5;
+            const lw = Math.max(1.4, Math.min(3.5, 2.2 * scale));
+            polys.push({
+              z: zAvg,
+              draw: () => {
+                ctx.lineCap = "round";
+                ctx.strokeStyle = hexRgba(col, ghost ? 0.45 : 0.96);
+                ctx.lineWidth = lw;
+                ctx.beginPath(); ctx.moveTo(pL1.x, pL1.y); ctx.lineTo(pL2.x, pL2.y); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(pR1.x, pR1.y); ctx.lineTo(pR2.x, pR2.y); ctx.stroke();
+                if (k % 2 === 1) {
+                  ctx.strokeStyle = hexRgba(col, ghost ? 0.25 : 0.55);
+                  ctx.lineWidth = Math.max(1.0, lw * 0.72);
+                  ctx.beginPath(); ctx.moveTo(pL2.x, pL2.y); ctx.lineTo(pR2.x, pR2.y); ctx.stroke();
+                }
+              }
+            });
+          }
+          prevC = centerW; prevL = ptL; prevR = ptR;
+        }
+      }
+    }
+
+    function drawTrainAt(polys, placed, sFrac, center, basis, cx, cy, scale) {
+      if (!placed.length) return;
+      const n = placed.length;
+      const idx = ((Math.floor(sFrac) % n) + n) % n;
+      const t = sFrac - Math.floor(sFrac);
+      const p = placed[idx];
+      if (!p) return;
+      const origin = [p.pos[0]*20, p.pos[1]*20, p.pos[2]*20];
+      const [f, l, u] = railLocal(p.ch, t);
+      const dt = 0.025;
+      const [f1, l1, u1] = railLocal(p.ch, Math.max(0, t - dt));
+      const [f2, l2, u2] = railLocal(p.ch, Math.min(1, t + dt));
+      const posW = add3(origin, transform(p.fr, [f, l, u + 4.5]));
+      const fwdW = norm3(transform(p.fr, [f2-f1, l2-l1, u2-u1]));
+      let upW = p.fr[2];
+      // For I/O vertical curves, blend up normal smoothly
+      if (p.ch === "I") {
+        const a = t * Math.PI / 2;
+        upW = norm3(transform(p.fr, [-Math.sin(a), 0, Math.cos(a)]));
+      } else if (p.ch === "O") {
+        const S = t * (14 + 11 * Math.PI / 2), c = 7 + 11 * Math.PI / 2;
+        if (S > 7 && S <= c) {
+          const a = (S - 7) / 11;
+          upW = norm3(transform(p.fr, [Math.sin(a), 0, Math.cos(a)]));
+        } else if (S > c) upW = transform(p.fr, [1, 0, 0]);
+      }
+      const leftW = norm3(cross3(upW, fwdW));
+      const trueUp = cross3(fwdW, leftW);
+
+      // Draw sleek 3D locomotive box oriented in (fwdW, leftW, trueUp)
+      const hw = 4.6, hl = 7.2, hh = 4.2;
+      const cornersLocal = [
+        [-hl,-hw,-hh],[hl,-hw,-hh],[hl,hw,-hh],[-hl,hw,-hh],
+        [-hl,-hw, hh],[hl,-hw, hh],[hl,hw, hh],[-hl,hw, hh],
+      ];
+      const pts3 = cornersLocal.map(([a,b,c]) => [
+        posW[0] + a*fwdW[0] + b*leftW[0] + c*trueUp[0],
+        posW[1] + a*fwdW[1] + b*leftW[1] + c*trueUp[1],
+        posW[2] + a*fwdW[2] + b*leftW[2] + c*trueUp[2],
+      ]);
+      const pts2 = pts3.map(pt => projectPt(pt, center, basis, cx, cy, scale));
+      const faces = [
+        { idx:[0,1,2,3], col:"#0284c7" },
+        { idx:[4,5,6,7], col:"#38bdf8" },
+        { idx:[1,2,6,5], col:"#fbbf24" }, // bright headlight nose
+        { idx:[0,3,7,4], col:"#0369a1" },
+        { idx:[0,1,5,4], col:"#0ea5e9" },
+        { idx:[3,2,6,7], col:"#7dd3fc" },
+      ];
+      for (const f of faces) {
+        const zAvg = f.idx.reduce((s,i)=>s+pts2[i].z, 0) / 4 - 4.0;
+        polys.push({
+          z: zAvg,
+          draw: () => {
+            ctx.beginPath();
+            ctx.moveTo(pts2[f.idx[0]].x, pts2[f.idx[0]].y);
+            for (let k=1; k<4; k++) ctx.lineTo(pts2[f.idx[k]].x, pts2[f.idx[k]].y);
+            ctx.closePath();
+            ctx.fillStyle = f.col;
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+          }
+        });
+      }
+      // Headlight beam & Floor suction indicator
+      const nose = add3(posW, [fwdW[0]*15, fwdW[1]*15, fwdW[2]*15]);
+      const pPos = projectPt(posW, center, basis, cx, cy, scale);
+      const pNose = projectPt(nose, center, basis, cx, cy, scale);
+      polys.push({
+        z: pPos.z - 5,
+        draw: () => {
+          ctx.strokeStyle = "rgba(251,191,36,0.85)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(pPos.x, pPos.y); ctx.lineTo(pNose.x, pNose.y); ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath(); ctx.arc(pNose.x, pNose.y, 3.2, 0, Math.PI*2); ctx.fill();
+        }
+      });
+
+      const poseTxt = `#${idx+1} ${p.ch} (${PIECES[p.ch].name}) · Floor=[${p.fl}] · Heading=[${p.hd}]`;
+      document.getElementById("m1CurPieceNote").innerHTML = `当前列车经过：<strong>${poseTxt}</strong>`;
+    }
+
+    function render3DScene(W, H, opts = {}) {
+      const an = state.analysis;
+      if (!an) return;
+      const b = an.bounds;
+      const center = [
+        (b.minX + b.maxX) * 10,
+        (b.minY + b.maxY) * 10,
+        (b.minZ + b.maxZ) * 10,
+      ];
+      const maxSpan = Math.max(6, an.longestSide);
+      const scale = (Math.min(W, H) / 480) * (8.5 / maxSpan) * state.zoom;
+      const basis = camBasis(state.yaw, state.pitch);
+      const cx = W * 0.5, cy = H * 0.5;
+      const polys = [];
+
+      // Subtle origin axes & X crossing beacon
+      const p0 = projectPt([0,0,0], center, basis, cx, cy, scale);
+      const px = projectPt([28,0,0], center, basis, cx, cy, scale);
+      const py = projectPt([0,28,0], center, basis, cx, cy, scale);
+      const pz = projectPt([0,0,28], center, basis, cx, cy, scale);
+      polys.push({
+        z: p0.z + 60,
+        draw: () => {
+          ctx.save();
+          ctx.lineWidth = 1.1; ctx.setLineDash([3,3]);
+          ctx.strokeStyle = "rgba(251,113,133,0.45)"; ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(px.x,px.y); ctx.stroke();
+          ctx.strokeStyle = "rgba(52,211,153,0.45)"; ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(py.x,py.y); ctx.stroke();
+          ctx.strokeStyle = "rgba(56,189,248,0.45)"; ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(pz.x,pz.y); ctx.stroke();
+          ctx.restore();
+        }
+      });
+
+      const limit = opts.limit ?? an.placed.length;
+
+      // Bounding box cage
+      if (state.showBBox && an.placed.length > 0 && !opts.hideBBox) {
+        const x0 = b.minX*20 - 10, x1 = b.maxX*20 + 10;
+        const y0 = b.minY*20 - 10, y1 = b.maxY*20 + 10;
+        const z0 = b.minZ*20 - 10, z1 = b.maxZ*20 + 10;
+        const boxPts = [
+          [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+          [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],
+        ].map(pt => projectPt(pt, center, basis, cx, cy, scale));
+        const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+        polys.push({
+          z: 9999,
+          draw: () => {
+            ctx.save();
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 4]);
+            for (const [u,v] of edges) {
+              ctx.beginPath(); ctx.moveTo(boxPts[u].x, boxPts[u].y); ctx.lineTo(boxPts[v].x, boxPts[v].y); ctx.stroke();
+            }
+            let topRightPt = boxPts[0];
+            for (const bp of boxPts) if (bp.x - bp.y > topRightPt.x - topRightPt.y) topRightPt = bp;
+            ctx.setLineDash([]);
+            ctx.fillStyle = "rgba(226, 232, 240, 0.78)";
+            ctx.font = "700 10.5px monospace";
+            ctx.fillText(`BOX ${an.size[0]}×${an.size[1]}×${an.size[2]} (L=${an.longestSide})`, Math.min(W - 145, topRightPt.x + 6), Math.max(52, topRightPt.y));
+            ctx.restore();
+          }
+        });
+      }
+
+      // Material blocks
+      if (state.showBlocks) {
+        const cubes = [];
+        for (let i = 0; i < Math.min(limit, an.placed.length); i++) {
+          const p = an.placed[i];
+          let c = p.collide ? "#fb7185" : PIECES[p.ch].color;
+          if (opts.m4Split && an.secondXIdx > 0) {
+            c = (i === 0 || i === an.secondXIdx) ? "#fb7185" : (i < an.secondXIdx ? "#38bdf8" : "#fb923c");
+          }
+          for (const mc of p.matCells) cubes.push({ pos: mc, color: c, half: 8.2 });
+        }
+        drawCubeList(polys, cubes, center, basis, cx, cy, scale, 0.16);
+      }
+
+      // Clearance cubes
+      if (state.showClearance) {
+        const tCubes = [];
+        for (let i = 0; i < Math.min(limit, an.placed.length); i++) {
+          const p = an.placed[i];
+          for (const tc of p.trCells) tCubes.push({ pos: tc, color: "#34d399", half: 6.8, lw: 0.55 });
+        }
+        drawCubeList(polys, tCubes, center, basis, cx, cy, scale, 0.06);
+      }
+
+      // Close-call neon arcs
+      if (state.showClose && !opts.hideClose && an.closeEdges.length > 0 && limit >= an.placed.length) {
+        for (const [tc, nb] of an.closeEdges) {
+          const pA = projectPt([tc[0]*20, tc[1]*20, tc[2]*20], center, basis, cx, cy, scale);
+          const pB = projectPt([nb[0]*20, nb[1]*20, nb[2]*20], center, basis, cx, cy, scale);
+          polys.push({
+            z: (pA.z + pB.z) * 0.5 - 3,
+            draw: () => {
+              ctx.save();
+              ctx.strokeStyle = "rgba(251, 191, 36, 0.78)";
+              ctx.lineWidth = 1.6;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+              ctx.fillStyle = "#fbbf24";
+              ctx.beginPath(); ctx.arc(pA.x, pA.y, 2.3, 0, Math.PI*2); ctx.fill();
+              ctx.restore();
+            }
+          });
+        }
+      }
+
+      // Track dual rails
+      collectTrackDrawables(polys, an.placed, limit, center, basis, cx, cy, scale, {
+        m4Split: opts.m4Split,
+        secondXIdx: an.secondXIdx,
+        xLift: state.xResolution,
+      });
+
+      // M2 Ghost preview for hovered piece + local SE(3) frame gizmo
+      if (opts.showBuilderGizmo) {
+        const ep = an.endPose;
+        const eFr = frameOf(ep.fl, ep.hd);
+        const wPos = [ep.pos[0]*20, ep.pos[1]*20, ep.pos[2]*20];
+        const pOrigin = projectPt(wPos, center, basis, cx, cy, scale);
+        const pD = projectPt(add3(wPos, transform(eFr, [22,0,0])), center, basis, cx, cy, scale);
+        const pL = projectPt(add3(wPos, transform(eFr, [0,18,0])), center, basis, cx, cy, scale);
+        const pU = projectPt(add3(wPos, transform(eFr, [0,0,18])), center, basis, cx, cy, scale);
+        polys.push({
+          z: pOrigin.z - 6,
+          draw: () => {
+            const drawArrow = (p1, p2, col, label) => {
+              ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+              ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+              ctx.fillStyle = col; ctx.font = "800 10.5px monospace";
+              ctx.fillText(label, p2.x + 3, p2.y - 3);
+            };
+            drawArrow(pOrigin, pD, "#fb7185", "+X 前进");
+            drawArrow(pOrigin, pL, "#34d399", "+Y 左");
+            drawArrow(pOrigin, pU, "#38bdf8", "+Z 头顶(-Floor)");
+          }
+        });
+
+        if (state.hoverPiece) {
+          const sp = PIECES[state.hoverPiece];
+          const mat = sp.mat.map(c => add3(ep.pos, transform(eFr, c)));
+          const tr = sp.tr.map(c => add3(ep.pos, transform(eFr, c)));
+          const bad = mat.some(c => an.M.has(key3(c)) || an.T.has(key3(c))) || tr.some(c => an.M.has(key3(c)));
+          const gPlaced = [{ idx: 99, ch: state.hoverPiece, pos: ep.pos, fl: ep.fl, hd: ep.hd, fr: eFr, matCells: mat, trCells: tr, collide: bad }];
+          collectTrackDrawables(polys, gPlaced, 1, center, basis, cx, cy, scale, { ghost: true });
+          drawCubeList(polys, mat.map(c => ({ pos: c, color: bad ? "#fb7185" : "#34d399", half: 8.5 })), center, basis, cx, cy, scale, 0.34);
+        }
+      }
+
+      // Train animation
+      if (!opts.hideTrain && an.placed.length > 0) {
+        const subLen = Math.min(limit, an.placed.length);
+        drawTrainAt(polys, an.placed, state.trainS % subLen, center, basis, cx, cy, scale);
+      }
+
+      polys.sort((a, b) => b.z - a.z);
+      for (const poly of polys) poly.draw();
+
+      // Origin X double-crossing badge
+      ctx.save();
+      ctx.fillStyle = "rgba(251, 113, 133, 0.92)";
+      ctx.beginPath(); ctx.arc(p0.x, p0.y, 4.2, 0, Math.PI*2); ctx.fill();
+      ctx.font = "800 10px monospace";
+      ctx.fillText("X (0,0,0)", p0.x + 7, p0.y - 5);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 5. M3: ALEXANDER POLYNOMIAL & KNOT DIAGRAM RENDERER
+    // =========================================================================
+    function renderM3(W, H) {
+      const an = state.analysis;
+      if (!an || !an.closed || an.errors.length) {
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "700 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("⚠️ 当前轨道未闭环或有碰撞，请先在 M1/M2 选择合法闭环轨道！", W * 0.5, H * 0.5);
+        ctx.textAlign = "left";
+        return;
+      }
+
+      const kRes = state.xResolution === 1 ? an.knotResult.resPlus : an.knotResult.resMinus;
+      const splitX = Math.floor(W * 0.54);
+
+      // Divider
+      ctx.strokeStyle = "rgba(56,189,248,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(splitX, 56); ctx.lineTo(splitX, H - 24); ctx.stroke();
+
+      // Left: Knot projection diagram with true over/under gap breaks
+      const pts = kRes.proj;
+      if (pts.length > 2) {
+        let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+        for (const [x,y] of pts) { minX=Math.min(minX,x); maxX=Math.max(maxX,x); minY=Math.min(minY,y); maxY=Math.max(maxY,y); }
+        const pad = 68;
+        const sc = Math.min((splitX - pad*2) / Math.max(20, maxX - minX), (H - 135) / Math.max(20, maxY - minY));
+        const ox = splitX * 0.5 - (minX + maxX) * 0.5 * sc;
+        const oy = (H + 34) * 0.5 + (minY + maxY) * 0.5 * sc;
+        const to2D = ([x, y]) => [ox + x * sc, oy - y * sc];
+
+        // Collect under-crossing gaps along each segment i
+        const n = pts.length;
+        const segGaps = Array.from({ length: n }, () => []);
+        for (const c of kRes.crossings) {
+          if (c.over) segGaps[c.j].push(c.t);
+          else segGaps[c.i].push(c.s);
+        }
+
+        // Draw underpasses first, then continuous glow, then overpasses cleanly
+        ctx.lineCap = "round";
+        for (let i = 0; i < n; i++) {
+          const [x1, y1] = to2D(pts[i]), [x2, y2] = to2D(pts[(i+1)%n]);
+          const gaps = segGaps[i].sort((a,b) => a - b);
+          const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+          const gapFrac = Math.min(0.32, 9.5 / len);
+
+          let cur = 0;
+          const pieces = [];
+          for (const g of gaps) {
+            const a = Math.max(cur, g - gapFrac);
+            if (a > cur) pieces.push([cur, a]);
+            cur = Math.min(1, g + gapFrac);
+          }
+          if (cur < 1) pieces.push([cur, 1]);
+
+          // Color gradient around loop
+          const hue = (i / n) * 260 + 185;
+          ctx.strokeStyle = `hsl(${hue % 360}, 86%, 64%)`;
+          ctx.lineWidth = 3.2;
+          for (const [u0, u1] of pieces) {
+            ctx.beginPath();
+            ctx.moveTo(x1 + (x2-x1)*u0, y1 + (y2-y1)*u0);
+            ctx.lineTo(x1 + (x2-x1)*u1, y1 + (y2-y1)*u1);
+            ctx.stroke();
+          }
+        }
+
+        // Draw crossing rings & sign badges
+        kRes.crossings.forEach((c, cid) => {
+          const [px, py] = to2D([c.px, c.py]);
+          const col = c.sign > 0 ? "#34d399" : "#fb923c";
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.stroke();
+          if (state.showCrossIds) {
+            ctx.fillStyle = "rgba(6, 10, 20, 0.88)";
+            ctx.beginPath(); ctx.arc(px + 12, py - 11, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = col;
+            ctx.font = "800 9.5px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(`${cid}${c.sign>0?"+":"-"}`, px + 12, py - 8);
+            ctx.textAlign = "left";
+          }
+        });
+
+        // Header label inside left diagram
+        ctx.fillStyle = "#93aac9";
+        ctx.font = "700 11px monospace";
+        const vStr = kRes.view.map(v => v.toFixed(2)).join(", ");
+        ctx.fillText(`平面投影视图 [${vStr}] · ${kRes.n} 个立体交叉`, 18, 66);
+      }
+
+      // Right: Alexander Matrix M(t), Bareiss determinant & Laurent polynomial breakdown
+      const rx = splitX + 20;
+      const rw = W - splitX - 36;
+      let ry = 66;
+
+      ctx.fillStyle = kRes.knot ? "#34d399" : "#fbbf24";
+      ctx.font = "800 16px sans-serif";
+      ctx.fillText(kRes.knot ? "🪢 非平凡纽结！(+10 分解锁)" : "⭕ 平凡结 Unknot (可解开 · +0 分)", rx, ry);
+      ry += 24;
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 12px monospace";
+      ctx.fillText(`X 交叉分辨率 = ${state.xResolution > 0 ? "+1 (第2次上跨)" : "-1 (第2次下穿)"}`, rx, ry);
+      ry += 20;
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "800 14px monospace";
+      ctx.fillText(`Δ(t) = ${kRes.polyStr}`, rx, ry);
+      ry += 20;
+      ctx.fillStyle = "#a78bfa";
+      ctx.font = "700 12px monospace";
+      ctx.fillText(`|Δ(-1)| = ${kRes.detNeg1}  ·  Base-B 精确检验: ${kRes.knot ? "非单项式 ±tᵏ" : "单项式 ±tᵏ"}`, rx, ry);
+      ry += 26;
+
+      // Render (c-1)x(c-1) Alexander Minor Matrix at t = -1 and symbolic t
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "700 11px sans-serif";
+      const lim = Math.max(0, kRes.n - 1);
+      ctx.fillText(`亚历山大余子式矩阵 M(${lim}×${lim}) · 删去第 ${lim} 行列`, rx, ry);
+      ry += 14;
+
+      if (lim === 0) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "12px monospace";
+        ctx.fillText(`交叉数 < 3 (${kRes.n}) → 无需算矩阵，直接判定为平凡结`, rx, ry + 18);
+      } else {
+        const showLim = Math.min(lim, 9);
+        const cellW = Math.min(46, Math.floor((rw - 24) / showLim));
+        const cellH = Math.min(28, Math.floor((H - ry - 115) / showLim));
+        for (let r = 0; r < showLim; r++) {
+          const rm = kRes.rowsMeta[r];
+          for (let c = 0; c < showLim; c++) {
+            const x = rx + c * cellW, y = ry + r * cellH;
+            const vNum = kRes.minorNeg1[r][c];
+            // Also format symbolic polynomial entry
+            let sym = "0";
+            const parts = [];
+            if (c === rm.above) parts.push("1-t");
+            if (c === rm.prev) parts.push(rm.sign > 0 ? "+t" : "-1");
+            if (c === rm.cur) parts.push(rm.sign > 0 ? "-1" : "+t");
+            if (parts.length) sym = parts.join("");
+            if (sym === "1-t+t") sym = "1";
+            if (sym === "1-t-1") sym = "-t";
+
+            ctx.fillStyle = vNum !== 0 ? "rgba(56,189,248,0.16)" : "rgba(255,255,255,0.03)";
+            ctx.strokeStyle = vNum !== 0 ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.08)";
+            ctx.fillRect(x, y, cellW - 2, cellH - 2);
+            ctx.strokeRect(x, y, cellW - 2, cellH - 2);
+
+            ctx.fillStyle = vNum !== 0 ? "#f8fafc" : "#475569";
+            ctx.font = "700 10px monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(sym, x + (cellW-2)*0.5, y + (cellH-2)*0.45 + 2);
+            ctx.fillStyle = vNum !== 0 ? "#fbbf24" : "#334155";
+            ctx.font = "9px monospace";
+            ctx.fillText(`(${vNum})`, x + (cellW-2)*0.5, y + (cellH-2)*0.82);
+            ctx.textAlign = "left";
+          }
+        }
+        ry += showLim * cellH + 18;
+      }
+
+      // Comparison summary card for +1 vs -1 at X
+      const rp = an.knotResult.resPlus, rm = an.knotResult.resMinus;
+      const cardY = Math.max(ry, H - 102);
+      ctx.fillStyle = "rgba(15, 23, 46, 0.85)";
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.4)";
+      ctx.beginPath(); ctx.roundRect(rx, cardY, rw, 78, 8); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#a78bfa"; ctx.font = "700 11px sans-serif";
+      ctx.fillText("🔀 同构轨道在 X 处的双解对照（Prolog 取 OR：任一打结即 +10）", rx + 10, cardY + 19);
+      ctx.font = "700 11px monospace";
+      ctx.fillStyle = rp.knot ? "#34d399" : "#94a3b8";
+      ctx.fillText(`X=+1 (上跨): ${rp.n}交叉 · |Δ(-1)|=${rp.detNeg1} · Δ=${rp.polyStr} ${rp.knot?"✓ 打结":""}`, rx + 10, cardY + 41);
+      ctx.fillStyle = rm.knot ? "#34d399" : "#94a3b8";
+      ctx.fillText(`X=-1 (下穿): ${rm.n}交叉 · |Δ(-1)|=${rm.detNeg1} · Δ=${rm.polyStr} ${rm.knot?"✓ 打结":""}`, rx + 10, cardY + 62);
+    }
+
+    // =========================================================================
+    // 6. M4: 14.1B CENSUS & PARITY PROOF / PIECE ATLAS RENDERER
+    // =========================================================================
+    function renderM4(W, H) {
+      if (state.m4Sub === "split") {
+        // Top-left & center-left: 3D Split-at-X render; Right column: 14.1B Census + Parity Proof board
+        const splitX = Math.floor(W * 0.56);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, splitX, H); ctx.clip();
+        render3DScene(splitX, H, { m4Split: true, hideTrain: true, hideClose: true, hideBBox: false });
+        ctx.restore();
+
+        // Divider
+        ctx.strokeStyle = "rgba(56,189,248,0.22)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(splitX, 52); ctx.lineTo(splitX, H - 18); ctx.stroke();
+
+        // Right mathematical board
+        const rx = splitX + 18, rw = W - splitX - 32;
+        let ry = 66;
+        ctx.fillStyle = "#38bdf8"; ctx.font = "800 14.5px sans-serif";
+        ctx.fillText("🏛️ 全盒装 141 亿枚举与 72 重对称免疫证明", rx, ry);
+        ry += 22;
+
+        // Stats cards
+        const boxes = [
+          { k: "规范形态 Canonical", v: "14,137,062,002", s: "6,251 作业 / 487 GiB", c: "#34d399" },
+          { k: "以 X 开头串", v: "56,548,248,008", s: "× 4 (选哪面 × 双方向)", c: "#38bdf8" },
+          { k: "全部合法轨道串", v: "1,017,868,464,144", s: "严格等于 × 36 × 2 = 72 倍", c: "#fbbf24" },
+        ];
+        for (const bx of boxes) {
+          ctx.fillStyle = "rgba(15, 23, 46, 0.86)";
+          ctx.strokeStyle = hexRgba(bx.c, 0.45);
+          ctx.beginPath(); ctx.roundRect(rx, ry, rw, 50, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#93aac9"; ctx.font = "700 10px sans-serif";
+          ctx.fillText(bx.k, rx + 10, ry + 16);
+          ctx.fillStyle = bx.c; ctx.font = "800 15px monospace";
+          ctx.fillText(bx.v, rx + 10, ry + 36);
+          ctx.fillStyle = "#94a3b8"; ctx.font = "10px monospace";
+          ctx.textAlign = "right";
+          ctx.fillText(bx.s, rx + rw - 10, ry + 36);
+          ctx.textAlign = "left";
+          ry += 58;
+        }
+
+        // Live Loop1 vs Loop2 Parity readout from active route
+        ry += 4;
+        ctx.fillStyle = "#a78bfa"; ctx.font = "800 12.5px sans-serif";
+        ctx.fillText("⚡ 当前轨道双环奇偶实测 (X [Loop 1] X [Loop 2])", rx, ry);
+        ry += 16;
+
+        const an = state.analysis;
+        const l1 = an.loop1Stats || { len: 0, s: 0, curves: 0 };
+        const l2 = an.loop2Stats || { len: 0, s: 0, curves: 0 };
+        const loopCards = [
+          { lbl: "Loop 1 (蓝)", st: l1, col: "#38bdf8" },
+          { lbl: "Loop 2 (橙)", st: l2, col: "#fb923c" },
+        ];
+        for (const lc of loopCards) {
+          ctx.fillStyle = "rgba(15, 23, 46, 0.82)";
+          ctx.strokeStyle = hexRgba(lc.col, 0.45);
+          ctx.beginPath(); ctx.roundRect(rx, ry, rw, 44, 7); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = lc.col; ctx.font = "800 11px monospace";
+          ctx.fillText(`${lc.lbl}: 总 ${lc.st.len} 块`, rx + 10, ry + 17);
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "700 10.5px monospace";
+          ctx.fillText(`S 直轨 = ${lc.st.s} (偶 ✓)  ·  弯道 = ${lc.st.curves} (奇 ✓)`, rx + 10, ry + 35);
+          ry += 52;
+        }
+
+        // Bottom proof punchline
+        ctx.fillStyle = "rgba(251, 113, 133, 0.14)";
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.5)";
+        ctx.beginPath(); ctx.roundRect(rx, ry, rw, 88, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#fecdd3"; ctx.font = "700 11px sans-serif";
+        ctx.fillText("🔒 不可对称定理: S₁ + S₂ = 14 ⇒ 若对称需 S₁ = S₂ = 7 (奇!)", rx + 10, ry + 20);
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px sans-serif";
+        ctx.fillText("由于 (x+y+z) mod 2 棋盘奇偶与 O⊂SO(3) 旋转奇偶联立：", rx + 10, ry + 40);
+        ctx.fillStyle = "#fbbf24"; ctx.font = "700 11px monospace";
+        ctx.fillText("S₁, S₂ ∈ {0,2,4,6,8,10,12,14} ⇒ 永远 72 个不重复字符串！", rx + 10, ry + 59);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10px monospace";
+        ctx.fillText("全数表验算: 2,376 个有效分片总和严格 = 14,137,062,002", rx + 10, ry + 77);
+      } else {
+        // Piece Atlas Mode: Big 3D close-up of the selected piece + specs
+        const ch = state.m4Piece;
+        const sp = PIECES[ch];
+        const splitX = Math.floor(W * 0.56);
+        const basis = camBasis(state.yaw, state.pitch);
+        const scale = Math.min(splitX, H) / 145 * state.zoom;
+        const cx = splitX * 0.5, cy = H * 0.52;
+        const center = [sp.d[0]*8, sp.d[1]*8, sp.d[2]*8];
+        const polys = [];
+
+        const matCubes = sp.mat.map(c => ({ pos: c, color: sp.color, half: 8.6 }));
+        const trCubes = sp.tr.map(c => ({ pos: c, color: "#34d399", half: 7.4, lw: 1.0 }));
+        drawCubeList(polys, matCubes, center, basis, cx, cy, scale, 0.25);
+        drawCubeList(polys, trCubes, center, basis, cx, cy, scale, 0.1);
+
+        const singlePlaced = [{ idx: 0, ch, pos: [0,0,0], fl: [0,0,-1], hd: [1,0,0], fr: frameOf([0,0,-1],[1,0,0]), matCells: sp.mat, trCells: sp.tr, collide: false }];
+        collectTrackDrawables(polys, singlePlaced, 1, center, basis, cx, cy, scale, {});
+
+        // Entry & Exit pose arrows
+        const pIn = projectPt([-10,0,8], center, basis, cx, cy, scale);
+        const pOut = projectPt(add3([sp.d[0]*20, sp.d[1]*20, sp.d[2]*20], transform(frameOf(sp.lf, sp.lh), [-10,0,8])), center, basis, cx, cy, scale);
+        polys.push({
+          z: -999,
+          draw: () => {
+            ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(pIn.x, pIn.y, 4.5, 0, Math.PI*2); ctx.fill();
+            ctx.fillText("入口 (0,0,0)", pIn.x + 7, pIn.y - 4);
+            ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(pOut.x, pOut.y, 4.5, 0, Math.PI*2); ctx.fill();
+            ctx.fillText(`出口 Δ=[${sp.d}]`, pOut.x + 7, pOut.y + 4);
+          }
+        });
+        polys.sort((a,b) => b.z - a.z);
+        for (const poly of polys) poly.draw();
+
+        // Right specs card
+        const rx = splitX + 18, rw = W - splitX - 32;
+        ctx.strokeStyle = "rgba(56,189,248,0.22)";
+        ctx.beginPath(); ctx.moveTo(splitX, 52); ctx.lineTo(splitX, H - 18); ctx.stroke();
+
+        let ry = 70;
+        ctx.fillStyle = sp.color; ctx.font = "800 18px monospace";
+        ctx.fillText(`零件 ${ch} · ${sp.name}`, rx, ry); ry += 28;
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "700 12px monospace";
+        const par = Math.abs(sp.d[0]) + Math.abs(sp.d[1]) + Math.abs(sp.d[2]);
+        const lines = [
+          `盒装数量: ${ch === "X" ? "1 块 (正交穿行 2 次)" : FULL_BOX[ch] + " 块"}`,
+          `局部位移 Δ: [${sp.d.join(", ")}]`,
+          `曼哈顿奇偶: |Δ| = ${par} (≡ 1 mod 2 必翻格)`,
+          `新底面 Floor': [${sp.lf.join(", ")}]`,
+          `新朝向 Heading': [${sp.lh.join(", ")}]`,
+          `实体方块 Material (${sp.mat.length} 格):`,
+          `  ${JSON.stringify(sp.mat)}`,
+          `列车净空 Clearance (${sp.tr.length} 格):`,
+          `  ${sp.tr.length ? JSON.stringify(sp.tr) : "[] (含在实体门洞内)"}`,
+        ];
+        for (const ln of lines) {
+          ctx.fillStyle = ln.startsWith("  ") ? "#94a3b8" : "#e2e8f0";
+          ctx.fillText(ln, rx, ry);
+          ry += 22;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. UI SYNC & CONTROLS
+    // =========================================================================
+    function updateUI() {
+      const an = state.analysis;
+      if (!an) return;
+      const len = an.placed.length;
+      const hudScore = document.getElementById("hudScore");
+      const hudBox = document.getElementById("hudBox");
+
+      if (an.errors.length) {
+        hudScore.className = "hud-chip err";
+        hudScore.textContent = `碰撞报错 (${an.errors.length})`;
+      } else if (!an.closed) {
+        hudScore.className = "hud-chip warn";
+        hudScore.textContent = `拼装中 · ${len}/36`;
+      } else {
+        hudScore.className = "hud-chip ok";
+        hudScore.textContent = `${an.score} 分 · ${an.knotResult.knot ? "打结 ✓" : "无结"}`;
+      }
+      hudBox.textContent = `${an.size[0]}×${an.size[1]}×${an.size[2]} · ${an.orientations}/24向`;
+
+      document.getElementById("stripScoreTag").textContent =
+        `${an.closeCalls}+${an.orientations}-${an.longestSide}-${an.repeats}${an.knotResult.knot ? "+10" : ""} = ${an.score}`;
+      document.getElementById("regClose").textContent = `${an.closeCalls} (+${an.closeCalls})`;
+      document.getElementById("regOri").textContent = `${an.orientations} / 24 (+${an.orientations})`;
+      document.getElementById("regBoxRep").textContent =
+        `${an.size[0]}×${an.size[1]}×${an.size[2]} (-${an.longestSide}) · 重复 ${an.repeats} (-${an.repeats})`;
+
+      const activeRes = state.xResolution === 1 ? an.knotResult.resPlus : an.knotResult.resMinus;
+      const polyTxt = activeRes ? `${activeRes.polyStr} (|Δ(-1)|=${activeRes.detNeg1})` : "需先闭环";
+      const regPoly = document.getElementById("regPoly");
+      regPoly.textContent = polyTxt;
+      regPoly.className = "reg-v " + (activeRes && activeRes.knot ? "ok" : "warn");
+
+      document.getElementById("stripStatusTag").textContent = `${len} / 36 块`;
+      const setLamp = (id, cls, badge) => {
+        const el = document.getElementById(id);
+        el.className = `guard-lamp ${cls}`;
+        el.querySelector(".guard-badge").textContent = badge;
+      };
+      setLamp("lampClosed", an.closed && an.fullInventory ? "ok" : (an.closed ? "warn" : ""), an.closed ? (an.fullInventory ? "✓" : "缺件") : "待闭环");
+      setLamp("lampCollision", an.errors.length === 0 ? "ok" : "err", an.errors.length === 0 ? "✓" : `${an.errors.length}处`);
+      setLamp("lampKnot", an.knotResult.knot ? "ok" : "warn", an.knotResult.knot ? "+10" : "+0");
+      setLamp("lampParity", state.xResolution > 0 ? "warn" : "ok", state.xResolution > 0 ? "+1上跨" : "-1下穿");
+
+      // Preset highlight
+      document.querySelectorAll(".preset-item").forEach(el => {
+        el.classList.toggle("active", el.dataset.id === state.presetId && cleanRoute(state.routeStr) === el.dataset.route);
+      });
+
+      // M1 step tag
+      document.getElementById("m1StepTag").textContent = `${state.stepLimit} / ${len}`;
+
+      // M2 palette & 24-orientation matrix
+      document.getElementById("routeInput").value = cleanRoute(state.routeStr);
+      const remTotal = 36 - len;
+      document.getElementById("m2RemTag").textContent = `余 ${Math.max(0, remTotal)}`;
+      const pal = document.getElementById("piecePalette");
+      pal.querySelectorAll(".piece-btn").forEach(btn => {
+        const ch = btn.dataset.ch;
+        const left = FULL_BOX[ch] - an.counts[ch];
+        btn.querySelector(".ct").textContent = `余${left}`;
+        btn.disabled = left <= 0 || an.errors.length > 0;
+        // check legality
+        if (!btn.disabled) {
+          const sp = PIECES[ch];
+          const fr = frameOf(an.endPose.fl, an.endPose.hd);
+          const is2ndX = ch === "X" && an.counts.X === 1;
+          let bad = false;
+          if (is2ndX) {
+            bad = !(an.endPose.pos[0]===0 && an.endPose.pos[1]===0 && an.endPose.pos[2]===0 &&
+                    an.endPose.fl[0]===0 && an.endPose.fl[1]===0 && an.endPose.fl[2]===-1 && Math.abs(an.endPose.hd[1])===1);
+          } else {
+            const mc = sp.mat.map(c => key3(add3(an.endPose.pos, transform(fr, c))));
+            const tc = sp.tr.map(c => key3(add3(an.endPose.pos, transform(fr, c))));
+            bad = mc.some(c => an.M.has(c) || an.T.has(c)) || tc.some(c => an.M.has(c));
+          }
+          btn.classList.toggle("bad", bad);
+        } else {
+          btn.classList.remove("bad");
+        }
+      });
+
+      // 24 orientation grid
+      document.getElementById("m2OriCount").textContent = `${an.orientations} / 24`;
+      const curOriK = oriKey(an.endPose.fl, an.endPose.hd);
+      document.querySelectorAll("#oriMatrix .ori-cell").forEach(cell => {
+        const k = cell.dataset.ok;
+        cell.classList.toggle("lit", an.seenOri.has(k));
+        cell.classList.toggle("cur", k === curOriK);
+      });
+
+      // M2 error/status note
+      const noteEl = document.getElementById("m2StatusNote");
+      if (an.errors.length) noteEl.innerHTML = `<span style="color:#fb7185;font-weight:700;">⚠️ ${an.errors[0]}</span>`;
+      else if (an.valid) noteEl.innerHTML = `<span style="color:#34d399;font-weight:700;">✅ 完整 36 块合法闭环！得分 ${an.score}</span>`;
+      else noteEl.innerHTML = `末端坐标 <strong>[${an.endPose.pos}]</strong> · 已用 ${len}/36 块（可点“✨ 尾表补全闭环”自动收口）`;
+
+      // M3 tags
+      if (activeRes) {
+        document.getElementById("m3CrossTag").textContent = `${activeRes.n} 交叉`;
+        document.getElementById("lblProjView").textContent = state.projViewSlot === 0 ? `Best (#${activeRes.viewIdx+1})` : `视图 #${state.projViewSlot}`;
+      }
+      document.getElementById("btnResPlus").classList.toggle("active", state.xResolution === 1);
+      document.getElementById("btnResMinus").classList.toggle("active", state.xResolution === -1);
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      document.querySelectorAll(".top-left .pill-btn[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+      ["panelM1","panelM2","panelM3","panelM4"].forEach((id, idx) => {
+        document.getElementById(id).classList.toggle("hidden", `m${idx+1}` !== m);
+      });
+      document.getElementById("presetPanel").classList.toggle("hidden", m === "m4");
+      document.getElementById("canvasLegend").classList.toggle("hidden", m === "m3");
+
+      const titles = {
+        m1: ["💡 为什么能打出 47 分三叶结？", "chen.cat/prolog"],
+        m2: ["🧭 SE(3) 坐标系与 5 步尾表补全", "canonicalise.pl"],
+        m3: ["🪢 亚历山大多项式与 X 极性", "rail-cube2-knot.pl"],
+        m4: ["🏛️ 141 亿枚举与偶直轨不对称", "6,251 Jobs · 487 GiB"],
+      };
+      const copies = {
+        m1: `将 35 块积木（含 1 块被穿越两次的 <strong>X 十字桥</strong>）在三维 24 姿态下拼成闭合回路：<strong>Byakuren</strong> 用 Scryer Prolog 刷新到 <em>47 分</em>（9×7×6 三叶结，32 处近距贴轨），比原博 42 分高出整整 5 分！`,
+        m2: `每放置一块积木都在局部帧 <strong>(Heading, Left, -Floor)</strong> 下做整点刚体变换；<em>6 步尾表预计算</em>与棋盘/旋转奇偶剪枝可让你从任意前缀毫秒级补全 36 块无碰撞闭环。`,
+        m3: `物理 <strong>X</strong> 块是一个平面十字路口，因此按“第 2 次经过时上跨 (+1) 还是下穿 (-1)”会投影出两种拓扑。<strong>47 分冠军</strong>正好在 -1 下穿时锁死成 <em>Δ(t)=t-1+t⁻¹</em> 三叶结（|Δ(-1)|=3）！`,
+        m4: `按 <strong>X [Loop 1] X [Loop 2]</strong> 拆分搜索，棋盘奇偶与手性八面体群旋转奇偶联立强制每一半环含<strong>偶数根 S 直轨</strong>；总数 14 无法平分成 7+7，彻底杜绝半环对称与倒车等价，锁死 <em>×72</em> 倍数。`,
+      };
+      document.getElementById("insightTitle").textContent = titles[m][0];
+      document.getElementById("insightTag").textContent = titles[m][1];
+      document.getElementById("insightCopy").innerHTML = copies[m];
+      recompute();
+    }
+
+    // Build static DOM elements
+    function initDom() {
+      const pList = document.getElementById("presetList");
+      PRESETS.forEach(p => {
+        const btn = document.createElement("button");
+        btn.className = "preset-item";
+        btn.dataset.id = p.id;
+        btn.dataset.route = p.route;
+        btn.innerHTML = `<span>${p.title}</span><span class="preset-badge">${p.badge}</span>`;
+        btn.onclick = () => {
+          state.presetId = p.id;
+          state.routeStr = p.route;
+          state.xResolution = p.resPref;
+          state.stepLimit = 36;
+          document.getElementById("rngStepLimit").value = 36;
+          beep(520, 0.05);
+          recompute();
+        };
+        pList.appendChild(btn);
+      });
+
+      const pal = document.getElementById("piecePalette");
+      ["S","L","R","I","O","X"].forEach(ch => {
+        const btn = document.createElement("button");
+        btn.className = "piece-btn";
+        btn.dataset.ch = ch;
+        btn.innerHTML = `<span class="ch" style="color:${PIECES[ch].color}">${ch}</span><span class="nm">${PIECES[ch].name}</span><span class="ct">余${FULL_BOX[ch]}</span>`;
+        btn.onmouseenter = () => { state.hoverPiece = ch; };
+        btn.onmouseleave = () => { state.hoverPiece = null; };
+        btn.onclick = () => {
+          state.routeStr = cleanRoute(state.routeStr) + ch;
+          state.presetId = "";
+          beep(440 + "SLRIOX".indexOf(ch)*55, 0.045);
+          recompute();
+        };
+        pal.appendChild(btn);
+      });
+
+      const m4Btns = document.getElementById("m4PieceBtns");
+      ["S","L","R","I","O","X"].forEach(ch => {
+        const btn = document.createElement("button");
+        btn.className = `seg-btn${ch==="I" ? " active" : ""}`;
+        btn.textContent = ch;
+        btn.onclick = () => {
+          state.m4Piece = ch;
+          state.m4Sub = "atlas";
+          document.getElementById("m4ViewSplit").classList.remove("active");
+          document.getElementById("m4ViewAtlas").classList.add("active");
+          document.getElementById("m4PieceTag").textContent = `${ch} · ${PIECES[ch].name}`;
+          m4Btns.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.textContent === ch));
+          beep(560, 0.04);
+        };
+        m4Btns.appendChild(btn);
+      });
+
+      const oriGrid = document.getElementById("oriMatrix");
+      ALL_24_ORI.forEach(([fl, hd], idx) => {
+        const d = document.createElement("div");
+        d.className = "ori-cell";
+        d.dataset.ok = oriKey(fl, hd);
+        d.title = `姿态 #${idx+1}: Floor=[${fl}], Heading=[${hd}]`;
+        d.textContent = idx + 1;
+        oriGrid.appendChild(d);
+      });
+
+      // Top bar mode switches
+      document.querySelectorAll(".top-left .pill-btn[data-mode]").forEach(btn => {
+        btn.onclick = () => { beep(600, 0.04); setMode(btn.dataset.mode); };
+      });
+      document.getElementById("soundBtn").onclick = (e) => {
+        soundOn = !soundOn;
+        e.target.textContent = soundOn ? "🔊 音效开" : "🔇 音效";
+        e.target.classList.toggle("sound-on", soundOn);
+        if (soundOn) beep(660, 0.07);
+      };
+
+      // M1 controls
+      const bindToggle = (id, key) => {
+        document.getElementById(id).onclick = (e) => {
+          state[key] = !state[key];
+          e.target.classList.toggle("active", state[key]);
+          beep(480, 0.04);
+        };
+      };
+      bindToggle("toggleBlocks", "showBlocks");
+      bindToggle("toggleClearance", "showClearance");
+      bindToggle("toggleClose", "showClose");
+      bindToggle("toggleBBox", "showBBox");
+      bindToggle("toggleCrossIds", "showCrossIds");
+
+      document.getElementById("btnPlayTrain").onclick = (e) => {
+        state.playTrain = !state.playTrain;
+        e.target.textContent = state.playTrain ? "⏸ 暂停列车" : "▶ 发车行驶";
+        e.target.classList.toggle("active", state.playTrain);
+      };
+      document.getElementById("btnAutoOrbit").onclick = (e) => {
+        state.autoOrbit = !state.autoOrbit;
+        e.target.classList.toggle("active", state.autoOrbit);
+      };
+      document.getElementById("btnResetCam").onclick = () => {
+        state.yaw = 0.72; state.pitch = 0.48; state.zoom = 1.0;
+      };
+      document.getElementById("rngStepLimit").oninput = (e) => {
+        state.stepLimit = Number(e.target.value);
+        document.getElementById("lblStepLimit").textContent = `${state.stepLimit} / ${state.analysis.placed.length} 块`;
+      };
+      document.getElementById("rngTrainSpeed").oninput = (e) => {
+        state.trainSpeed = Number(e.target.value);
+        document.getElementById("lblTrainSpeed").textContent = `${state.trainSpeed.toFixed(1)}×`;
+      };
+
+      // M2 controls
+      document.getElementById("btnApplyRoute").onclick = () => {
+        state.routeStr = cleanRoute(document.getElementById("routeInput").value);
+        state.presetId = "";
+        recompute();
+      };
+      document.getElementById("btnUndoPiece").onclick = () => {
+        const s = cleanRoute(state.routeStr);
+        if (s.length > 1) { state.routeStr = s.slice(0, -1); state.presetId = ""; recompute(); }
+      };
+      document.getElementById("btnResetX").onclick = () => {
+        state.routeStr = "X"; state.presetId = ""; recompute();
+      };
+      document.getElementById("btnAutoFinish").onclick = () => {
+        const solved = autoCompleteTrack(state.routeStr, 360);
+        if (solved) {
+          state.routeStr = solved;
+          state.presetId = "";
+          state.stepLimit = 36;
+          beep(784, 0.08);
+          recompute();
+        } else {
+          document.getElementById("m2StatusNote").innerHTML =
+            `<span style="color:#fb923c;">⏳ 当前前缀死胡同太深，退两格或点“🧹 仅留 X”再补全试试！</span>`;
+        }
+      };
+      document.getElementById("btnCanonicalise").onclick = () => {
+        const res = canonicaliseRoute(state.routeStr);
+        if (res.ok) {
+          state.routeStr = res.canonical;
+          beep(720, 0.07);
+          recompute();
+          document.getElementById("m2StatusNote").innerHTML =
+            `<span style="color:#38bdf8;">🔄 已归一至唯一规范形 (共 ${res.formsCount} 个等价字符串)</span>`;
+        } else {
+          document.getElementById("m2StatusNote").innerHTML =
+            `<span style="color:#fb7185;">⚠️ 需完整无碰撞闭环后才能计算 Canonical 规范形</span>`;
+        }
+      };
+
+      // M3 controls
+      document.getElementById("btnResPlus").onclick = () => { state.xResolution = 1; beep(580,0.05); recompute(); };
+      document.getElementById("btnResMinus").onclick = () => { state.xResolution = -1; beep(420,0.05); recompute(); };
+      document.getElementById("rngProjView").oninput = (e) => {
+        state.projViewSlot = Number(e.target.value);
+        state.projAngleDeg = 0;
+        document.getElementById("rngProjAngle").value = 0;
+        document.getElementById("lblProjAngle").textContent = "自动";
+        recompute();
+      };
+      document.getElementById("rngProjAngle").oninput = (e) => {
+        state.projAngleDeg = Number(e.target.value);
+        state.projViewSlot = 0;
+        document.getElementById("rngProjView").value = 0;
+        document.getElementById("lblProjAngle").textContent = `${state.projAngleDeg}°`;
+        recompute();
+      };
+      document.getElementById("btnAutoBestView").onclick = () => {
+        state.projViewSlot = 0; state.projAngleDeg = 0;
+        document.getElementById("rngProjView").value = 0;
+        document.getElementById("rngProjAngle").value = 0;
+        document.getElementById("lblProjAngle").textContent = "自动";
+        recompute();
+      };
+
+      // M4 controls
+      document.getElementById("m4ViewSplit").onclick = (e) => {
+        state.m4Sub = "split";
+        e.target.classList.add("active");
+        document.getElementById("m4ViewAtlas").classList.remove("active");
+      };
+      document.getElementById("m4ViewAtlas").onclick = (e) => {
+        state.m4Sub = "atlas";
+        e.target.classList.add("active");
+        document.getElementById("m4ViewSplit").classList.remove("active");
+      };
+
+      // Canvas mouse drag orbit & wheel zoom
+      let dragging = false, lx = 0, ly = 0;
+      canvas.addEventListener("mousedown", e => { dragging = true; lx = e.clientX; ly = e.clientY; canvas.classList.add("grabbing"); });
+      window.addEventListener("mouseup", () => { dragging = false; canvas.classList.remove("grabbing"); });
+      window.addEventListener("mousemove", e => {
+        if (!dragging) return;
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+        if (state.mode === "m3") {
+          state.projAngleDeg = (state.projAngleDeg + Math.round(dx * 0.6) + 360) % 360;
+          state.projViewSlot = 0;
+          document.getElementById("rngProjAngle").value = state.projAngleDeg;
+          document.getElementById("lblProjAngle").textContent = `${state.projAngleDeg}°`;
+          recompute();
+        } else {
+          state.yaw -= dx * 0.008;
+          state.pitch = Math.max(-1.42, Math.min(1.42, state.pitch + dy * 0.008));
+        }
+      });
+      canvas.addEventListener("wheel", e => {
+        e.preventDefault();
+        state.zoom = Math.max(0.45, Math.min(2.6, state.zoom * (e.deltaY > 0 ? 0.92 : 1.09)));
+      }, { passive: false });
+    }
+
+    // =========================================================================
+    // 8. ANIMATION LOOP
+    // =========================================================================
+    let lastTs = performance.now();
+    function frame(ts) {
+      requestAnimationFrame(frame);
+      const dt = Math.max(0, Math.min(0.05, (ts - lastTs) / 1000));
+      lastTs = ts;
+      if (state.playTrain && state.mode === "m1") state.trainS += dt * 1.45 * state.trainSpeed;
+      if (state.autoOrbit && (state.mode === "m1" || state.mode === "m4")) state.yaw += dt * 0.32;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const W = Math.max(200, Math.floor(rect.width)), H = Math.max(200, Math.floor(rect.height));
+      if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+        canvas.width = W * dpr; canvas.height = H * dpr;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+
+      // Background subtle grid
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.045)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 40) { ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 40) { ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke(); }
+
+      if (state.mode === "m1") {
+        render3DScene(W, H, { limit: state.stepLimit });
+      } else if (state.mode === "m2") {
+        render3DScene(W, H, { limit: state.analysis.placed.length, hideTrain: true, showBuilderGizmo: true });
+      } else if (state.mode === "m3") {
+        renderM3(W, H);
+      } else if (state.mode === "m4") {
+        renderM4(W, H);
+      }
+    }
+
+    initDom();
+    setMode("m1");
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

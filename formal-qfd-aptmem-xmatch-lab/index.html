@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 96 · Formal Rust Lean4 × QFD &amp; AptMem MPS × X_MATCH 拆伪 &amp; OxWallet × Netwatch &amp; 16:00雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #a78bfa;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(167, 139, 250, 0.18); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(167, 139, 250, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); flex-wrap: wrap; }
+    .range-row input { flex: 1; min-width: 120px; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 96 · Formal Rust Lean4 × QFD &amp; AptMem MPS × X_MATCH 审伪 &amp; OxWallet × Netwatch &amp; 16:00雷达</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · Formal &amp; Lean2Math</button>
+      <button class="nav-btn" data-mod="m2">M2 · QFD &amp; AptMem</button>
+      <button class="nav-btn" data-mod="m3">M3 · X_MATCH &amp; OxWallet</button>
+      <button class="nav-btn" data-mod="m4">M4 · Netwatch &amp; 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: yamafaktory/formal + Lean-Proofs-To-Math + OpenWorker ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">yamafaktory/formal v2.16.0</div>
+          <div class="kpi-val">761 / 761 PASS</div>
+          <div class="kpi-sub">5 Cargo Crate 0 FAIL · CLI status 过验</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">macOS Seatbelt (sandbox-exec)</div>
+          <div class="kpi-val">10 / 10 真隔离过验</div>
+          <div class="kpi-sub">封锁 ~/ 及 firmlink 旁路 · 断网隐 socket</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Spec↔Code 模型语义拦截</div>
+          <div class="kpi-val">Int.% ≠ Int.fmod</div>
+          <div class="kpi-sub">(7,-3) Python 得 -2 vs Lean % 得 +1</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Lean-Proofs-To-Math (2612.13303)</div>
+          <div class="kpi-val">6 / 6 套件通过</div>
+          <div class="kpi-sub">test_q..z 51+ 测全绿 · 缺 RH 仓则停 a..u</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Formal 5-Crate 实测分布 × Python % vs Lean Int.fmod 模型漂移沙盒</div>
+              <div class="panel-sub">切换 Lean 模型函数或调整负除数大小，现场重现 Formal compare 抓虫过程</div>
+            </div>
+            <div class="btn-row" id="m1Btns">
+              <button class="btn active" data-fmod="0">错误模型 Lean Int.%</button>
+              <button class="btn" data-fmod="1">修复模型 Lean Int.fmod</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>index: <strong id="m1IdxLabel">7</strong></span>
+            <input type="range" id="m1IdxSlider" min="-15" max="15" step="1" value="7" />
+            <span>size: <strong id="m1SizeLabel">-3</strong></span>
+            <input type="range" id="m1SizeSlider" min="-7" max="-1" step="1" value="-3" />
+          </div>
+          <canvas id="m1Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Formal 五层信任边界 × OpenWorker Seatbelt 对照</div>
+              <div class="panel-sub">双 Lean 复核、公理核查与 macOS 实运行结果</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>层级</th><th>验证结果</th><th>机制与前提</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: QFD (2612.11172) & AptMem (2612.13504) ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">QFD + value-steer 套件</div>
+          <div class="kpi-val">112 + 90 PASS</div>
+          <div class="kpi-sub">qfd 1 fail(缺pyarrow) · vsteer 6 fail(需CUDA)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max MPS 最大耦合精确性</div>
+          <div class="kpi-val">141 / 141 100% 重合</div>
+          <div class="kpi-sub">coupled_pick 一致 · 全词表推理 +276% 须切片</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AptMem (2612.13504) 套件与 MPS</div>
+          <div class="kpi-val">9.54e-7 最大误差</div>
+          <div class="kpi-sub">17 PASS/24 SKIP · 12 chunks MPS↔CPU 精确一致</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AptMem 未融合 MPS 代价与 CUDA 墙</div>
+          <div class="kpi-val">1.76 → 71.52 ms</div>
+          <div class="kpi-sub">零散内核反慢 40.6× · CompactMemory 报缺 triton</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">QFD 定理 4.4 长度无关保真曲线 × AptMem M5 Max MPS 对等实测</div>
+              <div class="panel-sub">调节基座成功率 p 与 QFD 门槛 c，验证长序列不衰减下界或对比 AptMem 端到端数据</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="qfd">QFD 定理 4.4 曲线</button>
+              <button class="btn" data-mode="aptmem">AptMem MPS vs CPU</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>基座成功率 p: <strong id="m2PLabel">0.72</strong> | 阈值 c: <strong id="m2CLabel">0.25</strong></span>
+            <input type="range" id="m2PSlider" min="0.20" max="0.95" step="0.02" value="0.72" />
+            <input type="range" id="m2CSlider" min="0.05" max="0.80" step="0.02" value="0.25" />
+          </div>
+          <canvas id="m2Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">QFD &amp; AptMem M5 Max 实跑指标表</div>
+              <div class="panel-sub">PyTorch 2.15.0 MPS 真实复测数值与 CUDA 依赖边界</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目</th><th>实测指标</th><th>说明</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: X_MATCH 审伪 + OxWallet Crypto Audit ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">X_MATCH README tol=0.10 (D=4096)</div>
+          <div class="kpi-val">99.9992% 通过门闸</div>
+          <div class="kpi-sub">σ=0.01558 → tol=6.4σ，门闸几乎 0 剪枝！</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 剥除门闸直跑外部 oracle 剪枝</div>
+          <div class="kpi-val">4.05 → 0.79 ms (5.15×)</div>
+          <div class="kpi-sub">250k→37.5k 主靠外部 salience &gt; 0.35 预先砍 85%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">X_MATCH 收紧阈值与旋转查询崩盘</div>
+          <div class="kpi-val">0.0% / 13.5% / 45.0%</div>
+          <div class="kpi-sub">Q=Wq·K 旋转跌 0% · Triton 无回退 tol=0.01 跌 45%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">OxWallet 脱网 Proof 实锤漏洞</div>
+          <div class="kpi-val">TG传参 · 1.22s爆破</div>
+          <div class="kpi-sub">start_param 漏过服务器 · 25k PBKDF2 仅扛 1.2s</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">X_MATCH 2D 随机投影几何透视 × OxWallet 密钥强度审计</div>
+              <div class="panel-sub">拖动维度 D、容差 tol 与真实查询余弦相似度，算清 ±tol 与 1/√D 的几何真相</div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="xmatch">X_MATCH 几何拆伪</button>
+              <button class="btn" data-mode="oxwallet">OxWallet 安全边界</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>维度 D: <strong id="m3DLabel">4096</strong> | tol: <strong id="m3TolLabel">0.100</strong> | cos: <strong id="m3CosLabel">0.80</strong></span>
+            <input type="range" id="m3DSlider" min="128" max="4096" step="128" value="4096" />
+            <input type="range" id="m3TolSlider" min="0.005" max="0.120" step="0.005" value="0.100" />
+            <input type="range" id="m3CosSlider" min="0.70" max="1.00" step="0.02" value="0.80" />
+          </div>
+          <canvas id="m3Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">X_MATCH 五场景实测 &amp; OxWallet 审计台账</div>
+              <div class="panel-sub">M5 Max MPS (torch 2.15) 与 Node 24 真实爆破对比</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 文件</th><th>实测数据</th><th>裁决</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: Netwatch 1.0.2 + 16:00 Geek Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">matthart1983/netwatch 1.0.2</div>
+          <div class="kpi-val">2,166 PASS / 0 FAIL</div>
+          <div class="kpi-sub">lib 2,095 + integ 71 · 9 ignored</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">macOS 27.0 netwatch doctor 探针</div>
+          <div class="kpi-val">libpcap OK · bpf_denied</div>
+          <div class="kpi-sub">永久无在线 GeoIP · 非 root 需 sudo/ChmodBPF</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">EU DMA &amp; 微软 AI 安全警告</div>
+          <div class="kpi-val">AWS / Azure 守门人</div>
+          <div class="kpi-sub">6 个月整改大限 · Brad Smith 呼吁 2027 立法</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">硬核流片 &amp; 百年冷存储</div>
+          <div class="kpi-val">96h GF180nm / 500年</div>
+          <div class="kpi-sub">4 口交换机+$0.5晶圆 · Kodak 复活缩微胶片</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Netwatch 1.0.2 全仓单测分布 &amp; macOS 能力诊断 (doctor.v1)</div>
+              <div class="panel-sub">原生 cargo test 真实运行统计与 macOS /dev/bpf* 权限核查结果</div>
+            </div>
+          </div>
+          <canvas id="m4Canvas" width="840" height="245"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Netwatch macOS 实机 doctor JSON 摘录</div>
+              <div class="panel-sub">netwatch doctor --interface lo0 --check-capture --json</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Capability ID</th><th>State</th><th>实测详情</th></tr>
+            </thead>
+            <tbody id="m4Table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">16:00 极客街六连雷达 · 已抓取正文与开源出处</div>
+            <div class="panel-sub">所有结论与 URL 均经 2026-12-09 16:00 本轮抓取文本核对</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      FORMAL_BENCH,
+      evalFormalSpecCompare,
+      QFD_APTMEM_DATA,
+      evalQfdTheorem44,
+      XMATCH_AUDIT,
+      evalXMatchProbability,
+      NETWATCH_DATA,
+      GEEK_RADAR_1600,
+    } from "./engine.mjs";
+
+    // Tabs
+    const navBtns = document.querySelectorAll(".top-right .nav-btn");
+    const panels = document.querySelectorAll(".mod-panel");
+    navBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        navBtns.forEach((x) => x.classList.remove("active"));
+        panels.forEach((p) => p.classList.remove("active"));
+        b.classList.add("active");
+        document.getElementById(b.dataset.mod).classList.add("active");
+        renderAll();
+      });
+    });
+
+    // -------- M1 --------
+    let m1Idx = 7, m1Size = -3, m1UseFmod = false;
+    const m1Tbody = document.getElementById("m1Table");
+    FORMAL_BENCH.checks.forEach((c) => {
+      const tr = document.createElement("tr");
+      const cls = c.badge === "SANDBOX" || c.badge === "AUDIT" ? "b-ok" : c.badge === "DIFF" ? "b-warn" : "b-info";
+      tr.innerHTML = `<td>${c.layer}</td><td><span class="badge ${cls}">${c.badge}</span> ${c.verified}</td><td>${c.detail}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function renderM1() {
+      const cmp = evalFormalSpecCompare({ index: m1Idx, size: m1Size, useFmod: m1UseFmod });
+      document.getElementById("m1IdxLabel").textContent = String(m1Idx);
+      document.getElementById("m1SizeLabel").textContent = String(m1Size);
+
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("yamafaktory/formal v2.16.0 Cargo 全仓单测 (共 761 PASS · 0 FAIL)", 16, 20);
+
+      const maxT = 250;
+      FORMAL_BENCH.crates.forEach((cr, i) => {
+        const y = 38 + i * 32;
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(cr.name, 16, y + 12);
+        ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(145, y, 240, 16);
+        ctx.fillStyle = cr.name === "formal-lean" ? "#34d399" : "#a78bfa";
+        ctx.fillRect(145, y, (cr.pass / maxT) * 240, 16);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${cr.pass}/${cr.tests} PASS · ${cr.detail}`, 398, y + 12);
+      });
+
+      const cy0 = 205;
+      ctx.fillStyle = cmp.matched ? "#34d399" : "#fb7185";
+      ctx.fillText(`Spec↔Code 比对 [(${cmp.input[0]}, ${cmp.input[1]})]: ${cmp.verdict}`, 16, cy0 + 18);
+
+      document.getElementById("m1Out").textContent =
+        `[Cargo 实跑] formal 2.16.0: formal-cli 80 + formal-core 228 + formal-lean 248 (Seatbelt 10/10) + formal-server 29 + formal-service 176 = 761 PASS\n` +
+        `[Spec 比对演示] 输入=(${cmp.input[0]}, ${cmp.input[1]}) | Python wrap=${cmp.codeVal} | Lean 模型(${m1UseFmod ? "Int.fmod" : "Int.%"})=${cmp.specVal} → ${cmp.verdict}\n` +
+        `[Lean-Proofs-To-Math] 6/6 无依赖套件全绿 (test_q/v/w/x/y/z 共 51+ 测试通过)，test_a..u 需完整 RH Lean Checkout`;
+    }
+
+    document.querySelectorAll("#m1Btns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1Btns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1UseFmod = b.dataset.fmod === "1";
+        renderM1();
+      });
+    });
+    document.getElementById("m1IdxSlider").addEventListener("input", (e) => { m1Idx = Number(e.target.value); renderM1(); });
+    document.getElementById("m1SizeSlider").addEventListener("input", (e) => { m1Size = Number(e.target.value); renderM1(); });
+
+    // -------- M2 --------
+    let m2Mode = "qfd", m2P = 0.72, m2C = 0.25;
+    const m2Tbody = document.getElementById("m2Table");
+    [
+      ["QFD 套件 & value-steer", "112 + 90 PASS", "qfd 1 fail(缺pyarrow) · vsteer 6 fail(需CUDA)"],
+      ["QFD MPS 耦合一致性", "141 / 141 100% 重合", "coupled_pick 与基模型 Gumbel 采样零分歧"],
+      ["QFD 全词表 vs 候选集", "0.428 → 1.612 ms", "full V=32000 慢 276%，vLLM runner 靠 top-k+32 保 99.7% 速"],
+      ["AptMem pytest 套件", "17 PASS / 24 SKIP", "test_acceleration SM100 CUDA 测试在 macOS 自动跳过"],
+      ["AptMem MPS↔CPU 精度", "max_diff = 9.54e-7", "12 chunks / 96 frames，存 69 old / 90 expired"],
+      ["AptMem 未融合 MPS 耗时", "1.764 → 71.515 ms", "无 Triton 核下碎裂内核慢 40.6× · CompactMemory 缺 triton"],
+    ].forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function renderM2() {
+      const sim = evalQfdTheorem44({ pBase: m2P, thresholdC: m2C });
+      document.getElementById("m2PLabel").textContent = m2P.toFixed(2);
+      document.getElementById("m2CLabel").textContent = m2C.toFixed(2);
+
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m2Mode === "qfd") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`QFD Theorem 4.4 保真下界 (${sim.status}) · 实测蒙特卡洛 L=16 / 64 / 256`, 16, 20);
+        const rows = QFD_APTMEM_DATA.qfd.lenSweep.map((r) => ({
+          name: `序列 L=${r.len}`,
+          base: r.basePct,
+          qfd: r.qfdPct,
+          ret: r.retainedPct,
+        }));
+        rows.forEach((r, i) => {
+          const y = 44 + i * 52;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(r.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(110, y, 220, 14);
+          ctx.fillStyle = "#34d399"; ctx.fillRect(110, y, (r.ret / 100) * 220, 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(110, y + 18, 220, 14);
+          ctx.fillStyle = "#22d3ee"; ctx.fillRect(110, y + 18, (r.qfd / 100) * 220, 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`保真 Retained=${r.ret.toFixed(2)}% (理论下界 ${sim.clampedBoundPct}%)`, 345, y + 12);
+          ctx.fillText(`成功率 Base ${r.base.toFixed(1)}% -> QFD ${r.qfd.toFixed(1)}%`, 345, y + 30);
+        });
+        ctx.fillStyle = sim.nonTrivial ? "#fbbf24" : "#fb7185";
+        ctx.fillText(`滑块实时公式 1 - (c/(1-c))*((1-p)/p) = ${sim.rawBoundPct}% (${sim.status})`, 16, 232);
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("AptMem (2612.13504) Apple M5 Max CPU vs PyTorch MPS 真实延迟与精度对比 (12 chunks)", 16, 20);
+        const bars = [
+          { label: "Memory.forward CPU (float32)", pct: 2.5, txt: "1.764 ms/chunk (基准快 40.6×)", col: "#34d399" },
+          { label: "Memory.forward MPS (未融合)", pct: 100, txt: "71.515 ms/chunk (同步碎片慢)", col: "#fb7185" },
+          { label: "MPS vs CPU 最大数值偏差", pct: 1, txt: "9.54e-7 (FP32 完美对齐)", col: "#22d3ee" },
+          { label: "AptMem pytest + CUDA 状态", pct: 42, txt: "17 PASS / 24 SKIP · Compact 缺 triton", col: "#fbbf24" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 48 + i * 44;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.label, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(260, y, 220, 16);
+          ctx.fillStyle = b.col; ctx.fillRect(260, y, Math.max(6, (b.pct / 100) * 220), 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(b.txt, 492, y + 14);
+        });
+      }
+
+      document.getElementById("m2Out").textContent =
+        `[QFD MPS] coupled_pick 141/141 全中 | 滑块参数 p=${m2P.toFixed(2)}, c=${m2C.toFixed(2)} -> ${sim.status}\n` +
+        `[QFD 套件] qfd: 112 PASS / 1 FAIL (缺pyarrow) / 2 SKIP | value-steer: 90 PASS / 6 FAIL (assert torch.cuda.is_available()) / 17 SKIP\n` +
+        `[AptMem] 12 chunks (96 frames): MPS↔CPU max_diff=${QFD_APTMEM_DATA.aptmem.maxDiff.toExponential(2)}，但无 Triton/CUDA 时 MPS 零碎耗时 71.5ms vs CPU 1.76ms`;
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        renderM2();
+      });
+    });
+    document.getElementById("m2PSlider").addEventListener("input", (e) => { m2P = Number(e.target.value); renderM2(); });
+    document.getElementById("m2CSlider").addEventListener("input", (e) => { m2C = Number(e.target.value); renderM2(); });
+
+    // -------- M3 --------
+    let m3Mode = "xmatch", m3D = 4096, m3Tol = 0.10, m3Cos = 0.80;
+    const m3Tbody = document.getElementById("m3Table");
+    XMATCH_AUDIT.d4096.scenarios.forEach((s) => {
+      const tr = document.createElement("tr");
+      const cls = s.recallPct < 50 ? "b-bad" : s.passPct > 99 ? "b-warn" : "b-ok";
+      tr.innerHTML = `<td>${s.label}</td><td>通过 ${s.passPct}% · 召回 ${s.recallPct}%</td><td><span class="badge ${cls}">${s.verdict}</span></td>`;
+      m3Tbody.appendChild(tr);
+    });
+    XMATCH_AUDIT.oxwallet.findings.forEach((f) => {
+      const tr = document.createElement("tr");
+      const cls = f.severity === "HIGH" ? "b-bad" : f.severity === "WARN" ? "b-warn" : "b-info";
+      tr.innerHTML = `<td>OxWallet ${f.file}</td><td>${f.desc}</td><td><span class="badge ${cls}">${f.severity}</span></td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function renderM3() {
+      const xm = evalXMatchProbability({ dim: m3D, tol: m3Tol, cosSim: m3Cos });
+      document.getElementById("m3DLabel").textContent = String(m3D);
+      document.getElementById("m3TolLabel").textContent = m3Tol.toFixed(3);
+      document.getElementById("m3CosLabel").textContent = m3Cos.toFixed(2);
+
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m3Mode === "xmatch") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`X_MATCH 几何透视 (D=${xm.dim}, tol=${xm.tol.toFixed(3)} = ±${xm.sigmaMultiple}σ, 投影 std=${xm.sigStd})`, 16, 20);
+        const bars = [
+          { name: "随机噪声向量放行率 (期望尽量小)", pct: xm.randomPassPct, col: xm.randomPassPct > 80 ? "#fb7185" : "#22d3ee" },
+          { name: `真实目标召回率 (cos=${xm.cosSim.toFixed(2)}, 无回退时)`, pct: xm.trueRecallPct, col: xm.trueRecallPct < 70 ? "#fbbf24" : "#34d399" },
+          { name: "README (D=4096,tol=0.10) 实测放行", pct: XMATCH_AUDIT.d4096.passRateAtReadmeTolPct, col: "#fb7185" },
+          { name: "M5 Max 实测旋转注意力 Q=WqK 召回", pct: 0, col: "#fb7185" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 44 + i * 44;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(300, y, 280, 16);
+          ctx.fillStyle = b.col; ctx.fillRect(300, y, Math.max(4, (b.pct / 100) * 280), 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(`${b.pct.toFixed(2)}%`, 595, y + 14);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`结论: 在 README tol=0.10 下 99.9992% 放行零过滤; M5 Max 仅靠 salience>0.35 预先砍掉 85% 即可加速 5.15×`, 16, 234);
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("OxWallet client-side proof (Node 24 M5 Max 密码学实跑 & 安全对照)", 16, 20);
+        const bars = [
+          { name: "SMS 4位 PIN 单核全遍历 (25k PBKDF2)", pct: 100, txt: "585.9 PIN/s → 17.07 s 全破", col: "#fbbf24" },
+          { name: "18核并发爆破 10,000 个 PIN 估时", pct: 12, txt: "约 1.22 秒爆破 4 位纯数字 PIN", col: "#fb7185" },
+          { name: "Telegram start_param 路径隐私泄露", pct: 100, txt: "经 Telegram 服务器，违背 #fragment 承诺", col: "#fb7185" },
+          { name: "Escrow HMAC-SHA256-CTR 加解密闭环", pct: 100, txt: "Encrypt-then-MAC 常数时间循环 PASS", col: "#34d399" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 46 + i * 44;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(280, y, 200, 16);
+          ctx.fillStyle = b.col; ctx.fillRect(280, y, Math.max(6, (b.pct / 100) * 200), 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(b.txt, 492, y + 14);
+        });
+      }
+
+      document.getElementById("m3Out").textContent =
+        `[X_MATCH 几何] D=${xm.dim}, tol=${xm.tol.toFixed(3)} -> σ=${xm.sigStd} (${xm.sigmaMultiple}σ) | 随机向量误放=${xm.randomPassPct}% | cos=${xm.cosSim.toFixed(2)} 召回=${xm.trueRecallPct}%\n` +
+        `[X_MATCH 实锤] 8.6× 实为外部 oracle salience>0.35 丢弃 85% 后跑 37.5k vs Dense 250k，Triton 门闸在 D=4096 放行 99.9992%；M5 Max 同条件下 4.053→0.787 ms (5.15×)\n` +
+        `[OxWallet] 脱网加解密 OK，但 smsTransfer.ts:231 接受 Telegram start_param 且 25k 轮 PBKDF2 仅扛 4 位 PIN 1.22s 并发爆破`;
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        renderM3();
+      });
+    });
+    document.getElementById("m3DSlider").addEventListener("input", (e) => { m3D = Number(e.target.value); renderM3(); });
+    document.getElementById("m3TolSlider").addEventListener("input", (e) => { m3Tol = Number(e.target.value); renderM3(); });
+    document.getElementById("m3CosSlider").addEventListener("input", (e) => { m3Cos = Number(e.target.value); renderM3(); });
+
+    // -------- M4 --------
+    const m4Tbody = document.getElementById("m4Table");
+    NETWATCH_DATA.doctorChecks.forEach((d) => {
+      const tr = document.createElement("tr");
+      const cls = d.state === "ready" ? "b-ok" : d.state === "disabled" ? "b-info" : "b-warn";
+      tr.innerHTML = `<td>${d.id}</td><td><span class="badge ${cls}">${d.state}</span></td><td>${d.detail || d.reason}</td>`;
+      m4Tbody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_1600.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML = `
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.detail}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始出处 →</a>
+      `;
+      m4Radar.appendChild(div);
+    });
+
+    function renderM4() {
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`matthart1983/netwatch v${NETWATCH_DATA.version} Apple M5 Max Cargo 全套运行 (${NETWATCH_DATA.totalPassed} PASS / 0 FAIL / 9 SKIP)`, 16, 20);
+
+      const bars = [
+        { name: "lib.rs 单元测试", pct: 100, val: "2,095 PASS / 8 ignored (11.75s)", col: "#34d399" },
+        { name: "集成套件 (release/schemas等15组)", pct: 88, val: "71 PASS / 1 ignored (geoip)", col: "#22d3ee" },
+        { name: "libpcap 链接 & 离线 GeoIP", pct: 100, val: "ready (0.39 版起移除在线查询)", col: "#a78bfa" },
+        { name: "macOS 27.0 非 root lo0 抓包", pct: 30, val: "unavailable (bpf_denied · 缺 /dev/bpf*)", col: "#fbbf24" },
+      ];
+      bars.forEach((b, i) => {
+        const y = 44 + i * 44;
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.name, 16, y + 14);
+        ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(265, y, 220, 16);
+        ctx.fillStyle = b.col; ctx.fillRect(265, y, (b.pct / 100) * 220, 16);
+        ctx.fillStyle = "#fff"; ctx.fillText(b.val, 498, y + 14);
+      });
+
+      document.getElementById("m4Out").textContent =
+        `[Netwatch 1.0.2] 总计 2,166 项通过 / 0 失败 / 9 忽略；netwatch doctor --interface lo0 输出规范 netwatch.doctor.v1\n` +
+        `[权限探针] macOS 普通用户因 /dev/bpf* 拒绝精准报 bpf_denied 并提示 Wireshark ChmodBPF 或 sudo；Linux Landlock 正常标记 platform_unsupported\n` +
+        `[16:00 雷达] EU DMA AWS/Azure · 微软AI语言警告 & Marc Brooker AWS · OpenWorker Seatbelt · GF180nm 交换机 ASIC · WebGPU 跨机闭包 & 1473唱诗班 · Daemonless/Kodak`;
+    }
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

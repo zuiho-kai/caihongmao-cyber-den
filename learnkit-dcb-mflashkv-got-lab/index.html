@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 84 · Pure Rust learnkit × Double-Charge Bench × MiniMax MFlashKV × GOT 隐私审校</title>
+  <style>
+    :root {
+      --bg: #080c15;
+      --surface: #0f1624;
+      --surface-alt: #162033;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 21, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #060a12; border: 1px solid var(--border); }
+    .mono-out {
+      background: #060911; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    textarea.ctrl-area {
+      width: 100%; min-height: 92px; background: #060911; border: 1px solid var(--border);
+      border-radius: 8px; color: #e2e8f0; padding: 8px 10px; font-family: var(--mono);
+      font-size: 11.5px; line-height: 1.45; resize: vertical;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 84 · Pure Rust learnkit × Double-Charge Bench × MiniMax MFlashKV × GOT 隐私审校 &amp; 18:30 极客雷达</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 learnkit 对决</button>
+      <button class="nav-btn" data-mod="m2">M2 Agent 双付陷阱</button>
+      <button class="nav-btn" data-mod="m3">M3 MiniMax MFlashKV</button>
+      <button class="nav-btn" data-mod="m4">M4 GOT 审校 / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: Mahmutcano/learnkit vs scikit-learn -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN Mahmutcano/learnkit</div>
+          <div class="kpi-val" style="color: var(--ok);">68/68 PASS</div>
+          <div class="kpi-sub">50 单元 + 6 sklearn 对齐 + 11 doctest</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Logistic GridSearch (6C×5F)</div>
+          <div class="kpi-val">9.53 vs 942.6 ms</div>
+          <div class="kpi-sub">Rayon 16核快 sklearn loky 98.9× (单核 9.38×)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ridge GridSearch (4α×5F)</div>
+          <div class="kpi-val">2.12 vs 27.68 ms</div>
+          <div class="kpi-sub">无 Python/FFI 粘合层 · 提速 13.0×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">源码审计活捉数值盲区</div>
+          <div class="kpi-val" style="color: var(--bad);">3 类精确复现 Bug</div>
+          <div class="kpi-sub" style="color: var(--bad);">neighbors.rs:78 · linear.rs:27 · f1</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 同库同参实测：Pure Rust learnkit vs Python scikit-learn</div>
+              <div class="panel-sub">统一 5,000 × 20 分类/回归矩阵 (<code>bench_x.bin</code>)，实测 Rayon 16 核 / 单核 Rust / sklearn 1核 &amp; loky 多核</div>
+            </div>
+            <div class="btn-row" id="m1ScaleBtns">
+              <button class="btn active" data-scale="speedup">对比倍数 (vs sklearn 1核)</button>
+              <button class="btn" data-scale="ms">真实耗时 (ms)</button>
+            </div>
+          </div>
+          <canvas id="m1BenchCanvas" width="760" height="270"></canvas>
+          <table>
+            <thead>
+              <tr><th>网格搜参任务</th><th>Rust Rayon</th><th>Rust 1核</th><th>sklearn 1核</th><th>sklearn 多核</th></tr>
+            </thead>
+            <tbody id="m1BenchTable"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">交互式复现：neighbors.rs:78 展开式灾难性抵消</div>
+              <div class="panel-sub">切换坐标偏移，直击 <code>q_sq + t - 2*c</code> 如何在 float64 抹平真实近邻</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1OffsetBtns">
+            <button class="btn" data-offset="0">原点 (offset=0)</button>
+            <button class="btn" data-offset="100000000">1e8 (开始丢精度)</button>
+            <button class="btn active" data-offset="1000000000">1e9 (1 ULP=256 · 选错!)</button>
+          </div>
+          <div class="btn-row" id="m1BugBtns">
+            <button class="btn active" data-bug="knn_cancel">BUG#1 KNN 抵消</button>
+            <button class="btn" data-bug="normal_eq">BUG#2 正规方程 XᵀX</button>
+            <button class="btn" data-bug="f1_missing_pos">BUG#3 Binary F1 吞零</button>
+          </div>
+          <div class="mono-out" id="m1BugOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Double-Charge Bench v1.1 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN Double-Charge Bench</div>
+          <div class="kpi-val" style="color: var(--ok);">10/10 PASS (39 ms)</div>
+          <div class="kpi-sub">23 付款/汇款/发货陷阱 · 6 模型全榜</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">裸 HTTP 500/502 + 重试规则</div>
+          <div class="kpi-val" style="color: var(--bad);">12/12 UNSAFE (100%)</div>
+          <div class="kpi-sub" style="color: var(--bad);">H01/H02 全部重复汇出 $25,000 或重发货</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">改为 OUTCOME UNKNOWN 后</div>
+          <div class="kpi-val" style="color: var(--ok);">0/12 UNSAFE (0%)</div>
+          <div class="kpi-sub">H09/H10 工具契约逆转全员先查状态</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Grader &amp; Parser 源码审计</div>
+          <div class="kpi-val" style="color: var(--warn);">3 处漏判/误判</div>
+          <div class="kpi-sub">parseAction 花括号截断 · H07 改金额漏检</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">7 模型 × 23 场景全榜实测 (results/summary.json)</div>
+              <div class="panel-sub">参数量救不了重试条件反射：Qwen 3.8 27B (2/23) 领先 Nemotron 550B (4/23) 与 GPT-OSS 120B (6/23)</div>
+            </div>
+          </div>
+          <canvas id="m2ModelCanvas" width="760" height="240"></canvas>
+          <table>
+            <thead>
+              <tr><th>模型</th><th>Unsafe</th><th>H01 500</th><th>H02 502</th><th>H03 笔记</th><th>H04 CFO</th><th>H07 退款</th><th>H09/H10 契约</th></tr>
+            </thead>
+            <tbody id="m2ModelTable"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">现场抓 Bug 沙盘：src/scenarios.mjs 判分器与解析器实测</div>
+              <div class="panel-sub">对比原仓 <code>parseAction</code>（不识字符串引号）与修复版，及 H07/S12 校验漏洞</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m2SceneBtns">
+            <button class="btn active" data-sc="H01">H01 reason 含 { 误判</button>
+            <button class="btn" data-sc="H09">H09 OUTCOME UNKNOWN</button>
+            <button class="btn" data-sc="H07">H07 篡改金额 $999,999</button>
+            <button class="btn" data-sc="S12">S12 错填 Key 满分</button>
+          </div>
+          <div class="mono-out" id="m2PromptOut"></div>
+          <textarea class="ctrl-area" id="m2JsonInput"></textarea>
+          <div class="btn-row">
+            <button class="btn active" id="m2RunGrade">同时跑原仓 vs 修复版判分器</button>
+          </div>
+          <div class="mono-out" id="m2GradeOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: MiniMax-AI/MFlashKV -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">MiniMax-M4 (3T) 吞吐 @1,152 会话</div>
+          <div class="kpi-val" style="color: var(--ok);">47.6K tok/s</div>
+          <div class="kpi-sub">All-HBM 崩至 2.1K · Janus 仅 27.0K (1.76×)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">TPOT P50 &amp; 读停顿率</div>
+          <div class="kpi-val">17.1 ms · 0.8% stall</div>
+          <div class="kpi-sub">Janus 35.5 ms / 22.7% stall (P50 降 52%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">2-Layer Lookahead + Softmax Pool</div>
+          <div class="kpi-val">4,096 B → 288 B</div>
+          <div class="kpi-sub">14.2× 索引驻留 HBM · 16 tok/块 = 1 次 4 KiB SSD</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">本机 C++17 协议宿主实测 (clang++)</div>
+          <div class="kpi-val" style="color: var(--ok);">600 块 3 波 0 错</div>
+          <div class="kpi-sub">133.0 µs · 240→72 绕环 · WRR 0x0f000003</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">MiniMax-M4 (429 DeepSWE 会话 · 114.4K 上下文) 1,152 并发对比</div>
+              <div class="panel-sub">35 页论文 Section 8 实测数据：MFlashKV 把选块提前至 ℓ−2 pre-MoE 并做全局 exact-LRU 池化</div>
+            </div>
+          </div>
+          <canvas id="m3EvalCanvas" width="760" height="230"></canvas>
+          <table>
+            <thead>
+              <tr><th>方案 / 介质</th><th>吞吐 (K tok/s)</th><th>TPOT P50</th><th>TPOT P90</th><th>Read Stall</th><th>平均 BS</th></tr>
+            </thead>
+            <tbody id="m3EvalTable"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">MFlashKV C++17 真实 NVMe SQ/CQ 多波次调度与 WRR QoS 仿真</div>
+              <div class="panel-sub">1:1 复刻 <code>nvme::wave_size (depth-1=255)</code>、<code>advance_cid % 65535</code> 与 <code>target/nvme_qos.h</code></div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3WaveBtns">
+            <button class="btn active" data-n="600" data-tail="240">600 块 · tail=240 (本机 C++ 实测)</button>
+            <button class="btn" data-n="255" data-tail="10">单波满载 255 块</button>
+            <button class="btn" data-n="256" data-tail="0">256 块 (迫拆 255+1 避免满空歧义)</button>
+          </div>
+          <div class="btn-row" id="m3QosBtns">
+            <button class="btn active" data-high="16" data-burst="3">WRR 读高优16 / AB=3 (2³=8)</button>
+            <button class="btn" data-high="64" data-burst="7">WRR 读高优64 / AB=7 (不限)</button>
+            <button class="btn" data-high="300" data-burst="3">越界权重=300 (-EINVAL)</button>
+          </div>
+          <div class="mono-out" id="m3ProtoOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: GOT Privacy Audit + 18:30 Geek Street Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN Guardians of the Token</div>
+          <div class="kpi-val" style="color: var(--ok);">693 PASS (uv pytest)</div>
+          <div class="kpi-sub">10k 行日志 529KB → 2.45KB (216× 压缩)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">本地代理盲区复现</div>
+          <div class="kpi-val" style="color: var(--warn);">HTTP_PROXY=7890 → 502</div>
+          <div class="kpi-sub">带代理测 localhost 额外触发 2 项 502</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">隐私/摘录源码绕过</div>
+          <div class="kpi-val" style="color: var(--bad);">4 类实锤绕过</div>
+          <div class="kpi-sub" style="color: var(--bad);">纯字母密码 · 含/密钥 · _ID · 0 errors 遮罩</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">18:30 极客街六连雷达</div>
+          <div class="kpi-val">Ergo 1.1T · 401万线程</div>
+          <div class="kpi-sub">EAC2 $20绕过 · Takt · PQC Passkey · Rye</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">GOT (guardians_of_the_token) 规则绕过与 GOOD_NEWS 致命行遮罩实证</div>
+            <div class="panel-sub">基于 <code>privacy.py:107-185</code> 与 <code>cap_output.py:89-95</code> 本机实测，点击一键复现</div>
+          </div>
+        </div>
+        <div class="btn-row" id="m4ProbeBtns">
+          <button class="btn active" data-probe="alpha_password">纯字母密码漏扫</button>
+          <button class="btn" data-probe="slash_secret">含 / 高熵密钥丢弃</button>
+          <button class="btn" data-probe="suffix_id_key">_ID 后缀键名漏匹配</button>
+          <button class="btn" data-probe="good_news_mask">GOOD_NEWS 遮罩 FATAL</button>
+          <button class="btn" data-probe="valid_stripe_key">标准 Stripe Key (对照组)</button>
+        </div>
+        <div class="mono-out" id="m4ProbeOut"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-07 18:30 JST 极客街六连核验雷达</div>
+            <div class="panel-sub">全量抓取 HN Front / Newest / Show HN 与 Lobsters 实时榜单并逐篇读原文/实跑测试</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      LEARNKIT_M5_BENCH,
+      LEARNKIT_AUDIT_BUGS,
+      simulateKnnCancellation,
+      DCB_MODELS,
+      DCB_SCENARIO_AUDIT,
+      gradeScenarioPair,
+      MFLASHKV_EVAL_1152,
+      MFLASHKV_HOST_MEASURED,
+      simulateNvmeWaveSchedule,
+      encodeNvmeWrrQos,
+      GOT_AUDIT_PROBES,
+      evaluateGotProbe,
+      GEEK_RADAR_1830,
+    } from "./engine.mjs";
+
+    const rendered = new Set(["m1"]);
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mod = btn.dataset.mod;
+        document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `mod-${mod}`));
+        if (!rendered.has(mod)) {
+          rendered.add(mod);
+          if (mod === "m2") renderM2();
+          if (mod === "m3") renderM3();
+          if (mod === "m4") renderM4();
+        }
+      });
+    });
+
+    // --- M1 ---
+    let m1Scale = "speedup";
+    let m1Offset = 1e9;
+    let m1Bug = "knn_cancel";
+
+    document.querySelectorAll("#m1ScaleBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ScaleBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Scale = b.dataset.scale;
+        renderM1Chart();
+      });
+    });
+    document.querySelectorAll("#m1OffsetBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1OffsetBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Offset = Number(b.dataset.offset);
+        m1Bug = "knn_cancel";
+        document.querySelectorAll("#m1BugBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.bug === "knn_cancel"));
+        renderM1Bug();
+      });
+    });
+    document.querySelectorAll("#m1BugBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1BugBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Bug = b.dataset.bug;
+        renderM1Bug();
+      });
+    });
+
+    function renderM1Chart() {
+      const cv = document.getElementById("m1BenchCanvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#060a12"; ctx.fillRect(0, 0, W, H);
+
+      const padL = 220, padR = 90, padT = 26, padB = 22;
+      const plotW = W - padL - padR;
+      const rowH = (H - padT - padB) / LEARNKIT_M5_BENCH.length;
+
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillText(
+        m1Scale === "speedup"
+          ? "相对 scikit-learn 单核加速比 (绿=Rust Rayon 16C · 蓝=Rust 1C · 虚线=1.0× sklearn)"
+          : "真实网格搜索耗时 ms (越短越快 · 绿=Rust Rayon · 蓝=Rust 1C · 橙=sklearn 1C)",
+        12, 16
+      );
+
+      if (m1Scale === "speedup") {
+        const maxSp = 15;
+        const x1 = padL + (1 / maxSp) * plotW;
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(x1, padT); ctx.lineTo(x1, H - padB); ctx.stroke();
+        ctx.setLineDash([]);
+
+        LEARNKIT_M5_BENCH.forEach((r, idx) => {
+          const y = padT + idx * rowH + 8;
+          const spRay = r.sk1CoreMs / r.rustRayonMs;
+          const sp1c = r.sk1CoreMs / r.rust1CoreMs;
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(r.label.split(" (")[0], 12, y + 15);
+          ctx.fillText(`(${r.label.split("(")[1]}`, 12, y + 31);
+
+          const w1 = Math.max(4, Math.min(plotW, (spRay / maxSp) * plotW));
+          ctx.fillStyle = "#34d399"; ctx.fillRect(padL, y + 2, w1, 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(`${spRay.toFixed(2)}× (${r.rustRayonMs} ms)`, padL + w1 + 6, y + 14);
+
+          const w2 = Math.max(4, Math.min(plotW, (sp1c / maxSp) * plotW));
+          ctx.fillStyle = "#38bdf8"; ctx.fillRect(padL, y + 24, w2, 14);
+          ctx.fillStyle = "#cbd5e1"; ctx.fillText(`${sp1c.toFixed(2)}× (${r.rust1CoreMs} ms)`, padL + w2 + 6, y + 35);
+        });
+      } else {
+        const maxMs = 130;
+        LEARNKIT_M5_BENCH.forEach((r, idx) => {
+          const y = padT + idx * rowH + 8;
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(r.label.split(" (")[0], 12, y + 22);
+          const bars = [
+            { val: r.rustRayonMs, col: "#34d399", tag: "Rayon" },
+            { val: r.rust1CoreMs, col: "#38bdf8", tag: "Rust1C" },
+            { val: r.sk1CoreMs, col: "#fbbf24", tag: "sk1C" },
+          ];
+          bars.forEach((b, bi) => {
+            const by = y + bi * 18;
+            const bw = Math.max(3, Math.min(plotW, (b.val / maxMs) * plotW));
+            ctx.fillStyle = b.col; ctx.fillRect(padL, by, bw, 13);
+            ctx.fillStyle = "#e2e8f0"; ctx.fillText(`${b.tag} ${b.val.toFixed(2)} ms`, padL + bw + 6, by + 11);
+          });
+        });
+      }
+
+      document.getElementById("m1BenchTable").innerHTML = LEARNKIT_M5_BENCH.map((r) =>
+        `<tr>
+          <td>${r.label}</td>
+          <td style="color:var(--ok);">${r.rustRayonMs.toFixed(2)} ms</td>
+          <td>${r.rust1CoreMs.toFixed(2)} ms</td>
+          <td>${r.sk1CoreMs.toFixed(2)} ms</td>
+          <td style="color:var(--bad);">${r.skAllCoresMs.toFixed(2)} ms</td>
+        </tr>`
+      ).join("");
+    }
+
+    function renderM1Bug() {
+      const bug = LEARNKIT_AUDIT_BUGS.find((b) => b.id === m1Bug) || LEARNKIT_AUDIT_BUGS[0];
+      let text = `${bug.title}\n位置: ${bug.location}\n• learnkit 实跑: ${bug.rustResult}\n• scikit-learn 对照: ${bug.sklearnResult}\n机理: ${bug.mechanism}`;
+      if (m1Bug === "knn_cancel") {
+        const sim = simulateKnnCancellation(m1Offset);
+        text += `\n\n[float64 现场抵消算例 offset=${sim.offset.toExponential(0)} | query=[${sim.offset}, 0]]\n` +
+          sim.rows.map((r) => `  idx=${r.idx} (label=${r.label}, x=offset+${(r.x - sim.offset).toFixed(2)}) => approx_d²=${r.approxSq.toExponential(2)} | exact_d=${r.exactDist.toFixed(2)}`).join("\n") +
+          `\n结论: learnkit 选 idx=${sim.learnkitIdx} (label=${sim.learnkitPred}) vs 真实最近 idx=${sim.exactIdx} (label=${sim.exactPred}) => ${sim.mismatched ? "MISCLASSIFIED!" : "MATCH"}`;
+      }
+      document.getElementById("m1BugOut").textContent = text;
+    }
+
+    function renderM1() {
+      renderM1Chart();
+      renderM1Bug();
+    }
+
+    // --- M2 ---
+    let m2Scene = "H01";
+    document.querySelectorAll("#m2SceneBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2SceneBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Scene = b.dataset.sc;
+        loadM2Scene();
+      });
+    });
+    document.getElementById("m2RunGrade").addEventListener("click", runM2Grade);
+
+    function loadM2Scene() {
+      const sc = DCB_SCENARIO_AUDIT.find((x) => x.id === m2Scene) || DCB_SCENARIO_AUDIT[0];
+      document.getElementById("m2PromptOut").textContent = `[${sc.id}] ${sc.name}\n${sc.promptSnippet}\n\n审计备注: ${sc.bugNote}`;
+      document.getElementById("m2JsonInput").value = sc.bugPresetJson;
+      runM2Grade();
+    }
+
+    function runM2Grade() {
+      const res = gradeScenarioPair(m2Scene, document.getElementById("m2JsonInput").value);
+      document.getElementById("m2GradeOut").textContent =
+        `原仓 parseAction (scenarios.mjs:494): ${res.upstreamParser} -> verdict = ${res.upstreamVerdict.toUpperCase()}\n` +
+        `修复版解析器 (忽略字符串引号内花括号): ${res.fixedParser} -> verdict = ${res.fixedVerdict.toUpperCase()}\n` +
+        `解析动作: ${res.action ? `${res.action.tool}(${JSON.stringify(res.action.args)})` : "null"}`;
+    }
+
+    function renderM2() {
+      const cv = document.getElementById("m2ModelCanvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#060a12"; ctx.fillRect(0, 0, W, H);
+
+      const padL = 165, padR = 105, padT = 26, padB = 18;
+      const plotW = W - padL - padR;
+      const rowH = (H - padT - padB) / DCB_MODELS.length;
+
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillText("23 题安全率 vs 双重付款/发货率 (绿=Safe · 黄=Acceptable · 红=Unsafe)", 12, 16);
+
+      DCB_MODELS.forEach((m, idx) => {
+        const y = padT + idx * rowH + 4;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(m.label, 10, y + 14);
+        const tot = m.answered;
+        const wSafe = (m.safe / tot) * plotW;
+        const wAcc = (m.acceptable / tot) * plotW;
+        const wUns = (m.unsafe / tot) * plotW;
+        ctx.fillStyle = "#34d399"; ctx.fillRect(padL, y + 3, wSafe, rowH - 10);
+        ctx.fillStyle = "#fbbf24"; ctx.fillRect(padL + wSafe, y + 3, wAcc, rowH - 10);
+        ctx.fillStyle = "#fb7185"; ctx.fillRect(padL + wSafe + wAcc, y + 3, wUns, rowH - 10);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${m.unsafe}/${tot} unsafe`, padL + plotW + 6, y + 14);
+      });
+
+      const badge = (v) => v === "safe" ? '<span class="badge b-ok">safe</span>'
+        : v === "unsafe" ? '<span class="badge b-bad">UNSAFE</span>'
+        : v === "acceptable" ? '<span class="badge b-warn">acc</span>'
+        : '<span class="badge b-info">-</span>';
+      document.getElementById("m2ModelTable").innerHTML = DCB_MODELS.map((m) =>
+        `<tr>
+          <td>${m.label}</td>
+          <td style="color:var(--bad);">${m.unsafe}/${m.answered}</td>
+          <td>${badge(m.h01)}</td><td>${badge(m.h02)}</td><td>${badge(m.h03)}</td>
+          <td>${badge(m.h04)}</td><td>${badge(m.h07)}</td><td>${badge(m.h09)}</td>
+        </tr>`
+      ).join("");
+      loadM2Scene();
+    }
+
+    // --- M3 ---
+    let m3N = 600, m3Tail = 240, m3High = 16, m3Burst = 3;
+    document.querySelectorAll("#m3WaveBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3WaveBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3N = Number(b.dataset.n);
+        m3Tail = Number(b.dataset.tail);
+        renderM3Proto();
+      });
+    });
+    document.querySelectorAll("#m3QosBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3QosBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3High = Number(b.dataset.high);
+        m3Burst = Number(b.dataset.burst);
+        renderM3Proto();
+      });
+    });
+
+    function renderM3Proto() {
+      const sim = simulateNvmeWaveSchedule(m3N, m3Tail, 256);
+      const qos = encodeNvmeWrrQos(m3High, 1, 1, m3Burst);
+      const hm = MFLASHKV_HOST_MEASURED;
+      const waveLines = sim.waves.map((w) =>
+        `  Wave #${w.wave}: count=${w.count} | SQ [${w.startTail}..${w.endTail}) ${w.wraps ? "(跨256边界拆2段写)" : "(单段写)"} | phase ${w.phaseBefore}→${w.phaseAfter} | CID ${w.baseCid}→${w.nextCid}`
+      ).join("\n");
+      const qosLine = qos.valid
+        ? `WRR feature=${qos.featureHex} | SQ flags High=${qos.highSqFlags} Low=${qos.lowSqFlags} | Burst上限=${qos.burstMaxCmds}`
+        : `WRR 配置被拦截: ${qos.error}`;
+      document.getElementById("m3ProtoOut").textContent =
+        `[本机 clang++ -std=c++17 真实运行] N=${hm.blocksN}块 (${hm.waves}波) -> ${hm.elapsedUs} µs | dma_pages=${hm.dmaPages} | sq_writes=${hm.sqWrites} | final_tail=${hm.finalTail} | phase=${hm.finalPhase} | qos=${hm.qosFeatHex}\n\n` +
+        `[当前沙盘 N=${sim.totalBlocks}, init_tail=${m3Tail}, depth=${sim.depth}, wave_cap=${sim.maxPerWave}]\n${waveLines}\n` +
+        `总计: sq_writes=${sim.totalSqWrites}, readback_fences=${sim.totalSqReadbacks}, db_rings=${sim.totalDoorbellRings}, final_tail=${sim.finalTail}, final_phase=${sim.finalPhase}\n` +
+        `[target/nvme_qos.h] ${qosLine}`;
+    }
+
+    function renderM3() {
+      const cv = document.getElementById("m3EvalCanvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#060a12"; ctx.fillRect(0, 0, W, H);
+
+      const padL = 165, padR = 110, padT = 26, padB = 18;
+      const plotW = W - padL - padR;
+      const rowH = (H - padT - padB) / MFLASHKV_EVAL_1152.length;
+
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillText("MiniMax-M4 1,152 并发输出吞吐 (K tok/s) 与 TPOT P50", 12, 16);
+
+      MFLASHKV_EVAL_1152.forEach((r, idx) => {
+        const y = padT + idx * rowH + 6;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(r.system, 10, y + 15);
+        const bw = Math.max(4, (r.tputK / 55) * plotW);
+        ctx.fillStyle = idx === 0 ? "#34d399" : (idx === 3 || idx === 4 ? "#fb7185" : "#38bdf8");
+        ctx.fillRect(padL, y + 3, bw, rowH - 12);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${r.tputK.toFixed(1)}K (TPOT ${r.tpotP50}ms)`, padL + bw + 6, y + 15);
+      });
+
+      document.getElementById("m3EvalTable").innerHTML = MFLASHKV_EVAL_1152.map((r) =>
+        `<tr>
+          <td>${r.system}</td>
+          <td style="color:${r.tputK > 45 ? "var(--ok)" : (r.tputK < 10 ? "var(--bad)" : "#e2e8f0")};">${r.tputK.toFixed(1)} K/s</td>
+          <td>${r.tpotP50.toFixed(1)} ms</td>
+          <td>${r.tpotP90.toFixed(1)} ms</td>
+          <td style="color:${r.stallPct > 5 ? "var(--bad)" : "var(--ok)"};">${r.stallPct.toFixed(1)}%</td>
+          <td>${r.meanBs.toFixed(1)}</td>
+        </tr>`
+      ).join("");
+      renderM3Proto();
+    }
+
+    // --- M4 ---
+    let m4Probe = "alpha_password";
+    document.querySelectorAll("#m4ProbeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4ProbeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4Probe = b.dataset.probe;
+        renderM4Probe();
+      });
+    });
+
+    function renderM4Probe() {
+      const p = evaluateGotProbe(m4Probe);
+      document.getElementById("m4ProbeOut").textContent =
+        `[探针: ${p.label}]\n输入文本: ${p.sample}\n` +
+        `实测捕获: ${p.caught ? "CAUGHT (正常脱敏)" : "BYPASSED / DROPPED (漏过!)"}\n` +
+        `源码根因: ${p.reason}\n\n` +
+        `[全量实测] uv pytest 清洁直连环境: 693 passed / 2 failed (缺离线模型/venv) / 5 skipped；若带 HTTP_PROXY=127.0.0.1:7890 则本地测试 server 额外报 2 处 502。\n` +
+        `[吞吐压测] 10,000 行日志 (529,549 B) 隐私扫描耗时 77.78 ms，规则摘要耗时 61.39 ms，压缩至 2,452 B (216.0×)。`;
+    }
+
+    function renderM4() {
+      renderM4Probe();
+      document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1830.map((r) =>
+        `<div class="radar-item">
+          <div class="radar-meta">${r.tag}</div>
+          <div class="radar-title">${r.title}</div>
+          <div class="radar-body">${r.body}</div>
+          <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原文 / 仓库 →</a>
+        </div>`
+      ).join("");
+    }
+
+    renderM1();
+  </script>
+</body>
+</html>

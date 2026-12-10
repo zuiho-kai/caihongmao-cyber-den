@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 80 · One-Bit Wonder × Meta AI RFS × 无状态 GPU PRNG × 开源三连审计 (第 80 座里程碑)</title>
+  <style>
+    :root {
+      --bg: #080c16;
+      --surface: #101727;
+      --surface-alt: #162035;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 22, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070b14; border: 1px solid var(--border); }
+    .mono-out {
+      background: #060911; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .ctrl-input, .ctrl-select {
+      background: #060911; border: 1px solid var(--border); border-radius: 6px; color: #fff;
+      padding: 5px 8px; font-family: var(--mono); font-size: 12px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item {
+      border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 80 (第 80 座里程碑) · One-Bit Wonder × Meta AI RFS × 无状态 GPU PRNG × 开源三连审计</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 1-bit 极限比对</button>
+      <button class="nav-btn" data-mod="m2">M2 RFS 45° 旋转代理</button>
+      <button class="nav-btn" data-mod="m3">M3 无状态 GPU 随机数</button>
+      <button class="nav-btn" data-mod="m4">M4 三连实码审计与雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1 -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">H100 1-bit wgmma 实测</div>
+          <div class="kpi-val">7.69 P bit-MAC/s</div>
+          <div class="kpi-sub">5.23 T cmp/s · N=10^8 仅 107.7 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Apple M5 Max Metal 1Q</div>
+          <div class="kpi-val">12.93 G cmp/s</div>
+          <div class="kpi-sub">13.24 T bit-ops/s · 峰值 103.3 T/s</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 16 核 ARM64 NEON</div>
+          <div class="kpi-val">6.14 G cmp/s</div>
+          <div class="kpi-sub">vcntq_u8 · GPU 对 CPU 0/2048 错配</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 4Q/线程 寄存器溢出</div>
+          <div class="kpi-val">4.08 G cmp/s</div>
+          <div class="kpi-sub">128 寄存器/线程反降 68.5%</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">1024-bit 精确相似度搜索跨架构天梯 (Log10 vs 线性视角)</div>
+              <div class="panel-sub">上游 H100 `StargazerX0/onebit-wonder` 数据 vs 本机 Apple M5 Max Metal &amp; NEON 实跑</div>
+            </div>
+            <div class="btn-row" id="m1ScaleBtns">
+              <button class="btn active" data-scale="log">对数坐标 (Log10)</button>
+              <button class="btn" data-scale="m5">仅 M5 Max 线性对比</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" height="260"></canvas>
+          <div id="m1Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">温度计编码 L1≡Hamming &amp; 无除法 Tanimoto 实时核验</div>
+              <div class="panel-sub">随机测试 10,000 组 8×8 RGB 与 256-bit 向量均录得 0 误差</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">像素扰动噪声:</label>
+            <input id="m1NoiseSlider" type="range" min="0" max="100" value="35" style="flex:1;" />
+            <span id="m1NoiseVal" style="font-family:var(--mono);font-size:12px;width:40px;">35%</span>
+            <button id="m1RerollBtn" class="btn">重抽图块</button>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">Tanimoto 门槛 τ:</label>
+            <select id="m1TauSelect" class="ctrl-select">
+              <option value="5,10">0.50 (5/10)</option>
+              <option value="7,10">0.70 (7/10)</option>
+              <option value="8,10" selected>0.80 (8/10)</option>
+              <option value="9,10">0.90 (9/10)</option>
+            </select>
+          </div>
+          <canvas id="m1ThermoCanvas" height="146"></canvas>
+          <div id="m1ThermoOut" class="mono-out"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">临界振幅极点 A_crit</div>
+          <div class="kpi-val">0.225079</div>
+          <div class="kpi-sub">1 / (√2·π) · κ=(1+√2πA)/(1-√2πA)→∞</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">精确三角波幅 A_exact</div>
+          <div class="kpi-val">0.286580</div>
+          <div class="kpi-sub">超过极点导致 g_RFS=-0.1202 梯度反转</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Eq(12) Adam 抗噪 (σ=1.5..5.0)</div>
+          <div class="kpi-val">90.90% / 84.22%</div>
+          <div class="kpi-sub">RFS A=0.10 全档压过 STE 与 DSQ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Eq(12) SGD 强噪 (σ=4.5)</div>
+          <div class="kpi-val">90.45% vs 88.18%</div>
+          <div class="kpi-sub">RFS A=0.10 领先 +2.27 pp · A_exact 跌至 35.4%</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Meta AI RFS (arXiv:2612.00568) · 45° 旋转三角波与代理梯度曲率</div>
+              <div class="panel-sub">拖动阻尼振幅 A 观察跨过 A_crit=0.2251 时的符号反转；切换截断阶数 M</div>
+            </div>
+            <div class="btn-row" id="m2OrderBtns">
+              <button class="btn active" data-m="0">M=0 (1阶)</button>
+              <button class="btn" data-m="1">M=1 (2阶)</button>
+              <button class="btn" data-m="2">M=2 (3阶)</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">阻尼振幅 A:</label>
+            <input id="m2ASlider" type="range" min="0" max="0.30" step="0.005" value="0.10" style="flex:1;" />
+            <span id="m2AVal" style="font-family:var(--mono);font-size:12px;width:95px;">0.100</span>
+            <button id="m2SnapCritBtn" class="btn">设为 A_exact (0.2866)</button>
+          </div>
+          <canvas id="m2Canvas" height="258"></canvas>
+          <div id="m2Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Eq(12) 含噪二次型恢复率 &amp; FP4 E2M1 统一码本探针</div>
+              <div class="panel-sub">非均匀浮点网格局部归一化 (x_orig - c_i) / Δ_i</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">FP4 E2M1 探针 x:</label>
+            <input id="m2Fp4Slider" type="range" min="-6.0" max="6.0" step="0.05" value="0.24" style="flex:1;" />
+            <span id="m2Fp4Val" style="font-family:var(--mono);font-size:12px;width:54px;">+0.24</span>
+          </div>
+          <div id="m2Fp4Out" class="mono-out"></div>
+          <table id="m2Eq12Table"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">单核循环寄存器提升 (256 次)</div>
+          <div class="kpi-val">538.2 vs 208.3</div>
+          <div class="kpi-sub">XORWOW 被提入寄存器 · Threefry 胜 Philox 22.5%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">多步模拟 (1M 粒子 × 128 步)</div>
+          <div class="kpi-val">3.11 vs 8.20 ms</div>
+          <div class="kpi-sub">无状态 Philox 快 2.64× · 省下 20 MB 状态流量</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">1-bit 计数器雪崩测试</div>
+          <div class="kpi-val">49.80% vs 42.27%</div>
+          <div class="kpi-sub">Philox4x32-10 接近理想 50% · LCG 欠扩散</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RANDU 3D 超平面坍塌</div>
+          <div class="kpi-val">1000 / 1000 命中</div>
+          <div class="kpi-sub">全数落入 9x - 6y + z ≡ 0 (mod 2^31)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">GPU 随机数质量对照：RANDU 3D 超平面坍塌 vs Philox4x32-10 雪崩矩阵</div>
+              <div class="panel-sub">拖动 3D 观察角看清 RANDU 15 个薄片，或翻转 1 bit 观察 Philox 128-bit 差分</div>
+            </div>
+            <div class="btn-row" id="m3ViewBtns">
+              <button class="btn active" data-view="planes">3D 超平面透视</button>
+              <button class="btn" data-view="avalanche">1-bit 雪崩矩阵</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">3D 方位角 / 翻转位:</label>
+            <input id="m3AngleSlider" type="range" min="0" max="127" value="44" style="flex:1;" />
+            <span id="m3SliderVal" style="font-family:var(--mono);font-size:12px;width:85px;">44</span>
+            <button id="m3AlignPlaneBtn" class="btn">对齐 RANDU 死角</button>
+          </div>
+          <canvas id="m3Canvas" height="260"></canvas>
+          <div id="m3Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max Metal 40 核四路基准明细</div>
+              <div class="panel-sub">262,144 线程 × 256 次采样 (1.342 亿个 2D 蒙特卡洛飞镖估 π)</div>
+            </div>
+          </div>
+          <table id="m3BenchTable"></table>
+          <div class="mono-out">为什么单核循环慢而多步渲染快？
+1. 单核循环里 Metal 编译器把 XORWOW 的 20 B 状态提进寄存器，只读写内存 1 次，纯 XOR-shift 跑出 538.17 G-u32/s。
+2. 同样在纯计算下，Threefry4x32-20（纯加/旋转/异或）以 208.31 G-u32/s 领先 Philox（需 40 次 32位 mulhi）达 22.5%。
+3. 但一旦切回多步 Kernel 调度（1M 粒子 × 128 步每步持久化状态），XORWOW 被迫搬运 20 MB 状态来回，耗时飙至 8.20 ms；无状态 Philox 零状态内存仅 3.11 ms，反超 2.64×！</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4 -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">open-mt7601u-fw (macOS 宿主移植实查) &amp; libpanto (Zig 静态审计)</div>
+              <div class="panel-sub">实地编跑 firmware_test.c / log_test.c；明确注明本机无 zig 编译器</div>
+            </div>
+          </div>
+          <div id="m4FwOut" class="mono-out"></div>
+          <div id="m4PantoOut" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">atlassian-status · 4,514 起故障发布延迟与时间倒挂探查器</div>
+              <div class="panel-sub">44/44 Python stdlib 单测全绿 (0.013s)；揪出 30 起 resolved_at &lt; started_at 异常</div>
+            </div>
+            <div class="btn-row" id="m4FilterBtns">
+              <button class="btn active" data-kind="all">全部 (6)</button>
+              <button class="btn" data-kind="lag">实测延迟</button>
+              <button class="btn" data-kind="anomaly">时间倒挂 / 补录</button>
+            </div>
+          </div>
+          <table id="m4LagTable"></table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">2026-12-07 10:00 极客街十点档雷达</div>
+          <div class="panel-sub">6 条已核验原文/仓库要点</div>
+        </div>
+        <div id="m4RadarGrid" class="radar-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      ONEBIT_BENCH,
+      verifyThermometerTile,
+      checkDivisionFreeTanimoto,
+      RFS_ACRT,
+      RFS_AEXACT,
+      FP4_E2M1_LEVELS,
+      rfsRotatedTriangle,
+      rfsExactTriangle,
+      rfsGradInt,
+      rfsCodebookStep,
+      rfsKappaM0,
+      RFS_EQ12_BENCH,
+      GPURNG_BENCH,
+      computeBitAvalanche,
+      generateRanduTriples,
+      philox4x32_10,
+      REPO_AUDITS,
+      RADAR_ITEMS_1000,
+    } from "./engine.mjs";
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    function setupHiDPI(canvas, h) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 640;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    // Tab switching
+    $$(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mod = btn.dataset.mod;
+        $$(".mod-panel").forEach((p) => p.classList.remove("active"));
+        $("#mod-" + mod).classList.add("active");
+        if (mod === "m1") { drawM1Chart(); drawM1Thermo(); }
+        if (mod === "m2") { drawM2Chart(); renderM2Fp4(); }
+        if (mod === "m3") { drawM3Canvas(); }
+      });
+    });
+
+    // ---------------- M1 ----------------
+    let m1Scale = "log";
+    let baseTile = Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 5);
+    function drawM1Chart() {
+      const { ctx, w, h } = setupHiDPI($("#m1Canvas"), 260);
+      ctx.clearRect(0, 0, w, h);
+      const items = m1Scale === "m5"
+        ? ONEBIT_BENCH.throughputBars.slice(3)
+        : ONEBIT_BENCH.throughputBars;
+      const padL = 228, padR = 90, top = 18, rowH = (h - 32) / items.length;
+      const maxVal = m1Scale === "m5" ? 15 : Math.log10(6000);
+      items.forEach((it, idx) => {
+        const y = top + idx * rowH;
+        const val = m1Scale === "m5" ? it.gCmpPerS : Math.log10(Math.max(it.gCmpPerS, 1));
+        const bw = Math.max(8, ((w - padL - padR) * val) / maxVal);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "11.5px -apple-system, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(it.label, padL - 10, y + rowH * 0.56);
+        ctx.fillStyle = it.color;
+        ctx.fillRect(padL, y + 6, bw, rowH - 14);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "11px SF Mono, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(`${it.gCmpPerS.toFixed(2)} G/s`, padL + bw + 8, y + rowH * 0.56);
+      });
+      $("#m1Out").textContent =
+        `[Apple M5 Max 实测] Metal 1Q/thread (M=2048, N=200k, K=1024b): 31.688 ms -> 12.926 G cmp/s (13.236 T bit-ops/s)\n` +
+        `[Apple M5 Max 实测] 16-Core ARM64 NEON (vcntq_u8 + veorq_u8): 66.676 ms -> 6.143 G cmp/s · 与 Metal 错配: 0 / 2048\n` +
+        `[寄存器溢出对照] Metal 4Q/thread (每线程驻留 128 个 uint4 寄存器): 退化至 4.077 G cmp/s；证明 M5 Max 需单 query 轻寄存器瓦片。\n` +
+        `[kernels/bitcore.cuh:107-132] H100 将 (2c - |l| + BIAS)<<32 | (~l) 压入单条 64-bit max，靠 tileBmin 跳过 95%+ 慢路径。`;
+    }
+
+    function drawM1Thermo() {
+      const noisePct = Number($("#m1NoiseSlider").value);
+      $("#m1NoiseVal").textContent = noisePct + "%";
+      const [num, den] = $("#m1TauSelect").value.split(",").map(Number);
+      const noisyTile = baseTile.map((v, idx) => {
+        const h = ((idx * 37 + noisePct * 13) % 100);
+        if (h < noisePct) return (v + (h % 2 === 0 ? 1 : 4)) % 5;
+        return v;
+      });
+      const res = verifyThermometerTile(baseTile, noisyTile);
+      const tan = checkDivisionFreeTanimoto(res.popA, res.popB, res.popAnd, num, den);
+
+      const { ctx, w, h } = setupHiDPI($("#m1ThermoCanvas"), 146);
+      ctx.clearRect(0, 0, w, h);
+      const cell = 13;
+      const drawGrid = (tile, ox, oy, title) => {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px SF Mono, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(title, ox, oy - 6);
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const v = tile[r * 8 + c];
+            const lum = 35 + v * 52;
+            ctx.fillStyle = `rgb(${lum}, ${Math.min(255, lum + 30)}, 245)`;
+            ctx.fillRect(ox + c * (cell + 1), oy + r * (cell + 1), cell, cell);
+          }
+        }
+      };
+      drawGrid(baseTile, 16, 22, "Query 8×8 (5级温度计)");
+      drawGrid(noisyTile, 152, 22, "Library 8×8 (扰动后)");
+      // Draw bit difference strip on right
+      const bx = 294;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("256-bit 温度计 XOR 差分带", bx, 16);
+      for (let i = 0; i < 64; i++) {
+        const ba = (1 << baseTile[i]) - 1;
+        const bb = (1 << noisyTile[i]) - 1;
+        for (let b = 0; b < 4; b++) {
+          const diff = ((ba ^ bb) >> b) & 1;
+          ctx.fillStyle = diff ? "#fb7185" : (((ba & bb) >> b) & 1 ? "#38bdf8" : "#1e293b");
+          ctx.fillRect(bx + (i % 16) * 14 + b * 3, 24 + Math.floor(i / 16) * 26, 2.4, 18);
+        }
+      }
+      $("#m1ThermoOut").textContent =
+        `L1(qA, qB) = ${res.l1}  |  Hamming(thermo) = ${res.hamming}  |  |a|+|b|-2·popc(a&b) = ${res.hamViaAnd}  [等价: ${res.exactMatch ? "PASS" : "FAIL"}]\n` +
+        `Tanimoto c/(|a|+|b|-c) = ${tan.tanimoto.toFixed(4)}  |  无除法不等式: (${num}+${den})×${res.popAnd}=${tan.lhs} >= ${num}×(${res.popA}+${res.popB})=${tan.rhs} -> ${tan.divFreePass ? "命中" : "未中"}`;
+    }
+
+    $$("#m1ScaleBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        $$("#m1ScaleBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Scale = b.dataset.scale;
+        drawM1Chart();
+      });
+    });
+    $("#m1NoiseSlider").addEventListener("input", drawM1Thermo);
+    $("#m1TauSelect").addEventListener("change", drawM1Thermo);
+    $("#m1RerollBtn").addEventListener("click", () => {
+      baseTile = baseTile.map(() => Math.floor(Math.random() * 5));
+      drawM1Thermo();
+    });
+
+    // ---------------- M2 ----------------
+    let m2Order = 0;
+    function drawM2Chart() {
+      const A = Number($("#m2ASlider").value);
+      const isCrit = A >= RFS_ACRT;
+      $("#m2AVal").textContent = A.toFixed(3) + (isCrit ? " ⚠极点" : "");
+      $("#m2AVal").style.color = isCrit ? "#fb7185" : "#34d399";
+
+      const { ctx, w, h } = setupHiDPI($("#m2Canvas"), 258);
+      ctx.clearRect(0, 0, w, h);
+      const midX = w * 0.46;
+
+      // Left half: 45 deg rotated triangle wave f(t) vs Fourier truncation f_M(t)
+      const lx0 = 36, lx1 = midX - 20, ly0 = 26, ly1 = h - 26;
+      const lyMid = (ly0 + ly1) / 2;
+      ctx.strokeStyle = "rgba(148,163,184,0.22)";
+      ctx.beginPath(); ctx.moveTo(lx0, lyMid); ctx.lineTo(lx1, lyMid); ctx.stroke();
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px SF Mono, monospace";
+      ctx.fillText("45° 旋转三角波 f(t) vs f_M(t)", lx0, 16);
+
+      // Exact triangle
+      ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.5; ctx.beginPath();
+      for (let i = 0; i <= 180; i++) {
+        const t = -1.2 + (2.4 * i) / 180;
+        const px = lx0 + ((lx1 - lx0) * i) / 180;
+        const py = lyMid - rfsExactTriangle(t) * 180;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Truncated Fourier f_M(t)
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+      for (let i = 0; i <= 180; i++) {
+        const t = -1.2 + (2.4 * i) / 180;
+        const px = lx0 + ((lx1 - lx0) * i) / 180;
+        const py = lyMid - rfsRotatedTriangle(t, A || RFS_AEXACT, m2Order) * 180;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Right half: g_RFS(x, round(x), A, M) on x in [-1.45, 1.45]
+      const rx0 = midX + 20, rx1 = w - 18, ry0 = 26, ry1 = h - 26;
+      const mapY = (g) => ry1 - ((Math.max(-0.4, Math.min(1.2, g)) + 0.4) / 1.6) * (ry1 - ry0);
+      ctx.strokeStyle = "rgba(148,163,184,0.22)";
+      ctx.beginPath();
+      ctx.moveTo(rx0, mapY(0)); ctx.lineTo(rx1, mapY(0));
+      ctx.moveTo(rx0, mapY(1)); ctx.lineTo(rx1, mapY(1));
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("g_RFS(x) (红虚线=STE, 蓝=0线)", rx0, 16);
+
+      // STE line g=1
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "#fb7185";
+      ctx.beginPath(); ctx.moveTo(rx0, mapY(1)); ctx.lineTo(rx1, mapY(1)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // g_RFS curve
+      ctx.strokeStyle = isCrit ? "#fb7185" : "#34d399"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      let minG = Infinity, maxG = -Infinity;
+      for (let i = 0; i <= 240; i++) {
+        const x = -1.45 + (2.9 * i) / 240;
+        const g = rfsGradInt(x, A, m2Order);
+        if (g < minG) minG = g;
+        if (g > maxG) maxG = g;
+        const px = rx0 + ((rx1 - rx0) * i) / 240;
+        const py = mapY(g);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      const kap = rfsKappaM0(A);
+      $("#m2Out").textContent =
+        `M=${m2Order}, A=${A.toFixed(3)} | g_RFS 区间=[${minG.toFixed(4)}, ${maxG.toFixed(4)}] | 条件数 κ(M=0)=${Number.isFinite(kap) ? kap.toFixed(3) : "∞ (越过 A_crit=0.2251)"}\n` +
+        (isCrit
+          ? "⚠️ 注意：在整数中心 δ=0 处 cos(πδ)=1 令 g_RFS=(1-√2πA)/(1+√2πA)≤0！使用精确三角波幅 0.2866 会让整数点梯度反向，Eq(12) 恢复率暴跌至 35.4%~43.6%。"
+          : "✓ 良态阻尼区：在网格中心抑制噪声抖动 (g<1)，在跨箱跳变边界 δ=±0.5 处保持 g=1.0 不衰减。");
+    }
+
+    function renderM2Fp4() {
+      const x = Number($("#m2Fp4Slider").value);
+      const A = Number($("#m2ASlider").value);
+      $("#m2Fp4Val").textContent = (x >= 0 ? "+" : "") + x.toFixed(2);
+      const res = rfsCodebookStep(x, FP4_E2M1_LEVELS, A, m2Order);
+      $("#m2Fp4Out").textContent =
+        `FP4 E2M1 所在区间 [${res.ci}, ${res.cNext}] (间距 Δ=${res.delta.toFixed(2)}) -> 归一化 x_norm=${res.xNorm.toFixed(4)}\n` +
+        `量化值 x_q=${res.xqOrig} (x_q_norm=${res.xqNorm}) | 统一 RFS 代理梯度 g_RFS=${res.g.toFixed(4)}`;
+    }
+
+    function renderM2Table() {
+      const tb = $("#m2Eq12Table");
+      tb.innerHTML =
+        `<tr><th>方法 (d=128)</th><th>Adam σ=1.5</th><th>Adam σ=5.0</th><th>SGD σ=4.5</th><th>κ</th></tr>` +
+        RFS_EQ12_BENCH.adam_d128
+          .map((row) => {
+            const sgdRow = RFS_EQ12_BENCH.sgd_d128.find((r) => r.method === row.method);
+            const sgdStr = sgdRow ? `${sgdRow.sig45.toFixed(2)}%` : "—";
+            const cls = row.method.includes("0.10") && row.method.includes("M=0") ? "b-ok" : row.method.includes("极点") ? "b-bad" : "";
+            return `<tr><td>${row.method}</td><td>${row.sig15.toFixed(2)}%</td><td>${row.sig50.toFixed(2)}%</td><td><span class="badge ${cls}">${sgdStr}</span></td><td>${row.kappa}</td></tr>`;
+          })
+          .join("");
+    }
+
+    $$("#m2OrderBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        $$("#m2OrderBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Order = Number(b.dataset.m);
+        drawM2Chart();
+        renderM2Fp4();
+      });
+    });
+    $("#m2ASlider").addEventListener("input", () => { drawM2Chart(); renderM2Fp4(); });
+    $("#m2Fp4Slider").addEventListener("input", renderM2Fp4);
+    $("#m2SnapCritBtn").addEventListener("click", () => {
+      $("#m2ASlider").value = RFS_AEXACT.toFixed(3);
+      drawM2Chart();
+      renderM2Fp4();
+    });
+
+    // ---------------- M3 ----------------
+    let m3View = "planes";
+    const randuData = generateRanduTriples(320, 1);
+    const philoxPts = Array.from({ length: 320 }, (_, i) => {
+      const u = philox4x32_10([i, 0, 123, 456], [0x1337beef, 0xcafebabe]);
+      return [u[0] / 4294967296, u[1] / 4294967296, u[2] / 4294967296];
+    });
+
+    function drawM3Canvas() {
+      const val = Number($("#m3AngleSlider").value);
+      const { ctx, w, h } = setupHiDPI($("#m3Canvas"), 260);
+      ctx.clearRect(0, 0, w, h);
+
+      if (m3View === "planes") {
+        // Project 3D unit cube [0,1]^3; at val=20 (~56.7°), align screen X with normal (9, -6, 1) to reveal RANDU's 15 planes!
+        const yaw = (val / 127) * Math.PI * 2;
+        const alignBlend = Math.exp(-Math.pow((val - 20) / 8, 2));
+        $("#m3SliderVal").textContent = val === 20 ? "死角正对 (9,-6,1)" : `${Math.round((yaw * 180) / Math.PI)}°`;
+        const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+        const tilt = 0.24;
+        const proj = (p, cx, cy, sc) => {
+          const x = p[0] - 0.5, y = p[1] - 0.5, z = p[2] - 0.5;
+          const xrRot = x * cosY + z * sinY;
+          const zr = -x * sinY + z * cosY;
+          const yrRot = y * Math.cos(tilt) - zr * Math.sin(tilt);
+          // Exact RANDU plane normal projection: u = (9x - 6y + z) / sqrt(118), v = (6x + 9y) / sqrt(117)
+          const uPlane = (9 * x - 6 * y + z) / Math.sqrt(118);
+          const vPlane = (6 * x + 9 * y) / Math.sqrt(117);
+          const fx = xrRot * (1 - alignBlend) + uPlane * alignBlend * 0.55;
+          const fy = yrRot * (1 - alignBlend) + vPlane * alignBlend;
+          return [cx + fx * sc, cy - fy * sc];
+        };
+        const sc = 175;
+        ctx.fillStyle = "#fb7185"; ctx.font = "11.5px SF Mono, monospace";
+        ctx.fillText("RANDU (1968 LCG: 9x-6y+z≡0)", 22, 20);
+        randuData.pts.forEach((p) => {
+          const [px, py] = proj(p, w * 0.25, h * 0.54, sc);
+          ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+        });
+        ctx.fillStyle = "#34d399";
+        ctx.fillText("Philox4x32-10 (无状态加密计数器)", w * 0.54, 20);
+        philoxPts.forEach((p) => {
+          const [px, py] = proj(p, w * 0.75, h * 0.54, sc);
+          ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+        });
+        $("#m3Out").textContent =
+          `RANDU 验证: ${randuData.planeHits} / ${randuData.total} 组三元组精确满足 9x - 6y + z ≡ 0 (mod 2^31)！对齐死角 (~56°/236°) 可直视 15 个离散薄片。\n` +
+          `Philox4x32-10: 10 轮 Feistel-Weyl 置换，无任意高维超平面坍塌，单核无状态 0 B 内存。`;
+      } else {
+        const bitIdx = val;
+        $("#m3SliderVal").textContent = `bit #${bitIdx}`;
+        const av = computeBitAvalanche(20261207, bitIdx);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "11.5px SF Mono, monospace";
+        ctx.fillText(`Philox4x32-10 输出 128-bit XOR 差分网格 (翻转 ctr bit #${bitIdx}: ${av.philoxFlips}/128 位变化 = ${av.philoxPct}%)`, 18, 22);
+        for (let r = 0; r < 4; r++) {
+          const diff = (av.outA[r] ^ av.outB[r]) >>> 0;
+          for (let b = 0; b < 32; b++) {
+            const on = (diff >>> (31 - b)) & 1;
+            ctx.fillStyle = on ? "#38bdf8" : "#1e293b";
+            ctx.fillRect(18 + b * 17, 36 + r * 36, 13, 24);
+          }
+        }
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`对比传统 32-bit LCG (仅翻转低位影响有限): ${av.lcgFlips}/32 位变化 = ${av.lcgPct}%`, 18, 198);
+        const lDiff = (av.lcgA ^ av.lcgB) >>> 0;
+        for (let b = 0; b < 32; b++) {
+          const on = (lDiff >>> (31 - b)) & 1;
+          ctx.fillStyle = on ? "#fbbf24" : "#1e293b";
+          ctx.fillRect(18 + b * 17, 210, 13, 22);
+        }
+        $("#m3Out").textContent =
+          `本机批量测试 (10,000 次单比特翻转): Philox4x32-10 平均翻转率 49.80% (理想 50.00%) | 经典 LCG 仅 42.27%。\n` +
+          `outA=[${av.outA.map(x => x.toString(16).padStart(8,"0")).join(" ")}] vs outB=[${av.outB.map(x => x.toString(16).padStart(8,"0")).join(" ")}]`;
+      }
+    }
+
+    function renderM3Table() {
+      const tb = $("#m3BenchTable");
+      tb.innerHTML =
+        `<tr><th>Metal 内核 (M5 Max 40 核)</th><th>耗时</th><th>吞吐</th><th>估 π (误差)</th></tr>` +
+        GPURNG_BENCH.monolithic
+          .map((r) => `<tr><td>${r.name}</td><td>${r.ms.toFixed(3)} ms</td><td>${r.gu32PerS.toFixed(2)} G/s</td><td>${r.pi} (${r.err})</td></tr>`)
+          .join("");
+    }
+
+    $$("#m3ViewBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        $$("#m3ViewBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3View = b.dataset.view;
+        drawM3Canvas();
+      });
+    });
+    $("#m3AngleSlider").addEventListener("input", drawM3Canvas);
+    $("#m3AlignPlaneBtn").addEventListener("click", () => {
+      m3View = "planes";
+      $$("#m3ViewBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.view === "planes"));
+      $("#m3AngleSlider").value = 20; // ~56.7 deg oblique plane view
+      drawM3Canvas();
+    });
+
+    // ---------------- M4 ----------------
+    function renderM4(filterKind = "all") {
+      $("#m4FwOut").textContent =
+        `[open-mt7601u-fw] NDS32 N9 净室 WiFi 固件 (${REPO_AUDITS.mt7601u.imageBytesLto} B LTO)\n` +
+        REPO_AUDITS.mt7601u.portabilityFindings
+          .map((f, i) => `${i + 1}. ${f.file}\n   问题: ${f.issue}\n   实测: ${f.detail}`)
+          .join("\n");
+
+      $("#m4PantoOut").textContent =
+        `[libpanto] ${REPO_AUDITS.libpanto.lang} (${REPO_AUDITS.libpanto.note})\n` +
+        REPO_AUDITS.libpanto.highlights.map((h, i) => `${i + 1}. ${h}`).join("\n");
+
+      const rows = REPO_AUDITS.atlassianStatus.lagCases.filter((c) => {
+        if (filterKind === "lag") return c.kind.includes("延迟");
+        if (filterKind === "anomaly") return !c.kind.includes("延迟");
+        return true;
+      });
+      $("#m4LagTable").innerHTML =
+        `<tr><th>服务商 / 日期</th><th>类型</th><th>延迟/倒挂</th><th>事件摘要</th></tr>` +
+        rows
+          .map((r) => {
+            const cls = r.kind.includes("异常") || r.kind.includes("倒挂") ? "b-bad" : r.kind.includes("补录") ? "b-warn" : "b-ok";
+            return `<tr><td>${r.provider}<br/><span style="color:var(--muted);font-size:10.5px;">${r.date}</span></td><td><span class="badge ${cls}">${r.kind}</span></td><td>${r.lagLabel}</td><td style="font-family:sans-serif;">${r.title}</td></tr>`;
+          })
+          .join("");
+
+      $("#m4RadarGrid").innerHTML = RADAR_ITEMS_1000.map(
+        (it) => `<div class="radar-item">
+          <div class="radar-meta">${it.tag}</div>
+          <div class="radar-title">${it.title}</div>
+          <div class="radar-body">${it.body}</div>
+          <a class="radar-link" href="${it.url}" target="_blank" rel="noopener">查看原文 →</a>
+        </div>`
+      ).join("");
+    }
+
+    $$("#m4FilterBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        $$("#m4FilterBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        renderM4(b.dataset.kind);
+      });
+    });
+
+    // Init
+    drawM1Chart();
+    drawM1Thermo();
+    renderM2Table();
+    renderM3Table();
+    renderM4("all");
+  </script>
+</body>
+</html>

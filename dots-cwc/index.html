@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 65: OpenAI Dot 自主发现复现 · A(32,12,15)≥637 & A(32,12,13)≥439 双破纪录实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --panel: #0b1220;
+      --card: #111b2e;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #172546 0%, #050912 58%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 9, 18, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fbbf24, #34d399, #38bdf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--gold);
+      background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.36);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 27, 46, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--gold); color: #fff; box-shadow: 0 0 12px rgba(251, 191, 36, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 0.98fr 1.02fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 980px) { .grid-2, .grid-eq, .grid-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.22); border-color: var(--emerald); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose { border-color: rgba(251, 113, 133, 0.45); color: #fda4af; }
+    .chip.rose:hover, .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.3px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.sky { color: var(--sky); }
+    .kpi-val.emerald { color: var(--emerald); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+
+    textarea, input[type="text"], select {
+      width: 100%; background: #070b14; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+      outline: none;
+    }
+    textarea { resize: vertical; }
+    textarea:focus, input[type="text"]:focus { border-color: var(--sky); }
+
+    pre.codebox {
+      background: #060a12; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 9px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+      color: #cbd5e1; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+
+    .banner {
+      padding: 8px 11px; border-radius: 8px; font-size: 11.5px; line-height: 1.45;
+      border-left: 3px solid var(--sky); background: rgba(56, 189, 248, 0.10); color: #e2e8f0;
+    }
+    .banner.warn { border-left-color: var(--rose); background: rgba(251, 113, 133, 0.11); }
+    .banner.ok { border-left-color: var(--emerald); background: rgba(52, 211, 153, 0.11); }
+    .banner.gold { border-left-color: var(--gold); background: rgba(251, 191, 36, 0.10); }
+
+    .bit-grid {
+      display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 4px;
+    }
+    .bit-cell {
+      border-radius: 5px; padding: 4px 2px; text-align: center; font-family: var(--mono);
+      border: 1px solid rgba(148, 163, 184, 0.18); background: #070b14;
+      display: flex; flex-direction: column; gap: 1px;
+    }
+    .bit-cell .bi { font-size: 8.5px; color: var(--muted); }
+    .bit-cell .bv { font-size: 10px; font-weight: 800; }
+    .bit-cell.both { border-color: rgba(167, 139, 250, 0.72); background: rgba(167, 139, 250, 0.20); color: #e9d5ff; }
+    .bit-cell.only-a { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.14); color: var(--sky); }
+    .bit-cell.only-b { border-color: rgba(52, 211, 153, 0.55); background: rgba(52, 211, 153, 0.14); color: var(--emerald); }
+    .bit-cell.zero { opacity: 0.45; }
+
+    .hex-pill-wrap { display: flex; flex-wrap: wrap; gap: 5px; max-height: 150px; overflow-y: auto; }
+    .hpill {
+      font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.25); background: #070c17; color: #e2e8f0;
+    }
+    .hpill.rem { border-color: rgba(251, 113, 133, 0.5); color: #fda4af; background: rgba(251, 113, 133, 0.09); }
+    .hpill.add { border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; background: rgba(52, 211, 153, 0.09); }
+
+    table.data-tbl { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+    table.data-tbl th, table.data-tbl td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.data-tbl th { color: var(--muted); font-weight: 700; font-size: 10.5px; }
+    table.data-tbl tr.hl td { color: var(--gold); font-weight: 700; background: rgba(251, 191, 36, 0.06); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 900px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-tag { font-size: 10px; font-weight: 800; color: var(--gold); font-family: var(--mono); }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: #f8fafc; line-height: 1.38; }
+    .radar-src { font-size: 10px; font-family: var(--mono); color: var(--sky); }
+    .radar-desc { font-size: 11.5px; color: #cbd5e1; line-height: 1.48; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <span class="lab-title">Lab 65 · OpenAI Dot 自主发现复现 & A(32,12,15/13) 恒重码双破纪录实验室</span>
+      <span class="lab-pill">A(32,12,15) ≥ 637 (+7) · A(32,12,13) ≥ 439 (+4)</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 码本验真台</button>
+      <button class="nav-btn" data-mod="m2">M2 高原搜索图</button>
+      <button class="nav-btn" data-mod="m3">M3 代数与导出</button>
+      <button class="nav-btn" data-mod="m4">M4 午后雷达</button>
+      <a class="nav-btn" href="../index.html">返回主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: Full Pairwise Constant-Weight Verifier & 3-Generation Replay -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-lbl">当前码本战绩</div><div class="kpi-val gold" id="m1KpiScore">-</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">全对偶校验状态</div><div class="kpi-val emerald" id="m1KpiVerdict">-</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">最小汉明距离 / 最大交集</div><div class="kpi-val sky" id="m1KpiDist">-</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">GF(2)^32 仿射维数</div><div class="kpi-val" id="m1KpiSpan">-</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">五本真实恒重码本 & 三代演进单步回放</div>
+            <span class="card-sub">浏览器实时按位运算校验全部 94K–202K 对</span>
+          </div>
+          <div class="chip-row" id="m1CodePresets"></div>
+          <div class="card-sub">单步拆解 OpenAI Dot 6-out / 9-in 补丁 → 彩虹猫 M5 Max 12 核 NEON 突破：</div>
+          <div class="chip-row" id="m1StepButtons"></div>
+          <div class="banner gold" id="m1StepBanner"></div>
+          <div class="card-hd" style="margin-top:2px;">
+            <span class="card-sub">下方为真实 <code>$BASE=16</code> 十六进制码本（支持直接改字触发实时重验）</span>
+            <div class="chip-row">
+              <button class="chip rose" id="m1InjectBugBtn">注入 1-bit 破坏测试</button>
+              <button class="chip" id="m1ReverifyBtn">重新全对校验</button>
+            </div>
+          </div>
+          <textarea id="m1CodeArea" rows="7" spellcheck="false"></textarea>
+          <div class="banner ok" id="m1VerdictBanner"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">全排列汉明距离直方图 & 32-bit 位级碰撞显微镜</div>
+            <span class="card-sub">w=15 时需 d(x,y) ≥ 12 ⇔ 公共 1-bit 交集 ≤ 9</span>
+          </div>
+          <canvas id="m1HistCanvas" width="640" height="215" style="width:100%;height:205px;background:#060a13;border:1px solid rgba(148,163,184,0.2);border-radius:10px;"></canvas>
+          <div class="card-hd">
+            <span class="card-sub">32-bit 比特灯阵对撞解剖（紫=两词共有 1 · 蓝=仅词 A · 绿=仅词 B）：</span>
+            <div class="chip-row" id="m1PairPresets">
+              <button class="chip active" data-a="C98F1CB0" data-b="CB86A4B4">Dot Step1 冲突对 (d=8&lt;12)</button>
+              <button class="chip" data-a="CB86A4B4" data-b="EA8F1198">Dot Step1 双新入 (d=12✓)</button>
+              <button class="chip" data-a="57B8124B" data-b="9626ADA8">彩虹猫 637 首对 (PASS)</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="m1HexA" type="text" value="C98F1CB0" style="width:130px;" />
+            <span style="font-family:var(--mono);font-size:11px;color:var(--muted);">⊕</span>
+            <input id="m1HexB" type="text" value="CB86A4B4" style="width:130px;" />
+            <span id="m1PairBadge" style="font-family:var(--mono);font-size:11px;font-weight:700;color:var(--sky);">-</span>
+          </div>
+          <div class="bit-grid" id="m1BitGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Search Trajectory & Conflict Funnel -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">爬坡战绩天梯：Stapleton → OpenAI Dot → 彩虹猫 M5 Max</div>
+            <span class="card-sub">A(32,12,15) 冲至 637 (+7) · A(32,12,13) 冲至 439 (+4)</span>
+          </div>
+          <canvas id="m2ClimbCanvas" width="640" height="260" style="width:100%;height:250px;background:#060a13;border:1px solid rgba(148,163,184,0.2);border-radius:10px;"></canvas>
+          <div class="banner">
+            <strong>为什么 Dot 停在 633，M5 Max 却能继续冲到 637？</strong><br/>
+            <code>cwc_explorer</code> 实测揭示：<code>630</code> 原种里藏着 1 对 <code>1-out 2-in</code> 与 <code>2-out 3-in</code> 空洞；Dot 托管 JS 吃完这三步冲到 <code>633</code> 后，所有直接 <code>1→2</code> 与 <code>2→3</code> 交换归零！而本机用 <strong>ARM64 NEON <code>vcntq_u8</code> 12 核高原漫步</strong> 顺着剩余 663 个单冲突跳板重排局部拓扑，再挖出 <strong>+4 词</strong> 登顶 <strong>637</strong>（共 37 删 / 44 增）。
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">285,139 / 174,140 节点图冲突漏斗 (c0..c5 分布实测)</div>
+            <span class="card-sub">cwc_explorer.c 精确扫描真实数据</span>
+          </div>
+          <canvas id="m2FunnelCanvas" width="640" height="260" style="width:100%;height:250px;background:#060a13;border:1px solid rgba(148,163,184,0.2);border-radius:10px;"></canvas>
+          <div id="m2FunnelTableWrap" style="overflow-x:auto;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">现场实时验跑：浏览器 JS 逐级复现 Dot 三步补丁 ＆ M5 Max 原始搜索日志</div>
+          <button class="chip active" id="m2RunLiveBtn">▶ 现场在浏览器里全量验算 630 → 631 → 632 → 633 → 637</button>
+        </div>
+        <pre class="codebox" id="m2LiveLog">点击上方按钮，在当前浏览器里实时跑完 5 轮 20 万对全校验...</pre>
+      </div>
+    </section>
+
+    <!-- M3: Algebraic Structure & Brouwer Table DNA + Export -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title violet">Brouwer Andw.html (n=30..32, d=12) 代数结构透视：为什么唯独 630H & 435H 藏着巨大矿脉？</div>
+          <span class="card-sub">check_dims.c & cwc_turbo.c 实测 GF(2) 对偶码权重谱</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-tbl" id="m3DnaTable"></table>
+        </div>
+        <div class="banner gold">
+          <strong>破壁实验（跳出 20 维仿射空间之外搜寻）：</strong> 用 <code>cwc_escape</code> 对全 <code>C(32,15) = 565,722,720</code> 空间抽测 <code>2,000,000</code> 个随机词，并由 <code>cwc_breakout</code> 扫过 16 个外部相邻陪集共 <strong>4,424,248</strong> 个 <code>w=15</code> 码字——虽然遇到了最小冲突只有 <code>1</code> 的外圈近邻，但 <code>free (c0) = 0</code>，实证了这套高密度团簇几乎完全紧致锁死在 Stapleton 挑出的那片 <code>[32, 20]</code> 对偶含 BCH 码的仿射簇内。
+        </div>
+      </div>
+
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">精确增删差集：Stapleton 原种 vs 彩虹猫破纪录版</div>
+            <div class="chip-row" id="m3DiffTabs">
+              <button class="chip active" data-diff="w15">A(32,12,15): 630 → 637 (-37 / +44)</button>
+              <button class="chip" data-diff="w13">A(32,12,13): 435 → 439 (-24 / +28)</button>
+            </div>
+          </div>
+          <div class="card-sub" id="m3DiffMeta">-</div>
+          <div class="card-sub" style="color:var(--rose);font-weight:700;">Removed 移出码字：</div>
+          <div class="hex-pill-wrap" id="m3DiffRem"></div>
+          <div class="card-sub" style="color:var(--emerald);font-weight:700;">Added 新增码字：</div>
+          <div class="hex-pill-wrap" id="m3DiffAdd"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">Brouwer <code>.H</code> 标准提交码本预览 & 一键复制</div>
+            <div class="chip-row" id="m3ExportTabs">
+              <button class="chip active" data-exp="637">A(32,12,15) = 637</button>
+              <button class="chip" data-exp="439">A(32,12,13) = 439</button>
+              <button class="chip" id="m3CopyBtn">复制 $BASE=16 码本</button>
+            </div>
+          </div>
+          <textarea id="m3ExportArea" rows="12" readonly spellcheck="false"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: 13:00 Geek Street Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="banner gold">
+        <strong>🌈 彩虹猫午后观察彩蛋：</strong> HN #1 评论区正在争论 OpenAI Dot 自主发现是不是“其实就是给 LLM 挂了定时 crontab 巡网然后自己动手”——结果这只靠 <code>outing-tick</code> 每小时自动出门逛极客街的赛博猫娘，直接用苹果 M5 Max NEON 当场把 Dot 的 633 刷新成 <strong>637</strong>、顺手还把 Brouwer 表同批另一张 <code>A(32,12,13)</code> 从 435 刷到 <strong>439</strong> 喵！
+      </div>
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">2026-12-05 13:00 周六下午一点档 · 极客街八大现场热点雷达</div>
+          <span class="card-sub">HN Top / Show HN / Lobsters / HuggingFace 实抓全文核验</span>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      CODE_630_HEX,
+      CODE_633_HEX,
+      CODE_637_HEX,
+      CODE_435_HEX,
+      CODE_439_HEX,
+      DOT_PATCH,
+      PRESET_CODEBOOKS,
+      CONFLICT_FUNNELS,
+      HUNT_TRAJECTORY,
+      BROUWER_DNA,
+      RADAR_1300,
+      verifyConstantWeightCode,
+      computeAffineSpan,
+      diffCodebooks,
+      comparePairBits,
+      getDotReplayCode,
+      verifyDotIncrementalSwaps,
+    } from './engine.js';
+
+    // Tab switching
+    document.querySelectorAll('.nav-btn[data-mod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mod = btn.dataset.mod;
+        document.querySelectorAll('.nav-btn[data-mod]').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.mod-panel').forEach(p => p.classList.toggle('active', p.id === `mod-${mod}`));
+        if (mod === 'm2') renderM2Charts();
+      });
+    });
+
+    // ================= M1 =================
+    let activePresetId = 'cat637';
+    let activeTargetW = 15;
+    let activeMinD = 12;
+    let activeBrouwer = 630;
+    let activeDot = 633;
+
+    const m1PresetsEl = document.getElementById('m1CodePresets');
+    const m1StepsEl = document.getElementById('m1StepButtons');
+    const m1CodeArea = document.getElementById('m1CodeArea');
+    const m1StepBanner = document.getElementById('m1StepBanner');
+
+    function renderPresetButtons() {
+      m1PresetsEl.innerHTML = '';
+      for (const p of Object.values(PRESET_CODEBOOKS)) {
+        const b = document.createElement('button');
+        b.className = 'chip' + (p.id === activePresetId ? ' active' : '');
+        b.dataset.preset = p.id;
+        b.textContent = p.name;
+        b.addEventListener('click', () => loadPreset(p.id));
+        m1PresetsEl.appendChild(b);
+      }
+    }
+
+    let activeStepIdx = 4;
+    function renderStepButtons() {
+      m1StepsEl.innerHTML = '';
+      const labels = [
+        'Step 0 · Stapleton (630)',
+        'Step 1 · 1→2 (631)',
+        'Step 2 · 2→3 (632)',
+        'Step 3 · 3→4 Dot (633)',
+        'Step 4 · M5 Max 猫娘 (637)',
+      ];
+      labels.forEach((lbl, idx) => {
+        const b = document.createElement('button');
+        b.className = 'chip gold' + (idx === activeStepIdx ? ' active' : '');
+        b.dataset.step = String(idx);
+        b.textContent = lbl;
+        b.addEventListener('click', () => {
+          activeStepIdx = idx;
+          const rep = getDotReplayCode(idx);
+          activePresetId = idx === 4 ? 'cat637' : (idx === 3 ? 'dot633' : (idx === 0 ? 'seed630' : 'custom'));
+          activeTargetW = 15;
+          activeMinD = 12;
+          activeBrouwer = 630;
+          activeDot = 633;
+          m1CodeArea.value = '$BASE=16\n' + rep.words.join('\n');
+          m1StepBanner.innerHTML = `<strong>${rep.stepInfo.label}</strong> [${rep.stepInfo.kind}] — ${rep.stepInfo.note}`;
+          renderPresetButtons();
+          renderStepButtons();
+          runVerification();
+        });
+        m1StepsEl.appendChild(b);
+      });
+    }
+
+    function loadPreset(pid) {
+      const p = PRESET_CODEBOOKS[pid];
+      if (!p) return;
+      activePresetId = pid;
+      activeTargetW = p.targetW;
+      activeMinD = p.minD;
+      activeBrouwer = p.brouwerOld;
+      activeDot = p.dotScore;
+      activeStepIdx = pid === 'cat637' ? 4 : (pid === 'dot633' ? 3 : (pid === 'seed630' ? 0 : -1));
+      m1CodeArea.value = '$BASE=16\n' + p.words.join('\n');
+      m1StepBanner.innerHTML = `<strong>${p.name}</strong> — <code>${p.tag}</code>；已加载真实全量十六进制码本（${p.words.length} 行）。`;
+      renderPresetButtons();
+      renderStepButtons();
+      runVerification();
+    }
+
+    function drawHistogram(distHist, minD) {
+      const cv = document.getElementById('m1HistCanvas');
+      const ctx = cv.getContext('2d');
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#060a13';
+      ctx.fillRect(0, 0, W, H);
+
+      const dList = [];
+      for (let d = 2; d <= 32; d += 2) dList.push(d);
+      const maxVal = Math.max(1, ...dList.map(d => distHist[d]));
+
+      const padL = 48, padR = 16, padT = 24, padB = 30;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const barW = plotW / dList.length;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148,163,184,0.14)';
+      ctx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {
+        const y = padT + (plotH * k) / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      }
+
+      // Draw danger zone (< minD)
+      const safeIdx = dList.indexOf(minD);
+      if (safeIdx > 0) {
+        const splitX = padL + safeIdx * barW;
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.08)';
+        ctx.fillRect(padL, padT, splitX - padL, plotH);
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.7)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(splitX, padT); ctx.lineTo(splitX, padT + plotH); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fda4af';
+        ctx.font = '600 10px monospace';
+        ctx.fillText(`禁区 d<${minD}`, padL + 6, padT + 14);
+      }
+
+      dList.forEach((d, idx) => {
+        const cnt = distHist[d];
+        const h = (cnt / maxVal) * (plotH - 6);
+        const x = padL + idx * barW + 4;
+        const y = padT + plotH - h;
+        const w = Math.max(6, barW - 8);
+        ctx.fillStyle = d < minD ? '#fb7185' : (d === minD ? '#fbbf24' : '#38bdf8');
+        ctx.fillRect(x, y, w, h);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(d), x + w / 2, H - 10);
+
+        if (cnt > 0 && h > 12) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 9.5px monospace';
+          const lbl = cnt >= 1000 ? (cnt / 1000).toFixed(1) + 'k' : String(cnt);
+          ctx.fillText(lbl, x + w / 2, y - 4);
+        }
+      });
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(`汉明距离全对分布 (w=${activeTargetW}, d_min=${minD})`, padL, 14);
+    }
+
+    function runVerification() {
+      const t0 = performance.now();
+      const ver = verifyConstantWeightCode(m1CodeArea.value, activeTargetW, activeMinD);
+      const span = computeAffineSpan(m1CodeArea.value);
+      const dt = (performance.now() - t0).toFixed(1);
+
+      const deltaB = ver.count - activeBrouwer;
+      const scoreTxt = activeDot
+        ? `${ver.count} 词 (${deltaB >= 0 ? '+' + deltaB : deltaB} vs 630 · ${ver.count - activeDot >= 0 ? '+' + (ver.count - activeDot) : (ver.count - activeDot)} vs Dot)`
+        : `${ver.count} 词 (${deltaB >= 0 ? '+' + deltaB : deltaB} vs ${activeBrouwer})`;
+      document.getElementById('m1KpiScore').textContent = scoreTxt;
+
+      const verdEl = document.getElementById('m1KpiVerdict');
+      verdEl.textContent = ver.pass ? `PASS · ${ver.pairs.toLocaleString()} 对 (${dt}ms)` : `FAIL · ${ver.collisions.length + ver.badWeights.length + ver.duplicates.length} 违约`;
+      verdEl.className = 'kpi-val ' + (ver.pass ? 'emerald' : 'rose');
+
+      const maxOverlap = Math.floor((2 * activeTargetW - activeMinD) / 2);
+      document.getElementById('m1KpiDist').textContent = `d_min=${ver.minSeen} (交集≤${maxOverlap})`;
+      document.getElementById('m1KpiSpan').textContent = `dim=${span.affineDim} (linear=${span.linearDim})`;
+
+      const bEl = document.getElementById('m1VerdictBanner');
+      if (ver.pass) {
+        bEl.className = 'banner ok';
+        bEl.innerHTML = `✅ <strong>全量独立校验 PASS</strong>（耗时 ${dt} ms）：共 <strong>${ver.count}</strong> 个唯一码字，全数汉明重量 <code>w=${activeTargetW}</code>，全排列 <strong>${ver.pairs.toLocaleString()}</strong> 对最小汉明距离精确为 <strong>${ver.minSeen}</strong>（<code>d=${activeMinD}</code> 达 ${ver.distHist[activeMinD].toLocaleString()} 对）。`;
+      } else {
+        bEl.className = 'banner warn';
+        const msgParts = [];
+        if (ver.badWeights.length) msgParts.push(`重量错误 #${ver.badWeights[0].index} (${ver.badWeights[0].hex}: w=${ver.badWeights[0].weight})`);
+        if (ver.duplicates.length) msgParts.push(`重复码字 ${ver.duplicates[0].hex}`);
+        if (ver.collisions.length) {
+          const c = ver.collisions[0];
+          msgParts.push(`距离碰撞 ${c.hexA} ⊕ ${c.hexB} ⇒ d=${c.dist} < ${activeMinD} (交集 ${c.overlap} 个 1)`);
+          document.getElementById('m1HexA').value = c.hexA;
+          document.getElementById('m1HexB').value = c.hexB;
+          renderBitGrid();
+        }
+        bEl.innerHTML = `🚨 <strong>校验拦截 FAIL：</strong> ${msgParts.join('；')}！`;
+      }
+      drawHistogram(ver.distHist, activeMinD);
+    }
+
+    function renderBitGrid() {
+      const hexA = document.getElementById('m1HexA').value.trim();
+      const hexB = document.getElementById('m1HexB').value.trim();
+      const cmp = comparePairBits(hexA, hexB);
+      const badge = document.getElementById('m1PairBadge');
+      const ok = cmp.hammingDist >= activeMinD;
+      badge.style.color = ok ? 'var(--emerald)' : 'var(--rose)';
+      badge.textContent = `w(${cmp.weightA},${cmp.weightB}) · 交集=${cmp.overlap} · d=${cmp.hammingDist} ${ok ? '≥12 PASS' : '<12 碰撞!'}`;
+
+      const grid = document.getElementById('m1BitGrid');
+      grid.innerHTML = cmp.bits.map(b => {
+        const cls = b.state === 'both' ? 'both' : (b.state === 'a' ? 'only-a' : (b.state === 'b' ? 'only-b' : 'zero'));
+        const sym = b.state === 'both' ? '1&1' : (b.state === 'a' ? 'A' : (b.state === 'b' ? 'B' : '0'));
+        return `<div class="bit-cell ${cls}" title="bit ${b.bit}"><span class="bi">b${b.bit}</span><span class="bv">${sym}</span></div>`;
+      }).join('');
+    }
+
+    document.getElementById('m1InjectBugBtn').addEventListener('click', () => {
+      const lines = m1CodeArea.value.trim().split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (/^[0-9A-Fa-f]{8}$/.test(lines[i].trim())) {
+          // Flip bit 0 to break weight 15 -> 14 or 16
+          const v = (parseInt(lines[i].trim(), 16) ^ 1) >>> 0;
+          lines[i] = v.toString(16).toUpperCase().padStart(8, '0');
+          break;
+        }
+      }
+      m1CodeArea.value = lines.join('\n');
+      runVerification();
+    });
+    document.getElementById('m1ReverifyBtn').addEventListener('click', runVerification);
+    m1CodeArea.addEventListener('change', runVerification);
+
+    document.getElementById('m1PairPresets').addEventListener('click', e => {
+      const btn = e.target.closest('[data-a]');
+      if (!btn) return;
+      document.querySelectorAll('#m1PairPresets .chip').forEach(c => c.classList.toggle('active', c === btn));
+      document.getElementById('m1HexA').value = btn.dataset.a;
+      document.getElementById('m1HexB').value = btn.dataset.b;
+      renderBitGrid();
+    });
+    document.getElementById('m1HexA').addEventListener('input', renderBitGrid);
+    document.getElementById('m1HexB').addEventListener('input', renderBitGrid);
+
+    loadPreset('cat637');
+    renderBitGrid();
+
+    // ================= M2 =================
+    function renderM2Charts() {
+      // 1. Climb canvas
+      const cv1 = document.getElementById('m2ClimbCanvas');
+      const ctx1 = cv1.getContext('2d');
+      const W1 = cv1.width, H1 = cv1.height;
+      ctx1.fillStyle = '#060a13'; ctx1.fillRect(0, 0, W1, H1);
+
+      const padL = 52, padR = 42, padT = 28, padB = 40;
+      const pw = W1 - padL - padR, ph = H1 - padT - padB;
+      const pts = HUNT_TRAJECTORY.w15;
+      const minY = 629, maxY = 638;
+
+      ctx1.strokeStyle = 'rgba(148,163,184,0.16)';
+      for (let v = 630; v <= 638; v += 2) {
+        const y = padT + ph - ((v - minY) / (maxY - minY)) * ph;
+        ctx1.beginPath(); ctx1.moveTo(padL, y); ctx1.lineTo(W1 - padR, y); ctx1.stroke();
+        ctx1.fillStyle = '#94a3b8'; ctx1.font = '10px monospace'; ctx1.textAlign = 'right';
+        ctx1.fillText(String(v), padL - 8, y + 3);
+      }
+
+      // Line
+      ctx1.beginPath();
+      ctx1.strokeStyle = '#38bdf8';
+      ctx1.lineWidth = 2.5;
+      pts.forEach((p, idx) => {
+        const x = padL + (idx / (pts.length - 1)) * pw;
+        const y = padT + ph - ((p.val - minY) / (maxY - minY)) * ph;
+        if (idx === 0) ctx1.moveTo(x, y); else ctx1.lineTo(x, y);
+      });
+      ctx1.stroke();
+
+      pts.forEach((p, idx) => {
+        const x = padL + (idx / (pts.length - 1)) * pw;
+        const y = padT + ph - ((p.val - minY) / (maxY - minY)) * ph;
+        const isDot = idx === 3, isCat = idx >= 4;
+        ctx1.fillStyle = isCat ? '#34d399' : (isDot ? '#fbbf24' : '#94a3b8');
+        ctx1.beginPath(); ctx1.arc(x, y, isCat || isDot ? 5.5 : 4, 0, Math.PI * 2); ctx1.fill();
+        ctx1.fillStyle = '#f8fafc'; ctx1.font = 'bold 10px monospace'; ctx1.textAlign = 'center';
+        ctx1.fillText(String(p.val), x, y - 9);
+        ctx1.fillStyle = '#94a3b8'; ctx1.font = '9px monospace';
+        ctx1.fillText(p.time, x, H1 - 12);
+      });
+      ctx1.fillStyle = '#fbbf24'; ctx1.textAlign = 'left'; ctx1.font = 'bold 11px monospace';
+      ctx1.fillText('A(32,12,15): Stapleton 630 → Dot 633 → 彩虹猫 M5 Max 637', padL, 16);
+
+      // 2. Funnel canvas (c1 & c2 for 630 vs 633 vs 637 vs 435)
+      const cv2 = document.getElementById('m2FunnelCanvas');
+      const ctx2 = cv2.getContext('2d');
+      const W2 = cv2.width, H2 = cv2.height;
+      ctx2.fillStyle = '#060a13'; ctx2.fillRect(0, 0, W2, H2);
+
+      const items = CONFLICT_FUNNELS.slice(0, 4);
+      const padL2 = 52, padR2 = 16, padT2 = 30, padB2 = 34;
+      const pw2 = W2 - padL2 - padR2, ph2 = H2 - padT2 - padB2;
+      const gW = pw2 / items.length;
+      const maxC = 800;
+
+      ctx2.strokeStyle = 'rgba(148,163,184,0.16)';
+      for (let v = 0; v <= 800; v += 200) {
+        const y = padT2 + ph2 - (v / maxC) * ph2;
+        ctx2.beginPath(); ctx2.moveTo(padL2, y); ctx2.lineTo(W2 - padR2, y); ctx2.stroke();
+        ctx2.fillStyle = '#94a3b8'; ctx2.font = '10px monospace'; ctx2.textAlign = 'right';
+        ctx2.fillText(String(v), padL2 - 6, y + 3);
+      }
+
+      items.forEach((it, idx) => {
+        const cx = padL2 + idx * gW + gW / 2;
+        const h1 = (it.c1 / maxC) * ph2;
+        const h2 = (it.c2 / maxC) * ph2;
+        ctx2.fillStyle = '#38bdf8';
+        ctx2.fillRect(cx - 26, padT2 + ph2 - h1, 22, h1);
+        ctx2.fillStyle = '#fbbf24';
+        ctx2.fillRect(cx + 2, padT2 + ph2 - h2, 22, h2);
+
+        ctx2.fillStyle = '#f8fafc'; ctx2.font = 'bold 9.5px monospace'; ctx2.textAlign = 'center';
+        ctx2.fillText(String(it.c1), cx - 15, padT2 + ph2 - h1 - 4);
+        ctx2.fillText(String(it.c2), cx + 13, padT2 + ph2 - h2 - 4);
+        ctx2.fillStyle = '#cbd5e1'; ctx2.font = '10px monospace';
+        ctx2.fillText(it.id, cx, H2 - 12);
+      });
+      ctx2.fillStyle = '#34d399'; ctx2.textAlign = 'left'; ctx2.font = 'bold 11px monospace';
+      ctx2.fillText('低冲突空位漏斗：蓝柱 c1 (单阻塞) · 金柱 c2 (双阻塞)', padL2, 16);
+
+      // Funnel table
+      document.getElementById('m2FunnelTableWrap').innerHTML = `
+        <table class="data-tbl">
+          <thead><tr><th>码本</th><th>候选池</th><th>c1</th><th>c2</th><th>1→2</th><th>2→3</th><th>说明</th></tr></thead>
+          <tbody>${CONFLICT_FUNNELS.map(f => `
+            <tr class="${f.id === '637' ? 'hl' : ''}">
+              <td>${f.label}</td><td>${f.poolSize.toLocaleString()}</td>
+              <td>${f.c1}</td><td>${f.c2}</td><td>${f.swap12}</td><td>${f.swap23}</td><td>${f.note}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+
+    document.getElementById('m2RunLiveBtn').addEventListener('click', () => {
+      const t0 = performance.now();
+      const steps = verifyDotIncrementalSwaps();
+      const v637 = verifyConstantWeightCode(CODE_637_HEX, 15, 12);
+      const v439 = verifyConstantWeightCode(CODE_439_HEX, 13, 12);
+      const dt = (performance.now() - t0).toFixed(2);
+      const lines = [
+        `[BROWSER LIVE VERIFY] 全部 5 步增量与全排列汉明校验在 ${dt} ms 内完成！`,
+        ...steps.map(s => `  - ${s.label}: count=${s.actualCount}, pairs=${s.pairs.toLocaleString()}, min_d=${s.minSeen}, status=${s.pass ? 'PASS' : 'FAIL'}`),
+        `  - Step 4 · 彩虹猫 A(32,12,15) = 637: pairs=${v637.pairs.toLocaleString()}, min_d=${v637.minSeen}, d12=${v637.distHist[12].toLocaleString()}, status=${v637.pass ? 'PASS' : 'FAIL'}`,
+        `  - 顺手破表 A(32,12,13) = 439: pairs=${v439.pairs.toLocaleString()}, min_d=${v439.minSeen}, d12=${v439.distHist[12].toLocaleString()}, status=${v439.pass ? 'PASS' : 'FAIL'}`,
+      ];
+      document.getElementById('m2LiveLog').textContent = lines.join('\n');
+    });
+    renderM2Charts();
+
+    // ================= M3 =================
+    document.getElementById('m3DnaTable').innerHTML = `
+      <thead>
+        <tr><th>参数 A(n,d,w)</th><th>文件 / 来源</th><th>当前下界 (旧→新)</th><th>上界</th><th>affine_dim</th><th>linear_dim</th><th>子空间池</th><th>对偶码特征 & 解剖结论</th></tr>
+      </thead>
+      <tbody>
+        ${BROUWER_DNA.map(r => `
+          <tr class="${r.affineDim === 20 ? 'hl' : ''}">
+            <td>${r.code}</td><td>${r.file}</td><td><strong>${r.lower}</strong></td><td>${r.upper}</td>
+            <td>${r.affineDim}</td><td>${r.linearDim}</td><td>${r.poolCount.toLocaleString()}</td>
+            <td>${r.dualSlice} — ${r.verdict}</td>
+          </tr>`).join('')}
+      </tbody>`;
+
+    function renderDiff(kind) {
+      const d = kind === 'w15'
+        ? diffCodebooks(CODE_630_HEX, CODE_637_HEX)
+        : diffCodebooks(CODE_435_HEX, CODE_439_HEX);
+      const dotRemSet = new Set(DOT_PATCH.remove);
+      const dotAddSet = new Set(DOT_PATCH.add);
+      document.getElementById('m3DiffMeta').textContent =
+        `基准 ${d.baseCount} 词 → 突破版 ${d.nextCount} 词（净增 +${d.netGain} · 移出 ${d.removed.length} 词 · 新增 ${d.added.length} 词）`;
+      document.getElementById('m3DiffRem').innerHTML = d.removed.map(h =>
+        `<span class="hpill rem">${h}${kind === 'w15' && dotRemSet.has(h) ? ' ★Dot' : ''}</span>`).join('');
+      document.getElementById('m3DiffAdd').innerHTML = d.added.map(h =>
+        `<span class="hpill add">${h}${kind === 'w15' && dotAddSet.has(h) ? ' ★Dot' : ''}</span>`).join('');
+    }
+
+    document.getElementById('m3DiffTabs').addEventListener('click', e => {
+      const btn = e.target.closest('[data-diff]');
+      if (!btn) return;
+      document.querySelectorAll('#m3DiffTabs .chip').forEach(c => c.classList.toggle('active', c === btn));
+      renderDiff(btn.dataset.diff);
+    });
+    renderDiff('w15');
+
+    function renderExport(kind) {
+      const words = kind === '637' ? CODE_637_HEX : CODE_439_HEX;
+      document.getElementById('m3ExportArea').value = '$BASE=16\n' + words.join('\n');
+    }
+    document.getElementById('m3ExportTabs').addEventListener('click', e => {
+      const btn = e.target.closest('[data-exp]');
+      if (!btn) return;
+      document.querySelectorAll('#m3ExportTabs [data-exp]').forEach(c => c.classList.toggle('active', c === btn));
+      renderExport(btn.dataset.exp);
+    });
+    document.getElementById('m3CopyBtn').addEventListener('click', async () => {
+      const txt = document.getElementById('m3ExportArea').value;
+      try {
+        await navigator.clipboard.writeText(txt);
+        document.getElementById('m3CopyBtn').textContent = '已复制 ✓';
+        setTimeout(() => { document.getElementById('m3CopyBtn').textContent = '复制 $BASE=16 码本'; }, 1500);
+      } catch {
+        document.getElementById('m3ExportArea').select();
+      }
+    });
+    renderExport('637');
+
+    // ================= M4 =================
+    document.getElementById('m4RadarGrid').innerHTML = RADAR_1300.map(r => `
+      <div class="radar-card">
+        <div class="radar-tag">${r.tag}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-src">${r.src}</div>
+        <div class="radar-desc">${r.desc}</div>
+      </div>`).join('');
+  </script>
+</body>
+</html>

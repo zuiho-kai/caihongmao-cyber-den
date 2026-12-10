@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 90 · Bispectrum M5 Max × TPDE &amp; rustc 并行后端 × 热带半环并行最大子段和 × 2612.10752 审伪</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    input.ctrl-input {
+      width: 100%; background: #070a10; border: 1px solid var(--border);
+      border-radius: 8px; color: #e2e8f0; padding: 7px 10px; font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 90 · Bispectrum M5 Max × TPDE &amp; rustc 并行后端 × 热带半环并行最大子段和 × 2612.10752 审伪</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 Bispectrum M5 Max</button>
+      <button class="nav-btn" data-mod="m2">M2 TPDE × rustc</button>
+      <button class="nav-btn" data-mod="m3">M3 热带半环 Kadane</button>
+      <button class="nav-btn" data-mod="m4">M4 Quadro 审伪 / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: Bispectrum -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Pytest 单元测试 (torch 2.11)</div>
+          <div class="kpi-val">860 PASS / 46 SKIP</div>
+          <div class="kpi-sub">3 错在 run_data_pareto_sweep.sh:35 硬编码 .venv</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SO(3) on S² · M5 Max MPS</div>
+          <div class="kpi-val">0.659 ms (9.41×)</div>
+          <div class="kpi-sub">反超 CPU 1T (6.205 ms) &amp; 16T (2.254 ms)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">小群 CPU 1T 反胜 MPS</div>
+          <div class="kpi-val">15.6 µs (C_128)</div>
+          <div class="kpi-sub">Octa 8.3× · D_32 7.8× · SO2 5.6×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">TorusOnTorus 往返契约断层</div>
+          <div class="kpi-val">invert → TypeError</div>
+          <div class="kpi-sub">torus_on_torus.py:182 拒收自身 invert() 复数</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max (18核) 实测：6 大对称群双谱选择性前向耗时 (batch=16)</div>
+              <div class="panel-sub">切换后端观察小群被 MPS 调度税反拖 vs 球谐网格被 MPS 加速 9.41× 的分水岭</div>
+            </div>
+            <div class="btn-row" id="m1BackendBtns">
+              <button class="btn active" data-backend="cpu1">CPU 1核</button>
+              <button class="btn" data-backend="cpu8">CPU 8核</button>
+              <button class="btn" data-backend="cpu16">CPU 16核</button>
+              <button class="btn" data-backend="mps">Apple MPS (fp32)</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" width="760" height="310"></canvas>
+          <div id="m1Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">不变量模组探针 &amp; M5 Max 源码审验清单</div>
+              <div class="panel-sub">点选群模组核对复原误差、M5 Pro 官方表对比与 macOS 依赖缺口</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1ModBtns"></div>
+          <table id="m1AuditTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: TPDE + rustc -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">TPDE macOS 原生编译</div>
+          <div class="kpi-val">libtpde.a 154 KB</div>
+          <div class="kpi-sub">AppleClang 21 编译通过 · 缺 Mach-O 输出器</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">TPDE codegen/*.tir 验证</div>
+          <div class="kpi-val">11/11 A64 &amp; X64</div>
+          <div class="kpi-sub">29.38 ms 全量产出 ELF64 (2.67 ms/文件)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">rustc 1.97.1 并行前端实测</div>
+          <div class="kpi-val">2.73× 前端提速</div>
+          <div class="kpi-sub">-Zthreads=4 将 type+MIR 从 101ms 压至 37ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">O2 优化 vs O0 瓶颈转移</div>
+          <div class="kpi-val">789 ms → 741 ms</div>
+          <div class="kpi-sub">O2 后端占 ~72%，并行前端仅省 6.1%</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">rustc IR 前端 × LLVM / TPDE 后端流水线排队模型 (M5 Max 实测标定)</div>
+              <div class="panel-sub">重现 TechnoPorg Dec 8 现象：前端串行时把后端加速 15×，总时长几乎不变</div>
+            </div>
+            <div class="btn-row" id="m2CtrlBtns">
+              <button class="btn active" data-fe="1" data-be="llvm">前端 1T + LLVM</button>
+              <button class="btn" data-fe="1" data-be="tpde">前端 1T + TPDE</button>
+              <button class="btn" data-fe="4" data-be="llvm">前端 4T + LLVM</button>
+              <button class="btn" data-fe="4" data-be="tpde">前端 4T + TPDE</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" width="760" height="270"></canvas>
+          <div id="m2Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max rustc -Ztime-passes 实测表 &amp; TPDE macOS 缺口</div>
+              <div class="panel-sub">16 泛型模块 (576 单态实例) / 16 CGU 在 Apple Silicon 上实跑分阶段计时与峰值 RSS</div>
+            </div>
+          </div>
+          <table id="m2RustTable"></table>
+          <table id="m2TpdeTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: Parallel Max Subarray Sum -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 100M i32 并行峰值</div>
+          <div class="kpi-val">4.973 ms (80.44 GB/s)</div>
+          <div class="kpi-sub">16 线程热带半环幺半群较单核 Kadane 快 13.57×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">异构 18 核等分长尾反跌</div>
+          <div class="kpi-val">7.897 ms (-37%)</div>
+          <div class="kpi-sub">6P+12E 等分切片被 E 核拖慢于 16T</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">非结合扫描反例</div>
+          <div class="kpi-val">(3★-5)★0 = 0 ≠ 3</div>
+          <div class="kpi-sub">s★x=max(s,0)+x 不可直接并扫，须升维仿射</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">有符号溢出与空子段陷阱</div>
+          <div class="kpi-val">-2 vs 0 · +2147483643</div>
+          <div class="kpi-sub">[-5,-2,-9] 防零陷阱 · INT32_MIN+(-5) 回绕</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 1 亿整数 (400 MB) 最大子段和扩展曲线</div>
+              <div class="panel-sub">热带仿射复合 (a, c, b, d) 从单核 5.93 GB/s 一路拉至 16 核 80.44 GB/s</div>
+            </div>
+          </div>
+          <canvas id="m3Canvas" width="760" height="280"></canvas>
+          <div id="m3BenchOut" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">热带半环 4 元组归约树步进器 (a=总和, c=最优后缀, b=最优前缀, d=最优子段)</div>
+              <div class="panel-sub">任意修改序列验证：所有叶子仅映射 (x,x,x,x) 再按 (a1+a2, max(c2,c1+a2), max(b1,a1+b2), max(d1,d2,c1+b2)) 合并</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3PresetBtns">
+            <button class="btn active" data-arr="-2,1,-3,4,-1,2,1,-5,4">博客原例 (ans=6)</button>
+            <button class="btn" data-arr="-5,-2,-9">全负数组 (ans=-2)</button>
+            <button class="btn" data-arr="8,-3,-4,7,-2,9,-12,5">跨区桥接 (ans=15)</button>
+          </div>
+          <div class="btn-row">
+            <input id="m3InputArr" class="ctrl-input" style="max-width:340px;" value="-2,1,-3,4,-1,2,1,-5,4" />
+            <button class="btn" id="m3EvalBtn">运行幺半群归约树</button>
+          </div>
+          <div id="m3TreeOut" class="mono-out"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: Quadro XOR Audit + Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Lean 4 源码核验 (Zenodo)</div>
+          <div class="kpi-val">467 行 · 0 sorry</div>
+          <div class="kpi-sub">XorBoundaryProof.lean 存在但漏出 GitHub 仓库</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Lean 4 见证 (3B) 噪声崩塌</div>
+          <div class="kpi-val">74.61% / 71.67%</div>
+          <div class="kpi-sub">σ≥0.25 跌破 1969 仿射感知机 (74.80% / 73.17%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">3 标量余弦对照 (0 隐藏层)</div>
+          <div class="kpi-val">95.59% (σ=0.35)</div>
+          <div class="kpi-sub">也过 16/16 门，反超 R=256 Quadro +9.04 pp</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">1 标量对称凸包 |x1+x2|&lt;1</div>
+          <div class="kpi-val">96.70% (4 Bytes)</div>
+          <div class="kpi-sub">单阈值打平 36B 2-2-1 MLP，免 64 步复迭代</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">arXiv:2612.10752 决策边界显微镜：Mandelbrot Quadro vs 仿射 vs 余弦对照</div>
+              <div class="panel-sub">直观看到为什么 Lean 4 的 H=7 微盒 (s=5/64) 一加高斯噪就掉出窄岛，而周期余弦天然贴合 XOR 对角带</div>
+            </div>
+            <div class="btn-row" id="m4ModelBtns">
+              <button class="btn" data-model="affine">1969 仿射 (75%)</button>
+              <button class="btn" data-model="lean4_h7">Lean4 H=7 (s=5/64)</button>
+              <button class="btn active" data-model="quadro_r256">论文 R=256 平滑 Quadro</button>
+              <button class="btn" data-model="cosine_3scalar">3标量 cos(π/2·(x1+x2))&gt;0</button>
+            </div>
+          </div>
+          <canvas id="m4Canvas" width="760" height="270"></canvas>
+          <div id="m4Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max 实跑 30 批蒙特卡洛噪声对照表 (12,000 样本/σ)</div>
+              <div class="panel-sub">复现 run_tier1_xor_benchmarks.py 并同台补齐被论文省略的对照组与 Lean4 见证噪声曲线</div>
+            </div>
+          </div>
+          <table id="m4BenchTable"></table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-09 10:00 极客街全网雷达 (6 条亲验条目)</div>
+            <div class="panel-sub">Anthropic 密码护栏 &amp; UMich · OpenRouter 3.13Q · Nano Banana 3 · MiniMax-M4 · Wav2Nano · IPinfo / cf 1.0</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      BISPECTRUM_M5MAX_BENCH, BISPECTRUM_AUDIT_FINDINGS, queryBispectrumDeviceRow,
+      RUSTC_M5MAX_PASSES, TPDE_MACOS_AUDIT, simulateRustcTpdePipeline,
+      MAXSUB_M5MAX_BENCH, reduceParallelMonoid, checkKadaneTraps,
+      LEAN4_XOR_WITNESSES, QUADRO_NOISY_BENCH, evalQuadroExactH7, evalBoundaryProbe,
+      GEEK_RADAR_1000,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    document.querySelectorAll(".nav-btn[data-mod]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        if (btn.dataset.mod === "m2") drawM2();
+        if (btn.dataset.mod === "m3") drawM3();
+        if (btn.dataset.mod === "m4") drawM4();
+      });
+    });
+
+    // ── M1 ──
+    let m1Backend = "cpu1";
+    let m1Mod = BISPECTRUM_M5MAX_BENCH[4].module; // SO3onS2 default highlight
+
+    function drawM1() {
+      const c = document.getElementById("m1Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 138, padR = 175, padT = 30, rowH = (H - padT - 18) / BISPECTRUM_M5MAX_BENCH.length;
+      const rows = BISPECTRUM_M5MAX_BENCH.map(r => queryBispectrumDeviceRow(r.module, m1Backend));
+      // Log scale visualization (because SO3onS2 is 6.2ms while CnonCn is 0.015ms)
+      const logMin = Math.log10(0.01);
+      const logMax = Math.log10(10.0);
+      const barW = W - padL - padR;
+      const toW = ms => Math.max(4, ((Math.log10(Math.max(0.01, ms)) - logMin) / (logMax - logMin)) * barW);
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`对数时间轴 [0.01 ms .. 10 ms] · 灰=CPU1核 · 亮色=${m1Backend.toUpperCase()}`, padL, 17);
+
+      rows.forEach((r, i) => {
+        const y = padT + i * rowH;
+        const wCpu1 = toW(r.cpu1Ms);
+        const wSel = toW(r.selectedMs);
+        ctx.fillStyle = r.module === m1Mod ? "#fbbf24" : "#cbd5e1";
+        ctx.fillText(r.module, 10, y + 20);
+
+        ctx.fillStyle = "rgba(148,163,184,0.38)";
+        ctx.fillRect(padL, y + 6, wCpu1, 10);
+        ctx.fillStyle = r.selectedMs <= r.cpu1Ms ? "#34d399" : (r.module === "SO3onS2" ? "#22d3ee" : "#fb7185");
+        ctx.fillRect(padL, y + 18, wSel, 10);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(`${r.selectedMs.toFixed(4)} ms (M5Pro:${r.m5ProMpsMs}ms)`, padL + Math.max(wCpu1, wSel) + 8, y + 24);
+      });
+
+      const cur = queryBispectrumDeviceRow(m1Mod, m1Backend);
+      document.getElementById("m1Out").textContent =
+        `[M5 Max 实测 · ${cur.module} (${cur.group}, ${cur.settings})]\n` +
+        `输出维度: ${cur.outSize} | 当前后端 (${m1Backend}): ${cur.selectedMs.toFixed(4)} ms | 全后端最优: ${cur.bestBackend.toUpperCase()} (${cur.bestMs.toFixed(4)} ms)\n` +
+        `CPU 1T/8T/16T: ${cur.cpu1Ms} / ${cur.cpu8Ms} / ${cur.cpu16Ms} ms | MPS: ${cur.mpsMs} ms (MPS/CPU1=${cur.mpsOverCpu1Ratio}x)\n` +
+        `结论: ${cur.note}`;
+    }
+
+    document.querySelectorAll("#m1BackendBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m1Backend = btn.dataset.backend;
+        document.querySelectorAll("#m1BackendBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM1();
+      });
+    });
+
+    const m1ModWrap = document.getElementById("m1ModBtns");
+    BISPECTRUM_M5MAX_BENCH.forEach(r => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (r.module === m1Mod ? " active" : "");
+      btn.dataset.modname = r.module;
+      btn.textContent = r.module;
+      btn.addEventListener("click", () => {
+        m1Mod = r.module;
+        m1ModWrap.querySelectorAll(".btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM1();
+      });
+      m1ModWrap.appendChild(btn);
+    });
+
+    document.getElementById("m1AuditTable").innerHTML =
+      "<tr><th>检查面</th><th>状态</th><th>实测证据</th></tr>" +
+      BISPECTRUM_AUDIT_FINDINGS.map(f => {
+        const cls = f.status.startsWith("VERIFIED") ? "b-ok" : (f.status.includes("BUG") || f.status.includes("GAP") ? "b-bad" : "b-warn");
+        return `<tr><td>${f.area}</td><td><span class="badge ${cls}">${f.status}</span></td><td>${f.detail}</td></tr>`;
+      }).join("");
+
+    drawM1();
+
+    // ── M2 ──
+    let m2Fe = 1, m2Be = "llvm";
+
+    function drawM2() {
+      const sim = simulateRustcTpdePipeline(m2Fe, m2Be, 16);
+      const c = document.getElementById("m2Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      const scenarios = [
+        { lbl: "前端 1T + LLVM", ...simulateRustcTpdePipeline(1, "llvm", 16), col: "#94a3b8" },
+        { lbl: "前端 1T + TPDE (空等瓶颈)", ...simulateRustcTpdePipeline(1, "tpde", 16), col: "#fbbf24" },
+        { lbl: "前端 4T + LLVM", ...simulateRustcTpdePipeline(4, "llvm", 16), col: "#22d3ee" },
+        { lbl: "前端 4T + TPDE (联合解锁)", ...simulateRustcTpdePipeline(4, "tpde", 16), col: "#34d399" },
+      ];
+      const padL = 205, padR = 132, padT = 32, rowH = (H - padT - 20) / scenarios.length;
+      const barW = W - padL - padR;
+      const maxMs = Math.max(300, ...scenarios.map(s => s.totalWallMs)) * 1.05;
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("前端 IR 生成 (橙) + 后端/链接等待 (绿/蓝) 流水线总耗时 (ms)", padL, 18);
+
+      scenarios.forEach((s, i) => {
+        const y = padT + i * rowH;
+        const isCur = s.frontendThreads === m2Fe && s.backend === m2Be;
+        ctx.fillStyle = isCur ? "#fbbf24" : "#cbd5e1";
+        ctx.fillText(s.lbl, 10, y + 20);
+
+        const wIr = (s.irGenMs / maxMs) * barW;
+        const wTot = (s.totalWallMs / maxMs) * barW;
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(padL, y + 8, wIr, 16);
+        ctx.fillStyle = s.col;
+        ctx.fillRect(padL + wIr, y + 8, Math.max(4, wTot - wIr), 16);
+
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${s.totalWallMs} ms (${s.m5MaxVerifiedSpeedup}x)`, padL + wTot + 8, y + 20);
+      });
+
+      document.getElementById("m2Out").textContent =
+        `[rustc 1.97.1 + TPDE 流水线诊断] 前端=${sim.frontendThreads}线程 | 后端=${sim.backend.toUpperCase()} | CGU=${sim.cguCount}\n` +
+        `前端类型+MIR耗时: ${sim.irGenMs} ms (每CGU ${sim.perCguIrMs} ms) | 后端总工作量: ${sim.backendPassMs} ms | 链接: ${sim.linkMs} ms\n` +
+        `端到端 Wall Time: ${sim.totalWallMs} ms | 瓶颈定位: ${sim.bottleneck}`;
+    }
+
+    document.querySelectorAll("#m2CtrlBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m2Fe = parseInt(btn.dataset.fe, 10);
+        m2Be = btn.dataset.be;
+        document.querySelectorAll("#m2CtrlBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM2();
+      });
+    });
+
+    document.getElementById("m2RustTable").innerHTML =
+      "<tr><th>配置</th><th>Wall (ms)</th><th>type/MIR (s)</th><th>codegen (s)</th><th>RSS</th></tr>" +
+      RUSTC_M5MAX_PASSES.map(r => `<tr><td>${r.opt} -Zthreads=${r.zthreads}</td><td>${r.wallMs}</td><td>${r.typeCheckS}/${r.mirBorrowS}</td><td>${r.codegenS}</td><td>${r.peakRssMb}MB</td></tr>`).join("");
+
+    document.getElementById("m2TpdeTable").innerHTML =
+      "<tr><th>TPDE 验证项</th><th>状态</th><th>证据</th></tr>" +
+      TPDE_MACOS_AUDIT.map(t => {
+        const cls = t.status === "BLOCKER" ? "b-bad" : "b-ok";
+        return `<tr><td>${t.target}</td><td><span class="badge ${cls}">${t.status}</span></td><td>${t.detail}</td></tr>`;
+      }).join("");
+
+    drawM2();
+
+    // ── M3 ──
+    function drawM3() {
+      const c = document.getElementById("m3Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      const rows = MAXSUB_M5MAX_BENCH;
+      const padL = 172, padR = 148, padT = 28, rowH = (H - padT - 14) / rows.length;
+      const barW = W - padL - padR;
+      const maxGbps = 90.0;
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("Apple M5 Max (6P+12E) 100M int32 实测带宽 GB/s (16T 达 80.44 GB/s)", padL, 16);
+
+      rows.forEach((r, i) => {
+        const y = padT + i * rowH;
+        const w = (r.gbps / maxGbps) * barW;
+        ctx.fillStyle = r.threads === 16 ? "#34d399" : (r.threads === 18 ? "#fb7185" : "#cbd5e1");
+        ctx.fillText(r.label, 10, y + 14);
+        ctx.fillStyle = r.threads === 16 ? "#34d399" : (r.threads === 18 ? "#fb7185" : (r.threads > 1 ? "#22d3ee" : "#94a3b8"));
+        ctx.fillRect(padL, y + 4, w, 12);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${r.gbps.toFixed(2)} GB/s (${r.ms.toFixed(2)}ms · ${r.speedup.toFixed(2)}x)`, padL + w + 8, y + 14);
+      });
+
+      const traps = checkKadaneTraps();
+      document.getElementById("m3BenchOut").textContent =
+        `[代数约束与 C++20 陷阱自检]\n` +
+        `1) 非结合律实证: (3★-5)★0 = ${traps.nonAssocLhs} ≠ ${traps.nonAssocRhs} = 3★(-5★0)\n` +
+        `2) 全负数组 [-5,-2,-9]: 推导非空幺半群=${traps.nonEmptyAns} (若误设零幺元 (0,0,0,0) 则错报 ${traps.emptyZeroTrap})\n` +
+        `3) i32 最小值加负溢出: INT32_MIN + (-5) 回绕为 ${traps.i32Wrap}`;
+    }
+
+    function runM3Tree(arrStr) {
+      const nums = arrStr.split(/[\s,]+/).map(s => parseInt(s, 10)).filter(n => !Number.isNaN(n));
+      if (nums.length === 0) return;
+      const { result, levels } = reduceParallelMonoid(nums);
+      const lines = levels.map((lv, idx) =>
+        `L${idx} (${lv.length}节点): ` + lv.map(m => `(${m.a},${m.c},${m.b},${m.d})`).join(" | ")
+      );
+      document.getElementById("m3TreeOut").textContent =
+        `输入[${nums.length}]: [${nums.join(", ")}]\n` +
+        `最终四元组 (总和a=${result.a}, 最优后缀c=${result.c}, 最优前缀b=${result.b}, 最大子段d=${result.d})\n` +
+        lines.join("\n");
+    }
+
+    document.querySelectorAll("#m3PresetBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#m3PresetBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("m3InputArr").value = btn.dataset.arr;
+        runM3Tree(btn.dataset.arr);
+      });
+    });
+    document.getElementById("m3EvalBtn").addEventListener("click", () => {
+      runM3Tree(document.getElementById("m3InputArr").value);
+    });
+
+    drawM3();
+    runM3Tree("-2,1,-3,4,-1,2,1,-5,4");
+
+    // ── M4 ──
+    let m4Model = "quadro_r256";
+
+    function drawM4() {
+      const c = document.getElementById("m4Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      // Left half: 2D [-1.8, 1.8]^2 decision surface
+      const gw = 240, gh = 220, gx0 = 18, gy0 = 28;
+      const N = 60;
+      const cw = gw / N, ch = gh / N;
+      for (let iy = 0; iy < N; iy++) {
+        const x2 = 1.8 - (iy / (N - 1)) * 3.6;
+        for (let ix = 0; ix < N; ix++) {
+          const x1 = -1.8 + (ix / (N - 1)) * 3.6;
+          const res = evalBoundaryProbe(m4Model, x1, x2);
+          ctx.fillStyle = res.pred === 1 ? "rgba(52, 211, 153, 0.72)" : "rgba(251, 113, 133, 0.28)";
+          ctx.fillRect(gx0 + ix * cw, gy0 + iy * ch, Math.ceil(cw), Math.ceil(ch));
+        }
+      }
+      // Plot 4 corners (-1,-1)->0, (-1,1)->1, (1,-1)->1, (1,1)->0
+      const corners = [[-1, -1, 0], [-1, 1, 1], [1, -1, 1], [1, 1, 0]];
+      corners.forEach(([x1, x2, y]) => {
+        const px = gx0 + ((x1 + 1.8) / 3.6) * gw;
+        const py = gy0 + ((1.8 - x2) / 3.6) * gh;
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fillStyle = y === 1 ? "#22d3ee" : "#0f172a";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+      });
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`决策边界 (${m4Model})`, gx0, 17);
+
+      // Right half: sigma=0.35 accuracy bar chart
+      const rx = 282, rw = W - rx - 80, ry = 32, rh = (H - ry - 18) / QUADRO_NOISY_BENCH.length;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("强高斯噪声 σ=0.35 下的真实准确率对比 (30 批 × 400 点)", rx, 17);
+
+      QUADRO_NOISY_BENCH.forEach((b, i) => {
+        const y = ry + i * rh;
+        const w = (b.s35 / 100) * rw;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(b.label, rx, y + 11);
+        ctx.fillStyle = b.method.includes("cosine") || b.method.includes("abs") ? "#34d399"
+          : (b.method === "lean4_h7_witness_r2" ? "#fb7185"
+          : (b.method === "fns_quadro_fp32_16b" ? "#fbbf24" : "#64748b"));
+        ctx.fillRect(rx, y + 15, w, 9);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${b.s35.toFixed(2)}%`, rx + w + 6, y + 23);
+      });
+
+      const wXor = LEAN4_XOR_WITNESSES.XOR;
+      const leanChecks = [[-1,-1], [-1,1], [1,-1], [1,1]].map(([a, b]) =>
+        evalQuadroExactH7(wXor.cxNum, wXor.cyNum, wXor.sNum, a, b, wXor.den, 7)
+      );
+      document.getElementById("m4Out").textContent =
+        `[实核检验] Lean4 见证 seedXOR=(-9, 66, 5)/64 精确逃逸步数: [${leanChecks.join(", ")}] -> (==8) 得 [0,1,1,0]\n` +
+        `关键审伪: 1) Lean4 见证与论文主表 R=256 模型不是同一函数 (前者 σ=0.35 跌至 71.67% 输给 1969 线性机)；\n` +
+        `2) 极简 3 标量 cos(π/2·(x1+x2))>0 同样 0 隐藏层覆盖 16/16 布尔门，且 σ=0.35 飙至 95.59% (+9.04 pp)！`;
+    }
+
+    document.querySelectorAll("#m4ModelBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m4Model = btn.dataset.model;
+        document.querySelectorAll("#m4ModelBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM4();
+      });
+    });
+
+    document.getElementById("m4BenchTable").innerHTML =
+      "<tr><th>方法</th><th>参数</th><th>σ=0</th><th>σ=0.15</th><th>σ=0.25</th><th>σ=0.35</th></tr>" +
+      QUADRO_NOISY_BENCH.map(b => {
+        const cls = b.s35 >= 95 ? "b-ok" : (b.s35 < 74 ? "b-bad" : "b-warn");
+        return `<tr><td>${b.label}</td><td>${b.paramsBytes}B</td><td>${b.s0.toFixed(1)}%</td><td>${b.s15.toFixed(2)}%</td><td>${b.s25.toFixed(2)}%</td><td><span class="badge ${cls}">${b.s35.toFixed(2)}%</span></td></tr>`;
+      }).join("");
+
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1000.map(it => `
+      <div class="radar-item">
+        <div class="radar-meta">${it.tag}</div>
+        <div class="radar-title">${it.title}</div>
+        <div class="radar-body">${it.body}</div>
+        <a class="radar-link" href="${it.url}" target="_blank" rel="noopener">${it.url}</a>
+      </div>
+    `).join("");
+
+    drawM4();
+  </script>
+</body>
+</html>

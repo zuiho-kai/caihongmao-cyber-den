@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 35: ⚙️🧶 Rule 110 Rod-Logic Knitting Computer Lab · 机械编织机与推拉齿条计算机实验室</title>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #131b31 0%, #080d19 72%, #05070e 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+    canvas#mainCanvas.grab { cursor: grab; }
+    canvas#mainCanvas.grabbing { cursor: grabbing; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(251, 191, 36, 0.22));
+      border-color: var(--accent-gold);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-gold);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #fbbf24, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+    }
+    .ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      color: #ffffff;
+    }
+    .ctrl-btn.amber.active {
+      background: rgba(251, 146, 60, 0.22);
+      border-color: var(--accent-amber);
+      color: #ffffff;
+    }
+    .ctrl-btn.rose.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #ffffff;
+    }
+    .ctrl-btn.gold.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--accent-gold);
+      color: #ffffff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-mint);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #fbbf24;
+      cursor: pointer;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 6px;
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 5px;
+    }
+    .kv-k { color: var(--text-muted); }
+    .kv-v { font-family: var(--font-mono); font-weight: 700; color: var(--text-main); }
+
+    .tt-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .tt-table th {
+      color: var(--text-muted);
+      font-weight: 700;
+      padding: 3px 2px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      text-align: center;
+    }
+    .tt-table td {
+      padding: 3px 2px;
+      text-align: center;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      cursor: pointer;
+    }
+    .tt-table tr:hover td { background: rgba(56, 189, 248, 0.12); }
+    .tt-table tr.active td { background: rgba(251, 191, 36, 0.18); color: #fff; font-weight: 800; }
+    .tt-table tr.bad td.out-cell { color: var(--accent-rose); font-weight: 900; }
+
+    .note-box {
+      font-size: 11px;
+      line-height: 1.48;
+      color: #c5d4ea;
+      background: rgba(251, 191, 36, 0.06);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .note-box b { color: var(--accent-gold); }
+    .note-box code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-mint);
+      background: rgba(0,0,0,0.3);
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 返回猫窝</a>
+          <button class="pill-btn active" data-mode="m1" id="tab-m1">M1 齿条CPU与滞回</button>
+          <button class="pill-btn" data-mode="m2" id="tab-m2">M2 双向编织机</button>
+          <button class="pill-btn" data-mode="m3" id="tab-m3">M3 3D分层装机</button>
+          <button class="pill-btn" data-mode="m4" id="tab-m4">M4 3D打印公差</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="hudChip">Rule 110 · 20 杆 + 11 齿轮</div>
+        </div>
+      </div>
+
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="ro1Label">INPUTS (A, B, C)</div>
+        <div class="readout-val" id="ro1Val">0.00, 0.00, 0.00</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro2Label">LATCHES (o1, o2, o4)</div>
+        <div class="readout-val" id="ro2Val" style="color: var(--accent-violet)">0.00, 0.00, 0.00</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro3Label">XOR / OR OUTPUT</div>
+        <div class="readout-val" id="ro3Val" style="color: var(--accent-gold)">o3=0.00 → o5=0.00</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro4Label">TRUTH TABLE CHECK</div>
+        <div class="readout-val" id="ro4Val" style="color: var(--accent-mint)">8 / 8 MATCH</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">CYBER CAT NEST · LAB NO.35</div>
+      <div class="brand-title">⚙️🧶 Rule 110 Rod-Logic Knitting Computer</div>
+      <div class="brand-sub">复刻 Tim Hutton《MechanicalComputer》与 Anthony Zhang 推拉齿条逻辑：33 个齿轮与滑杆怎样靠单向推拉止动块消除背隙、双向往返跑出图灵完备编织纹样！</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrl-m1" class="mode-panel" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>1. 交换机械 CPU 齿轮组</span><span id="ruleBadge" style="color:var(--accent-blue)">Rule 110</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn gold active" data-rule="110">Rule 110 (图灵完备)</button>
+          <button class="ctrl-btn" data-rule="30">Rule 30 (混沌随机)</button>
+          <button class="ctrl-btn" data-rule="90">Rule 90 (谢尔宾斯基)</button>
+          <button class="ctrl-btn" data-rule="184">Rule 184 (交通车流)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 传感器输入位移 [0.00, 1.00]</span><button class="ctrl-btn" id="btnAutoCycle" style="padding:2px 8px;">▶ 3-Bit 连续循环</button></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>Sensor A (左邻格)</span><span class="slider-val" id="valA">0.00</span></div>
+          <input type="range" id="sliderA" min="0" max="1" step="0.01" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>Sensor B (当前格)</span><span class="slider-val" id="valB">1.00</span></div>
+          <input type="range" id="sliderB" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>Sensor C (右邻格)</span><span class="slider-val" id="valC">0.00</span></div>
+          <input type="range" id="sliderC" min="0" max="1" step="0.01" value="0">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 物理止动块故障 &amp; 齿轮背隙</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" data-fault="none">正常双向锁存</button>
+          <button class="ctrl-btn rose" data-fault="no_push_g">拆掉 g 推杆(卡0)</button>
+          <button class="ctrl-btn rose" data-fault="no_pull_t">拆掉 t 拉杆(卡1)</button>
+          <button class="ctrl-btn rose" data-fault="no_pull_c">拆掉 c 拉杆(漏1)</button>
+        </div>
+        <div class="slider-row" style="margin-top:4px;">
+          <div class="slider-hdr"><span>未补偿齿隙 Backlash δ</span><span class="slider-val" id="valBacklash">0.00</span></div>
+          <input type="range" id="sliderBacklash" min="0" max="0.24" step="0.01" value="0">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>4. 实时真值表点选 (点击跳转状态)</span></div>
+        <table class="tt-table" id="ttTable">
+          <thead>
+            <tr><th>ABC</th><th>g/p</th><th>o1</th><th>o2</th><th>o3</th><th>o4</th><th>o5</th><th>期望</th></tr>
+          </thead>
+          <tbody id="ttBody"></tbody>
+        </table>
+      </div>
+
+      <div class="note-box">
+        <b>为什么源码里写着 “has hysteresis”？</b><br>
+        <code>output1 = min(min(c, not_b), max(g, output1))</code>。当 <code>c=0, b=1</code> 时 <code>g = c - b = -1</code>，若直接乘积会出负数；机械上 <code>g</code> 只能<b>往前顶</b>（<code>max</code>），而 <code>c</code> 与 <code>not_b</code> 只能<b>往回拉</b>（<code>min</code>）。两股止动约束把浮动杆夹在 <code>[0,1]</code> 并消除齿隙回程空转！
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrl-m2" class="mode-panel hidden" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>1. 双轨道编织机滑车控制</span><span id="m2PassBadge" style="color:var(--accent-mint)">Pass #0</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn mint active" id="btnM2Play">⏸ 暂停</button>
+          <button class="ctrl-btn" id="btnM2StepPeg">单步 1 钉</button>
+          <button class="ctrl-btn" id="btnM2StepPass">走完 1 行</button>
+        </div>
+        <div class="slider-row" style="margin-top:3px;">
+          <div class="slider-hdr"><span>滑车运行速度</span><span class="slider-val" id="valM2Speed">1.0×</span></div>
+          <input type="range" id="sliderM2Speed" min="0.2" max="4.0" step="0.1" value="1.0">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 磁带初始种子 &amp; 规则切换</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn gold active" data-seed="single">单粒种子 (左扩三角)</button>
+          <button class="ctrl-btn" data-seed="center">居中单点 (对称扇形)</button>
+          <button class="ctrl-btn" data-seed="glider">Ether + Glider 碰撞</button>
+          <button class="ctrl-btn" data-seed="traffic">疏密交通带 (R184)</button>
+        </div>
+        <div class="btn-grid" style="margin-top:4px;">
+          <button class="ctrl-btn active" data-m2rule="110">Rule 110</button>
+          <button class="ctrl-btn" data-m2rule="30">Rule 30</button>
+          <button class="ctrl-btn" data-m2rule="90">Rule 90</button>
+          <button class="ctrl-btn" data-m2rule="184">Rule 184</button>
+        </div>
+        <button class="ctrl-btn" id="btnM2Reset" style="margin-top:4px;">↺ 重置滑车与织物</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 双向 Updater 对照实验</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" id="btnDualUpd">✓ 左右双 Updater</button>
+          <button class="ctrl-btn rose" id="btnSingleUpd">✗ 只留左侧 Updater</button>
+        </div>
+        <div class="kv-list" style="margin-top:4px;">
+          <div class="kv-row"><span class="kv-k">当前行进方向</span><span class="kv-v" id="kvDir">→ 向右扫</span></div>
+          <div class="kv-row"><span class="kv-k">拖尾写回器 (生效中)</span><span class="kv-v" id="kvTrail" style="color:var(--accent-gold)">UpdaterLeft</span></div>
+          <div class="kv-row"><span class="kv-k">前导写回器 (无害空转)</span><span class="kv-v" id="kvLead">UpdaterRight</span></div>
+        </div>
+      </div>
+
+      <div class="note-box">
+        <b>点击上方主轨任意圆钉即可手动改写 0/1！</b><br>
+        为什么需要上下两条钉轨？因为计算 <code>i</code> 时右邻 <code>i+1</code> 还要给下一个位置读，不能就地覆盖！蓝色推杆先写进<b>下轨反向暂存钉</b>（0/1 位置相反），再靠<b>拖尾侧的黄色 Updater</b>在传感器离开后拷回主轨！
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrl-m3" class="mode-panel hidden" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>1. 16 级分层装机逐件展开</span><span id="m3StageBadge" style="color:var(--accent-gold)">16 / 16</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>装配进度 (对应源码 becoming_visible)</span><span class="slider-val" id="valM3Stage">16 全机</span></div>
+          <input type="range" id="sliderM3Stage" min="1" max="16" step="1" value="16">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" id="btnM3Auto">▶ 自动编织运转</button>
+          <button class="ctrl-btn" id="btnM3Assemble">🛠 逐步装机演示</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 3D 视角预设 (画布可左键拖拽旋转)</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn active" data-cam="iso">默认斜俯视</button>
+          <button class="ctrl-btn" data-cam="cpu">放大看CPU</button>
+          <button class="ctrl-btn" data-cam="knit">全景看织片</button>
+        </div>
+        <div class="slider-row" style="margin-top:3px;">
+          <div class="slider-hdr"><span>镜头缩放 Zoom</span><span class="slider-val" id="valM3Zoom">1.00×</span></div>
+          <input type="range" id="sliderM3Zoom" min="0.55" max="1.9" step="0.05" value="1.0">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 当前层级新增零件清单</span></div>
+        <div class="kv-list" id="m3PartsList"></div>
+      </div>
+
+      <div class="note-box">
+        <b>总计 33 个运动部件（不含滑钉）：</b><br>
+        <code>22 根滑杆</code>（20 根逻辑杆 + 2 根黄 Updater 传力杆）+ <code>11 个齿轮</code>（3 反相、3 平均差动、4 倍乘、1 双侧输出），把整个 Rule 110 图灵完备 CPU 塞进巴掌大的编织机滑车里！
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrl-m4" class="mode-panel hidden" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>1. Build123d 3D 打印原型预设</span><span id="m4PresetBadge" style="color:var(--accent-gold)">Prototype B</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" data-preset="A">A · 30mm</button>
+          <button class="ctrl-btn mint active" data-preset="B">B · 20mm</button>
+          <button class="ctrl-btn" data-preset="C">C · 15mm</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 齿轮与间隙参数 (mm)</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>滑杆行程 travel</span><span class="slider-val" id="valTravel">20 mm</span></div>
+          <input type="range" id="sliderTravel" min="8" max="36" step="1" value="20">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>齿条齿数 rack_teeth</span><span class="slider-val" id="valRackTeeth">6</span></div>
+          <input type="range" id="sliderRackTeeth" min="4" max="14" step="1" value="6">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>小齿轮齿数 pinion_teeth</span><span class="slider-val" id="valPinionTeeth">10</span></div>
+          <input type="range" id="sliderPinionTeeth" min="6" max="20" step="1" value="10">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>MJF 烧结防粘间隙 clearance</span><span class="slider-val" id="valClearance">0.70 mm</span></div>
+          <input type="range" id="sliderClearance" min="0.2" max="1.4" step="0.05" value="0.7">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>轴半径 axle_radius</span><span class="slider-val" id="valAxle">2.0 mm</span></div>
+          <input type="range" id="sliderAxle" min="1.0" max="4.5" step="0.25" value="2.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>滑钉位置偏移误差 Δy (卡死测试)</span><span class="slider-val" id="valDrift">2.0 mm</span></div>
+          <input type="range" id="sliderDrift" min="0" max="15" step="0.5" value="2.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>尼龙摩擦系数 μ</span><span class="slider-val" id="valMu">0.12</span></div>
+          <input type="range" id="sliderMu" min="0.04" max="0.35" step="0.01" value="0.12">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 工程校核结论</span></div>
+        <div class="kv-list" id="m4Checklist"></div>
+      </div>
+
+      <div class="note-box">
+        <b>Tim Hutton 在 FAQ 留下的实作悬念：</b><br>
+        1) 原型 C（<code>travel=15mm</code>）轮毂余厚仅 <code>1.24 mm</code>，直接触发源码的 <code>WARNING: Gear too small for safe axle</code>！<br>
+        2) 标准编织机针距 <code>≤ 9 mm</code>，但 45° 菱形传感器决定 <code>peg_separation = 2 × travel</code>，若直接缩到 4.5 mm 行程，齿圈早就套不下转轴了。
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      RULES, BUILD123D_PRESETS,
+      createMechState, stepMechanism, evaluateTruthTable, simulate3BitCycle,
+      KnittingMachineSim, analyzeBuild123d
+    } from "./rod110_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const STAGE_DEFS = [
+      { label: "01 菱形传感器 A/B/C", parts: ["SensorA", "SensorB", "SensorC", "A_beam", "B", "C"] },
+      { label: "02 B 路反相齿轮 invertB", parts: ["invert_B", "not_B"] },
+      { label: "03 差动平均器 F & F_gear", parts: ["F", "F_gear"] },
+      { label: "04 倍乘反相齿轮 E 与推杆 G", parts: ["E (×2)", "G = c - b"] },
+      { label: "05 第一滞回门 output1 (C∧¬B)", parts: ["output1"] },
+      { label: "06 C 路反相与推杆 H", parts: ["invert_C", "not_C", "H = b - c"] },
+      { label: "07 第二滞回门 output2 (¬C∧B)", parts: ["output2"] },
+      { label: "08 异或差动平均 J & J_gear", parts: ["J", "J_gear"] },
+      { label: "09 倍乘输出 output3 (B⊕C)", parts: ["K (×2)", "output3"] },
+      { label: "10 A 路反相齿轮 invertA", parts: ["invert_A", "not_A"] },
+      { label: "11 差动平均器 M & M_gear", parts: ["M", "M_gear"] },
+      { label: "12 倍乘齿轮 N 与推杆 P", parts: ["N (×2)", "P = b - a"] },
+      { label: "13 第三滞回门 output4 (¬A∧B)", parts: ["output4"] },
+      { label: "14 汇总差动平均 Q & R", parts: ["Q", "R"] },
+      { label: "15 倍乘齿轮 S 与拉杆 T", parts: ["S (×2)", "T = o3 + o4"] },
+      { label: "16 终态或门 output5 + 双向写回织机", parts: ["output5", "Actuator", "Correctors", "UpdaterL/R", "Yarn"] },
+    ];
+
+    const state = {
+      mode: "m1",
+      ruleId: 110,
+      a: 0,
+      b: 1,
+      c: 0,
+      fault: "none",
+      backlash: 0,
+      mech: createMechState(),
+      autoCycle: false,
+      cycleT: 0,
+      cycleSamples: [],
+
+      // M2
+      sim: new KnittingMachineSim(45, 110, "single"),
+      m2Play: true,
+      m2Speed: 1.0,
+      m2Seed: "single",
+
+      // M3
+      m3Sim: new KnittingMachineSim(39, 110, "single"),
+      m3Stage: 16,
+      m3Auto: true,
+      m3AssembleAnim: false,
+      m3AssembleTick: 0,
+      camYaw: -0.78,
+      camPitch: 0.56,
+      camZoom: 1.25,
+      dragging: false,
+      dragLast: null,
+
+      // M4
+      m4Preset: "B",
+      m4Params: { ...BUILD123D_PRESETS.B, mu: 0.12 },
+      m4Drift: 2.0,
+      pegHitBoxes: [],
+    };
+
+    // Pre-run M3 simulator 8 passes and park carriage mid-track so 3D knit + CPU start in spotlight
+    for (let p = 0; p < 8; p++) state.m3Sim.stepFullPass();
+    for (let k = 0; k < 22; k++) state.m3Sim.stepOnePeg();
+
+    // Settle initial M1 state
+    for (let i = 0; i < 6; i++) {
+      state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+        ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+      });
+    }
+    state.cycleSamples = simulate3BitCycle(state.ruleId, { fault: state.fault, backlash: state.backlash }, 18, 6);
+
+    // Resize canvas cleanly with DPR
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(100, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(100, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // UI Helpers
+    function setMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll("[data-mode]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      });
+      document.querySelectorAll(".mode-panel").forEach(p => {
+        p.classList.toggle("hidden", p.id !== `ctrl-${mode}`);
+      });
+      canvas.className = mode === "m3" ? "grab" : "";
+      updateUI();
+    }
+
+    document.querySelectorAll("[data-mode]").forEach(btn => {
+      btn.addEventListener("click", () => setMode(btn.dataset.mode));
+    });
+
+    // M1 Bindings
+    function refreshM1Cycle() {
+      state.cycleSamples = simulate3BitCycle(state.ruleId, {
+        fault: state.fault, backlash: state.backlash
+      }, 18, 6);
+      state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+        ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+      });
+    }
+
+    document.querySelectorAll("[data-rule]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.ruleId = Number(btn.dataset.rule);
+        document.querySelectorAll("[data-rule]").forEach(b => b.classList.toggle("active", b === btn));
+        document.getElementById("ruleBadge").textContent = RULES[state.ruleId].name;
+        state.mech = createMechState();
+        for (let i = 0; i < 4; i++) {
+          state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+            ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+          });
+        }
+        refreshM1Cycle();
+        updateUI();
+      });
+    });
+
+    ["A", "B", "C"].forEach(k => {
+      const el = document.getElementById(`slider${k}`);
+      el.addEventListener("input", () => {
+        state.autoCycle = false;
+        document.getElementById("btnAutoCycle").classList.remove("active");
+        state[k.toLowerCase()] = Number(el.value);
+        state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+          ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+        });
+        updateUI();
+      });
+    });
+
+    document.getElementById("btnAutoCycle").addEventListener("click", () => {
+      state.autoCycle = !state.autoCycle;
+      document.getElementById("btnAutoCycle").classList.toggle("active", state.autoCycle);
+    });
+
+    document.querySelectorAll("[data-fault]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.fault = btn.dataset.fault;
+        document.querySelectorAll("[data-fault]").forEach(b => b.classList.toggle("active", b === btn));
+        state.mech = createMechState();
+        for (let i = 0; i < 4; i++) {
+          state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+            ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+          });
+        }
+        refreshM1Cycle();
+        updateUI();
+      });
+    });
+
+    document.getElementById("sliderBacklash").addEventListener("input", (e) => {
+      state.backlash = Number(e.target.value);
+      refreshM1Cycle();
+      updateUI();
+    });
+
+    // M2 Bindings
+    document.getElementById("btnM2Play").addEventListener("click", () => {
+      state.m2Play = !state.m2Play;
+      const btn = document.getElementById("btnM2Play");
+      btn.textContent = state.m2Play ? "⏸ 暂停" : "▶ 继续扫";
+      btn.classList.toggle("active", state.m2Play);
+    });
+    document.getElementById("btnM2StepPeg").addEventListener("click", () => {
+      state.m2Play = false;
+      document.getElementById("btnM2Play").textContent = "▶ 继续扫";
+      document.getElementById("btnM2Play").classList.remove("active");
+      state.sim.stepOnePeg();
+      updateUI();
+    });
+    document.getElementById("btnM2StepPass").addEventListener("click", () => {
+      state.m2Play = false;
+      document.getElementById("btnM2Play").textContent = "▶ 继续扫";
+      document.getElementById("btnM2Play").classList.remove("active");
+      state.sim.stepFullPass();
+      updateUI();
+    });
+    document.getElementById("sliderM2Speed").addEventListener("input", (e) => {
+      state.m2Speed = Number(e.target.value);
+      document.getElementById("valM2Speed").textContent = `${state.m2Speed.toFixed(1)}×`;
+    });
+    document.querySelectorAll("[data-seed]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.m2Seed = btn.dataset.seed;
+        document.querySelectorAll("[data-seed]").forEach(b => b.classList.toggle("active", b === btn));
+        if (state.m2Seed === "traffic" && state.sim.ruleId !== 184) {
+          state.sim.ruleId = 184;
+          document.querySelectorAll("[data-m2rule]").forEach(b => b.classList.toggle("active", Number(b.dataset.m2rule) === 184));
+        }
+        state.sim.reset(state.m2Seed, state.sim.ruleId);
+        updateUI();
+      });
+    });
+    document.querySelectorAll("[data-m2rule]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const rid = Number(btn.dataset.m2rule);
+        document.querySelectorAll("[data-m2rule]").forEach(b => b.classList.toggle("active", b === btn));
+        state.sim.reset(state.m2Seed, rid);
+        updateUI();
+      });
+    });
+    document.getElementById("btnM2Reset").addEventListener("click", () => {
+      state.sim.reset(state.m2Seed, state.sim.ruleId);
+      updateUI();
+    });
+    document.getElementById("btnDualUpd").addEventListener("click", () => {
+      state.sim.dualUpdaters = true;
+      document.getElementById("btnDualUpd").classList.add("active");
+      document.getElementById("btnSingleUpd").classList.remove("active");
+      updateUI();
+    });
+    document.getElementById("btnSingleUpd").addEventListener("click", () => {
+      state.sim.dualUpdaters = false;
+      document.getElementById("btnSingleUpd").classList.add("active");
+      document.getElementById("btnDualUpd").classList.remove("active");
+      updateUI();
+    });
+
+    // M3 Bindings
+    document.getElementById("sliderM3Stage").addEventListener("input", (e) => {
+      state.m3Stage = Number(e.target.value);
+      state.m3AssembleAnim = false;
+      document.getElementById("btnM3Assemble").classList.remove("active");
+      updateUI();
+    });
+    document.getElementById("btnM3Auto").addEventListener("click", () => {
+      state.m3Auto = !state.m3Auto;
+      const btn = document.getElementById("btnM3Auto");
+      btn.textContent = state.m3Auto ? "▶ 自动编织运转" : "⏸ 已暂停运转";
+      btn.classList.toggle("active", state.m3Auto);
+    });
+    document.getElementById("btnM3Assemble").addEventListener("click", () => {
+      state.m3AssembleAnim = !state.m3AssembleAnim;
+      if (state.m3AssembleAnim) {
+        state.m3Stage = 1;
+        state.m3AssembleTick = 0;
+      }
+      document.getElementById("btnM3Assemble").classList.toggle("active", state.m3AssembleAnim);
+      updateUI();
+    });
+    document.querySelectorAll("[data-cam]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-cam]").forEach(b => b.classList.toggle("active", b === btn));
+        const c = btn.dataset.cam;
+        if (c === "iso") { state.camYaw = -0.78; state.camPitch = 0.56; state.camZoom = 1.25; }
+        if (c === "cpu") { state.camYaw = -0.45; state.camPitch = 0.85; state.camZoom = 1.65; }
+        if (c === "knit") { state.camYaw = -0.25; state.camPitch = 0.42; state.camZoom = 0.92; }
+        document.getElementById("sliderM3Zoom").value = state.camZoom;
+        document.getElementById("valM3Zoom").textContent = `${state.camZoom.toFixed(2)}×`;
+      });
+    });
+    document.getElementById("sliderM3Zoom").addEventListener("input", (e) => {
+      state.camZoom = Number(e.target.value);
+      document.getElementById("valM3Zoom").textContent = `${state.camZoom.toFixed(2)}×`;
+    });
+
+    // M4 Bindings
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.preset;
+        state.m4Preset = k;
+        document.querySelectorAll("[data-preset]").forEach(b => b.classList.toggle("active", b === btn));
+        state.m4Params = { ...BUILD123D_PRESETS[k], mu: state.m4Params.mu };
+        syncM4Sliders();
+        updateUI();
+      });
+    });
+
+    function syncM4Sliders() {
+      document.getElementById("sliderTravel").value = state.m4Params.travel;
+      document.getElementById("sliderRackTeeth").value = state.m4Params.rack_teeth;
+      document.getElementById("sliderPinionTeeth").value = state.m4Params.pinion_teeth;
+      document.getElementById("sliderClearance").value = state.m4Params.clearance;
+      document.getElementById("sliderAxle").value = state.m4Params.axle_radius;
+      document.getElementById("sliderDrift").value = state.m4Drift;
+      document.getElementById("sliderMu").value = state.m4Params.mu;
+    }
+
+    const m4Map = {
+      sliderTravel: "travel",
+      sliderRackTeeth: "rack_teeth",
+      sliderPinionTeeth: "pinion_teeth",
+      sliderClearance: "clearance",
+      sliderAxle: "axle_radius",
+      sliderMu: "mu",
+    };
+    for (const [elId, key] of Object.entries(m4Map)) {
+      document.getElementById(elId).addEventListener("input", (e) => {
+        state.m4Params[key] = Number(e.target.value);
+        state.m4Preset = "Custom";
+        document.querySelectorAll("[data-preset]").forEach(b => b.classList.remove("active"));
+        updateUI();
+      });
+    }
+    document.getElementById("sliderDrift").addEventListener("input", (e) => {
+      state.m4Drift = Number(e.target.value);
+      updateUI();
+    });
+
+    // Canvas interaction (M2 peg click, M3 3D drag)
+    canvas.addEventListener("mousedown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      if (state.mode === "m3") {
+        state.dragging = true;
+        state.dragLast = { x: e.clientX, y: e.clientY };
+        canvas.className = "grabbing";
+      } else if (state.mode === "m2") {
+        for (const box of state.pegHitBoxes) {
+          if (mx >= box.x - 9 && mx <= box.x + 9 && my >= box.y - 16 && my <= box.y + 16) {
+            state.sim.pegs[box.idx] = 1 - state.sim.pegs[box.idx];
+            state.sim.tempPegs[box.idx] = state.sim.pegs[box.idx];
+            state.sim.stitchedRows[state.sim.stitchedRows.length - 1][box.idx] = state.sim.pegs[box.idx];
+            updateUI();
+            break;
+          }
+        }
+      }
+    });
+    window.addEventListener("mouseup", () => {
+      if (state.dragging) {
+        state.dragging = false;
+        canvas.className = state.mode === "m3" ? "grab" : "";
+      }
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (state.dragging && state.mode === "m3" && state.dragLast) {
+        const dx = e.clientX - state.dragLast.x;
+        const dy = e.clientY - state.dragLast.y;
+        state.camYaw += dx * 0.008;
+        state.camPitch = Math.max(0.15, Math.min(1.42, state.camPitch + dy * 0.007));
+        state.dragLast = { x: e.clientX, y: e.clientY };
+      } else if (state.mode === "m2") {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const hit = state.pegHitBoxes.some(box => mx >= box.x - 9 && mx <= box.x + 9 && my >= box.y - 16 && my <= box.y + 16);
+        canvas.className = hit ? "pointer" : "";
+      }
+    });
+
+    // Update sidebar text & bottom strip
+    function updateUI() {
+      const hud = document.getElementById("hudChip");
+      const ro1L = document.getElementById("ro1Label"), ro1V = document.getElementById("ro1Val");
+      const ro2L = document.getElementById("ro2Label"), ro2V = document.getElementById("ro2Val");
+      const ro3L = document.getElementById("ro3Label"), ro3V = document.getElementById("ro3Val");
+      const ro4L = document.getElementById("ro4Label"), ro4V = document.getElementById("ro4Val");
+
+      if (state.mode === "m1") {
+        const m = state.mech;
+        const rule = RULES[state.ruleId];
+        hud.textContent = `${rule.name} · ${rule.formula}`;
+        document.getElementById("valA").textContent = state.a.toFixed(2);
+        document.getElementById("valB").textContent = state.b.toFixed(2);
+        document.getElementById("valC").textContent = state.c.toFixed(2);
+        document.getElementById("sliderA").value = state.a;
+        document.getElementById("sliderB").value = state.b;
+        document.getElementById("sliderC").value = state.c;
+        document.getElementById("valBacklash").textContent = state.backlash.toFixed(2);
+
+        const rows = evaluateTruthTable(state.ruleId, { fault: state.fault, backlash: state.backlash });
+        const matchCount = rows.filter(r => r.match).length;
+        const curBits = `${Math.round(state.a)}${Math.round(state.b)}${Math.round(state.c)}`;
+        const tbody = document.getElementById("ttBody");
+        tbody.innerHTML = "";
+        for (const r of rows) {
+          const bits = `${r.a}${r.b}${r.c}`;
+          const tr = document.createElement("tr");
+          if (bits === curBits && Math.abs(state.a - r.a) < 0.1 && Math.abs(state.b - r.b) < 0.1 && Math.abs(state.c - r.c) < 0.1) {
+            tr.classList.add("active");
+          }
+          if (!r.match) tr.classList.add("bad");
+          tr.innerHTML = `<td>${bits}</td><td>${r.g.toFixed(0)}/${r.p.toFixed(0)}</td><td>${r.output1.toFixed(1)}</td><td>${r.output2.toFixed(1)}</td><td>${r.output3.toFixed(1)}</td><td>${r.output4.toFixed(1)}</td><td class="out-cell">${r.output5.toFixed(2)}</td><td>${r.expected}</td>`;
+          tr.addEventListener("click", () => {
+            state.autoCycle = false;
+            document.getElementById("btnAutoCycle").classList.remove("active");
+            state.a = r.a; state.b = r.b; state.c = r.c;
+            for (let k = 0; k < 3; k++) {
+              state.mech = stepMechanism(state.a, state.b, state.c, state.mech, {
+                ruleId: state.ruleId, fault: state.fault, backlash: state.backlash
+              });
+            }
+            updateUI();
+          });
+          tbody.appendChild(tr);
+        }
+
+        ro1L.textContent = "SENSORS (A, B, C)";
+        ro1V.textContent = `${state.a.toFixed(2)}, ${state.b.toFixed(2)}, ${state.c.toFixed(2)}`;
+        ro2L.textContent = "HYSTERESIS LATCHES (o1, o2, o4)";
+        ro2V.textContent = `${m.output1.toFixed(2)}, ${m.output2.toFixed(2)}, ${m.output4.toFixed(2)}`;
+        ro3L.textContent = "STAGE OUTPUT (o3 → o5)";
+        ro3V.textContent = `o3=${m.output3.toFixed(2)} → o5=${m.output5.toFixed(2)}`;
+        ro4L.textContent = "TRUTH TABLE CHECK";
+        ro4V.textContent = `${matchCount} / 8 MATCH${matchCount === 8 ? " ✓" : " ⚠ FAULT"}`;
+        ro4V.style.color = matchCount === 8 ? "var(--accent-mint)" : "var(--accent-rose)";
+      } else if (state.mode === "m2") {
+        const s = state.sim;
+        const rule = RULES[s.ruleId];
+        hud.textContent = `${rule.name} · Pass #${s.passCount} · ${s.dualUpdaters ? "双 Updater" : "单侧损坏!"}`;
+        document.getElementById("m2PassBadge").textContent = `Pass #${s.passCount}`;
+        document.getElementById("kvDir").textContent = s.dir > 0 ? "→ 向右扫描" : "← 向左折返";
+        if (s.dir > 0) {
+          document.getElementById("kvTrail").textContent = "UpdaterLeft (正在写回主轨)";
+          document.getElementById("kvLead").textContent = s.dualUpdaters ? "UpdaterRight (前导无害)" : "已拆除!";
+        } else {
+          document.getElementById("kvTrail").textContent = s.dualUpdaters ? "UpdaterRight (正在写回主轨)" : "已拆除! (回程失步!)";
+          document.getElementById("kvLead").textContent = "UpdaterLeft (在传感器前方破坏!)";
+        }
+        const pegIdx = Math.round(s.carriagePos);
+        const last = s.lastEngagedPeg;
+        ro1L.textContent = "CARRIAGE POSITION";
+        ro1V.textContent = `Peg #${pegIdx} (${s.dir > 0 ? "→" : "←"})`;
+        ro2L.textContent = "LAST SENSOR TRIPLET";
+        ro2V.textContent = last ? `[${last.a},${last.b},${last.c}] @ #${last.p} → ${last.out}` : "APPROACHING";
+        ro3L.textContent = "KNITTED FABRIC ROWS";
+        ro3V.textContent = `${s.stitchedRows.length} rows × ${s.numPegs} stitches`;
+        ro4L.textContent = "TAPE SYNC";
+        const diffCount = s.pegs.filter((v, i) => v !== s.tempPegs[i]).length;
+        ro4V.textContent = `Δ=${diffCount} pegs (${s.dualUpdaters ? "DUAL OK" : "SINGLE FAIL"})`;
+        ro4V.style.color = s.dualUpdaters ? "var(--accent-mint)" : "var(--accent-rose)";
+      } else if (state.mode === "m3") {
+        const st = STAGE_DEFS[state.m3Stage - 1];
+        hud.textContent = `3D Stage ${state.m3Stage}/16 · ${st.label}`;
+        document.getElementById("m3StageBadge").textContent = `${state.m3Stage} / 16`;
+        document.getElementById("valM3Stage").textContent = st.label;
+        document.getElementById("sliderM3Stage").value = state.m3Stage;
+        const list = document.getElementById("m3PartsList");
+        list.innerHTML = st.parts.map(p => `<div class="kv-row"><span class="kv-k">第 ${state.m3Stage} 步解锁</span><span class="kv-v" style="color:var(--accent-blue)">${p}</span></div>`).join("");
+        const m = state.m3Sim.mech;
+        ro1L.textContent = "ASSEMBLY STAGE";
+        ro1V.textContent = `${state.m3Stage}/16 (${st.label})`;
+        ro2L.textContent = "CARRIAGE SENSORS";
+        ro2V.textContent = `A=${m.a.toFixed(2)} B=${m.b.toFixed(2)} C=${m.c.toFixed(2)}`;
+        ro3L.textContent = "RULE 110 OUTPUT5";
+        ro3V.textContent = `o5 = ${m.output5.toFixed(2)} (Temp Peg)`;
+        ro4L.textContent = "MOVING PARTS";
+        ro4V.textContent = "22 Rods + 11 Gears = 33";
+        ro4V.style.color = "var(--accent-mint)";
+      } else {
+        const res = analyzeBuild123d(state.m4Params);
+        hud.textContent = `Build123d ${state.m4Preset} · wall=${res.wall_base.toFixed(2)}mm`;
+        document.getElementById("m4PresetBadge").textContent = state.m4Preset === "Custom" ? "自定义" : `Prototype ${state.m4Preset}`;
+        document.getElementById("valTravel").textContent = `${res.travel} mm`;
+        document.getElementById("valRackTeeth").textContent = `${res.rack_teeth}`;
+        document.getElementById("valPinionTeeth").textContent = `${res.pinion_teeth}`;
+        document.getElementById("valClearance").textContent = `${res.clearance.toFixed(2)} mm`;
+        document.getElementById("valAxle").textContent = `${res.axle_radius.toFixed(2)} mm`;
+        document.getElementById("valDrift").textContent = `${state.m4Drift.toFixed(1)} mm`;
+        document.getElementById("valMu").textContent = `${res.mu.toFixed(2)}`;
+
+        const jamOk = state.m4Drift < res.jam_margin;
+        document.getElementById("m4Checklist").innerHTML = `
+          <div class="kv-row"><span class="kv-k">齿轮模数 module</span><span class="kv-v">${res.module.toFixed(3)} mm</span></div>
+          <div class="kv-row"><span class="kv-k">基圆 r_base / 孔径</span><span class="kv-v">${res.r_base.toFixed(2)} / ${res.axle_hole_radius.toFixed(2)} mm</span></div>
+          <div class="kv-row"><span class="kv-k">轮毂余厚 (要求 ≥ ${res.min_thickness})</span><span class="kv-v" style="color:${res.axle_safe ? 'var(--accent-mint)' : 'var(--accent-rose)'}">${res.wall_base.toFixed(2)} mm ${res.axle_safe ? '✓' : '⚠ 太薄!'}</span></div>
+          <div class="kv-row"><span class="kv-k">滑钉中心距 (织机≤9mm)</span><span class="kv-v" style="color:${res.knitting_pitch_ok ? 'var(--accent-mint)' : 'var(--accent-amber)'}">${res.peg_separation.toFixed(1)} mm</span></div>
+          <div class="kv-row"><span class="kv-k">菱形防卡死裕度</span><span class="kv-v" style="color:${jamOk ? 'var(--accent-mint)' : 'var(--accent-rose)'}">${state.m4Drift.toFixed(1)} / ${res.jam_margin.toFixed(1)} mm ${jamOk ? '✓' : '⚠ 卡死!'}</span></div>
+        `;
+
+        ro1L.textContent = "GEAR MODULE / R_BASE";
+        ro1V.textContent = `m=${res.module.toFixed(2)}mm · r=${res.r_base.toFixed(2)}mm`;
+        ro2L.textContent = "AXLE HUB WALL";
+        ro2V.textContent = `${res.wall_base.toFixed(2)} mm (${res.axle_safe ? "SAFE" : "TOO THIN!"})`;
+        ro2V.style.color = res.axle_safe ? "var(--accent-mint)" : "var(--accent-rose)";
+        ro3L.textContent = "PEG SEPARATION (NEEDLE ≤9)";
+        ro3V.textContent = `${res.peg_separation.toFixed(1)} mm (${res.knitting_pitch_ok ? "OK" : "WIDE"})`;
+        ro4L.textContent = "6-STAGE FRICTION EFF";
+        ro4V.textContent = `${(res.cascade_eff * 100).toFixed(1)}% (μ=${res.mu.toFixed(2)})`;
+        ro4V.style.color = res.cascade_eff > 0.35 ? "var(--accent-mint)" : "var(--accent-amber)";
+      }
+    }
+
+    // Drawing Helpers
+    function drawGear(cx, cy, r, teeth, angle, color, stroke = "#0f172a", label = "") {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      const step = (Math.PI * 2) / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.25;
+        const a2 = a0 + step * 0.50;
+        const a3 = a0 + step * 0.75;
+        const ri = r * 0.82;
+        const ro = r * 1.12;
+        if (i === 0) ctx.moveTo(Math.cos(a0) * ri, Math.sin(a0) * ri);
+        else ctx.lineTo(Math.cos(a0) * ri, Math.sin(a0) * ri);
+        ctx.lineTo(Math.cos(a1) * ro, Math.sin(a1) * ro);
+        ctx.lineTo(Math.cos(a2) * ro, Math.sin(a2) * ro);
+        ctx.lineTo(Math.cos(a3) * ri, Math.sin(a3) * ri);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Axle dot
+      ctx.fillStyle = "#0b1120";
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(3, r * 0.26), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (label) {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 10px 'SF Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(label, cx, cy + r + 13);
+      }
+    }
+
+    function drawRod(x, y, w, h, color, label, valText = "", highlightFault = false) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = highlightFault ? "#fb7185" : "rgba(255,255,255,0.22)";
+      ctx.lineWidth = highlightFault ? 2 : 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rack teeth hint
+      ctx.fillStyle = "rgba(0,0,0,0.24)";
+      for (let tx = x + 6; tx < x + w - 8; tx += 9) {
+        ctx.fillRect(tx, y, 4, 3);
+      }
+
+      ctx.fillStyle = "#060a14";
+      ctx.font = "800 10px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(label, x + 6, y + h * 0.68);
+      if (valText) {
+        ctx.textAlign = "right";
+        ctx.fillText(valText, x + w - 6, y + h * 0.68);
+      }
+      ctx.restore();
+    }
+
+    function drawStopPin(x, y, type, broken = false) {
+      ctx.save();
+      if (broken) {
+        ctx.strokeStyle = "#fb7185";
+        ctx.setLineDash([3, 2]);
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x - 5, y - 6, 10, 12);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "800 9px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("✕", x, y + 3);
+      } else {
+        ctx.fillStyle = type === "push" ? "#fb923c" : "#38bdf8";
+        ctx.strokeStyle = "#060a14";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        if (type === "push") {
+          ctx.moveTo(x - 5, y - 6);
+          ctx.lineTo(x + 5, y);
+          ctx.lineTo(x - 5, y + 6);
+        } else {
+          ctx.moveTo(x + 5, y - 6);
+          ctx.lineTo(x - 5, y);
+          ctx.lineTo(x + 5, y + 6);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ==================== M1 RENDER ====================
+    function renderM1(W, H) {
+      const m = state.mech;
+      const strokePx = Math.min(72, W * 0.08);
+      const topH = H * 0.68;
+
+      // Subtle CAD grid
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.05)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, topH); ctx.stroke(); }
+      for (let gy = 54; gy < topH; gy += 32) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      // Section headers
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 11px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("INPUTS & INVERT", W * 0.03, 62);
+      ctx.fillText("DIFFERENTIAL & ×2 PUSH", W * 0.27, 62);
+      ctx.fillText("MIN/MAX LATCHES", W * 0.53, 62);
+      ctx.fillText("OUTPUT STAGE", W * 0.75, 62);
+
+      const xIn = W * 0.03;
+      const rodW = Math.max(82, W * 0.14);
+      const yA = 88, yNA = 128, yB = 186, yNB = 226, yC = 284, yNC = 324;
+
+      // Input rods A, B, C & inverted rods
+      drawRod(xIn + state.a * strokePx, yA, rodW, 20, "#22d3ee", "A", state.a.toFixed(2));
+      drawGear(xIn + rodW + strokePx * 0.5 + 20, (yA + yNA + 20) * 0.5, 13, 10, -state.a * 2.4, "#2563eb");
+      drawRod(xIn + m.not_a * strokePx, yNA, rodW, 20, "#c026d3", "not_A", m.not_a.toFixed(2));
+
+      drawRod(xIn + state.b * strokePx, yB, rodW, 20, "#22d3ee", "B", state.b.toFixed(2));
+      drawGear(xIn + rodW + strokePx * 0.5 + 20, (yB + yNB + 20) * 0.5, 13, 10, state.b * 2.4, "#2563eb");
+      drawRod(xIn + m.not_b * strokePx, yNB, rodW, 20, "#c026d3", "not_B", m.not_b.toFixed(2));
+
+      drawRod(xIn + state.c * strokePx, yC, rodW, 20, "#22d3ee", "C", state.c.toFixed(2));
+      drawGear(xIn + rodW + strokePx * 0.5 + 20, (yC + yNC + 20) * 0.5, 13, 10, -state.c * 2.4, "#2563eb");
+      drawRod(xIn + m.not_c * strokePx, yNC, rodW, 20, "#c026d3", "not_C", m.not_c.toFixed(2));
+
+      // Differential + x2 stage
+      const xDiff = W * 0.28;
+      const diffW = Math.max(84, W * 0.14);
+
+      if (state.ruleId === 110) {
+        // M = (b + not_a)/2 -> N -> p = b - a
+        drawRod(xDiff + m.m * strokePx, 106, diffW, 18, "#9333ea", "m=(B+¬A)/2", m.m.toFixed(2));
+        drawGear(xDiff + m.m * strokePx + diffW * 0.5, 115, 11, 9, (m.not_a - state.b) * 1.8, "#3b82f6");
+        drawGear(xDiff + diffW + strokePx * 0.5 + 16, 138, 15, 12, m.m * 2.5, "#16a34a", "#060a14", "N×2");
+        drawRod(xDiff + 0.5 * strokePx + m.p * strokePx * 0.5, 152, diffW, 18, "#d97706", "p=B-A", m.p.toFixed(2));
+
+        // F = (c + not_b)/2 -> E -> g = c - b, h = b - c
+        drawRod(xDiff + m.f * strokePx, 240, diffW, 18, "#9333ea", "f=(C+¬B)/2", m.f.toFixed(2));
+        drawGear(xDiff + m.f * strokePx + diffW * 0.5, 249, 11, 9, (m.not_b - state.c) * 1.8, "#3b82f6");
+        drawGear(xDiff + diffW + strokePx * 0.5 + 16, 272, 16, 12, -m.f * 2.5, "#16a34a", "#060a14", "E×2");
+        drawRod(xDiff + 0.5 * strokePx + m.g * strokePx * 0.5, 286, diffW, 18, "#d97706", "g=C-B", m.g.toFixed(2));
+        drawRod(xDiff + 0.5 * strokePx + m.h * strokePx * 0.5, 318, diffW, 18, "#f59e0b", "h=B-C", m.h.toFixed(2));
+      } else {
+        drawRod(xDiff + m.f * strokePx, 200, diffW, 18, "#9333ea", "diff_f", m.f.toFixed(2));
+        drawGear(xDiff + diffW + strokePx * 0.5 + 16, 232, 16, 12, -m.f * 2.5, "#16a34a", "#060a14", "E×2");
+        drawRod(xDiff + 0.5 * strokePx + m.g * strokePx * 0.5, 250, diffW, 18, "#d97706", "push_g", m.g.toFixed(2));
+        drawRod(xDiff + 0.5 * strokePx + m.h * strokePx * 0.5, 284, diffW, 18, "#f59e0b", "push_h", m.h.toFixed(2));
+      }
+
+      // Latches Stage: output4, output1, output2, output3
+      const xLat = W * 0.53;
+      const latW = Math.max(90, W * 0.145);
+
+      const o4Fault = false;
+      drawRod(xLat + m.output4 * strokePx, 130, latW, 20, "#dc2626", "o4 = ¬A∧B", m.output4.toFixed(2), o4Fault);
+      drawStopPin(xLat + m.p * strokePx * 0.5 + 0.5 * strokePx, 124, "push", false);
+      drawStopPin(xLat + Math.min(state.b, m.not_a) * strokePx + latW, 124, "pull", false);
+
+      const o1Fault = state.fault === "no_push_g" || state.fault === "no_pull_c";
+      drawRod(xLat + m.output1 * strokePx, 224, latW, 20, "#dc2626", "o1 = C∧¬B", m.output1.toFixed(2), o1Fault);
+      drawStopPin(xLat + m.g * strokePx * 0.5 + 0.5 * strokePx, 218, "push", state.fault === "no_push_g");
+      drawStopPin(xLat + Math.min(state.c, m.not_b) * strokePx + latW, 218, "pull", state.fault === "no_pull_c");
+      if (o1Fault) {
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "800 10px monospace";
+        ctx.fillText(state.fault === "no_push_g" ? "STUCK AT 0!" : "LEAK AT c!", xLat, 257);
+      }
+
+      drawRod(xLat + m.output2 * strokePx, 286, latW, 20, "#dc2626", "o2 = ¬C∧B", m.output2.toFixed(2));
+      drawStopPin(xLat + m.h * strokePx * 0.5 + 0.5 * strokePx, 280, "push", false);
+      drawStopPin(xLat + Math.min(m.not_c, state.b) * strokePx + latW, 280, "pull", false);
+
+      // Output Stage: j -> output3 -> q -> t -> output5
+      const xOut = W * 0.75;
+      const outW = Math.max(88, W * 0.138);
+
+      drawRod(xOut + m.j * strokePx * 0.8, 240, outW, 18, "#9333ea", "j=(o1+o2)/2", m.j.toFixed(2));
+      drawGear(xOut + outW * 0.48 + m.j * strokePx * 0.8, 249, 10, 8, (m.output2 - m.output1) * 1.8, "#3b82f6");
+      drawGear(xOut + outW + strokePx * 0.8 + 16, 218, 13, 11, -m.j * 2.5, "#16a34a", "#060a14", "K×2");
+
+      drawRod(xOut + m.output3 * strokePx * 0.8, 190, outW, 20, "#ef4444", "o3 = B⊕C", m.output3.toFixed(2));
+      drawRod(xOut + m.q * strokePx * 0.8, 148, outW, 18, "#9333ea", "q=(o3+o4)/2", m.q.toFixed(2));
+      drawGear(xOut + outW + strokePx * 0.8 + 16, 124, 13, 11, -m.q * 2.5, "#16a34a", "#060a14", "S×2");
+      drawRod(xOut + m.t * strokePx * 0.4, 112, outW, 18, "#f59e0b", "t = o3+o4", m.t.toFixed(2), state.fault === "no_pull_t");
+
+      const o5Fault = state.fault === "no_pull_t";
+      drawRod(xOut + m.output5 * strokePx * 0.8, 80, outW, 24, "#2563eb", "OUT5", m.output5.toFixed(2), o5Fault);
+      drawStopPin(xOut + Math.max(m.output3, m.output4) * strokePx * 0.8, 74, "push", false);
+      drawStopPin(xOut + Math.min(1, m.t) * strokePx * 0.8 + outW, 74, "pull", o5Fault);
+      if (o5Fault) {
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "800 10px monospace";
+        ctx.fillText("LATCHED AT 1!", xOut + 12, 109);
+      }
+
+      // Connector wires (signal paths)
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.26)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      const links = [
+        [xIn + rodW + state.c * strokePx, yC + 10, xDiff + m.f * strokePx, 249],
+        [xIn + rodW + m.not_b * strokePx, yNB + 10, xDiff + m.f * strokePx, 249],
+        [xDiff + diffW + 25, 295, xLat + m.output1 * strokePx, 234],
+        [xDiff + diffW + 25, 327, xLat + m.output2 * strokePx, 296],
+        [xLat + latW + m.output1 * strokePx, 234, xOut + m.j * strokePx, 249],
+        [xLat + latW + m.output2 * strokePx, 296, xOut + m.j * strokePx, 249],
+        [xLat + latW + m.output4 * strokePx, 140, xOut + m.q * strokePx, 157],
+        [xOut + outW * 0.5, 190, xOut + outW * 0.5, 166],
+      ];
+      for (const [x1, y1, x2, y2] of links) {
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Bottom Waveform Oscilloscope (3-bit cycle hysteresis plot)
+      const waveTop = topH + 8;
+      const waveH = H - waveTop - 10;
+      const padL = 24, padR = 16;
+      const plotW = W - padL - padR;
+
+      ctx.fillStyle = "rgba(6, 10, 20, 0.85)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(padL, waveTop, plotW, waveH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("3-BIT CYCLE CONTINUOUS HYSTERESIS WAVEFORM (000 → 001 → ... → 111 → 000)", padL + 10, waveTop + 16);
+
+      // Legend
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fbbf24"; ctx.fillText("— output1", padL + plotW - 220, waveTop + 16);
+      ctx.fillStyle = "#a78bfa"; ctx.fillText("— output3(XOR)", padL + plotW - 114, waveTop + 16);
+      ctx.fillStyle = "#38bdf8"; ctx.fillText("— output5(OUT)", padL + plotW - 10, waveTop + 16);
+
+      const samples = state.cycleSamples;
+      if (samples.length > 1) {
+        const yBase = waveTop + waveH - 16;
+        const ySpan = Math.max(24, waveH - 42);
+        // Zero and one grid lines
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.beginPath();
+        ctx.moveTo(padL + 8, yBase); ctx.lineTo(padL + plotW - 8, yBase);
+        ctx.moveTo(padL + 8, yBase - ySpan); ctx.lineTo(padL + plotW - 8, yBase - ySpan);
+        ctx.stroke();
+
+        const plotCurve = (key, color, lw) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          samples.forEach((pt, idx) => {
+            const x = padL + 8 + (idx / (samples.length - 1)) * (plotW - 16);
+            const y = yBase - Math.max(-0.15, Math.min(1.15, pt[key])) * ySpan;
+            if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        };
+
+        plotCurve("a", "rgba(148,163,184,0.22)", 1);
+        plotCurve("output1", "rgba(251,191,36,0.7)", 1.5);
+        plotCurve("output3", "rgba(167,139,250,0.8)", 1.6);
+        plotCurve("output5", "#38bdf8", 2.4);
+
+        if (state.autoCycle) {
+          const curIdx = Math.floor(state.cycleT) % samples.length;
+          const cx = padL + 8 + (curIdx / (samples.length - 1)) * (plotW - 16);
+          ctx.strokeStyle = "#34d399";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(cx, waveTop + 22); ctx.lineTo(cx, yBase + 4); ctx.stroke();
+        }
+      }
+    }
+
+    // ==================== M2 RENDER ====================
+    function renderM2(W, H) {
+      const s = state.sim;
+      const padX = 28;
+      const trackW = W - padX * 2;
+      const stepX = trackW / s.numPegs;
+      const mainTrackY = 104;
+      const tempTrackY = 178;
+
+      // Track plates
+      ctx.fillStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.32)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(padX - 8, mainTrackY - 26, trackW + 16, 52, 6); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(padX - 8, tempTrackY - 26, trackW + 16, 52, 6); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("MAIN PEG TAPE (可点击任意滑钉切换 0/1 · ↑=1 ↓=0)", padX, mainTrackY - 32);
+      ctx.fillText("TEMP PEG TAPE (反相暂存轨: ↑=0 ↓=1 — Tim 源码倒向机构特征)", padX, tempTrackY + 39);
+
+      state.pegHitBoxes = [];
+      const slotSpan = 16;
+      for (let i = 0; i < s.numPegs; i++) {
+        const px = padX + (i + 0.5) * stepX;
+        const inActive = i >= s.activeMin && i <= s.activeMax;
+
+        // Main slot + peg (val 1 is UP, val 0 is DOWN)
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(px - 2, mainTrackY - slotSpan, 4, slotSpan * 2);
+        const mv = s.pegs[i];
+        const mpy = mainTrackY + (mv ? -slotSpan * 0.72 : slotSpan * 0.72);
+        ctx.fillStyle = mv ? "#38bdf8" : "#334155";
+        ctx.strokeStyle = inActive ? "#e2e8f0" : "#475569";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(px, mpy, Math.min(7.5, stepX * 0.34), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        state.pegHitBoxes.push({ idx: i, x: px, y: mainTrackY });
+
+        // Temp slot + INVERTED peg (val 1 is DOWN, val 0 is UP)
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(px - 2, tempTrackY - slotSpan, 4, slotSpan * 2);
+        const tv = s.tempPegs[i];
+        const tpy = tempTrackY + (tv ? slotSpan * 0.72 : -slotSpan * 0.72);
+        ctx.fillStyle = tv ? "#a78bfa" : "#334155";
+        ctx.strokeStyle = "#94a3b8";
+        ctx.beginPath(); ctx.arc(px, tpy, Math.min(6.5, stepX * 0.30), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Draw Sliding Carriage
+      const cx = padX + (s.carriagePos + 0.5) * stepX;
+      const halfSpan = (s.updaterOffset + 1.2) * stepX;
+      ctx.save();
+      ctx.fillStyle = "rgba(22, 101, 52, 0.25)";
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.65)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(cx - halfSpan, mainTrackY - 22, halfSpan * 2, tempTrackY - mainTrackY + 44, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sensors A, B, C diamonds on main track
+      const labels = ["A", "B", "C"];
+      [-1, 0, 1].forEach((off, idx) => {
+        const sx = cx + off * stepX;
+        const val = [s.mech.a, s.mech.b, s.mech.c][idx];
+        const sy = mainTrackY + (val > 0.5 ? -8 : 8) * (val * 2 - 1) * 0;
+        ctx.strokeStyle = "#22d3ee";
+        ctx.fillStyle = "rgba(34, 211, 238, 0.22)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, mainTrackY - 14);
+        ctx.lineTo(sx + 10, mainTrackY);
+        ctx.lineTo(sx, mainTrackY + 14);
+        ctx.lineTo(sx - 10, mainTrackY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ecfeff";
+        ctx.font = "800 9px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(labels[idx], sx, mainTrackY - 16);
+      });
+
+      // Miniature live CPU rods inside carriage bridge
+      const bridgeY = (mainTrackY + tempTrackY) * 0.5 - 12;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.5)";
+      ctx.beginPath(); ctx.roundRect(cx - stepX * 2.2, bridgeY, stepX * 4.4, 24, 5); ctx.fill(); ctx.stroke();
+      // Internal tiny gears & output rod
+      drawGear(cx - stepX * 1.1, bridgeY + 12, 7, 7, s.mech.f * 3.0, "#16a34a");
+      drawGear(cx, bridgeY + 12, 7, 7, -s.mech.j * 3.0, "#2563eb");
+      drawGear(cx + stepX * 1.1, bridgeY + 12, 7, 7, s.mech.q * 3.0, "#d97706");
+
+      // Blue OutputActuator V on temp track + Green Correctors
+      const actY = tempTrackY + (s.mech.output5 > 0.5 ? 6 : -6);
+      ctx.strokeStyle = "#3b82f6";
+      ctx.fillStyle = "rgba(59, 130, 246, 0.35)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 12, actY - 12);
+      ctx.lineTo(cx, actY + 12);
+      ctx.lineTo(cx + 12, actY - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Green correctors
+      [-stepX * 1.35, stepX * 1.35].forEach(dx => {
+        ctx.fillStyle = "#15803d";
+        ctx.fillRect(cx + dx - 3, tempTrackY - 16, 6, 6);
+        ctx.fillRect(cx + dx - 3, tempTrackY + 10, 6, 6);
+      });
+
+      // Yellow Updaters (Left & Right)
+      const drawUpdater = (ux, active, enabled, sideLabel) => {
+        ctx.save();
+        if (!enabled) ctx.globalAlpha = 0.25;
+        ctx.strokeStyle = active ? "#fbbf24" : "#ca8a04";
+        ctx.fillStyle = active ? "rgba(251, 191, 36, 0.35)" : "rgba(202, 138, 4, 0.16)";
+        ctx.lineWidth = active ? 2.6 : 1.5;
+        // Connecting bar from temp track to main track
+        ctx.fillRect(ux - 3, mainTrackY, 6, tempTrackY - mainTrackY);
+        // Sensor diamond on temp track
+        ctx.beginPath();
+        ctx.moveTo(ux, tempTrackY - 11); ctx.lineTo(ux + 9, tempTrackY);
+        ctx.lineTo(ux, tempTrackY + 11); ctx.lineTo(ux - 9, tempTrackY);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Actuator diamond on main track
+        ctx.beginPath();
+        ctx.moveTo(ux, mainTrackY - 11); ctx.lineTo(ux + 9, mainTrackY);
+        ctx.lineTo(ux, mainTrackY + 11); ctx.lineTo(ux - 9, mainTrackY);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = active ? "#fde047" : "#94a3b8";
+        ctx.font = "800 9px monospace";
+        ctx.textAlign = "center";
+        const lblX = Math.max(24, Math.min(W - 24, ux));
+        ctx.fillText(enabled ? (active ? "WRITE" : "IDLE") : "OFF!", lblX, mainTrackY - 16);
+        ctx.restore();
+      };
+      drawUpdater(cx - s.updaterOffset * stepX, s.dir > 0, true, "L");
+      drawUpdater(cx + s.updaterOffset * stepX, s.dir < 0, s.dualUpdaters, "R");
+      ctx.restore();
+
+      // Hanging Knitted Cellular Automaton Fabric!
+      const fabTop = 236;
+      const fabH = H - fabTop - 16;
+      const rows = s.stitchedRows;
+      const maxRows = Math.max(1, rows.length);
+      const cellH = Math.min(20, Math.max(10, fabH / Math.max(12, maxRows + 1)));
+
+      ctx.fillStyle = "rgba(8, 12, 24, 0.72)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+      ctx.beginPath();
+      ctx.roundRect(padX - 8, fabTop - 8, trackW + 16, fabH + 8, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(`HANGING KNITTED FABRIC · ${RULES[s.ruleId].name} (${rows.length} ROWS)`, padX, fabTop + 10);
+
+      const gridY0 = fabTop + 20;
+      const drawStitch = (x, y, w, h, bit, fresh = false) => {
+        const dark = bit === 1;
+        ctx.fillStyle = dark ? "#453342" : "#cec9b0";
+        ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        // Knit V-stitch texture
+        ctx.strokeStyle = dark ? "#6f536b" : "#ede9d5";
+        ctx.lineWidth = Math.max(1, w * 0.11);
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.22, y + h * 0.2);
+        ctx.lineTo(x + w * 0.5, y + h * 0.85);
+        ctx.lineTo(x + w * 0.78, y + h * 0.2);
+        ctx.stroke();
+        if (fresh) {
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        }
+      };
+
+      // Draw current actively-stitching top row, then older rows hanging down
+      const allRows = [s.currentRowStitches, ...rows.slice().reverse()];
+      for (let r = 0; r < allRows.length; r++) {
+        const y = gridY0 + r * cellH;
+        if (y + cellH > fabTop + fabH) break;
+        const rowArr = allRows[r];
+        for (let i = 0; i < s.numPegs; i++) {
+          const val = rowArr[i];
+          if (val === null || val === undefined) continue;
+          const x = padX + i * stepX;
+          drawStitch(x, y, stepX, cellH, val, r === 0);
+        }
+      }
+    }
+
+    // ==================== M3 3D RENDER ====================
+    function renderM3(W, H) {
+      const sim = state.m3Sim;
+      const m = sim.mech;
+      const stage = state.m3Stage;
+
+      const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+      const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+      const focal = 680 * state.camZoom;
+      const cxScreen = W * 0.52, cyScreen = H * 0.54;
+
+      function proj(x, y, z) {
+        // Rotate around Z (yaw), then tilt by pitch
+        const x1 = x * cosY - y * sinY;
+        const y1 = x * sinY + y * cosY;
+        const y2 = y1 * cosP - z * sinP;
+        const z2 = y1 * sinP + z * cosP;
+        const dist = 34 - z2;
+        if (dist <= 1.2) return null;
+        const sc = focal / dist;
+        return { sx: cxScreen + x1 * sc, sy: cyScreen - y2 * sc, depth: dist, sc };
+      }
+
+      const drawList = [];
+      function pushBox(x, y, z, dx, dy, dz, color, alpha = 1) {
+        const pts = [
+          [x - dx, y - dy, z - dz], [x + dx, y - dy, z - dz],
+          [x + dx, y + dy, z - dz], [x - dx, y + dy, z - dz],
+          [x - dx, y - dy, z + dz], [x + dx, y - dy, z + dz],
+          [x + dx, y + dy, z + dz], [x - dx, y + dy, z + dz],
+        ].map(p => proj(p[0], p[1], p[2]));
+        if (pts.some(p => !p)) return;
+        const faces = [
+          { idx: [4, 5, 6, 7], shade: 1.08 }, // top
+          { idx: [0, 1, 5, 4], shade: 0.85 }, // front
+          { idx: [1, 2, 6, 5], shade: 0.72 }, // right
+          { idx: [2, 3, 7, 6], shade: 0.78 }, // back
+          { idx: [3, 0, 4, 7], shade: 0.68 }, // left
+        ];
+        for (const f of faces) {
+          const avgD = f.idx.reduce((acc, i) => acc + pts[i].depth, 0) / 4;
+          drawList.push({
+            depth: avgD,
+            draw: () => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = shadeHex(color, f.shade);
+              ctx.strokeStyle = "rgba(6, 10, 20, 0.55)";
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              f.idx.forEach((vi, k) => {
+                if (k === 0) ctx.moveTo(pts[vi].sx, pts[vi].sy);
+                else ctx.lineTo(pts[vi].sx, pts[vi].sy);
+              });
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          });
+        }
+      }
+
+      function shadeHex(hex, factor) {
+        const c = parseInt(hex.slice(1), 16);
+        const r = Math.min(255, Math.max(0, Math.round(((c >> 16) & 255) * factor)));
+        const g = Math.min(255, Math.max(0, Math.round(((c >> 8) & 255) * factor)));
+        const b = Math.min(255, Math.max(0, Math.round((c & 255) * factor)));
+        return `rgb(${r},${g},${b})`;
+      }
+
+      const pegPitch = 0.72;
+      const midIdx = (sim.numPegs - 1) / 2;
+      const carY = (sim.carriagePos - midIdx) * pegPitch;
+      const showFull = stage >= 16;
+
+      // Tracks & pegs & knitted fabric when stage >= 16
+      if (showFull) {
+        pushBox(-1.6, 0, -0.52, 1.15, sim.numPegs * pegPitch * 0.52, 0.12, "#64748b", 0.92);
+        pushBox(4.2, 0, -0.52, 1.15, sim.numPegs * pegPitch * 0.52, 0.12, "#475569", 0.92);
+
+        for (let i = 0; i < sim.numPegs; i++) {
+          const py = (i - midIdx) * pegPitch;
+          const mv = sim.pegs[i];
+          const tv = sim.tempPegs[i];
+          pushBox(-1.6 + (mv ? 0.45 : -0.45), py, -0.15, 0.24, 0.22, 0.22, mv ? "#38bdf8" : "#334155");
+          pushBox(4.2 + (tv ? -0.45 : 0.45), py, -0.15, 0.24, 0.22, 0.22, tv ? "#a78bfa" : "#334155");
+        }
+
+        // Hanging knitted stitches behind main track!
+        const rows = sim.stitchedRows.slice(-14).reverse();
+        for (let r = 0; r < rows.length; r++) {
+          const z = 1.2 + r * 0.56;
+          for (let i = 4; i < sim.numPegs - 4; i++) {
+            const py = (i - midIdx) * pegPitch;
+            const v = rows[r][i];
+            pushBox(-4.3, py, z, 0.22, 0.32, 0.25, v ? "#4a3346" : "#ded9c2");
+          }
+        }
+      }
+
+      // Carriage base green plate
+      pushBox(1.3, carY, 0.45, 2.2, 2.8, 0.08, "#16a34a", 0.72);
+
+      // Stage 1: Sensors A, B, C + input rods
+      [-1, 0, 1].forEach((off, idx) => {
+        const val = [m.a, m.b, m.c][idx];
+        const rx = -1.6 + (val - 0.5) * 0.9;
+        pushBox(rx, carY + off * pegPitch, 0.65, 0.35, 0.25, 0.18, "#22d3ee");
+        pushBox(rx + 1.2, carY + off * pegPitch, 0.75, 1.1, 0.14, 0.14, "#06b6d4");
+      });
+
+      // Stage 2: invert_B & not_B
+      if (stage >= 2) {
+        pushBox(0.3, carY + 0.1, 0.98, 0.25, 0.25, 0.16, "#2563eb");
+        pushBox(0.2 + (m.not_b - 0.5) * 0.9, carY + 0.45, 1.05, 0.95, 0.13, 0.13, "#c026d3");
+      }
+      // Stage 3: F & F_gear
+      if (stage >= 3) {
+        pushBox(0.6 + (m.f - 0.5) * 0.9, carY + 0.6, 1.32, 0.8, 0.14, 0.14, "#9333ea");
+        pushBox(0.9 + (m.f - 0.5) * 0.9, carY + 0.6, 1.54, 0.28, 0.28, 0.12, "#3b82f6");
+      }
+      // Stage 4-5: E, G, output1
+      if (stage >= 4) {
+        pushBox(1.2, carY + 0.9, 1.6, 0.35, 0.35, 0.14, "#16a34a");
+        pushBox(1.4 + m.g * 0.45, carY + 0.9, 1.85, 0.85, 0.13, 0.13, "#d97706");
+      }
+      if (stage >= 5) {
+        pushBox(1.9 + (m.output1 - 0.5) * 0.9, carY + 0.5, 2.05, 0.95, 0.15, 0.15, "#dc2626");
+      }
+      // Stage 6-7: invert_C, not_C, H, output2
+      if (stage >= 6) {
+        pushBox(0.3, carY + 0.95, 0.98, 0.25, 0.25, 0.16, "#2563eb");
+        pushBox(0.2 + (m.not_c - 0.5) * 0.9, carY + 1.15, 1.05, 0.95, 0.13, 0.13, "#c026d3");
+        pushBox(1.4 + m.h * 0.45, carY + 1.2, 1.85, 0.85, 0.13, 0.13, "#f59e0b");
+      }
+      if (stage >= 7) {
+        pushBox(1.9 + (m.output2 - 0.5) * 0.9, carY + 1.1, 2.05, 0.95, 0.15, 0.15, "#dc2626");
+      }
+      // Stage 8-9: J, J_gear, K, output3
+      if (stage >= 8) {
+        pushBox(2.3 + (m.j - 0.5) * 0.9, carY + 0.8, 2.35, 0.7, 0.14, 0.14, "#9333ea");
+      }
+      if (stage >= 9) {
+        pushBox(2.6, carY + 0.8, 2.58, 0.32, 0.32, 0.14, "#16a34a");
+        pushBox(2.9 + (m.output3 - 0.5) * 0.9, carY + 0.5, 2.72, 0.9, 0.15, 0.15, "#ef4444");
+      }
+      // Stage 10-13: invert_A, not_A, M, N, P, output4
+      if (stage >= 10) {
+        pushBox(0.3, carY - 0.85, 0.98, 0.25, 0.25, 0.16, "#2563eb");
+        pushBox(0.2 + (m.not_a - 0.5) * 0.9, carY - 0.6, 1.05, 0.95, 0.13, 0.13, "#c026d3");
+      }
+      if (stage >= 11) {
+        pushBox(0.6 + (m.m - 0.5) * 0.9, carY - 0.55, 1.32, 0.8, 0.14, 0.14, "#9333ea");
+      }
+      if (stage >= 12) {
+        pushBox(1.2, carY - 0.85, 1.6, 0.35, 0.35, 0.14, "#16a34a");
+        pushBox(1.4 + m.p * 0.45, carY - 0.85, 1.85, 0.85, 0.13, 0.13, "#d97706");
+      }
+      if (stage >= 13) {
+        pushBox(1.9 + (m.output4 - 0.5) * 0.9, carY - 0.55, 2.05, 0.95, 0.15, 0.15, "#dc2626");
+      }
+      // Stage 14-15: Q, R, S, T
+      if (stage >= 14) {
+        pushBox(2.4 + (m.q - 0.5) * 0.9, carY - 0.1, 2.45, 0.75, 0.15, 0.15, "#9333ea");
+      }
+      if (stage >= 15) {
+        pushBox(2.9, carY - 0.1, 2.68, 0.34, 0.34, 0.14, "#16a34a");
+        pushBox(3.1 + (m.t - 1.0) * 0.45, carY - 0.1, 2.88, 0.85, 0.14, 0.14, "#f59e0b");
+      }
+      // Stage 16: output5 + Actuator + Dual Yellow Updaters
+      if (stage >= 16) {
+        pushBox(3.7 + (m.output5 - 0.5) * 0.9, carY, 0.78, 0.95, 0.24, 0.20, "#2563eb");
+        // Left & Right Yellow Updaters
+        pushBox(1.3, carY - sim.updaterOffset * pegPitch, 0.75, 3.0, 0.22, 0.20, "#eab308");
+        pushBox(1.3, carY + sim.updaterOffset * pegPitch, 0.75, 3.0, 0.22, 0.20, "#eab308");
+      }
+
+      // Sort painter's back-to-front
+      drawList.sort((a, b) => b.depth - a.depth);
+      for (const item of drawList) item.draw();
+
+      // Overlay label
+      const lbl = `拖拽画布旋转 3D 视角 · 阶段 ${stage}/16: ${STAGE_DEFS[stage - 1].label}`;
+      ctx.font = "700 11px 'SF Mono', monospace";
+      const lblW = Math.min(W - 28, ctx.measureText(lbl).width + 24);
+      ctx.fillStyle = "rgba(10, 15, 29, 0.84)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+      ctx.beginPath(); ctx.roundRect(14, H - 46, lblW, 32, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.textAlign = "left";
+      ctx.fillText(lbl, 26, H - 26);
+    }
+
+    // ==================== M4 BUILD123D RENDER ====================
+    function renderM4(W, H) {
+      const res = analyzeBuild123d(state.m4Params);
+      const pad = 20;
+      const leftW = (W - pad * 3) * 0.52;
+      const rightW = (W - pad * 3) * 0.48;
+      const topY = 60;
+      const cardH = H - topY - 18;
+
+      // Left Panel: Involute Gear & Axle Hub Cross-Section
+      ctx.fillStyle = "rgba(10, 15, 29, 0.72)";
+      ctx.strokeStyle = res.axle_safe ? "rgba(52, 211, 153, 0.35)" : "rgba(251, 113, 133, 0.65)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(pad, topY, leftW, cardH, 10); ctx.fill(); ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(pad + 1, topY + 1, leftW - 2, cardH - 2, 9); ctx.clip();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 12px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("BUILD123D INVOLUTE GEAR & AXLE SAFETY CROSS-SECTION", pad + 14, topY + 24);
+
+      const gcx = pad + leftW * 0.50;
+      const gcy = topY + cardH * 0.51;
+      const maxPxR = Math.min(leftW, cardH) * 0.32;
+      const scale = maxPxR / Math.max(4, res.r_outer);
+
+      // Meshing rack below gear (clamped inside card)
+      const rackY = gcy + res.r_pitch * scale;
+      ctx.fillStyle = "rgba(14, 165, 233, 0.28)";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.4;
+      const rackPxLen = Math.min(leftW - 36, res.travel * scale * 1.45);
+      const rackH = Math.min(36, res.rod_thickness * scale * 0.9);
+      ctx.fillRect(gcx - rackPxLen * 0.5, rackY, rackPxLen, rackH);
+      ctx.strokeRect(gcx - rackPxLen * 0.5, rackY, rackPxLen, rackH);
+      const pitchPx = res.rack_pitch * scale;
+      for (let tx = gcx - rackPxLen * 0.45; tx < gcx + rackPxLen * 0.45; tx += pitchPx) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(tx - pitchPx * 0.22, rackY - res.module * scale, pitchPx * 0.44, res.module * scale);
+      }
+
+      // Gear outer & root circles
+      drawGear(gcx, gcy, res.r_pitch * scale, res.pinion_teeth, performance.now() * 0.0005, res.axle_safe ? "#2563eb" : "#be123c", "#0f172a");
+
+      // Highlight r_base ring & axle hole
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(gcx, gcy, res.r_base * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Axle hole + clearance
+      ctx.fillStyle = "#060a14";
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(gcx, gcy, res.axle_hole_radius * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Inner solid axle
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath(); ctx.arc(gcx, gcy, res.axle_radius * scale, 0, Math.PI * 2); ctx.fill();
+
+      // Callout annotations
+      ctx.font = "700 11px 'SF Mono', monospace";
+      ctx.fillStyle = res.axle_safe ? "#34d399" : "#fb7185";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        res.axle_safe
+          ? `✓ HUB WALL = ${res.wall_base.toFixed(2)} mm ≥ ${res.min_thickness} mm`
+          : `⚠ WARNING: Gear too small for safe axle (${res.wall_base.toFixed(2)} < ${res.min_thickness} mm)`,
+        gcx, topY + cardH - 18
+      );
+      ctx.restore();
+
+      // Right Top: 45° Diamond Sensor vs Peg Drift Diagram
+      const rx = pad * 2 + leftW;
+      const topCardH = cardH * 0.56 - 6;
+      ctx.fillStyle = "rgba(10, 15, 29, 0.72)";
+      const jamOk = state.m4Drift < res.jam_margin;
+      ctx.strokeStyle = jamOk ? "rgba(56, 189, 248, 0.3)" : "rgba(251, 113, 133, 0.65)";
+      ctx.beginPath(); ctx.roundRect(rx, topY, rightW, topCardH, 10); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 11px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("45° DIAMOND SENSOR & PEG JAMMING MARGIN", rx + 12, topY + 22);
+
+      const dcx = rx + rightW * 0.5;
+      const dcy = topY + topCardH * 0.54;
+      const dScale = Math.min(rightW * 0.34, topCardH * 0.32) / Math.max(8, res.travel);
+
+      // Draw diamond sensor
+      const diagPx = res.travel * dScale;
+      ctx.strokeStyle = "#22d3ee";
+      ctx.fillStyle = "rgba(34, 211, 238, 0.16)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(dcx, dcy - diagPx);
+      ctx.lineTo(dcx + diagPx, dcy);
+      ctx.lineTo(dcx, dcy + diagPx);
+      ctx.lineTo(dcx - diagPx, dcy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw peg drifted by state.m4Drift
+      const pegX = dcx - (res.travel * 0.5) * dScale;
+      const pegY = dcy + state.m4Drift * dScale;
+      const pegRPx = Math.max(4, res.peg_radius * dScale);
+      ctx.fillStyle = jamOk ? "#38bdf8" : "#fb7185";
+      ctx.beginPath(); ctx.arc(pegX, pegY, pegRPx, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = jamOk ? "#34d399" : "#fb7185";
+      ctx.font = "700 11px 'SF Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        jamOk
+          ? `Δy=${state.m4Drift.toFixed(1)}mm < travel/2 (${res.jam_margin.toFixed(1)}mm) → 自动拨正`
+          : `Δy=${state.m4Drift.toFixed(1)}mm ≥ ${res.jam_margin.toFixed(1)}mm → 滑钉进错边并卡死!`,
+        dcx, topY + topCardH - 14
+      );
+
+      // Right Bottom: Knitting Needle Pitch vs Friction Cascade
+      const by = topY + topCardH + 12;
+      const botH = cardH - topCardH - 12;
+      ctx.fillStyle = "rgba(10, 15, 29, 0.72)";
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.28)";
+      ctx.beginPath(); ctx.roundRect(rx, by, rightW, botH, 10); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 11px 'SF Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("KNITTING NEEDLE PITCH & FRICTION CASCADE", rx + 12, by + 22);
+
+      // Pitch bars
+      const barX = rx + 14;
+      const barMaxW = rightW - 28;
+      const pitchRatio = Math.min(1, res.peg_separation / 64);
+      const knitRatio = Math.min(1, 9.0 / 64);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.fillText(`Peg Pitch = ${res.peg_separation.toFixed(1)} mm (标准织针 ≤ 9 mm)`, barX, by + 46);
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(barX, by + 54, barMaxW, 14);
+      ctx.fillStyle = res.knitting_pitch_ok ? "#34d399" : "#fb923c";
+      ctx.fillRect(barX, by + 54, barMaxW * pitchRatio, 14);
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(barX + barMaxW * knitRatio, by + 50);
+      ctx.lineTo(barX + barMaxW * knitRatio, by + 72);
+      ctx.stroke();
+
+      // Friction cascade bar
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`6 级齿条传力效率 = ${(res.cascade_eff * 100).toFixed(1)}% (μ=${res.mu.toFixed(2)})`, barX, by + 98);
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(barX, by + 106, barMaxW, 14);
+      ctx.fillStyle = res.cascade_eff > 0.35 ? "#38bdf8" : "#fb7185";
+      ctx.fillRect(barX, by + 106, barMaxW * res.cascade_eff, 14);
+    }
+
+    // ==================== ANIMATION LOOP ====================
+    let lastTs = performance.now();
+    function frame(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (state.mode === "m1" && state.autoCycle && state.cycleSamples.length > 0) {
+        state.cycleT += dt * 28;
+        const pt = state.cycleSamples[Math.floor(state.cycleT) % state.cycleSamples.length];
+        state.a = pt.a; state.b = pt.b; state.c = pt.c;
+        state.mech = pt;
+        updateUI();
+      } else if (state.mode === "m2" && state.m2Play) {
+        state.sim.step(dt * 4.5 * state.m2Speed);
+        updateUI();
+      } else if (state.mode === "m3") {
+        if (state.m3Auto) {
+          state.m3Sim.step(dt * 3.8);
+          updateUI();
+        }
+        if (state.m3AssembleAnim) {
+          state.m3AssembleTick += dt;
+          if (state.m3AssembleTick > 0.85) {
+            state.m3AssembleTick = 0;
+            state.m3Stage = state.m3Stage < 16 ? state.m3Stage + 1 : 1;
+            updateUI();
+          }
+        }
+      }
+
+      const W = canvas.clientWidth;
+      const H = canvas.clientHeight;
+      ctx.clearRect(0, 0, W, H);
+
+      if (state.mode === "m1") renderM1(W, H);
+      else if (state.mode === "m2") renderM2(W, H);
+      else if (state.mode === "m3") renderM3(W, H);
+      else renderM4(W, H);
+
+      requestAnimationFrame(frame);
+    }
+
+    updateUI();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

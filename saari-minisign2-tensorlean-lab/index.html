@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 74: 四体 Saari 猜想审计 × Minisign 2 后量子 × TensorLean GPU 内核 × Pico Signals 工坊</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 20% 0%, #17143d 0%, #070d1c 56%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.28));
+      border-color: var(--emerald); color: #fff; box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 24px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.24); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.24); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.24); color: #fff; border-color: var(--rose); }
+    .btn.violet { border-color: rgba(167, 139, 250, 0.45); color: var(--violet); }
+    .btn.violet.active { background: rgba(167, 139, 250, 0.24); color: #fff; border-color: var(--violet); }
+
+    canvas.viz {
+      width: 100%; border-radius: 10px; background: #040711;
+      border: 1px solid rgba(56, 189, 248, 0.2); display: block;
+    }
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+    table.dtable { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    table.dtable th, table.dtable td {
+      padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.dtable th { color: var(--muted); font-size: 10px; }
+    table.dtable tr.clickable { cursor: pointer; transition: background 0.12s; }
+    table.dtable tr.clickable:hover { background: rgba(56, 189, 248, 0.1); }
+    table.dtable tr.selected { background: rgba(52, 211, 153, 0.16); }
+
+    .ctrl-line {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 11px; font-family: var(--mono); color: var(--muted);
+    }
+    input[type="range"] { accent-color: var(--sky); cursor: pointer; }
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    @media (max-width: 960px) { .radar-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-card.hot { border-color: rgba(52, 211, 153, 0.55); background: linear-gradient(135deg, #111c33, #0b2429); }
+    .radar-tag { font-size: 9.5px; font-family: var(--mono); color: var(--gold); font-weight: 700; }
+    .radar-ttl { font-size: 12px; font-weight: 800; color: #f8fafc; }
+    .radar-txt { font-size: 11px; color: var(--muted); line-height: 1.48; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a href="../index.html" class="nav-btn">← 返回猫窝</a>
+      <span class="lab-title">🪐🔐 Lab 74 · 四体 Saari 猜想 Lean4/Arb 审计 × Minisign 2 后量子 × TensorLean GPU 抓虫 × Pico Signals</span>
+      <span class="lab-pill">2026-12-06 13:00 JST · Apple M5 Max 实测</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 四体 Saari 审计</button>
+      <button class="nav-btn" data-mod="m2">M2 Minisign 2 PQC</button>
+      <button class="nav-btn" data-mod="m3">M3 TensorLean GPU</button>
+      <button class="nav-btn" data-mod="m4">M4 Pico×13点雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: SAARI 4-body proof audit & DOP853 orbits -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">SAARI Lean 4 源码核验</div>
+          <div class="kpi-val">6,474 行 (0 sorry)</div>
+          <div class="kpi-sub">真实 ℝ²/ℂ HasDerivAt · d≤0 无条件证明</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">条件假设隔离边界 (Spine.lean)</div>
+          <div class="kpi-val">d∈{1,2,3} 外部接口</div>
+          <div class="kpi-sub">FourBodyPositiveDimClosure + FourBodyJetClosure</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">160-bit Arb Krawczyk 实跑</div>
+          <div class="kpi-val">I^(14) ≠ 0 (N* ≥ 14)</div>
+          <div class="kpi-sub">收缩界 0.0334 &lt; 0.25 · 33 项验证单测过关</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">DOP853 13 阶伪装实测 ΔI(0.05)</div>
+          <div class="kpi-val">-8.88×10⁻¹⁶</div>
+          <div class="kpi-sub">t=0.05 贴死机器零，t=1.00 终爆裂至 -0.0260</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🪐 四体牛顿引力伪装轨道与惯量漂移 ΔI(t) (SciPy DOP853 rtol=10⁻¹³ 真算数据)</div>
+            <div class="btn-row" id="m1OrbitBtns">
+              <button class="btn active" data-orb="unequal_ord13">13阶非等质量 (N*≥14)</button>
+              <button class="btn emerald" data-orb="reversing_ord11">11阶镜像对称</button>
+              <button class="btn gold" data-orb="asymmetric_ord10">10阶非对称</button>
+              <button class="btn violet" data-orb="rigid_square">刚性正方形 (对照组)</button>
+            </div>
+          </div>
+          <canvas id="m1OrbitCanvas" class="viz" width="760" height="235"></canvas>
+          <div class="ctrl-line">
+            <span>仿真时刻 t: <strong id="m1TimeLbl" style="color:var(--sky)">0.50</strong> / <span id="m1MaxTLbl">1.00</span></span>
+            <input id="m1TimeSlider" type="range" min="0" max="50" step="1" value="25" style="flex:1;min-width:150px;" />
+            <span id="m1DeltaILbl" style="color:var(--gold)">ΔI = 0</span>
+          </div>
+          <div class="mono-box" id="m1OrbitDetail"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">🔍 对照昨天的 yang-mills-lean4：SAARI 诚实度与 Lean 4 边界解剖</div>
+          </div>
+          <table class="dtable">
+            <thead><tr><th>Lean 模块</th><th>行数</th><th>验证状态</th><th>核验内容</th></tr></thead>
+            <tbody id="m1LeanBody"></tbody>
+          </table>
+          <div class="card-title emerald" style="margin-top:2px;">📏 本机 python-flint 0.9.0 160-bit Arb 严格球算术回执</div>
+          <div class="mono-box" id="m1ArbBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Minisign 2 (SLH-DSA-SHA2-128s) -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">SLH-DSA-SHA2-128s 公钥长度</div>
+          <div class="kpi-val" style="color:var(--emerald)">32 Bytes</div>
+          <div class="kpi-sub">与 Ed25519 完全等长！复制粘贴毫无压力</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max ARM64 SHA2 验签</div>
+          <div class="kpi-val">37.0 µs</div>
+          <div class="kpi-sub">比 Portable C (206 µs) 快 5.57× · 比 Go 快 2.67×</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max ARM64 SHA2 签名</div>
+          <div class="kpi-val">81.04 ms</div>
+          <div class="kpi-sub">比 Portable C (436.3 ms) 快 5.38× · 密钥生成 4.74 ms</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">C slh-dsa.h ↔ Go 跨语言互通</div>
+          <div class="kpi-val">result = 0 (PASS)</div>
+          <div class="kpi-sub">直接验过 go-minisign 官方 testdata .minisig2</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🔐 Minisign 2 (`SL`) vs Minisign 1 (`ED`) Apple M5 Max 实测天梯</div>
+          </div>
+          <canvas id="m2PerfCanvas" class="viz" width="760" height="225"></canvas>
+          <table class="dtable">
+            <thead><tr><th>实现 / 算法</th><th>Keygen</th><th>Sign</th><th>Verify</th><th>签名文件</th></tr></thead>
+            <tbody id="m2BenchBody"></tbody>
+          </table>
+          <div class="mono-box" id="m2WireNote"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🛡️ 防降级攻击实测：`trusted comment` 篡改实验 (3 行单签绑定)</div>
+            <div class="btn-row" id="m2TamperBtns">
+              <button class="btn emerald active" data-t="clean">原始完整 .minisig2</button>
+              <button class="btn gold" data-t="untrusted">篡改第1行 untrusted</button>
+              <button class="btn rose" data-t="trusted">篡改第3行 trusted</button>
+              <button class="btn violet" data-t="ctx">篡改 FIPS205 ctx</button>
+            </div>
+          </div>
+          <div class="mono-box" id="m2TamperOut"></div>
+          <div class="card-title" style="margin-top:2px;">📦 `.minisig2` 7,866 B 二进制线格式拆解</div>
+          <div class="mono-box" id="m2FrameBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: TensorLean GPU Verification & DeepMind Formal Papers -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">TensorLean 评测 GPU 实例</div>
+          <div class="kpi-val">2,078 实例 (143 核)</div>
+          <div class="kpi-sub">覆盖 FA-2/3/4 + DeepGEMM + Liger Kernel</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">证明通过 vs 抓出真 Bug</div>
+          <div class="kpi-val" style="color:var(--rose)">1,180 过 / 66+6 Bug</div>
+          <div class="kpi-sub">波及 888 个实例 + 6 处 Triton/TileLang 编译器错</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">本机 C 复现 Liger #1573</div>
+          <div class="kpi-val">wrapped = -2147483648</div>
+          <div class="kpi-sub">n_cols=2,147,483,000 时 int32 循环回绕成死循环</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Google DeepMind formal-papers</div>
+          <div class="kpi-val">PaperLib + @[megatheorem]</div>
+          <div class="kpi-sub">lake exe axioms 显式追踪全部未证前置公理</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🐛 TensorLean 72 处 GPU 真 Bug 库分布 &amp; 本机复现病例</div>
+            <div class="btn-row" id="m3BugBtns"></div>
+          </div>
+          <canvas id="m3BugCanvas" class="viz" width="760" height="215"></canvas>
+          <div class="mono-box" id="m3BugDetail"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">⚙️ 交互式 `int32` 步长回绕探针 &amp; Lean PTX `MBar` 屏障状态机</div>
+          </div>
+          <div class="ctrl-line">
+            <span>列数 n_cols: 2³¹ − <strong id="m3RemLbl" style="color:var(--rose)">648</strong> (BLOCK=1024)</span>
+            <input id="m3OverflowSlider" type="range" min="128" max="2048" step="8" value="648" style="flex:1;min-width:130px;" />
+          </div>
+          <div class="mono-box" id="m3OverflowOut"></div>
+          <div class="ctrl-line" style="margin-top:4px;">
+            <span>MBar Arrive 完成: <strong id="m3ArrLbl" style="color:var(--emerald)">3</strong>/4</span>
+            <input id="m3ArrSlider" type="range" min="0" max="4" step="1" value="3" style="width:110px;" />
+            <span>TMA tx 完成: <strong id="m3TxLbl" style="color:var(--sky)">4096</strong>/4096 B</span>
+            <input id="m3TxSlider" type="range" min="0" max="4096" step="1024" value="4096" style="width:110px;" />
+          </div>
+          <div class="mono-box" id="m3MBarOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: @isograph/pico Node 24 Bench & 13:00 Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">Pico 1,000 读者 + 1 读 (M5 Max)</div>
+          <div class="kpi-val" style="color:var(--emerald)">2.291 µs</div>
+          <div class="kpi-sub">完美复现博文 2.75µs · 仅重标 1 个活跃组件</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">投影回调 O(1) 边界短路</div>
+          <div class="kpi-val">0.073 µs (73 ns)</div>
+          <div class="kpi-sub">比无回调全标脏 (9.615 µs) 快 132×！</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">32 路菱形图 &amp; 1 万次批写</div>
+          <div class="kpi-val">0.530 µs / 82.4 µs</div>
+          <div class="kpi-sub">50k 次写入 0 毛刺 · 批写均摊 8.2 ns/次</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">V8 空队列清零微优化实测</div>
+          <div class="kpi-val">0.98 ns vs 16.32 ns</div>
+          <div class="kpi-sub">if (q.length &gt; 0) 守卫在 Node 24 快 16.73×！</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">⚡ `@isograph/pico v0.6.0` Node 24.21 原生剥离 TS 实跑天梯</div>
+          </div>
+          <canvas id="m4PicoCanvas" class="viz" width="640" height="225"></canvas>
+          <div class="mono-box" id="m4PicoOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">📡 2026-12-06 13:00 JST 极客街六大同步新品雷达</div>
+          </div>
+          <div class="radar-grid" id="m4RadarGrid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const E = window.Lab74Engine;
+
+      // Navigation tabs
+      document.querySelectorAll(".top-right .nav-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".top-right .nav-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const target = btn.getAttribute("data-mod");
+          document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+          document.getElementById("mod-" + target).classList.add("active");
+          if (target === "m1") renderM1Orbit();
+          if (target === "m2") drawM2Chart();
+          if (target === "m3") drawM3Chart();
+          if (target === "m4") drawM4Pico();
+        });
+      });
+
+      // --- M1: SAARI ---
+      let curOrbitKey = "unequal_ord13";
+      document.querySelectorAll("#m1OrbitBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.querySelectorAll("#m1OrbitBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          curOrbitKey = b.getAttribute("data-orb");
+          renderM1Orbit();
+        });
+      });
+
+      function renderM1Orbit() {
+        const orb = E.SAARI_ORBITS[curOrbitKey];
+        const cert = E.SAARI_ARB_CERTIFICATES.find((c) => c.id === curOrbitKey);
+        const idx = Number(document.getElementById("m1TimeSlider").value);
+        const t = orb.ts[idx];
+        const dI = orb.dI[idx];
+        document.getElementById("m1TimeLbl").textContent = t.toFixed(2);
+        document.getElementById("m1MaxTLbl").textContent = orb.ts[orb.ts.length - 1].toFixed(2);
+        document.getElementById("m1DeltaILbl").textContent = `ΔI(${t.toFixed(2)}) = ${dI >= 0 ? "+" : ""}${dI.toExponential(3)}`;
+
+        const cv = document.getElementById("m1OrbitCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        // Left: 4-body planar trails + current positions
+        const cx = 175, cy = H / 2, scale = 58;
+        ctx.strokeStyle = "rgba(148,163,184,0.16)";
+        ctx.beginPath(); ctx.moveTo(cx - 140, cy); ctx.lineTo(cx + 140, cy); ctx.moveTo(cx, cy - 105); ctx.lineTo(cx, cy + 105); ctx.stroke();
+        const cols = ["#38bdf8", "#34d399", "#fbbf24", "#fb7185"];
+        for (let b = 0; b < 4; b++) {
+          ctx.strokeStyle = cols[b];
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          for (let k = 0; k <= idx; k++) {
+            const px = cx + orb.pos[k][b * 2] * scale;
+            const py = cy - orb.pos[k][b * 2 + 1] * scale;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          const curX = cx + orb.pos[idx][b * 2] * scale;
+          const curY = cy - orb.pos[idx][b * 2 + 1] * scale;
+          ctx.fillStyle = cols[b];
+          ctx.beginPath(); ctx.arc(curX, curY, 4.5 + orb.masses[b] * 1.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText("质心参考系四体轨迹 (I₀=" + orb.I0 + ")", 14, 18);
+
+        // Right: log10 |ΔI(t)| curve
+        const rx = 355, ry = 32, rw = W - rx - 24, rh = H - 62;
+        ctx.strokeStyle = "rgba(148,163,184,0.22)";
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText("log₁₀|ΔI(t)| 对数漂移 (越低越平坦，机器零 -16)", rx + 4, 18);
+
+        // Grid -16 to 0
+        for (let lv of [-16, -12, -8, -4, 0]) {
+          const gy = ry + ((-lv) / 16) * rh;
+          ctx.strokeStyle = lv === -16 ? "rgba(52,211,153,0.35)" : "rgba(148,163,184,0.12)";
+          ctx.beginPath(); ctx.moveTo(rx, gy); ctx.lineTo(rx + rw, gy); ctx.stroke();
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText("10^" + lv, rx - 34, gy + 3);
+        }
+
+        ctx.strokeStyle = curOrbitKey === "rigid_square" ? "#34d399" : "#fb7185";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        orb.dI.forEach((v, k) => {
+          const lg = Math.max(-16, Math.min(0, Math.log10(Math.max(1e-16, Math.abs(v)))));
+          const x = rx + (k / (orb.dI.length - 1)) * rw;
+          const y = ry + ((-lg) / 16) * rh;
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        const curLg = Math.max(-16, Math.min(0, Math.log10(Math.max(1e-16, Math.abs(dI)))));
+        const dotX = rx + (idx / (orb.dI.length - 1)) * rw;
+        const dotY = ry + ((-curLg) / 16) * rh;
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath(); ctx.arc(dotX, dotY, 5, 0, Math.PI * 2); ctx.fill();
+
+        document.getElementById("m1OrbitDetail").textContent =
+          `[${cert.name}]\n` +
+          `初始零阶数: ${cert.zeroOrder} | 首非零导数: ${cert.firstNonzero}\n` +
+          `160-bit Arb 收缩: ${cert.contraction} | 位移界: ${cert.shift} | 质量: [${orb.masses.join(", ")}]\n` +
+          `结论: ${cert.note}`;
+      }
+      document.getElementById("m1TimeSlider").addEventListener("input", renderM1Orbit);
+
+      document.getElementById("m1LeanBody").innerHTML = E.SAARI_LEAN_AUDIT.map((r) => `
+        <tr>
+          <td>${r.file}</td>
+          <td>${r.lines}</td>
+          <td style="white-space:nowrap;color:${r.status === "conditional" ? "var(--gold)" : "var(--emerald)"}">${r.status === "conditional" ? "显式接口" : "无条件核验"}</td>
+          <td>${r.summary}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("m1ArbBox").textContent =
+        E.SAARI_ARB_CERTIFICATES.map((c) => `${c.id.padEnd(17, " ")} | ${c.zeroOrder.padEnd(14, " ")} | ${c.firstNonzero}`).join("\n");
+
+      // --- M2: Minisign 2 ---
+      function drawM2Chart() {
+        const cv = document.getElementById("m2PerfCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText("Apple M5 Max 实测签名耗时 (ms) vs 验签耗时 (µs) 对比", 14, 18);
+
+        const padL = 230, barW = 220, y0 = 36, rowH = 44;
+        const maxSign = 450;
+        const maxVer = 220;
+        E.MINISIGN_BENCH.forEach((b, i) => {
+          const y = y0 + i * rowH;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(b.impl.slice(0, 28), 14, y + 18);
+          // Sign bar
+          const sw = Math.max(3, (b.signMs / maxSign) * barW);
+          ctx.fillStyle = i === 0 ? "#34d399" : i === 3 ? "#38bdf8" : "#fbbf24";
+          ctx.fillRect(padL, y + 6, sw, 11);
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText(`Sign ${b.signMs < 1 ? (b.signMs * 1000).toFixed(1) + "µs" : b.signMs.toFixed(1) + "ms"}`, padL + sw + 6, y + 15);
+          // Verify bar
+          const vw = Math.max(3, (b.verifyUs / maxVer) * barW);
+          ctx.fillStyle = i === 0 ? "#22d3ee" : "#a78bfa";
+          ctx.fillRect(padL, y + 21, vw, 11);
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText(`Verify ${b.verifyUs.toFixed(1)}µs`, padL + vw + 6, y + 30);
+        });
+      }
+
+      document.getElementById("m2BenchBody").innerHTML = E.MINISIGN_BENCH.map((b) => `
+        <tr>
+          <td>${b.impl}</td>
+          <td>${b.keygenMs < 1 ? (b.keygenMs * 1000).toFixed(1) + "µs" : b.keygenMs.toFixed(2) + "ms"}</td>
+          <td>${b.signMs < 1 ? (b.signMs * 1000).toFixed(1) + "µs" : b.signMs.toFixed(2) + "ms"}</td>
+          <td style="color:var(--emerald)">${b.verifyUs.toFixed(1)} µs</td>
+          <td>${b.wireB} B (${b.lines} 行)</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("m2WireNote").textContent =
+        "Minisign 2 设计精华: SLH-DSA 公钥保持 32 字节（与 Ed25519 完全一致），将 SHA-256(文件) || trusted_comment 合并进单次 SLH-DSA 签名，彻底省掉 Minisign 1 第 4 行 64B GlobalSignature（否则要再多 7.8 KB）！";
+
+      let curTamper = "clean";
+      function renderTamper() {
+        const res = E.evalMinisign2Tamper(curTamper);
+        document.getElementById("m2TamperOut").textContent =
+          `验签结果: ${res.verified ? "PASS ✅" : "REJECT ❌"} (C slhdsa_verify_detached_ctx = ${res.cResult} | Go Verify = ${res.goResult})\n` +
+          `域隔离 Context: "${res.ctx}"\n` +
+          `第1行: ${res.untrusted}\n` +
+          `第3行: ${res.trusted}\n` +
+          `摘要覆盖: ${res.signedBlob}\n` +
+          `审计结论: ${res.reason}`;
+      }
+      document.querySelectorAll("#m2TamperBtns .btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#m2TamperBtns .btn").forEach((x) => x.classList.remove("active"));
+          btn.classList.add("active");
+          curTamper = btn.getAttribute("data-t");
+          renderTamper();
+        });
+      });
+      document.getElementById("m2FrameBox").textContent =
+        `Line 1: untrusted comment: signature from minisign2 secret key\n` +
+        `Line 2: Base64( "SL" [2B] || KeyId [8B] || SLH-DSA-SHA2-128s Sig [7,856B] ) → 7,866 B → 10,488 chars\n` +
+        `Line 3: trusted comment: timestamp:1796530000\\tfile:test\\thashed (单签直接保护，防降级)\n` +
+        `公钥格式: "SL" [2B] || KeyId [8B] || PK [32B] = 42 B (U0w...)\n` +
+        `本机实测: C slh-dsa.h 直接验证 go-minisign testdata/minisign.minisig2 (pk=32B, sig=7856B, msg=69B) → 0`;
+
+      // --- M3: TensorLean ---
+      let curBugIdx = 0;
+      document.getElementById("m3BugBtns").innerHTML = E.TENSORLEAN_BUG_CASES.map(
+        (b, i) => `<button class="btn ${i === 0 ? "active" : ""}" data-b="${i}">${b.id}</button>`
+      ).join("");
+      document.querySelectorAll("#m3BugBtns .btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#m3BugBtns .btn").forEach((x) => x.classList.remove("active"));
+          btn.classList.add("active");
+          curBugIdx = Number(btn.getAttribute("data-b"));
+          renderBug();
+        });
+      });
+      function renderBug() {
+        const b = E.TENSORLEAN_BUG_CASES[curBugIdx];
+        document.getElementById("m3BugDetail").textContent =
+          `${b.title} (${b.lib} · ${b.bugType})\n` +
+          `故障片段: ${b.code}\n` +
+          `Lean 规约约束: ${b.specCheck}\n` +
+          `本机复现验证: ${b.m5Repro}`;
+      }
+      function drawM3Chart() {
+        const cv = document.getElementById("m3BugCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText("TensorLean (arXiv:2612.05654) 72 处实测真 Bug 分布 (覆盖 2,078 内核实例)", 14, 18);
+
+        const padL = 195, maxB = 22, bwMax = 300, y0 = 34, rh = 28;
+        E.TENSORLEAN_STATS.libraries.forEach((lib, i) => {
+          const y = y0 + i * rh;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(lib.name, 14, y + 16);
+          const bw = (lib.bugs / maxB) * bwMax;
+          ctx.fillStyle = lib.bugs >= 15 ? "#fb7185" : lib.bugs >= 10 ? "#fbbf24" : "#38bdf8";
+          ctx.fillRect(padL, y + 4, bw, 16);
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${lib.bugs} bugs · ${lib.highlights.slice(0, 22)}...`, padL + bw + 8, y + 16);
+        });
+      }
+      function renderM3Sim() {
+        const rem = Number(document.getElementById("m3OverflowSlider").value);
+        document.getElementById("m3RemLbl").textContent = rem;
+        const nCols = 2147483648 - rem;
+        const ov = E.simInt32Overflow(nCols, 1024);
+        document.getElementById("m3OverflowOut").textContent =
+          `n_cols = ${ov.nCols.toLocaleString()} | 末步对齐 i = ${ov.lastAligned.toLocaleString()} (< n_cols)\n` +
+          `64-bit 下一步 i+1024 = ${ov.next64.toLocaleString()} | 有符号 int32 实际值 = ${ov.next32.toLocaleString()}\n` +
+          `状态: ${ov.wrapped ? "🔴 发生 int32 负回绕！i < n_cols 恒成立，GPU 死循环 + 负偏移越界读写 (Liger #1573)" : "🟢 未越过 2^31-1 安全停止"}`;
+
+        const arr = Number(document.getElementById("m3ArrSlider").value);
+        const tx = Number(document.getElementById("m3TxSlider").value);
+        document.getElementById("m3ArrLbl").textContent = arr;
+        document.getElementById("m3TxLbl").textContent = tx;
+        const mb = E.simMBarCycle(4, 4096, arr, tx);
+        document.getElementById("m3MBarOut").textContent =
+          `PtxSem.Semantics.MBar { phase=${mb.phase}, pending=${mb.pending}/${mb.expected}, tx_left=${mb.txLeft} B }\n` +
+          `tryComplete = ${mb.parityCompleteOnZero ? "🟢 阶段翻转 phase: 0→1 (pending=0 ∧ tx=0 全部就绪)" : "🟡 阻塞等待 parityComplete=false (尚有线程未 arrive 或 TMA 字节未落盘)"}`;
+      }
+      document.getElementById("m3OverflowSlider").addEventListener("input", renderM3Sim);
+      document.getElementById("m3ArrSlider").addEventListener("input", renderM3Sim);
+      document.getElementById("m3TxSlider").addEventListener("input", renderM3Sim);
+
+      // --- M4: Pico & Radar ---
+      function drawM4Pico() {
+        const cv = document.getElementById("m4PicoCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText("Node v24.21.0 (Apple M5 Max) 实跑耗时 (µs/update，越短越快)", 14, 18);
+
+        const padL = 230, maxUs = 12.5, bwMax = 210, y0 = 36, rh = 35;
+        E.PICO_BENCH.forEach((p, i) => {
+          const y = y0 + i * rh;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(p.label.slice(0, 28), 14, y + 18);
+          const bw = Math.max(4, (p.us / maxUs) * bwMax);
+          ctx.fillStyle = i <= 1 ? "#34d399" : i === 2 ? "#38bdf8" : "#fb7185";
+          ctx.fillRect(padL, y + 5, bw, 18);
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${p.us.toFixed(3)} µs · ${p.tag}`, padL + bw + 6, y + 18);
+        });
+      }
+      document.getElementById("m4PicoOut").textContent =
+        E.PICO_BENCH.map((p) => `${p.label}: ${p.us.toFixed(3)} µs — ${p.note}`).join("\n") +
+        `\n[批写 & V8 守卫] 10,000 次 batch=${E.PICO_MICRO.batch10kUs}µs (${E.PICO_MICRO.batchPerWriteNs}ns/write) | if(q.length>0) q.length=0 耗时 ${E.PICO_MICRO.emptyClearGuardedNs}ns vs 无守卫 ${E.PICO_MICRO.emptyClearUncondNs}ns (${E.PICO_MICRO.emptyClearSpeedup}×)`;
+
+      document.getElementById("m4RadarGrid").innerHTML = E.RADAR_ITEMS.map(
+        (it) => `<div class="radar-card ${it.hot ? "hot" : ""}">
+          <div class="radar-tag">${it.tag}</div>
+          <div class="radar-ttl">${it.title}</div>
+          <div class="radar-txt">${it.body}</div>
+        </div>`
+      ).join("");
+
+      // Initial render
+      renderM1Orbit();
+      drawM2Chart();
+      renderTamper();
+      renderBug();
+      drawM3Chart();
+      renderM3Sim();
+      drawM4Pico();
+    })();
+  </script>
+</body>
+</html>

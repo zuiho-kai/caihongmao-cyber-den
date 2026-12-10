@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 37: ⚡🔬 Buzzsaw · 336 GB/s x86-64 FizzBuzz 与 Lean 4 形式验证实验室</title>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #131b31 0%, #080d19 72%, #05070e 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(167, 139, 250, 0.24));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-blue);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.12); }
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+    }
+    .ctrl-btn.danger {
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fda4af;
+    }
+    .ctrl-btn.danger.active, .ctrl-btn.danger:hover {
+      background: rgba(251, 113, 133, 0.2);
+      border-color: var(--accent-rose);
+      color: #fff;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ctrl-lbl {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .ctrl-lbl span.val {
+      color: var(--accent-mint);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      background: rgba(8, 13, 25, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 6px;
+      color: var(--text-main);
+      padding: 5px 8px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+    }
+
+    .note-box {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.65);
+      border-left: 2.5px solid var(--accent-blue);
+      padding: 7px 9px;
+      border-radius: 0 7px 7px 0;
+    }
+    .note-box.warn { border-left-color: var(--accent-rose); background: rgba(60, 14, 28, 0.45); }
+    .note-box.ok { border-left-color: var(--accent-mint); background: rgba(10, 42, 34, 0.45); }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px dashed rgba(255,255,255,0.06);
+      padding-bottom: 3px;
+    }
+    .kv-k { color: var(--text-muted); }
+    .kv-v { font-family: var(--font-mono); color: var(--text-main); font-weight: 700; }
+
+    .code-pre {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.45;
+      color: #cfe4ff;
+      background: rgba(4, 7, 16, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 7px;
+      padding: 7px 8px;
+      overflow-x: auto;
+      white-space: pre;
+      user-select: text;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 猫窝主页</a>
+          <button class="pill-btn active" data-mode="m1" id="tabM1">⚙️ Ring &amp; x86-TSO</button>
+          <button class="pill-btn" data-mode="m2" id="tabM2">🏷️ Stamp &amp; Mod-15</button>
+          <button class="pill-btn" data-mode="m3" id="tabM3">📊 9950X &amp; AX102</button>
+          <button class="pill-btn" data-mode="m4" id="tabM4">📜 Lean 4 &amp; ELF</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="hudChip">np-f5526fd2 · 336 GB/s</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="bLbl0">RING / CYCLE</div>
+        <div class="readout-val" id="bVal0">-</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="bLbl1">uA (64-BIT WRAP)</div>
+        <div class="readout-val" id="bVal1">-</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="bLbl2">PIPE &amp; RELEASED</div>
+        <div class="readout-val" id="bVal2">-</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="bLbl3">SPEC SAFETY</div>
+        <div class="readout-val" id="bVal3">-</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">Lab 37 · kiranandcode/fastest-fizzbuzz</div>
+      <div class="brand-title">⚡🔬 Buzzsaw · 336 GB/s x86-64 与 Lean 4 实验室</div>
+      <div class="brand-sub">拆解 1,053 行零 libc 汇编二进制 <code>np-f5526fd2</code>：x86-TSO 无锁发布、64 位回绕安全释放、1-store 模版盖章、9950X/AX102 实测与 Lean 4 <code>npShipping</code> 全程闭环喵！</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <section id="panelM1" class="mode-panel" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>⚙️ 仿真调度与故障注入</span><span id="m1TickTag">t=0</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" id="btnSimPlay">▶ 运行</button>
+          <button class="ctrl-btn" id="btnSimStep">⏭ 单步</button>
+          <button class="ctrl-btn" id="btnSimReset">↺ 重置</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" id="btnModeSafe" data-fault="safe">🛡️ 安全版 np-f5526fd2</button>
+          <button class="ctrl-btn" id="btnModeSafeWrap" data-fault="safe_wrap">🔁 跨 2⁶⁴ 安全验证</button>
+          <button class="ctrl-btn danger" id="btnMode5d" data-fault="bug_5d1decfb">💥 5d1decfb 回绕漏洞</button>
+          <button class="ctrl-btn danger" id="btnModeWeak" data-fault="bug_weak_tso">⚡ 弱序 TSO 越界</button>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>渲染+发布核数 k (G=(k-1)Q+PQ)</span><span class="val" id="lblSimK">k=4</span></div>
+          <input type="range" id="rngSimK" min="2" max="8" value="4">
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>管道容量 C (vs Reader 慢速读)</span><span class="val" id="lblSimPipe">14 KB</span></div>
+          <input type="range" id="rngSimPipe" min="8192" max="28672" step="2048" value="14336">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>🔍 本轮状态诊断</span></div>
+        <div class="note-box ok" id="m1DiagBox">准备就绪：点击运行或单步，观察 Store Buffer FIFO 排出与 vmsplice 零拷贝页复用。</div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">释放判定公式</span><span class="kv-v" id="m1FormulaVal">(A - ends) mod 2^64 &gt;= C</span></div>
+          <div class="kv-row"><span class="kv-k">2⁶⁴ 回绕次数</span><span class="kv-v" id="m1WrapCnt">0 次</span></div>
+          <div class="kv-row"><span class="kv-k">3 | R &amp; G | R 不变量</span><span class="kv-v" id="m1DivInv">R=24 (mod 3=0, mod G=0)</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2 Controls -->
+    <section id="panelM2" class="mode-panel hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>🏷️ 盖章 (Stamp) 显微镜</span><span id="m2ModeBadge">1-pass</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" id="presetStamp1" data-prev="100" data-p="103" data-s="3">⚡ 1-Store (100→103)</button>
+          <button class="ctrl-btn" id="presetStamp2" data-prev="100" data-p="202" data-s="3">🧱 2-Store (100→202)</button>
+          <button class="ctrl-btn" id="presetStampBig" data-prev="123456789" data-p="123456792" data-s="4">🚀 9位 8B一写</button>
+          <button class="ctrl-btn" id="presetStampFull" data-prev="99" data-p="100" data-s="3">🔄 跨位宽全重渲</button>
+        </div>
+        <div class="btn-grid">
+          <div>
+            <div class="ctrl-lbl"><span>旧槽 prevp</span></div>
+            <input type="text" id="inpPrevp" value="100">
+          </div>
+          <div>
+            <div class="ctrl-lbl"><span>新批 p</span></div>
+            <input type="text" id="inpP" value="103">
+          </div>
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>后缀位数 S (B=10^S 行/批)</span><span class="val" id="lblStampS">S=3 (1,000 行)</span></div>
+          <input type="range" id="rngStampS" min="3" max="5" value="3">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>📐 模板与 Store 统计</span></div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">相位 rho(p) = 10*(p%3)%15</span><span class="kv-v" id="m2RhoVal">-</span></div>
+          <div class="kv-row"><span class="kv-k">每 15 行字节数 F15 = 8w+47</span><span class="kv-v" id="m2F15Val">-</span></div>
+          <div class="kv-row"><span class="kv-k">盖章宽度 sz ∈ {1,2,4,8}</span><span class="kv-v" id="m2SzVal">-</span></div>
+          <div class="kv-row"><span class="kv-k">写入次数 (盖章 vs 全写)</span><span class="kv-v" id="m2StoresVal">-</span></div>
+        </div>
+        <div class="note-box ok" id="m2NoteBox">Node 与前端使用同一份 ASCII 盖章器：只写每 15 行里的 8 个数字行前缀，Fizz/Buzz/换行原地不动。</div>
+      </div>
+    </section>
+
+    <!-- M3 Controls -->
+    <section id="panelM3" class="mode-panel hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>📊 实测基准平台切换</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" id="benchBtn9950s" data-bench="9950x_splice">🔥 9950X · splice</button>
+          <button class="ctrl-btn" id="benchBtn9950pv" data-bench="9950x_pvb2m">⚡ 9950X · pv -B 2M</button>
+          <button class="ctrl-btn" id="benchBtn5950" data-bench="5950x_pvb2m">🏁 5950X · pv -B 2M</button>
+          <button class="ctrl-btn" id="benchBtnAx" data-bench="ax102">🧊 AX102 · compare</button>
+        </div>
+        <div id="axReaderBox" class="btn-grid hidden">
+          <button class="ctrl-btn active" data-axr="splice30">splice30</button>
+          <button class="ctrl-btn" data-axr="pv16">pv16</button>
+          <button class="ctrl-btn" data-axr="pv30">pv30</button>
+          <button class="ctrl-btn" data-axr="splice16">splice16</button>
+        </div>
+        <div class="note-box" id="m3BenchNote">Ryzen 9 9950X (Zen 5) 上 buzzsaw 峰值 336 GB/s (splice) / 338 GB/s (pv -B 2M)。</div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>🎛️ NP_* 运行时调参 (Statement.lean)</span></div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>核心数 k</span><span class="val" id="lblCfgK">k=12</span></div>
+          <input type="range" id="rngCfgK" min="1" max="32" value="12">
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>NP_S (3..5)</span><span class="val" id="lblCfgS">S=5</span></div>
+          <input type="range" id="rngCfgS" min="3" max="5" value="5">
+        </div>
+        <div class="ctrl-row">
+          <div class="ctrl-lbl"><span>NP_PIPE 管道请求大小</span><span class="val" id="lblCfgPipe">16 MiB</span></div>
+          <input type="range" id="rngCfgPipe" min="0" max="7" value="4">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" id="btnCfgDefault">按 k 自动默认</button>
+          <button class="ctrl-btn danger" id="btnCfgOverflow">触发 exit(4) 溢出</button>
+        </div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">Cycle G / 槽位 R</span><span class="kv-v" id="m3RingVal">-</span></div>
+          <div class="kv-row"><span class="kv-k">Ring 内存 (MADV_HUGEPAGE)</span><span class="kv-v" id="m3MemVal">-</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4 Controls -->
+    <section id="panelM4" class="mode-panel hidden" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="card">
+        <div class="card-title"><span>📜 Lean 4 证明层级 (npShipping)</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-layer="spec">Lane A · Spec</button>
+          <button class="ctrl-btn" data-layer="protocol">Lane B · Protocol</button>
+          <button class="ctrl-btn" data-layer="machine">Lane E · x86-TSO</button>
+          <button class="ctrl-btn" data-layer="elf">Lane C · 851 ELF</button>
+        </div>
+        <div class="note-box ok" id="m4LayerNote">-</div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>🧩 np.S 关键汇编片段</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-snip="tso_wait">TSO 发布栅栏</button>
+          <button class="ctrl-btn" data-snip="wrap64">2⁶⁴ 回绕修复</button>
+          <button class="ctrl-btn" data-snip="stamp">1/2-Store 盖章</button>
+          <button class="ctrl-btn" data-snip="admit">vmsplice 重试</button>
+        </div>
+        <div class="code-pre" id="m4CodePre"></div>
+        <div class="note-box" id="m4SnipNote"></div>
+      </div>
+    </section>
+  </aside>
+
+<script type="module">
+import {
+  CLS_TAB,
+  RHO_TAB,
+  TWO_64,
+  computeNpConfig,
+  analyzeStampPlan,
+  fullRenderBatchBytes,
+  stampBatchBuffer,
+  createRingSim,
+  stepRingSim,
+  AX102_COMPARE,
+  RYZEN_SERIES,
+  LEAN_PROOF_LAYERS,
+  NPS_SNIPPETS,
+} from './buzzsaw_engine.mjs';
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const decoder = new TextDecoder('ascii');
+
+const PIPE_PRESETS = [
+  65536,
+  262144,
+  1048576,
+  2097152,
+  16777216,
+  67108864,
+  268435456,
+  1073741824,
+];
+
+const state = {
+  mode: 'm1',
+  // M1
+  simK: 4,
+  simPipe: 14336,
+  simFaultMode: 'safe',
+  simUa0Wrap: false,
+  simPlaying: false,
+  simTimer: null,
+  sim: null,
+  // M2
+  stampPrevp: '100',
+  stampP: '103',
+  stampS: 3,
+  // M3
+  benchKey: '9950x_splice',
+  axReader: 'splice30',
+  hoverCoreIdx: -1,
+  cfgK: 12,
+  cfgS: 5,
+  cfgPipeIdx: 4,
+  // M4
+  layerId: 'spec',
+  snipId: 'tso_wait',
+};
+
+function initSim() {
+  state.sim = createRingSim({
+    k: state.simK,
+    s: 3,
+    q: 1,
+    pq: 1,
+    iov: 4,
+    pipeBytes: state.simPipe,
+    readerPeriod: 7,
+    faultMode: state.simFaultMode,
+    ua0NearWrap: state.simUa0Wrap,
+  });
+  // Advance 4 initial ticks so the ring immediately shows live traffic on first paint
+  for (let i = 0; i < 4; i++) stepRingSim(state.sim);
+}
+
+initSim();
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+  canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', () => { resizeCanvas(); render(); });
+resizeCanvas();
+
+function fmtHex64(v) {
+  return '0x' + v.toString(16).padStart(16, '0');
+}
+
+function fmtBytes(b) {
+  if (b >= 1073741824) return (b / 1073741824).toFixed(2) + ' GiB';
+  if (b >= 1048576) return (b / 1048576).toFixed(2) + ' MiB';
+  if (b >= 1024) return (b / 1024).toFixed(1) + ' KiB';
+  return b + ' B';
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+function ownerColor(owner) {
+  if (owner.role === 'publisher') return '#fbbf24';
+  const palette = ['#38bdf8', '#a78bfa', '#34d399', '#fb923c', '#f472b6', '#60a5fa', '#2dd4bf'];
+  return palette[owner.id % palette.length];
+}
+
+// ---------------------------------------------------------------------------
+// M1 Renderer: Ring + x86-TSO Store Buffers + Kernel Pipe + 2^64 Wrap
+// ---------------------------------------------------------------------------
+function drawM1(W, H) {
+  const sim = state.sim;
+  const topY = 54;
+  const pad = 16;
+  const availH = H - topY - 14;
+
+  // Title banner inside canvas
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '700 11px -apple-system, sans-serif';
+  ctx.fillText(
+    `x86-TSO 无锁环形总线 & vmsplice 零拷贝管道  |  k=${sim.cfg.k} (1 Publisher + ${sim.cfg.nrend} Renderers)  |  R=${sim.cfg.r} slots (3|R, G|R)`,
+    pad, topY + 12
+  );
+
+  const mainY = topY + 24;
+  const mainH = availH - 70;
+  const leftW = Math.min(245, W * 0.27);
+  const rightW = Math.min(255, W * 0.28);
+  const centerX = pad + leftW + 14;
+  const centerW = Math.max(200, W - pad * 2 - leftW - rightW - 28);
+
+  // LEFT PANEL: Renderer Threads + FIFO Store Buffers
+  roundRect(ctx, pad, mainY, leftW, mainH, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText('CPU 核心与 TSO Store Buffer', pad + 10, mainY + 18);
+
+  const thCount = sim.threads.length;
+  const cardH = Math.min(64, (mainH - 36) / Math.max(1, thCount) - 6);
+  sim.threads.forEach((th, idx) => {
+    const cy = mainY + 28 + idx * (cardH + 6);
+    const col = ownerColor({ role: 'renderer', id: th.id });
+    roundRect(ctx, pad + 8, cy, leftW - 16, cardH, 7);
+    ctx.fillStyle = 'rgba(20, 30, 56, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = th.state === 'pause' ? '#fb7185' : col + '66';
+    ctx.stroke();
+
+    ctx.fillStyle = col;
+    ctx.font = '800 11px monospace';
+    ctx.fillText(`${th.label} (next j=${th.nextJ})`, pad + 15, cy + 16);
+
+    ctx.fillStyle = th.state === 'pause' ? '#fda4af' : '#93aac9';
+    ctx.font = '700 9.5px monospace';
+    ctx.fillText(th.state === 'pause' ? 'PAUSE spin' : th.state.toUpperCase(), pad + leftW - 86, cy + 16);
+
+    // FIFO store buffer pills
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 9.5px monospace';
+    ctx.fillText('FIFO:', pad + 15, cy + 34);
+    if (th.storeBuf.length === 0) {
+      ctx.fillStyle = '#475569';
+      ctx.fillText('[empty]', pad + 50, cy + 34);
+    } else {
+      let px = pad + 48;
+      th.storeBuf.slice(0, 3).forEach((entry) => {
+        const tag = entry.kind === 'slot' ? `data#${entry.slotIdx}` : `seq=${entry.batchJ + 1}`;
+        const bw = ctx.measureText(tag).width + 8;
+        if (px + bw < pad + leftW - 14) {
+          roundRect(ctx, px, cy + 23, bw, 15, 4);
+          ctx.fillStyle = entry.kind === 'slot' ? 'rgba(56,189,248,0.22)' : 'rgba(251,191,36,0.25)';
+          ctx.fill();
+          ctx.fillStyle = entry.kind === 'slot' ? '#7dd3fc' : '#fde68a';
+          ctx.fillText(tag, px + 4, cy + 34);
+          px += bw + 4;
+        }
+      });
+    }
+    ctx.fillStyle = '#748cab';
+    ctx.font = '600 9px -apple-system, sans-serif';
+    ctx.fillText(
+      state.simFaultMode === 'bug_weak_tso' ? '⚠ seq 可越过 data 先出队' : 'TSO FIFO 保序 (无需 fence)',
+      pad + 15,
+      cy + cardH - 7
+    );
+  });
+
+  // CENTER PANEL: Circular Ring Buffer (R slots)
+  roundRect(ctx, centerX, mainY, centerW, mainH, 10);
+  ctx.fillStyle = 'rgba(10, 16, 32, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.stroke();
+
+  const cx = centerX + centerW / 2;
+  const cy = mainY + mainH / 2 + 4;
+  const outerR = Math.max(66, Math.min(centerW, mainH) * 0.38);
+  const innerR = outerR * 0.66;
+  const R = sim.slots.length;
+  const stepAng = (Math.PI * 2) / R;
+
+  for (let i = 0; i < R; i++) {
+    const sl = sim.slots[i];
+    const a0 = -Math.PI / 2 + i * stepAng + 0.015;
+    const a1 = -Math.PI / 2 + (i + 1) * stepAng - 0.015;
+    const isCorrupt = sim.corruption && sim.corruption.slotIdx === i;
+
+    let fill = 'rgba(30, 41, 59, 0.72)';
+    if (isCorrupt) fill = 'rgba(244, 63, 94, 0.88)';
+    else if (sl.inPipe && sl.storePending) fill = 'rgba(251, 113, 133, 0.72)';
+    else if (sl.inPipe) fill = 'rgba(251, 146, 60, 0.56)';
+    else if (sl.seq > 0) fill = 'rgba(52, 211, 153, 0.34)';
+    else if (sl.storePending) fill = 'rgba(56, 189, 248, 0.32)';
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, a0, a1);
+    ctx.arc(cx, cy, innerR, a1, a0, true);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = isCorrupt ? '#fff' : 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = isCorrupt ? 2 : 1;
+    ctx.stroke();
+
+    // Outer owner rim (G | R)
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR + 5, a0, a1);
+    ctx.strokeStyle = ownerColor(sl.owner);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Slot index label if R <= 36
+    if (R <= 36) {
+      const midA = (a0 + a1) / 2;
+      const lr = (outerR + innerR) / 2;
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i), cx + Math.cos(midA) * lr, cy + Math.sin(midA) * lr);
+    }
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  // uJ & uREL needles
+  const drawNeedle = (jVal, color, label, rad, txtRad) => {
+    const idx = ((jVal % R) + R) % R;
+    const ang = -Math.PI / 2 + (idx + 0.5) * stepAng;
+    const x1 = cx + Math.cos(ang) * (innerR - 3);
+    const y1 = cy + Math.sin(ang) * (innerR - 3);
+    const x2 = cx + Math.cos(ang) * rad;
+    const y2 = cy + Math.sin(ang) * rad;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = color;
+    ctx.font = '800 9.5px monospace';
+    ctx.fillText(label, cx + Math.cos(ang) * txtRad, cy + Math.sin(ang) * txtRad);
+    ctx.textAlign = 'left';
+  };
+  drawNeedle(sim.uJ, '#fbbf24', `uJ=${sim.uJ}`, outerR + 12, outerR + 22);
+  drawNeedle(sim.uREL, '#34d399', `rel=${sim.uREL}`, innerR - 14, innerR - 25);
+
+  // Ring center summary
+  ctx.textAlign = 'center';
+  ctx.fillStyle = sim.corruption ? '#fda4af' : '#e2e8f0';
+  ctx.font = '800 13px monospace';
+  ctx.fillText(sim.corruption ? 'CORRUPTED!' : `R = ${R} slots`, cx, cy - 8);
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '600 10px monospace';
+  ctx.fillText(`G=${sim.cfg.g} · 3|R & G|R`, cx, cy + 9);
+  ctx.fillText(`in-pipe: ${sim.pipeQueue.length}`, cx, cy + 24);
+  ctx.textAlign = 'left';
+
+  // Legend top of center panel
+  const leg = [
+    ['#38bdf8', 'TSO缓存'],
+    ['#34d399', '已发布seq'],
+    ['#fb923c', '管道零拷贝引用'],
+    ['#fb7185', '冲突/破坏'],
+  ];
+  let lx = centerX + 12;
+  leg.forEach(([c, t]) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(lx, mainY + 10, 9, 9);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 10px -apple-system, sans-serif';
+    ctx.fillText(t, lx + 13, mainY + 18);
+    lx += ctx.measureText(t).width + 24;
+  });
+
+  // RIGHT PANEL: Kernel Pipe & 64-bit uA Wrap Monitor
+  const rx = centerX + centerW + 14;
+  roundRect(ctx, rx, mainY, rightW, mainH, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#fb923c';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText('Linux 管道 C & 64 位回绕监控', rx + 10, mainY + 18);
+
+  const pct = Math.min(1, sim.pipeUsed / sim.cfg.capBytes);
+  roundRect(ctx, rx + 10, mainY + 28, rightW - 20, 18, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fill();
+  roundRect(ctx, rx + 10, mainY + 28, Math.max(4, (rightW - 20) * pct), 18, 5);
+  ctx.fillStyle = pct > 0.85 ? '#fb7185' : '#fb923c';
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 10px monospace';
+  ctx.fillText(`${sim.pipeUsed} / ${sim.cfg.capBytes} B (${Math.round(pct * 100)}%)`, rx + 16, mainY + 41);
+
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '700 10px monospace';
+  ctx.fillText(`uA = ${fmtHex64(sim.uA)}`, rx + 10, mainY + 66);
+  ctx.fillText(`wraps: ${sim.wrappedCount}   rel: ${sim.uREL}`, rx + 10, mainY + 81);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 10px -apple-system, sans-serif';
+  ctx.fillText('在途零拷贝页引用 (Pipe Queue):', rx + 10, mainY + 102);
+
+  let qy = mainY + 112;
+  if (sim.pipeQueue.length === 0) {
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 10px monospace';
+    ctx.fillText('(empty pipe)', rx + 12, qy + 12);
+  } else {
+    sim.pipeQueue.slice(0, 6).forEach((item) => {
+      if (qy + 26 > mainY + mainH - 12) return;
+      const ramMatch = sim.slots[item.slotIdx].ramBatchJ === item.j;
+      roundRect(ctx, rx + 10, qy, rightW - 20, 23, 5);
+      ctx.fillStyle = ramMatch ? 'rgba(251, 146, 60, 0.16)' : 'rgba(244, 63, 94, 0.35)';
+      ctx.fill();
+      ctx.strokeStyle = ramMatch ? 'rgba(251, 146, 60, 0.4)' : '#fb7185';
+      ctx.stroke();
+      ctx.fillStyle = ramMatch ? '#fed7aa' : '#fecdd3';
+      ctx.font = '700 9.5px monospace';
+      ctx.fillText(
+        `j=${item.j} -> slot#${item.slotIdx} (${ramMatch ? 'OK' : 'CLOBBERED!'})`,
+        rx + 16,
+        qy + 15
+      );
+      qy += 27;
+    });
+  }
+
+  // BOTTOM BANNER inside canvas
+  const banY = mainY + mainH + 10;
+  roundRect(ctx, pad, banY, W - pad * 2, 36, 8);
+  ctx.fillStyle = sim.corruption ? 'rgba(127, 29, 29, 0.55)' : 'rgba(15, 23, 42, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = sim.corruption ? '#fb7185' : 'rgba(52, 211, 153, 0.3)';
+  ctx.stroke();
+  ctx.fillStyle = sim.corruption ? '#fecdd3' : '#a7f3d0';
+  ctx.font = '700 11px monospace';
+  const msg = sim.corruption ? `🚨 ${sim.corruption.reason}` : `▶ ${sim.lastEvent}`;
+  ctx.fillText(msg.slice(0, 115), pad + 12, banY + 22);
+}
+
+// ---------------------------------------------------------------------------
+// M2 Renderer: Stamp & 15-Line Residue Wheel
+// ---------------------------------------------------------------------------
+function drawM2(W, H) {
+  const pad = 16;
+  const topY = 56;
+  const prevpNum = /^\d+$/.test(state.stampPrevp) ? BigInt(state.stampPrevp) : 100n;
+  const pNum = /^\d+$/.test(state.stampP) ? BigInt(state.stampP) : 103n;
+  const plan = analyzeStampPlan(pNum, prevpNum, state.stampS);
+
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '700 11px -apple-system, sans-serif';
+  ctx.fillText(
+    `Mod-15 固定模板与 1-Store / 2-Store 盖章检验  |  p=${pNum} (m=${plan.m}, w=${plan.w}, rho=${plan.rho})`,
+    pad,
+    topY + 12
+  );
+
+  const row1Y = topY + 24;
+  const colW = (W - pad * 3) / 2;
+  const row1H = Math.min(265, (H - row1Y - 24) * 0.52);
+
+  // Left: 15-line residue cycle
+  roundRect(ctx, pad, row1Y, colW, row1H, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText(`15 行周期偏移表 off[0..7] · F15 = ${plan.f15} B`, pad + 10, row1Y + 18);
+
+  const cellH = (row1H - 32) / 15;
+  plan.lines15.forEach((ln, idx) => {
+    const ly = row1Y + 26 + idx * cellH;
+    const isNum = ln.cls === 3;
+    roundRect(ctx, pad + 10, ly, colW - 20, Math.max(10, cellH - 2), 3);
+    ctx.fillStyle = isNum ? 'rgba(56, 189, 248, 0.14)' : ln.cls === 0 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(167, 139, 250, 0.14)';
+    ctx.fill();
+
+    ctx.fillStyle = '#93aac9';
+    ctx.font = '700 9.5px monospace';
+    ctx.fillText(`i=${String(idx).padStart(2)} r=${String(ln.r).padStart(2)}`, pad + 16, ly + cellH * 0.72);
+
+    ctx.fillStyle = isNum ? '#7dd3fc' : ln.cls === 0 ? '#fde68a' : '#ddd6fe';
+    ctx.fillText(
+      isNum ? `NUM(${'p'.repeat(plan.m)}${'s'.repeat(plan.s)}) @ +${ln.offset} (${ln.len}B)` : `${ln.text} @ +${ln.offset} (${ln.len}B)`,
+      pad + 102,
+      ly + cellH * 0.72
+    );
+  });
+
+  // Right: Pass 1 / Pass 2 Stamping Visualizer
+  const rx = pad * 2 + colW;
+  roundRect(ctx, rx, row1Y, colW, row1H, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = plan.canStamp ? 'rgba(52, 211, 153, 0.35)' : 'rgba(251, 146, 60, 0.4)';
+  ctx.stroke();
+
+  ctx.fillStyle = plan.canStamp ? '#34d399' : '#fb923c';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText(`盖章方案: ${plan.mode.toUpperCase()} (sz=${plan.sz}B)`, rx + 10, row1Y + 18);
+
+  const pStr = pNum.toString();
+  const boxW = Math.min(28, (colW - 40) / Math.max(1, plan.w));
+  const startBX = rx + 14;
+  const by = row1Y + 54;
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 10px monospace';
+  ctx.fillText(`单行数字模版 (${plan.w}B = 前缀 m=${plan.m} + 后缀 S=${plan.s}):`, rx + 12, row1Y + 42);
+
+  for (let i = 0; i < plan.w; i++) {
+    const ch = i < plan.m ? pStr[i] : '0';
+    const inP1 = plan.pass1 && i >= plan.pass1.shift && i < plan.pass1.shift + plan.pass1.sz;
+    const inP2 = plan.pass2 && i >= plan.pass2.shift && i < plan.pass2.shift + plan.pass2.sz;
+    roundRect(ctx, startBX + i * (boxW + 2), by, boxW, 28, 4);
+    if (!plan.canStamp) ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+    else if (inP2 && inP1) ctx.fillStyle = 'rgba(52, 211, 153, 0.36)';
+    else if (inP1) ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+    else if (inP2) ctx.fillStyle = 'rgba(52, 211, 153, 0.36)';
+    else ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fill();
+    ctx.strokeStyle = inP2 ? '#34d399' : inP1 ? '#38bdf8' : 'rgba(255,255,255,0.14)';
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(ch, startBX + i * (boxW + 2) + boxW / 2, by + 18);
+  }
+  ctx.textAlign = 'left';
+
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '600 10.5px monospace';
+  const ratio = (plan.totalStoresFull / Math.max(1, plan.totalStores)).toFixed(2);
+  ctx.fillText(`prevp = ${prevpNum} (rho=${RHO_TAB[Number(prevpNum % 3n)]})`, rx + 12, row1Y + 112);
+  ctx.fillText(`p     = ${pNum} (rho=${plan.rho})`, rx + 12, row1Y + 129);
+  ctx.fillText(`p / 10^${plan.sz}     = ${pNum / 10n ** BigInt(plan.sz)}`, rx + 12, row1Y + 150);
+  ctx.fillText(`prevp / 10^${plan.sz} = ${prevpNum / 10n ** BigInt(plan.sz)}`, rx + 12, row1Y + 167);
+  ctx.fillStyle = plan.canStamp ? '#a7f3d0' : '#fed7aa';
+  ctx.fillText(
+    plan.mode === 'stamp-1pass'
+      ? `✅ 高位相等！跳过 Pass 1，仅 Pass 2 写 [${plan.pass2.shift}..${plan.m})="${plan.pass2.bytes}"`
+      : plan.mode === 'stamp-2pass'
+      ? `🧱 高位变化！Pass 1 写 "${plan.pass1.bytes}" + Pass 2 写 "${plan.pass2.bytes}"`
+      : `🔄 模板不匹配 (w 或 rho 变化)，回退 write_lines 全批渲染`,
+    rx + 12,
+    row1Y + 195
+  );
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText(`写入次数: ${plan.totalStores.toLocaleString()} 次 vs 全写 ${plan.totalStoresFull.toLocaleString()} 次 (${ratio}× 节省)`, rx + 12, row1Y + 218);
+
+  // Bottom: Live verified byte preview (S=3 fast real execution, S>3 show slice)
+  const row2Y = row1Y + row1H + 12;
+  const row2H = H - row2Y - 12;
+  roundRect(ctx, pad, row2Y, W - pad * 2, row2H, 10);
+  ctx.fillStyle = 'rgba(7, 11, 22, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.stroke();
+
+  let previewLines = [];
+  let matchOk = true;
+  if (plan.s <= 3) {
+    const prevBuf = fullRenderBatchBytes(prevpNum, 3);
+    const stamped = stampBatchBuffer(prevBuf, pNum, prevpNum, 3);
+    const truth = fullRenderBatchBytes(pNum, 3);
+    matchOk = stamped.buf.length === truth.length && stamped.buf.every((b, idx) => b === truth[idx]);
+    previewLines = decoder.decode(stamped.buf.slice(0, 500)).split('\n').slice(0, 12);
+  } else {
+    const startNum = pNum * BigInt(10 ** plan.s);
+    for (let i = 0; i < 12; i++) {
+      const n = startNum + BigInt(i);
+      const r = Number(n % 15n);
+      const c = CLS_TAB[r];
+      previewLines.push(c === 0 ? 'FizzBuzz' : c === 1 ? 'Fizz' : c === 2 ? 'Buzz' : n.toString());
+    }
+  }
+
+  ctx.fillStyle = matchOk ? '#34d399' : '#fb7185';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText(
+    plan.s <= 3
+      ? `真实内存字节对比 (stampBatchBuffer === fullRenderBatchBytes): ${matchOk ? '✅ 100% 字节全等' : '❌ 失败'}`
+      : `真实输出首 12 行预览 (p=${pNum}, B=10^${plan.s} 行):`,
+    pad + 12,
+    row2Y + 20
+  );
+
+  const lineGap = Math.max(14, (row2H - 34) / 6);
+  previewLines.forEach((txt, idx) => {
+    const colIdx = idx < 6 ? 0 : 1;
+    const rowIdx = idx % 6;
+    const tx = pad + 16 + colIdx * ((W - pad * 2) / 2);
+    const ty = row2Y + 42 + rowIdx * lineGap;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 10px monospace';
+    ctx.fillText(`[${String(idx).padStart(2)}]`, tx, ty);
+    const isKeyword = txt.startsWith('Fizz') || txt.startsWith('Buzz');
+    ctx.fillStyle = isKeyword ? '#a78bfa' : '#7dd3fc';
+    ctx.font = '700 11px monospace';
+    ctx.fillText(txt, tx + 38, ty);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// M3 Renderer: 9950X / 5950X / AX102 Benchmarks + NP_* Ring Calculator
+// ---------------------------------------------------------------------------
+function drawM3(W, H) {
+  const pad = 16;
+  const topY = 56;
+  const chartH = Math.min(350, (H - topY - 24) * 0.62);
+  const cfgY = topY + chartH + 22;
+  const cfgH = H - cfgY - 12;
+
+  // Chart panel
+  roundRect(ctx, pad, topY + 12, W - pad * 2, chartH, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  ctx.stroke();
+
+  const px0 = pad + 56;
+  const py0 = topY + 48;
+  const pw = W - pad * 2 - 84;
+  const ph = chartH - 72;
+
+  if (state.benchKey === 'ax102') {
+    const rows = AX102_COMPARE.filter((r) => r.reader === state.axReader);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '800 11.5px -apple-system, sans-serif';
+    ctx.fillText(`Hetzner AX102 (Zen 4) · compare-npf5.summary (${state.axReader}, median [min–max] GB/s)`, pad + 14, topY + 30);
+
+    const maxY = 200;
+    for (let g = 0; g <= 200; g += 50) {
+      const yy = py0 + ph - (g / maxY) * ph;
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px0 + pw, yy); ctx.stroke();
+      ctx.fillStyle = '#93aac9'; ctx.font = '600 10px monospace';
+      ctx.fillText(`${g}`, px0 - 34, yy + 3);
+    }
+
+    const barGrpW = pw / rows.length;
+    rows.forEach((r, idx) => {
+      const gx = px0 + idx * barGrpW + barGrpW * 0.16;
+      const bw = barGrpW * 0.3;
+      const hO = (r.ours / maxY) * ph;
+      const hD = (r.david / maxY) * ph;
+      // Ours bar
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(gx, py0 + ph - hO, bw, hO);
+      // David bar
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(gx + bw + 4, py0 + ph - hD, bw, hD);
+      // Labels
+      ctx.fillStyle = '#7dd3fc'; ctx.font = '700 9.5px monospace';
+      ctx.fillText(r.ours.toFixed(0), gx, py0 + ph - hO - 5);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillText(r.david.toFixed(0), gx + bw + 4, py0 + ph - hD - 5);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(`k=${r.k}`, gx + 4, py0 + ph + 14);
+      ctx.fillStyle = r.pass ? '#34d399' : '#fbbf24';
+      ctx.fillText(r.pass ? 'PASS' : 'OVLP', gx + 4, py0 + ph + 26);
+    });
+  } else {
+    const ds = RYZEN_SERIES[state.benchKey];
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '800 11.5px -apple-system, sans-serif';
+    ctx.fillText(`${ds.title}  |  LLM buzzsaw Peak ${ds.peakOurs} GB/s vs Human ${ds.peakDavid} GB/s`, pad + 14, topY + 30);
+
+    const maxY = 360;
+    for (let g = 0; g <= 350; g += 50) {
+      const yy = py0 + ph - (g / maxY) * ph;
+      ctx.strokeStyle = g === 300 ? 'rgba(52,211,153,0.22)' : 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px0 + pw, yy); ctx.stroke();
+      ctx.fillStyle = '#93aac9'; ctx.font = '600 10px monospace';
+      ctx.fillText(`${g}`, px0 - 34, yy + 3);
+    }
+
+    const pts = ds.points;
+    const xAt = (i) => px0 + (i / (pts.length - 1)) * pw;
+    const yAt = (v) => py0 + ph - (v / maxY) * ph;
+
+    // CCD boundary line at k=8
+    const ccdX = xAt(7);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(ccdX, py0); ctx.lineTo(ccdX, py0 + ph); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#fbbf24'; ctx.font = '700 9.5px monospace';
+    ctx.fillText('k=8 跨 CCD', ccdX + 5, py0 + 12);
+
+    // Draw lines
+    const drawCurve = (key, color) => {
+      ctx.beginPath();
+      pts.forEach((pt, i) => {
+        const x = xAt(i), y = yAt(pt[key]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke();
+      pts.forEach((pt, i) => {
+        const x = xAt(i), y = yAt(pt[key]);
+        ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = color; ctx.fill();
+      });
+    };
+    drawCurve('david', '#fb7185');
+    drawCurve('ours', '#38bdf8');
+
+    pts.forEach((pt, i) => {
+      ctx.fillStyle = '#93aac9'; ctx.font = '600 10px monospace';
+      ctx.fillText(String(pt.k), xAt(i) - 4, py0 + ph + 15);
+    });
+    ctx.fillStyle = '#38bdf8'; ctx.font = '800 10.5px sans-serif';
+    ctx.fillText('● LLM buzzsaw', px0 + pw - 185, py0 + 14);
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText('● Human (David)', px0 + pw - 92, py0 + 14);
+  }
+
+  // Bottom Config Calculator Visual
+  const cfg = computeNpConfig({
+    k: state.cfgK,
+    n: 100000000000n,
+    overrides: { s: state.cfgS, pipe: PIPE_PRESETS[state.cfgPipeIdx] },
+  });
+  roundRect(ctx, pad, cfgY, W - pad * 2, cfgH, 10);
+  ctx.fillStyle = 'rgba(13, 20, 38, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = cfg.ringFits ? 'rgba(52, 211, 153, 0.3)' : 'rgba(251, 113, 133, 0.55)';
+  ctx.stroke();
+
+  ctx.fillStyle = cfg.ringFits ? '#34d399' : '#fb7185';
+  ctx.font = '800 11px -apple-system, sans-serif';
+  ctx.fillText(
+    cfg.ringFits
+      ? `NP_* 环形约束检查 PASS (exit 0)  |  R=${cfg.r} <= MAXR=4096`
+      : `🚨 RingFits 失败 (exit 4): ${cfg.error}`,
+    pad + 12,
+    cfgY + 20
+  );
+
+  // Gauge bar for R / 4096
+  const gx = pad + 14, gy = cfgY + 34, gw = W - pad * 2 - 28;
+  roundRect(ctx, gx, gy, gw, 16, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fill();
+  roundRect(ctx, gx, gy, Math.min(gw, Math.max(6, (cfg.r / 4096) * gw)), 16, 5);
+  ctx.fillStyle = cfg.ringFits ? '#38bdf8' : '#fb7185';
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = '700 10px monospace';
+  ctx.fillText(`R = ${cfg.r} / 4096 slots  |  SLOT = ${fmtBytes(cfg.slotBytes)}  |  Ring = ${fmtBytes(cfg.ringBytes)}`, gx + 8, gy + 12);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 10.5px monospace';
+  ctx.fillText(
+    `k=${cfg.k} (pub=CPU${cfg.pub}, renderers=${cfg.nrend})  Q=${cfg.q}  PQ=${cfg.pq}  G=${cfg.g}  IOV=${cfg.iov}  BURST=${cfg.burst}  minb=${fmtBytes(cfg.minb)}`,
+    gx,
+    cfgY + 72
+  );
+
+  // Default regime table & NP_* environment overrides grid inside remaining space
+  const rowBoxes = [
+    ['k ≤ 2 ("small")', 'S=4 · pipe 1 MiB · Q=2 PQ=1 · IOV=16 · BURST=0'],
+    ['k = 3 ("mid")', 'S=4 · pipe 2 MiB · Q=2 PQ=1 · IOV=16 · BURST=200'],
+    ['k ≥ 4 ("burst")', 'S=5 · pipe 16 MiB · Q=1 PQ=0 · IOV=8 · BURST=5800 / 2000'],
+  ];
+  const rbW = (gw - 16) / 3;
+  const rbY = cfgY + 90;
+  const rbH = cfgH - 102;
+  if (rbH >= 48) {
+    rowBoxes.forEach(([title, desc], idx) => {
+      const bx = gx + idx * (rbW + 8);
+      const isCur =
+        (idx === 0 && cfg.k <= 2) ||
+        (idx === 1 && cfg.k === 3) ||
+        (idx === 2 && cfg.k >= 4);
+      roundRect(ctx, bx, rbY, rbW, rbH, 7);
+      ctx.fillStyle = isCur ? 'rgba(56, 189, 248, 0.14)' : 'rgba(255, 255, 255, 0.03)';
+      ctx.fill();
+      ctx.strokeStyle = isCur ? '#38bdf8' : 'rgba(255,255,255,0.1)';
+      ctx.stroke();
+      ctx.fillStyle = isCur ? '#38bdf8' : '#fbbf24';
+      ctx.font = '800 10.5px monospace';
+      ctx.fillText(title, bx + 9, rbY + 18);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '500 9.5px monospace';
+      const parts = desc.split(' · ');
+      parts.forEach((pt, pi) => {
+        if (rbY + 34 + pi * 14 < rbY + rbH - 4) {
+          ctx.fillText(pt, bx + 9, rbY + 34 + pi * 14);
+        }
+      });
+    });
+  }
+}
+
+function wrapLinesByWidth(text, maxW) {
+  const out = [];
+  let cur = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const test = cur + ch;
+    if (ctx.measureText(test).width > maxW && cur.length > 0) {
+      // avoid splitting ASCII word cleanly when possible
+      const lastSpace = cur.lastIndexOf(' ');
+      if (lastSpace > cur.length * 0.55 && /[A-Za-z0-9]/.test(ch)) {
+        out.push(cur.slice(0, lastSpace));
+        cur = cur.slice(lastSpace + 1) + ch;
+      } else {
+        out.push(cur);
+        cur = ch === ' ' ? '' : ch;
+      }
+    } else {
+      cur = test;
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// M4 Renderer: Lean 4 Proof DAG + Disassembly
+// ---------------------------------------------------------------------------
+function drawM4(W, H) {
+  const pad = 16;
+  const topY = 56;
+
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '700 11px -apple-system, sans-serif';
+  ctx.fillText('Lean 4 全程形式验证链: NpShipping_Statement KrakenISA NpElf.bytes (1,794 jobs · 13,399 decls · 仅 3 条标准公理)', pad, topY + 12);
+
+  const dagY = topY + 26;
+  const cardW = (W - pad * 5) / 4;
+  const cardH = 148;
+
+  LEAN_PROOF_LAYERS.forEach((layer, idx) => {
+    const cx = pad + idx * (cardW + pad);
+    const active = layer.id === state.layerId;
+    roundRect(ctx, cx, dagY, cardW, cardH, 9);
+    ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.16)' : 'rgba(13, 20, 38, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = active ? '#38bdf8' : 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = active ? 2 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#34d399';
+    ctx.font = '800 9.5px monospace';
+    ctx.fillText(layer.status, cx + 10, dagY + 18);
+
+    ctx.fillStyle = '#edf4ff';
+    ctx.font = '800 11px -apple-system, sans-serif';
+    ctx.fillText(layer.title, cx + 10, dagY + 36);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '600 9px monospace';
+    ctx.fillText(layer.file, cx + 10, dagY + 52);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '500 10px -apple-system, sans-serif';
+    const lines = wrapLinesByWidth(layer.summary, cardW - 20);
+    lines.slice(0, 4).forEach((seg, ln) => {
+      ctx.fillText(seg, cx + 10, dagY + 72 + ln * 16);
+    });
+
+    if (idx < 3) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 14px monospace';
+      ctx.fillText('→', cx + cardW + 3, dagY + cardH / 2 + 4);
+    }
+  });
+
+  // Bottom details box: Selected Layer Details + 3-col Proven Facts + Withdrawn ELF Postmortem
+  const detY = dagY + cardH + 14;
+  const detH = H - detY - 14;
+  const layer = LEAN_PROOF_LAYERS.find((x) => x.id === state.layerId) || LEAN_PROOF_LAYERS[0];
+
+  roundRect(ctx, pad, detY, W - pad * 2, detH, 10);
+  ctx.fillStyle = 'rgba(9, 14, 28, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.stroke();
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '800 12px -apple-system, sans-serif';
+  ctx.fillText(`🔍 ${layer.title} (${layer.file})`, pad + 14, detY + 24);
+
+  layer.details.forEach((d, i) => {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 11px -apple-system, sans-serif';
+    ctx.fillText(`• ${d}`, pad + 16, detY + 48 + i * 22);
+  });
+
+  // 3-column summary tiles in middle
+  const midY = detY + 120;
+  const midH = detH - 196;
+  if (midH >= 64) {
+    const cols = [
+      ['ExecLoads (Loader.lean)', '处理 Linux 5.18+ 空 argv 重写、128 KiB 栈与 envtab 范围校验 (越界→exit 2)'],
+      ['ExecSafety (Spec + TSO)', '任意调度与 store-buffer 延迟下，输出恒为 specPrefix n 的真前缀'],
+      ['ExecCompletion (Fair)', '任意公平调度终以 exit 0 完成 n 行，或管道过小在零输出前 exit 4'],
+    ];
+    const cw = (W - pad * 2 - 44) / 3;
+    cols.forEach(([t, s], i) => {
+      const bx = pad + 14 + i * (cw + 8);
+      roundRect(ctx, bx, midY, cw, midH, 7);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.stroke();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '800 10.5px monospace';
+      ctx.fillText(t, bx + 10, midY + 18);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 10px -apple-system, sans-serif';
+      wrapLinesByWidth(s, cw - 20).slice(0, 3).forEach((ln, li) => {
+        ctx.fillText(ln, bx + 10, midY + 36 + li * 15);
+      });
+    });
+  }
+
+  // Shipped ELF badge box at bottom
+  const bY = detY + detH - 64;
+  if (bY > detY + 115) {
+    roundRect(ctx, pad + 14, bY, W - pad * 2 - 28, 50, 7);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.1)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+    ctx.stroke();
+    ctx.fillStyle = '#34d399';
+    ctx.font = '800 10.5px monospace';
+    ctx.fillText('FROZEN ELF: experiments/np-asm/np-f5526fd2 (sha256 f5526fd2b0f8f68f...) · 851/851 GNU as 2.46 字节全等往返', pad + 24, bY + 20);
+    ctx.fillStyle = '#fda4af';
+    ctx.font = '700 10px monospace';
+    ctx.fillText('WITHDRAWN BY PROOF: 5d1decfb (ends + C <= A 跨 2^64 溢出) · 1f9a0b34 (k=3 速度回退)', pad + 24, bY + 39);
+  }
+}
+
+function updateBottomAndSidebar() {
+  const bLbls = [0, 1, 2, 3].map((i) => document.getElementById(`bLbl${i}`));
+  const bVals = [0, 1, 2, 3].map((i) => document.getElementById(`bVal${i}`));
+
+  if (state.mode === 'm1') {
+    const sim = state.sim;
+    bLbls[0].textContent = 'RING / CYCLE';
+    bVals[0].textContent = `R=${sim.cfg.r} · G=${sim.cfg.g}`;
+    bLbls[1].textContent = 'uA (64-BIT WRAP)';
+    bVals[1].textContent = fmtHex64(sim.uA);
+    bLbls[2].textContent = 'PIPE & RELEASED';
+    bVals[2].textContent = `${sim.pipeQueue.length} blks · rel=${sim.uREL}`;
+    bLbls[3].textContent = 'SPEC SAFETY';
+    bVals[3].textContent = sim.corruption ? `❌ FAIL @ j=${sim.corruption.batchJ}` : `✅ PREFIX SAFE (${sim.readerBytes} B)`;
+    bVals[3].style.color = sim.corruption ? '#fb7185' : '#34d399';
+
+    document.getElementById('m1TickTag').textContent = `t=${sim.tick}`;
+    document.getElementById('m1WrapCnt').textContent = `${sim.wrappedCount} 次`;
+    document.getElementById('m1DivInv').textContent = `R=${sim.cfg.r} (3|R & G|R)`;
+    document.getElementById('m1FormulaVal').textContent =
+      state.simFaultMode === 'bug_5d1decfb' ? '(ends + C) mod 2^64 <= A' : '(A - ends) mod 2^64 >= C';
+    const dbox = document.getElementById('m1DiagBox');
+    if (sim.corruption) {
+      dbox.className = 'note-box warn';
+      dbox.textContent = sim.corruption.reason;
+    } else {
+      dbox.className = 'note-box ok';
+      dbox.textContent = sim.lastEvent;
+    }
+  } else if (state.mode === 'm2') {
+    const prevpNum = /^\d+$/.test(state.stampPrevp) ? BigInt(state.stampPrevp) : 100n;
+    const pNum = /^\d+$/.test(state.stampP) ? BigInt(state.stampP) : 103n;
+    const plan = analyzeStampPlan(pNum, prevpNum, state.stampS);
+    bLbls[0].textContent = 'STAMP MODE';
+    bVals[0].textContent = plan.mode.toUpperCase();
+    bLbls[1].textContent = 'RHO / WIDTH';
+    bVals[1].textContent = `rho=${plan.rho} · w=${plan.w}`;
+    bLbls[2].textContent = 'STORE SIZE';
+    bVals[2].textContent = `sz=${plan.sz} B (${plan.passes} pass)`;
+    bLbls[3].textContent = 'WRITES SAVED';
+    bVals[3].textContent = `${plan.totalStores} vs ${plan.totalStoresFull}`;
+    bVals[3].style.color = '#34d399';
+
+    document.getElementById('m2ModeBadge').textContent = plan.mode;
+    document.getElementById('m2RhoVal').textContent = `rho=${plan.rho} (p%3=${Number(pNum % 3n)})`;
+    document.getElementById('m2F15Val').textContent = `${plan.f15} B (${plan.batchBytes.toLocaleString()} B/batch)`;
+    document.getElementById('m2SzVal').textContent = `${plan.sz} B (${plan.passes} 趟)`;
+    document.getElementById('m2StoresVal').textContent = `${plan.totalStores} / ${plan.totalStoresFull}`;
+  } else if (state.mode === 'm3') {
+    const cfg = computeNpConfig({
+      k: state.cfgK,
+      n: 100000000000n,
+      overrides: { s: state.cfgS, pipe: PIPE_PRESETS[state.cfgPipeIdx] },
+    });
+    bLbls[0].textContent = 'PEAK THROUGHPUT';
+    bVals[0].textContent = state.benchKey === 'ax102' ? '181.3 GB/s (AX102)' : `${RYZEN_SERIES[state.benchKey].peakOurs} GB/s`;
+    bLbls[1].textContent = 'RING SLOTS R';
+    bVals[1].textContent = `${cfg.r} (max 4096)`;
+    bLbls[2].textContent = 'RING MEMORY';
+    bVals[2].textContent = fmtBytes(cfg.ringBytes);
+    bLbls[3].textContent = 'CONFIG EXIT';
+    bVals[3].textContent = cfg.exitCode === 0 ? '0 (RingFits PASS)' : `4 (Overflow)`;
+    bVals[3].style.color = cfg.exitCode === 0 ? '#34d399' : '#fb7185';
+
+    document.getElementById('m3RingVal').textContent = `G=${cfg.g} / R=${cfg.r}`;
+    document.getElementById('m3MemVal').textContent = fmtBytes(cfg.ringBytes);
+  } else {
+    const layer = LEAN_PROOF_LAYERS.find((x) => x.id === state.layerId) || LEAN_PROOF_LAYERS[0];
+    const snip = NPS_SNIPPETS.find((x) => x.id === state.snipId) || NPS_SNIPPETS[0];
+    bLbls[0].textContent = 'THEOREM';
+    bVals[0].textContent = 'npShipping CLOSED';
+    bLbls[1].textContent = 'ELF ROUNDTRIP';
+    bVals[1].textContent = '851 / 851 identical';
+    bLbls[2].textContent = 'LEAN DECLS';
+    bVals[2].textContent = '13,399 (1,794 jobs)';
+    bLbls[3].textContent = 'AXIOMS';
+    bVals[3].textContent = '3 standard only';
+    bVals[3].style.color = '#34d399';
+
+    document.getElementById('m4LayerNote').textContent = `${layer.title} (${layer.file}): ${layer.summary}`;
+    document.getElementById('m4CodePre').textContent = snip.code;
+    document.getElementById('m4SnipNote').textContent = `${snip.lines} — ${snip.explain}`;
+  }
+}
+
+function render() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const W = rect.width;
+  const H = rect.height;
+  ctx.clearRect(0, 0, W, H);
+  if (state.mode === 'm1') drawM1(W, H);
+  else if (state.mode === 'm2') drawM2(W, H);
+  else if (state.mode === 'm3') drawM3(W, H);
+  else drawM4(W, H);
+  updateBottomAndSidebar();
+}
+
+// ---------------------------------------------------------------------------
+// Wire UI Controls
+// ---------------------------------------------------------------------------
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === m);
+  });
+  document.querySelectorAll('.mode-panel').forEach((p) => {
+    p.classList.toggle('hidden', p.id !== `panel${m.toUpperCase()}`);
+  });
+  render();
+}
+document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+});
+
+// M1 handlers
+function stopSimLoop() {
+  state.simPlaying = false;
+  if (state.simTimer) clearInterval(state.simTimer);
+  state.simTimer = null;
+  document.getElementById('btnSimPlay').textContent = '▶ 运行';
+  document.getElementById('btnSimPlay').classList.remove('active');
+}
+document.getElementById('btnSimPlay').addEventListener('click', () => {
+  if (state.simPlaying) {
+    stopSimLoop();
+  } else {
+    state.simPlaying = true;
+    document.getElementById('btnSimPlay').textContent = '⏸ 暂停';
+    document.getElementById('btnSimPlay').classList.add('active');
+    state.simTimer = setInterval(() => {
+      stepRingSim(state.sim);
+      if (state.sim.corruption) stopSimLoop();
+      render();
+    }, 260);
+  }
+});
+document.getElementById('btnSimStep').addEventListener('click', () => {
+  stepRingSim(state.sim);
+  render();
+});
+document.getElementById('btnSimReset').addEventListener('click', () => {
+  stopSimLoop();
+  initSim();
+  render();
+});
+document.querySelectorAll('[data-fault]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    stopSimLoop();
+    document.querySelectorAll('[data-fault]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.fault;
+    if (f === 'safe_wrap') {
+      state.simFaultMode = 'safe';
+      state.simUa0Wrap = true;
+    } else {
+      state.simFaultMode = f;
+      state.simUa0Wrap = f === 'bug_5d1decfb';
+    }
+    initSim();
+    // Auto-step enough for faults or wrap to show immediately on click!
+    const targetSteps = f === 'bug_5d1decfb' || f === 'bug_weak_tso' ? 45 : 22;
+    for (let i = 0; i < targetSteps; i++) {
+      stepRingSim(state.sim);
+      if (state.sim.corruption) break;
+    }
+    render();
+  });
+});
+document.getElementById('rngSimK').addEventListener('input', (e) => {
+  state.simK = Number(e.target.value);
+  document.getElementById('lblSimK').textContent = `k=${state.simK}`;
+  stopSimLoop();
+  initSim();
+  render();
+});
+document.getElementById('rngSimPipe').addEventListener('input', (e) => {
+  state.simPipe = Number(e.target.value);
+  document.getElementById('lblSimPipe').textContent = `${Math.round(state.simPipe / 1024)} KB`;
+  stopSimLoop();
+  initSim();
+  render();
+});
+
+// M2 handlers
+document.querySelectorAll('#panelM2 [data-prev]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#panelM2 [data-prev]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.stampPrevp = btn.dataset.prev;
+    state.stampP = btn.dataset.p;
+    state.stampS = Number(btn.dataset.s);
+    document.getElementById('inpPrevp').value = state.stampPrevp;
+    document.getElementById('inpP').value = state.stampP;
+    document.getElementById('rngStampS').value = String(state.stampS);
+    document.getElementById('lblStampS').textContent = `S=${state.stampS} (${(10 ** state.stampS).toLocaleString()} 行)`;
+    render();
+  });
+});
+document.getElementById('inpPrevp').addEventListener('input', (e) => { state.stampPrevp = e.target.value.trim(); render(); });
+document.getElementById('inpP').addEventListener('input', (e) => { state.stampP = e.target.value.trim(); render(); });
+document.getElementById('rngStampS').addEventListener('input', (e) => {
+  state.stampS = Number(e.target.value);
+  document.getElementById('lblStampS').textContent = `S=${state.stampS} (${(10 ** state.stampS).toLocaleString()} 行)`;
+  render();
+});
+
+// M3 handlers
+document.querySelectorAll('[data-bench]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-bench]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.benchKey = btn.dataset.bench;
+    document.getElementById('axReaderBox').classList.toggle('hidden', state.benchKey !== 'ax102');
+    document.getElementById('m3BenchNote').textContent =
+      state.benchKey === 'ax102'
+        ? 'compare-npf5.summary 全 32 单元实测：k=12 splice30 中位数 181.3 GB/s vs David 156.8 GB/s。'
+        : RYZEN_SERIES[state.benchKey].note;
+    render();
+  });
+});
+document.querySelectorAll('[data-axr]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-axr]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.axReader = btn.dataset.axr;
+    render();
+  });
+});
+document.getElementById('rngCfgK').addEventListener('input', (e) => {
+  state.cfgK = Number(e.target.value);
+  document.getElementById('lblCfgK').textContent = `k=${state.cfgK}`;
+  render();
+});
+document.getElementById('rngCfgS').addEventListener('input', (e) => {
+  state.cfgS = Number(e.target.value);
+  document.getElementById('lblCfgS').textContent = `S=${state.cfgS}`;
+  render();
+});
+document.getElementById('rngCfgPipe').addEventListener('input', (e) => {
+  state.cfgPipeIdx = Number(e.target.value);
+  document.getElementById('lblCfgPipe').textContent = fmtBytes(PIPE_PRESETS[state.cfgPipeIdx]);
+  render();
+});
+document.getElementById('btnCfgDefault').addEventListener('click', () => {
+  const k = state.cfgK;
+  state.cfgS = k <= 3 ? 4 : 5;
+  state.cfgPipeIdx = k <= 2 ? 2 : k === 3 ? 3 : 4;
+  document.getElementById('rngCfgS').value = String(state.cfgS);
+  document.getElementById('lblCfgS').textContent = `S=${state.cfgS}`;
+  document.getElementById('rngCfgPipe').value = String(state.cfgPipeIdx);
+  document.getElementById('lblCfgPipe').textContent = fmtBytes(PIPE_PRESETS[state.cfgPipeIdx]);
+  render();
+});
+document.getElementById('btnCfgOverflow').addEventListener('click', () => {
+  state.cfgS = 3;
+  state.cfgPipeIdx = 7; // 1 GiB
+  document.getElementById('rngCfgS').value = '3';
+  document.getElementById('lblCfgS').textContent = 'S=3';
+  document.getElementById('rngCfgPipe').value = '7';
+  document.getElementById('lblCfgPipe').textContent = fmtBytes(PIPE_PRESETS[7]);
+  render();
+});
+
+// M4 handlers
+document.querySelectorAll('[data-layer]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-layer]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.layerId = btn.dataset.layer;
+    render();
+  });
+});
+document.querySelectorAll('[data-snip]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-snip]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.snipId = btn.dataset.snip;
+    render();
+  });
+});
+
+window.__BUZZSAW_LAB__ = {
+  getState: () => ({
+    mode: state.mode,
+    tick: state.sim.tick,
+    uJ: state.sim.uJ,
+    uREL: state.sim.uREL,
+    wrappedCount: state.sim.wrappedCount,
+    corruption: state.sim.corruption,
+  }),
+};
+
+render();
+</script>
+</body>
+</html>

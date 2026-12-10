@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 40: 📡⚡ RAD950 · 4-FSK 电离层弱信号与 (184, 78) LDPC 流式译码实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050914;
+      --panel-bg: rgba(9, 14, 28, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-blue: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #0d1730 0%, #060a16 74%, #03060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 230px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-mint);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.4px;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    button.ctrl-btn {
+      padding: 6px 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button.ctrl-btn:hover { background: rgba(56, 189, 248, 0.18); border-color: var(--accent-blue); }
+    button.ctrl-btn.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      color: #ffffff;
+    }
+    button.ctrl-btn.warn {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+    button.ctrl-btn.danger {
+      background: rgba(251, 113, 133, 0.14);
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fecdd3;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .input-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .input-wrap label {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .text-in {
+      width: 100%;
+      padding: 5px 8px;
+      background: rgba(5, 9, 20, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 6px;
+      color: var(--accent-gold);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      user-select: text;
+      outline: none;
+    }
+    .text-in:focus { border-color: var(--accent-mint); }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .slider-head span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .mono-box {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.48;
+      color: #cfe3ff;
+      background: rgba(4, 8, 18, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 7px;
+      padding: 7px 9px;
+      word-break: break-all;
+      user-select: text;
+    }
+    .note-text {
+      font-size: 10.5px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+    .note-text strong { color: #e2f1ff; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html#labs" class="pill-btn">🏠 返回猫窝</a>
+          <button class="pill-btn active" data-tab="m1">M1 电离层与时隙</button>
+          <button class="pill-btn" data-tab="m2">M2 瀑布与4-FSK听音</button>
+          <button class="pill-btn" data-tab="m3">M3 LDPC与交织剧场</button>
+          <button class="pill-btn" data-tab="m4">M4 12.6KB内存复用</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="hudChip">📡 18.104 MHz · 10,255 km</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel1">WIRE FRAME & CRC-14</div>
+        <div class="readout-val" id="rVal1">CQ NQ6N EN61</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel2">GREAT CIRCLE / LINK</div>
+        <div class="readout-val" id="rVal2">10,255 km · 3-Hop F2</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel3">LDPC(184,78) STATUS</div>
+        <div class="readout-val" id="rVal3">106/106 PASS · Iter 0</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel4">MODEM & RAM BUDGET</div>
+        <div class="readout-val" id="rVal4">12.5 baud · 12.6/13.3 KB</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">CYBER CAT DEN · LAB NO.40 MILESTONE</div>
+      <div class="brand-title">RAD950 短波电离层与 LDPC 实验室</div>
+      <div class="brand-sub">还原低成本 RT-950 Pro 掌机无需电脑，靠 4-FSK (50 Hz) + (184,78) LDPC 在 -18.3 dB 底噪下跨洋弹跳电离层通信的硬核物理与极简 RAM 黑魔法喵！</div>
+    </div>
+
+    <!-- Shared Callsign & Frame Card -->
+    <div class="card">
+      <div class="card-title">
+        <span>📻 64-bit 无线电报文编解码</span>
+        <span id="crcBadge" style="color: var(--accent-mint); font-family: var(--font-mono);">CRC14 0x28CC</span>
+      </div>
+      <div class="field-row">
+        <div class="input-wrap">
+          <label>TX 发射呼号 (28b)</label>
+          <input id="inTxCall" class="text-in" value="NQ6N" maxlength="6">
+        </div>
+        <div class="input-wrap">
+          <label>TX 梅登海德网格 (15b)</label>
+          <input id="inTxGrid" class="text-in" value="EN61" maxlength="4">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="input-wrap">
+          <label>RX 对端呼号 (28b)</label>
+          <input id="inRxCall" class="text-in" value="JA1GHI" maxlength="6">
+        </div>
+        <div class="input-wrap">
+          <label>RX 对端网格 (15b)</label>
+          <input id="inRxGrid" class="text-in" value="PM95" maxlength="4">
+        </div>
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn active" data-preset="transpacific">芝加哥↔东京</button>
+        <button class="ctrl-btn" data-preset="vec1">向量1 CQ</button>
+        <button class="ctrl-btn" data-preset="vec2">向量2 R+RX</button>
+      </div>
+      <div class="mono-box" id="wireHexBox">payload64: 0x30DDC102171B0000
+ldpc184:   0x30DDC102171B0000...</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div class="card module-panel" id="panel-m1">
+      <div class="card-title">
+        <span>🛰️ 电离层临界频率 & 10s 时隙窗</span>
+        <span id="mufBadge" style="color: var(--accent-mint); font-family: var(--font-mono);">MUF OK</span>
+      </div>
+      <div class="btn-grid-4">
+        <button class="ctrl-btn" data-band="10m">10m<br>28.078</button>
+        <button class="ctrl-btn" data-band="12m">12m<br>24.919</button>
+        <button class="ctrl-btn" data-band="15m">15m<br>21.078</button>
+        <button class="ctrl-btn active" data-band="17m">17m<br>18.104</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>电离层临界频率 foF2</span><span class="val" id="valFoF2">6.2 MHz</span></div>
+        <input type="range" id="slFoF2" min="3.0" max="11.5" step="0.1" value="6.2">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>GPS / 晶振时钟偏差 Δt (搜索窗 ±320ms)</span><span class="val" id="valSkew">0 ms</span></div>
+        <input type="range" id="slSkew" min="-600" max="600" step="20" value="0">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn" id="btnToggleEs">☁️ Es 突发云: 关</button>
+        <button class="ctrl-btn" id="btnQsoStep">⏱️ 切时隙 0/1/2</button>
+      </div>
+      <div class="note-text">
+        <strong>为什么必须同步到 ±0.32s？</strong> 每 10 秒 UTC 帧只容许 <code>start_sym ∈ [1..9]</code>。若电脑未对时或没锁 GPS，瀑布图画满信号也<strong>0 解码</strong>！
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div class="card module-panel hidden" id="panel-m2">
+      <div class="card-title">
+        <span>📻 掌机瀑布图、BFO校准与真声试听</span>
+        <span id="bfoBadge" style="color: var(--accent-mint); font-family: var(--font-mono);">8/8 CH OK</span>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>SI4732 接收晶振漂移 (BFO Offset)</span><span class="val" id="valBfo">-750 Hz</span></div>
+        <input type="range" id="slBfo" min="-900" max="300" step="25" value="-750">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>掌机 RX corr 补偿校准</span><span class="val" id="valRxCorr">+750 Hz</span></div>
+        <input type="range" id="slRxCorr" min="0" max="900" step="25" value="750">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>通道信噪比 SNR (2500Hz 参考)</span><span class="val" id="valSnrM2">-16.0 dB</span></div>
+        <input type="range" id="slSnrM2" min="-22.0" max="6.0" step="0.5" value="-16.0">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn warn" id="btnPlayAudio">🔊 试听 4-FSK + 底噪</button>
+        <button class="ctrl-btn" id="btnResetBfo">💥 模拟未校准故障</button>
+      </div>
+      <div class="note-text">
+        <strong>RT-950 Pro 常见故障：</strong> SI4732 晶振偏 -750 Hz 时，原本 1500 Hz 信号滑落到 750 Hz，而 600–1275 Hz 信道全坠入 <code>&lt;586 Hz</code> 解码禁区！点击右下按钮试听在 <code>-16 dB</code> 下人耳只能听到白噪却能照样解出呼号！
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div class="card module-panel hidden" id="panel-m3">
+      <div class="card-title">
+        <span>⚡ LDPC BP 与 Stride-37</span>
+        <span id="bpBadge" style="color: var(--accent-mint); font-family: var(--font-mono);">Iter 0</span>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>信道 SNR (2500 Hz)</span><span class="val" id="valSnrM3">-14.5 dB</span></div>
+        <input type="range" id="slSnrM3" min="-21.5" max="-5.0" step="0.5" value="-14.5">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>电离层深衰落突发黑洞 (符号数)</span><span class="val" id="valFadeLen">14 syms</span></div>
+        <input type="range" id="slFadeLen" min="0" max="34" step="2" value="14">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="btnInterleave">🔀 Stride-37: 开</button>
+        <button class="ctrl-btn" id="btnRad60">🔁 60s 5帧叠合: 关</button>
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn" id="btnBpStep">⏭️ 单步 Iter+1</button>
+        <button class="ctrl-btn active" id="btnBpPlay">▶ BP 演化</button>
+        <button class="ctrl-btn" id="btnReroll">🎲 新噪声采样</button>
+      </div>
+      <div class="note-text">
+        <strong>Girth 6 · 零四环：</strong> 每条信息位连 4 校验行，<code>p₀</code> 跨接第 0/53/105 行。开启 <strong>Stride-37</strong> 后，连续 20 符号衰落黑洞被打散，让 Min-Sum BP 几步熄灭全屏红灯！
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div class="card module-panel hidden" id="panel-m4">
+      <div class="card-title">
+        <span>💾 9.6KB 复用内存池</span>
+        <span id="ramPhaseBadge" style="color: var(--accent-gold); font-family: var(--font-mono);">t = 2.64 s</span>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>10s 时隙流式时间游标</span><span class="val" id="valSlotTime">2.64 s (Sym 32)</span></div>
+        <input type="range" id="slSlotTime" min="0" max="9.55" step="0.05" value="2.64">
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn" data-tjump="1.20">0-2.64s 捕获</button>
+        <button class="ctrl-btn" data-tjump="5.80">2.64-9.2s</button>
+        <button class="ctrl-btn" data-tjump="9.40">9.2-9.55s</button>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="btnRamPlay">▶ 时隙自动推进</button>
+        <button class="ctrl-btn" id="btnDriftBranch">📈 模拟多普勒 +11.7Hz</button>
+      </div>
+      <div class="note-text">
+        <strong>Ferrite 硬死线 13,312 B：</strong> <code>urad950</code> 总静态占用仅 <strong>12.6 KB</strong>！诀窍在于同一块 <code>work[4800×i16]</code>（9,600 B）在 <code>t=2.64 s</code> 捕获完 <code>S0+S1</code> 后原地翻页变成 Goertzel 声腔 + 8路能量表 + LDPC <code>post/c2v</code> 算术槽！
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      K_BITS, M_CHECKS, N_BITS, N_SYMBOLS, N_DATA_SYMS,
+      S0, S1, S2, SUBCHANNELS_HZ, BANDS, GRAPH,
+      encodeCallsign, encodeGrid4, greatCircleKm, gridToLatLon,
+      encodeTones, bitsToHex, decodeBpStepwise, simulateChannel,
+      dataSymPos, interleaveIdx, frameToDisplayText
+    } from "./rad950_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Global Lab State
+    const state = {
+      tab: "m1",
+      txCall: "NQ6N",
+      txGrid: "EN61",
+      rxCall: "JA1GHI",
+      rxGrid: "PM95",
+      frameMode: "CQ", // "CQ" | "RX"
+      snrReport: -12,
+      ack: true,
+
+      // M1 state
+      band: "17m",
+      foF2: 6.2,
+      skewMs: 0,
+      sporadicE: false,
+      qsoStep: 2, // 0, 1, 2
+      animTime: 0,
+
+      // M2 state
+      bfoOffsetHz: -750,
+      rxCorrHz: 750,
+      snrM2: -16.0,
+      waterfallRows: [],
+      audioPlaying: false,
+      audioStopFn: null,
+
+      // M3 state
+      snrM3: -14.5,
+      fadeLenSyms: 14,
+      useInterleaver: true,
+      rad60: false,
+      seedM3: 4001,
+      bpResult: null,
+      bpIterIdx: 0,
+      bpPlaying: false,
+      bpTimer: 0,
+      hoverBit: -1,
+      chResult: null,
+      encoded: null,
+
+      // M4 state
+      slotTime: 2.64,
+      ramPlaying: false,
+      driftHz: 0,
+    };
+
+    // Multi-station active traffic for M2 waterfall
+    const STATIONS_M2 = [
+      { subch: 0, call: "K1ABC", grid: "FN31", snr: -14.0 },
+      { subch: 2, call: "BH4CAT", grid: "PM01", snr: -17.0 },
+      { subch: 4, call: "NQ6N", grid: "EN61", snr: -16.0, isPrimary: true },
+      { subch: 6, call: "JA1GHI", grid: "PM95", snr: -8.0 },
+      { subch: 7, call: "W2BBB", grid: "FN30", snr: -12.5 },
+    ];
+
+    function buildCurrentFrame() {
+      const txOk = encodeCallsign(state.txCall) !== null;
+      const rxOk = encodeCallsign(state.rxCall) !== null;
+      const txCall = txOk ? state.txCall.trim().toUpperCase() : "NQ6N";
+      const rxCall = rxOk ? state.rxCall.trim().toUpperCase() : "K1ABC";
+      const grid = encodeGrid4(state.txGrid) !== null ? state.txGrid.trim().toUpperCase() : "EN61";
+      if (state.frameMode === "RX") {
+        return { type: "RX", sender: txCall, recipient: rxCall, snrDb: state.snrReport, ack: state.ack, reserved: false };
+      }
+      return { type: "CQ", sender: txCall, grid, txPwr: 11, suffix: 0 };
+    }
+
+    function recomputeCodecAndChannel() {
+      const frame = buildCurrentFrame();
+      state.encoded = encodeTones(frame, state.useInterleaver);
+      STATIONS_M2[2].call = frame.sender;
+      STATIONS_M2[2].grid = frame.grid || state.txGrid;
+      STATIONS_M2[2].snr = state.snrM2;
+
+      state.chResult = simulateChannel({
+        tones: state.encoded.tones,
+        snr2500Db: state.snrM3,
+        useInterleaver: state.useInterleaver,
+        fadeDepthDb: state.fadeLenSyms > 0 ? 30 : 0,
+        fadeStartSym: 36,
+        fadeLenSyms: state.fadeLenSyms,
+        repeats: state.rad60 ? 5 : 1,
+        seed: state.seedM3,
+      });
+      state.bpResult = decodeBpStepwise(state.chResult.cwLlrs, 35, state.encoded.cw);
+      state.bpIterIdx = 0;
+
+      updateUIReadouts();
+    }
+
+    function computeIonosphereLink() {
+      const distKm = Math.max(300, greatCircleKm(state.txGrid, state.rxGrid));
+      const b = BANDS[state.band];
+      const hops = Math.max(1, Math.min(5, Math.ceil(distKm / 2600)));
+      const hopDist = distKm / hops;
+      const layerH = state.sporadicE ? 105 : 280;
+      const elevRad = Math.atan2(layerH, hopDist / 2);
+      const mufMHz = state.foF2 / Math.sin(Math.max(0.28, elevRad));
+      const esMufMHz = 32.0;
+      const canReflect = (state.sporadicE && b.freqMHz <= esMufMHz) || b.freqMHz <= mufMHz;
+      return { distKm, b, hops, hopDist, layerH, mufMHz, canReflect };
+    }
+
+    function updateUIReadouts() {
+      const frame = buildCurrentFrame();
+      const hexW = "0x" + state.encoded.w.toString(16).toUpperCase().padStart(16, "0");
+      const hexCrc = "0x" + state.encoded.crc.toString(16).toUpperCase().padStart(4, "0");
+      const hexCw = "0x" + bitsToHex(state.encoded.cw);
+
+      document.getElementById("crcBadge").textContent = `CRC14 ${hexCrc}`;
+      document.getElementById("wireHexBox").textContent =
+        `payload64: ${hexW}\nldpc184:   ${hexCw.slice(0, 26)}…`;
+
+      const { distKm, b, mufMHz, canReflect } = computeIonosphereLink();
+      const skewOk = Math.abs(state.skewMs) <= 320;
+
+      document.getElementById("mufBadge").textContent = canReflect ? `MUF ${mufMHz.toFixed(1)} MHz ✓` : `穿透 (${mufMHz.toFixed(1)}<${b.freqMHz.toFixed(1)})`;
+      document.getElementById("mufBadge").style.color = canReflect ? "var(--accent-mint)" : "var(--accent-rose)";
+
+      // BFO decode count
+      const shiftHz = state.bfoOffsetHz + state.rxCorrHz;
+      let decodedCnt = 0;
+      for (const st of STATIONS_M2) {
+        const rxFreq = SUBCHANNELS_HZ[st.subch] + shiftHz;
+        if (rxFreq >= 586 && rxFreq <= 2332) decodedCnt++;
+      }
+      document.getElementById("bfoBadge").textContent = `${decodedCnt}/${STATIONS_M2.length} 台可解`;
+      document.getElementById("bfoBadge").style.color = decodedCnt === STATIONS_M2.length ? "var(--accent-mint)" : "var(--accent-rose)";
+
+      const snap = state.bpResult.history[Math.min(state.bpIterIdx, state.bpResult.history.length - 1)];
+      const finalSnap = state.bpResult.history[state.bpResult.history.length - 1];
+      document.getElementById("bpBadge").textContent =
+        `Iter ${snap.iter} · ${snap.sat}/${M_CHECKS}`;
+      document.getElementById("bpBadge").style.color = snap.ok ? "var(--accent-mint)" : "var(--accent-rose)";
+
+      const phaseStr = state.slotTime < 2.64 ? "捕获谱" : state.slotTime < 9.2 ? "Goertzel" : "LDPC BP";
+      document.getElementById("ramPhaseBadge").textContent = `t=${state.slotTime.toFixed(2)}s · ${phaseStr}`;
+
+      // HUD & Bottom strip
+      document.getElementById("hudChip").textContent =
+        `📡 ${b.freqMHz.toFixed(3)} MHz · ${Math.round(distKm).toLocaleString()} km`;
+
+      document.getElementById("rVal1").textContent = frameToDisplayText(frame);
+      document.getElementById("rVal2").textContent =
+        state.tab === "m1"
+          ? `${Math.round(distKm).toLocaleString()} km · ${canReflect ? (skewOk ? "UTC同步可解" : "时钟失步 0 解码") : "电离层穿透"}`
+          : state.tab === "m2"
+            ? `偏移 ${shiftHz >= 0 ? "+" : ""}${shiftHz} Hz · ${decodedCnt}/${STATIONS_M2.length} 台`
+            : `${Math.round(distKm).toLocaleString()} km · ${state.rad60 ? "RAD950-60 (+7dB)" : "RAD950 10s"}`;
+
+      const showSnap = state.tab === "m3" ? snap : finalSnap;
+      document.getElementById("rVal3").textContent =
+        `${showSnap.sat}/106 校验 · ${showSnap.ok ? `Iter ${showSnap.iter} PASS` : `错 ${showSnap.bitErrors}b`}`;
+      document.getElementById("rVal3").style.color = showSnap.ok ? "var(--accent-mint)" : "var(--accent-rose)";
+      document.getElementById("rVal4").textContent = `12.5 baud · 12.6 / 13.3 KB`;
+    }
+
+    // Waterfall buffer generator for M2
+    function buildWaterfallHistory() {
+      state.waterfallRows = [];
+      for (let r = 0; r < 80; r++) {
+        state.waterfallRows.push(generateWaterfallRow(r));
+      }
+    }
+
+    function generateWaterfallRow(symIdx) {
+      // 150 bins from 585.9 to 2332.0 Hz (step 11.72 Hz) — plus extra visual span 200..2500 Hz (196 bins)
+      const nBins = 196;
+      const startHz = 200;
+      const binHz = 11.72;
+      const row = new Float32Array(nBins);
+      const shiftHz = state.bfoOffsetHz + state.rxCorrHz;
+
+      // Base noise floor
+      const noiseLevel = 0.25 + 0.1 * Math.sin(symIdx * 1.7);
+      for (let i = 0; i < nBins; i++) {
+        const pseudo = Math.abs(Math.sin((symIdx + 1) * 12.9898 + i * 78.233) * 43758.5453) % 1;
+        row[i] = 0.12 + pseudo * 0.24;
+      }
+
+      for (let sIdx = 0; sIdx < STATIONS_M2.length; sIdx++) {
+        const st = STATIONS_M2[sIdx];
+        const tones = st.isPrimary ? state.encoded.tones : encodeTones({
+          type: "CQ", sender: st.call, grid: st.grid, txPwr: 11, suffix: 0
+        }).tones;
+        const tone = tones[(symIdx + sIdx * 7) % N_SYMBOLS];
+        const fHz = SUBCHANNELS_HZ[st.subch] + tone * 50 + shiftHz;
+        const amp = Math.max(0.22, Math.min(1.0, (st.snr + 24) / 22));
+        const centerBin = (fHz - startHz) / binHz;
+        for (let di = -2; di <= 2; di++) {
+          const bi = Math.round(centerBin + di);
+          if (bi >= 0 && bi < nBins) {
+            const w = Math.exp(-0.7 * di * di);
+            row[bi] = Math.min(1.1, row[bi] + amp * w * 0.95);
+          }
+        }
+      }
+      return row;
+    }
+
+    // Web Audio API real 4-FSK + Gaussian noise synthesizer
+    function toggle4FskAudio() {
+      if (state.audioPlaying && state.audioStopFn) {
+        state.audioStopFn();
+        return;
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ac = new AudioCtx();
+      const sampleRate = ac.sampleRate;
+      const tones = state.encoded.tones;
+      const speedScale = 2; // 40ms/symbol = 4.4s brisk preview
+      const symSec = 0.08 / speedScale;
+      const rampSec = 0.01 / speedScale;
+      const totalSec = tones.length * symSec;
+      const len = Math.floor(totalSec * sampleRate);
+      const buf = ac.createBuffer(1, len, sampleRate);
+      const data = buf.getChannelData(0);
+
+      const shiftHz = state.bfoOffsetHz + state.rxCorrHz;
+      const f0 = Math.max(220, 1500 + shiftHz);
+      // Es/N0 calibrated perceptually for 3kHz SSB listening: at -16 dB signal is faint under noise
+      const snrLin = Math.pow(10, state.snrM2 / 10);
+      const sigGain = Math.min(0.65, Math.sqrt(snrLin * 14));
+      const noiseGain = 0.22;
+
+      let phase = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sampleRate;
+        const sym = Math.min(tones.length - 1, Math.floor(t / symSec));
+        const inSym = t - sym * symSec;
+        let toneIdx = tones[sym];
+        if (sym > 0 && inSym < rampSec && tones[sym - 1] !== toneIdx) {
+          const w = 0.5 * (1 - Math.cos(Math.PI * (inSym / rampSec)));
+          toneIdx = tones[sym - 1] + (toneIdx - tones[sym - 1]) * w;
+        }
+        const freq = f0 + toneIdx * 50;
+        phase += (2 * Math.PI * freq) / sampleRate;
+        const sig = Math.sin(phase) * sigGain;
+        const n = (Math.random() + Math.random() + Math.random() - 1.5) * 1.15 * noiseGain;
+        data[i] = Math.max(-0.95, Math.min(0.95, sig + n));
+      }
+
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.connect(ac.destination);
+      const btn = document.getElementById("btnPlayAudio");
+      state.audioPlaying = true;
+      btn.textContent = "⏹️ 停止音频 (4.4s 2×)";
+      btn.classList.add("active");
+
+      const stop = () => {
+        try { src.stop(); } catch {}
+        try { ac.close(); } catch {}
+        state.audioPlaying = false;
+        state.audioStopFn = null;
+        btn.textContent = "🔊 试听 4-FSK + 底噪";
+        btn.classList.remove("active");
+      };
+      state.audioStopFn = stop;
+      src.onended = stop;
+      src.start();
+    }
+
+    // Resize & Canvas Drawing Helpers
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(640, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(460, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawPanelBox(x, y, w, h, title, accent = "#38bdf8") {
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 13, 27, 0.84)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.24)";
+      ctx.lineWidth = 1;
+      roundRect(x, y, w, h, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      if (title) {
+        ctx.fillStyle = accent;
+        ctx.font = "800 12px -apple-system, sans-serif";
+        ctx.fillText(title, x + 14, y + 22);
+      }
+      ctx.restore();
+    }
+
+    // ============ M1: IONOSPHERE & 3-SLOT QSO ============
+    function renderM1(W, H, t) {
+      const pad = 14;
+      const topY = 54;
+      const topH = Math.floor((H - topY - pad * 2) * 0.61);
+      const botY = topY + topH + 10;
+      const botH = H - botY - pad;
+
+      drawPanelBox(pad, topY, W - pad * 2, topH, "电离层多跳射线传播仿真 · F2 (280 km) & Sporadic-E (105 km) 折射层");
+
+      const { distKm, b, hops, hopDist, mufMHz, canReflect } = computeIonosphereLink();
+
+      // Earth curve + Ionosphere arcs
+      const cx = W / 2;
+      const earthR = Math.min(W * 1.45, 1350);
+      const surfTopY = topY + topH - 48;
+      const earthCy = surfTopY + earthR;
+      const spanAngle = 0.56;
+      const a0 = -Math.PI / 2 - spanAngle / 2;
+      const a1 = -Math.PI / 2 + spanAngle / 2;
+
+      ctx.save();
+      ctx.beginPath();
+      roundRect(pad + 1, topY + 30, W - pad * 2 - 2, topH - 32, 10);
+      ctx.clip();
+
+      // Starlight glow
+      for (let i = 0; i < 28; i++) {
+        const sx = pad + ((i * 197 + 41) % (W - pad * 2));
+        const sy = topY + 35 + ((i * 113 + 17) % (topH - 95));
+        ctx.fillStyle = `rgba(190, 225, 255, ${0.18 + 0.2 * Math.sin(t * 1.5 + i)})`;
+        ctx.fillRect(sx, sy, 1.8, 1.8);
+      }
+
+      // F2 Ionosphere band (280 km scale -> ~135 px above ground)
+      const f2R = earthR + 132;
+      const esR = earthR + 62;
+      const gradF2 = ctx.createRadialGradient(cx, earthCy, f2R - 22, cx, earthCy, f2R + 24);
+      gradF2.addColorStop(0, "rgba(56, 189, 248, 0)");
+      gradF2.addColorStop(0.5, "rgba(56, 189, 248, 0.25)");
+      gradF2.addColorStop(1, "rgba(167, 139, 250, 0)");
+      ctx.strokeStyle = gradF2;
+      ctx.lineWidth = 40;
+      ctx.beginPath();
+      ctx.arc(cx, earthCy, f2R, a0 - 0.08, a1 + 0.08);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, earthCy, f2R, a0 - 0.06, a1 + 0.06);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Sporadic-E cloud if enabled
+      if (state.sporadicE) {
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.75)";
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(cx, earthCy, esR, a0 + 0.02, a1 - 0.02);
+        ctx.stroke();
+        ctx.fillStyle = "#6ee7b7";
+        ctx.font = "700 10.5px var(--font-mono)";
+        ctx.fillText("Sporadic-E 突发反射云 (105 km · 反射上限 32 MHz)", cx - 150, earthCy - esR - 10);
+      }
+
+      // Labels for F2
+      ctx.fillStyle = "#93c5fd";
+      ctx.font = "700 10.5px var(--font-mono)";
+      ctx.fillText(
+        `F2 电离层 (280 km) · foF2=${state.foF2.toFixed(1)} MHz · 本跳 MUF=${mufMHz.toFixed(1)} MHz vs ${b.name} ${b.freqMHz.toFixed(3)} MHz`,
+        pad + 20, topY + 46
+      );
+
+      // Earth body
+      const earthGrad = ctx.createRadialGradient(cx, earthCy, earthR - 60, cx, earthCy, earthR + 10);
+      earthGrad.addColorStop(0, "#071529");
+      earthGrad.addColorStop(1, "#0f2e4f");
+      ctx.fillStyle = earthGrad;
+      ctx.beginPath();
+      ctx.arc(cx, earthCy, earthR, a0 - 0.15, a1 + 0.15);
+      ctx.lineTo(W, topY + topH);
+      ctx.lineTo(0, topY + topH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, earthCy, earthR, a0 - 0.1, a1 + 0.1);
+      ctx.stroke();
+
+      // Ray path TX -> hops -> RX
+      const reflectR = state.sporadicE ? esR : f2R;
+      const pts = [];
+      for (let h = 0; h <= hops * 2; h++) {
+        const ang = a0 + (spanAngle * h) / (hops * 2);
+        const rad = h % 2 === 0 ? earthR : reflectR;
+        pts.push({ x: cx + rad * Math.cos(ang), y: earthCy + rad * Math.sin(ang) });
+      }
+
+      if (canReflect) {
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.88)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+
+        // Moving RF packet wave
+        const segTotal = pts.length - 1;
+        const prog = ((t * 0.55) % 1) * segTotal;
+        const si = Math.min(segTotal - 1, Math.floor(prog));
+        const frac = prog - si;
+        const px = pts[si].x + (pts[si + 1].x - pts[si].x) * frac;
+        const py = pts[si].y + (pts[si + 1].y - pts[si].y) * frac;
+        ctx.fillStyle = "#fde047";
+        ctx.shadowColor = "#fbbf24";
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        // Escapes into space!
+        const p0 = pts[0];
+        const p1 = pts[1];
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p0.x + dx * 2.1, p0.y + dy * 2.1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fda4af";
+        ctx.font = "800 12px -apple-system, sans-serif";
+        ctx.fillText("⚠️ 频率高于 MUF：电波穿透电离层逃逸太空！请切至 17m 或启用 Sporadic-E", p0.x + dx * 0.8 + 14, topY + 78);
+      }
+
+      // TX & RX Station markers
+      const txPt = pts[0];
+      const rxPt = pts[pts.length - 1];
+      for (const [pt, label, grid, col] of [
+        [txPt, `TX ${state.txCall}`, state.txGrid, "#38bdf8"],
+        [rxPt, `RX ${state.rxCall}`, state.rxGrid, "#34d399"],
+      ]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "800 11px var(--font-mono)";
+        ctx.fillText(`${label} (${grid})`, pt.x - 42, pt.y + 18);
+      }
+
+      // Skip zone indicator near TX
+      ctx.fillStyle = "rgba(251, 113, 133, 0.25)";
+      const skipEndAng = a0 + spanAngle / (hops * 2);
+      ctx.beginPath();
+      ctx.arc(cx, earthCy, earthR + 4, a0 + 0.012, Math.min(a0 + 0.08, skipEndAng - 0.01));
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Band + Distance pill overlay
+      ctx.fillStyle = "rgba(10, 18, 36, 0.85)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
+      ctx.lineWidth = 1;
+      roundRect(W - pad - 266, topY + 38, 248, 62, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "800 11px var(--font-mono)";
+      ctx.fillText(`${b.name} ${b.freqMHz.toFixed(3)} MHz · ${b.pwrW} W`, W - pad - 254, topY + 56);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 10.5px var(--font-mono)";
+      ctx.fillText(`大圆 ${Math.round(distKm).toLocaleString()} km · ${hops} 跳 (${Math.round(hopDist)} km/跳)`, W - pad - 254, topY + 73);
+      ctx.fillText(`UTC 整点约会窗口: 每小时 ${b.rdvMin}`, W - pad - 254, topY + 90);
+      ctx.restore();
+
+      // Bottom half: 10s UTC Slot Timing & 3-Slot QSO Exchange
+      drawPanelBox(pad, botY, W - pad * 2, botH, "10.000s UTC 对齐三步 QSO 时隙与 ±320 ms 捕获窗验证");
+      const innerX = pad + 18;
+      const innerW = W - pad * 2 - 36;
+      const slotW = innerW / 3 - 8;
+      const slotY = botY + 36;
+      const slotH = Math.max(82, botH - 52);
+      const skewOk = Math.abs(state.skewMs) <= 320;
+
+      const slots = [
+        { idx: 0, tag: "SLOT 0 · EVEN (:00/:20/:40)", msg: `CQ ${state.txCall} ${state.txGrid}`, role: `${state.txCall} → ALL (64b Type 0)`, col: "#38bdf8" },
+        { idx: 1, tag: "SLOT 1 · ODD (:10/:30/:50)", msg: `RX ${state.rxCall} ${state.txCall} -14dB [ACK=0]`, role: `${state.rxCall} → ${state.txCall} (反奇偶防碰撞)`, col: "#fbbf24" },
+        { idx: 2, tag: "SLOT 2 · EVEN (+20s Linger)", msg: `R+RX ${state.txCall} ${state.rxCall} -11dB [ACK=1]`, role: `30s 完成 QSO 记入 SPI Flash`, col: "#34d399" },
+      ];
+
+      slots.forEach((s, i) => {
+        const sx = innerX + i * (slotW + 12);
+        const active = i === state.qsoStep;
+        ctx.fillStyle = active ? "rgba(56, 189, 248, 0.13)" : "rgba(255, 255, 255, 0.03)";
+        ctx.strokeStyle = active ? s.col : "rgba(255, 255, 255, 0.1)";
+        ctx.lineWidth = active ? 2 : 1;
+        roundRect(sx, slotY, slotW, slotH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = s.col;
+        ctx.font = "800 10px var(--font-mono)";
+        ctx.fillText(s.tag, sx + 10, slotY + 18);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 11px var(--font-mono)";
+        ctx.fillText(s.msg, sx + 10, slotY + 37);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10px -apple-system, sans-serif";
+        ctx.fillText(s.role, sx + 10, slotY + 53);
+
+        // 10s sub-bar showing +80ms..+720ms search window vs +400ms burst
+        const barX = sx + 10;
+        const barW = slotW - 20;
+        const barY = slotY + slotH - 22;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.fillRect(barX, barY, barW, 12);
+
+        // Search window [0.08s..0.72s] expanded visually on left 22%
+        const winStart = barX + barW * 0.04;
+        const winEnd = barX + barW * 0.22;
+        ctx.fillStyle = "rgba(52, 211, 153, 0.22)";
+        ctx.fillRect(winStart, barY, winEnd - winStart, 12);
+
+        // Actual burst shifted by skewMs
+        const nominalStart = barX + barW * 0.09;
+        const shiftPx = (state.skewMs / 10000) * barW * 2.2;
+        const burstX = Math.max(barX, nominalStart + shiftPx);
+        const burstW = Math.min(barX + barW - burstX, barW * 0.80);
+        ctx.fillStyle = skewOk ? s.col : "#fb7185";
+        ctx.fillRect(burstX, barY + 2, Math.max(12, burstW), 8);
+      });
+
+      // Skew banner
+      if (!skewOk) {
+        ctx.fillStyle = "rgba(251, 113, 133, 0.92)";
+        roundRect(W / 2 - 220, botY + 8, 440, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "800 11px var(--font-mono)";
+        ctx.fillText(`⚠️ 时钟偏差 ${state.skewMs} ms 超出 ±320 ms 窗：瀑布图有信号但 0 解码！`, W / 2 - 208, botY + 23);
+      }
+    }
+
+    // ============ M2: PANAFALL & RT-950 PRO LCD ============
+    function renderM2(W, H, t) {
+      const pad = 14;
+      const topY = 54;
+      const availH = H - topY - pad;
+      const leftW = Math.floor((W - pad * 3) * 0.64);
+      const rightW = W - pad * 3 - leftW;
+      const rightX = pad * 2 + leftW;
+
+      drawPanelBox(pad, topY, leftW, availH, "RT-950 Pro 8 × 225 Hz 瀑布图与 SI4732 BFO 偏移现场 (586–2,332 Hz 解码带)");
+
+      const shiftHz = state.bfoOffsetHz + state.rxCorrHz;
+      const startHz = 200;
+      const endHz = 2500;
+      const plotX = pad + 16;
+      const plotW = leftW - 32;
+      const specY = topY + 34;
+      const specH = 104;
+      const wfY = specY + specH + 22;
+      const wfH = availH - (wfY - topY) - 14;
+
+      const hzToX = (hz) => plotX + ((hz - startHz) / (endHz - startHz)) * plotW;
+
+      // 1. Live Spectrum Box
+      ctx.fillStyle = "rgba(4, 8, 18, 0.9)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.2)";
+      ctx.fillRect(plotX, specY, plotW, specH);
+      ctx.strokeRect(plotX, specY, plotW, specH);
+
+      // 586 Hz decode floor deadzone shading
+      const floorX = hzToX(585.9);
+      ctx.fillStyle = "rgba(251, 113, 133, 0.16)";
+      ctx.fillRect(plotX, specY, Math.max(0, floorX - plotX), specH);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(floorX, specY);
+      ctx.lineTo(floorX, specY + specH + wfH + 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fda4af";
+      ctx.font = "800 10px var(--font-mono)";
+      ctx.fillText("<586Hz盲区", plotX + 4, specY + 14);
+
+      // Subchannel reference markers (nominal 600..2175)
+      SUBCHANNELS_HZ.forEach((f, idx) => {
+        const mx = hzToX(f + 75);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+        ctx.beginPath();
+        ctx.moveTo(mx, specY);
+        ctx.lineTo(mx, specY + specH);
+        ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 9.5px var(--font-mono)";
+        ctx.fillText(`C${idx}:${f}`, mx - 18, specY + specH + 14);
+      });
+
+      // Draw current spectrum row curve
+      const tickIdx = Math.floor(t * 6) % state.waterfallRows.length;
+      const curRow = state.waterfallRows[tickIdx] || new Float32Array(196);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i < curRow.length; i++) {
+        const x = plotX + (i / (curRow.length - 1)) * plotW;
+        const y = specY + specH - 8 - Math.min(1, curRow[i]) * (specH - 20);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // 2. Waterfall Heatmap
+      ctx.fillStyle = "#030712";
+      ctx.fillRect(plotX, wfY, plotW, wfH);
+      const nRowsVis = Math.min(72, state.waterfallRows.length);
+      const cellH = wfH / nRowsVis;
+      const nBins = 196;
+      const cellW = plotW / nBins;
+
+      for (let r = 0; r < nRowsVis; r++) {
+        const row = state.waterfallRows[(tickIdx - r + state.waterfallRows.length) % state.waterfallRows.length];
+        const y = wfY + r * cellH;
+        for (let b = 0; b < nBins; b++) {
+          const v = Math.min(1, row[b]);
+          if (v < 0.25) continue;
+          const hz = startHz + b * 11.72;
+          const inDead = hz < 585.9;
+          if (inDead) {
+            ctx.fillStyle = `rgba(251, 113, 133, ${v * 0.8})`;
+          } else if (v > 0.72) {
+            ctx.fillStyle = `rgba(250, 204, 21, ${0.75 + v * 0.25})`;
+          } else if (v > 0.48) {
+            ctx.fillStyle = `rgba(52, 211, 153, ${v * 0.9})`;
+          } else {
+            ctx.fillStyle = `rgba(56, 189, 248, ${v * 0.65})`;
+          }
+          ctx.fillRect(plotX + b * cellW, y, Math.ceil(cellW), Math.ceil(cellH));
+        }
+      }
+
+      // Overlay decoded/lost badges above waterfall peaks
+      for (const st of STATIONS_M2) {
+        const actualHz = SUBCHANNELS_HZ[st.subch] + shiftHz;
+        const px = hzToX(actualHz + 75);
+        if (px < plotX + 10 || px > plotX + plotW - 10) continue;
+        const ok = actualHz >= 586 && actualHz <= 2332;
+        ctx.fillStyle = ok ? "rgba(52, 211, 153, 0.92)" : "rgba(251, 113, 133, 0.92)";
+        roundRect(px - 26, wfY + 6, 52, 16, 4);
+        ctx.fill();
+        ctx.fillStyle = "#040814";
+        ctx.font = "800 9.5px var(--font-mono)";
+        ctx.fillText(ok ? st.call : "LOST!", px - 21, wfY + 17);
+      }
+
+      // 3. Right Side: Handheld Radtel RT-950 Pro Screen Mockup
+      drawPanelBox(rightX, topY, rightW, availH, "Radtel RT-950 Pro · MENU 0→3→7 实机掌机屏", "#34d399");
+      const rxPad = rightX + 16;
+      const scrW = rightW - 32;
+      const scrY = topY + 34;
+      const scrH = availH - 48;
+
+      ctx.fillStyle = "#020612";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 3;
+      roundRect(rxPad, scrY, scrW, scrH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Status header inside LCD
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(rxPad + 4, scrY + 4, scrW - 8, 42);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10.5px var(--font-mono)";
+      ctx.fillText(`RAD950  UTC OK  GPS`, rxPad + 12, scrY + 20);
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`${BANDS[state.band].freqMHz.toFixed(3)} USB  RXcorr:${state.rxCorrHz >= 0 ? "+" : ""}${state.rxCorrHz}Hz`, rxPad + 12, scrY + 37);
+
+      // Band Activity list
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "800 10.5px var(--font-mono)";
+      ctx.fillText("BAND ACTIVITY (8-TRACK RX)", rxPad + 12, scrY + 66);
+
+      STATIONS_M2.forEach((st, idx) => {
+        const y = scrY + 78 + idx * 36;
+        const actualHz = SUBCHANNELS_HZ[st.subch] + shiftHz;
+        const ok = actualHz >= 586 && actualHz <= 2332;
+        ctx.fillStyle = ok ? (st.isPrimary ? "rgba(37, 99, 235, 0.45)" : "rgba(30, 41, 59, 0.7)") : "rgba(127, 29, 29, 0.35)";
+        roundRect(rxPad + 10, y, scrW - 20, 30, 5);
+        ctx.fill();
+        ctx.fillStyle = ok ? "#f8fafc" : "#fda4af";
+        ctx.font = "800 11px var(--font-mono)";
+        ctx.fillText(
+          ok ? `OK ${st.call.padEnd(6, " ")} ${st.grid}  ${st.snr.toFixed(0)}dB` : `XX ${st.call.padEnd(6, " ")} <586Hz 丢失`,
+          rxPad + 18, y + 19
+        );
+      });
+
+      // Audio / SNR insight footer inside LCD
+      const footY = scrY + scrH - 86;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      roundRect(rxPad + 10, footY, scrW - 20, 72, 6);
+      ctx.fill();
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "800 10.5px var(--font-mono)";
+      const esN0 = state.snrM2 + 23.01;
+      ctx.fillText(`当前 SNR_2500 = ${state.snrM2.toFixed(1)} dB`, rxPad + 18, footY + 20);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 10px var(--font-mono)";
+      ctx.fillText(`处理增益 +23.0 dB → Es/N0 = ${esN0.toFixed(1)} dB`, rxPad + 18, footY + 38);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 10px -apple-system, sans-serif";
+      ctx.fillText(state.snrM2 <= -14 ? "人耳听觉已被白噪淹没，4-FSK仍可解！" : "人耳可分辨清脆的 50Hz 四音阶跳变", rxPad + 18, footY + 57);
+    }
+
+    // ============ M3: LDPC(184, 78) & INTERLEAVER ============
+    function renderM3(W, H, t) {
+      const pad = 14;
+      const topY = 54;
+      const topH = 148;
+      const botY = topY + topH + 10;
+      const botH = H - botY - pad;
+
+      // Top Strip: 110 Symbols & Fade Hole + Stride-37 mapping
+      drawPanelBox(pad, topY, W - pad * 2, topH, "110 物理符号帧 (S0/S1/S2 同步 + Stride-37 交织抗 1.5s 突发衰落)");
+      const symX = pad + 18;
+      const symW = W - pad * 2 - 36;
+      const barY = topY + 38;
+      const cellW = symW / N_SYMBOLS;
+
+      for (let s = 0; s < N_SYMBOLS; s++) {
+        const isSync = s < 6 || (s >= 18 && s < 24) || s >= 104;
+        const inFade = state.fadeLenSyms > 0 && s >= 36 && s < 36 + state.fadeLenSyms;
+        const tone = state.encoded.tones[s];
+        const x = symX + s * cellW;
+        if (inFade) {
+          ctx.fillStyle = "rgba(251, 113, 133, 0.35)";
+          ctx.fillRect(x, barY, Math.ceil(cellW), 44);
+        }
+        ctx.fillStyle = isSync ? "#fbbf24" : inFade ? "#fb7185" : "#38bdf8";
+        const yTone = barY + (3 - tone) * 10 + 4;
+        ctx.fillRect(x + 0.5, yTone, Math.max(2, cellW - 1.5), 7);
+      }
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 10.5px var(--font-mono)";
+      ctx.fillText(
+        `S0(0..5) [0,3,0,1,3,2] · S1(18..23) [3,0,3,2,0,1] · S2(104..109) [3,1,0,2,3,0] | 深衰落窗: Sym 36..${36 + state.fadeLenSyms}`,
+        symX, barY + 62
+      );
+
+      // Show interleaver scatter strip
+      const scY = barY + 72;
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px -apple-system, sans-serif";
+      ctx.fillText(
+        state.useInterleaver
+          ? "Stride-37 (gcd=1) 映射至 184 比特码字位置（红色突发黑洞已被均匀打散成稀疏孤星）："
+          : "⚠️ 交织已关闭：红色突发黑洞全部连续压在同一团邻接比特上，局部校验节点极易坍塌！",
+        symX, scY + 9
+      );
+      const cwStripY = scY + 16;
+      const bw = symW / N_BITS;
+      for (let i = 0; i < N_BITS; i++) {
+        const posInInter = state.useInterleaver ? interleaveIdx(i) : i;
+        const dSym = Math.floor(posInInter / 2);
+        const framePos = dataSymPos(dSym);
+        const inFade = state.fadeLenSyms > 0 && framePos >= 36 && framePos < 36 + state.fadeLenSyms;
+        ctx.fillStyle = inFade ? "#fb7185" : i < K_BITS ? "rgba(56, 189, 248, 0.6)" : "rgba(167, 139, 250, 0.55)";
+        ctx.fillRect(symX + i * bw, cwStripY, Math.max(1.5, bw - 1), 12);
+      }
+
+      // Bottom: 184 Variable Nodes + 106 Check Nodes + Tanner Links
+      const snap = state.bpResult.history[Math.min(state.bpIterIdx, state.bpResult.history.length - 1)];
+      drawPanelBox(
+        pad, botY, W - pad * 2, botH,
+        `(184, 78) PEG LDPC 置信传播演化 · Iter ${snap.iter}/${state.bpResult.history.length - 1} · 校验通过 ${snap.sat}/${M_CHECKS} · 错比特 ${snap.bitErrors}`,
+        snap.ok ? "#34d399" : "#fb7185"
+      );
+
+      // 184 bit grid: 23 cols x 8 rows
+      const gx = pad + 18;
+      const gy = botY + 38;
+      const cols = 23;
+      const rows = 8;
+      const gridW = Math.floor((W - pad * 2 - 48) * 0.58);
+      const cellS = Math.min(26, Math.floor(gridW / cols));
+      const actualGridW = cols * cellS;
+
+      for (let i = 0; i < N_BITS; i++) {
+        const r = Math.floor(i / cols);
+        const c = i % cols;
+        const bx = gx + c * cellS;
+        const by = gy + r * (cellS + 4);
+        const isErr = snap.hard[i] !== state.encoded.cw[i];
+        const isInfo = i < K_BITS;
+        const llrMag = Math.min(1, Math.abs(snap.post[i]) / 80);
+
+        ctx.fillStyle = isErr
+          ? "#fb7185"
+          : isInfo
+            ? `rgba(56, 189, 248, ${0.28 + 0.62 * llrMag})`
+            : `rgba(167, 139, 250, ${0.28 + 0.62 * llrMag})`;
+        roundRect(bx + 1, by + 1, cellS - 3, cellS - 3, 4);
+        ctx.fill();
+
+        if (i === state.hoverBit) {
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = isErr ? "#fff" : "#e2f1ff";
+        ctx.font = "700 9.5px var(--font-mono)";
+        ctx.fillText(String(snap.hard[i]), bx + cellS * 0.34, by + cellS * 0.62);
+      }
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 10px -apple-system, sans-serif";
+      ctx.fillText("左 184 比特 (蓝=78信息位 / 紫=106校验位 / 红=当前错位) · 悬浮任意比特可看 Tanner 校验连线", gx, gy + rows * (cellS + 4) + 14);
+
+      // Right: 106 Check Nodes (11 x 10 grid)
+      const cx0 = gx + actualGridW + 34;
+      const cwAvail = W - pad - 18 - cx0;
+      const cCols = 11;
+      const cSize = Math.min(24, Math.floor(cwAvail / cCols));
+      for (let r = 0; r < M_CHECKS; r++) {
+        const rr = Math.floor(r / cCols);
+        const cc = r % cCols;
+        const x = cx0 + cc * cSize;
+        const y = gy + rr * (cSize + 2);
+        const failed = snap.rowFailed[r] === 1;
+        const linked = state.hoverBit >= 0 && GRAPH.varChecks[state.hoverBit].includes(r);
+        ctx.fillStyle = failed ? "rgba(251, 113, 133, 0.85)" : "rgba(52, 211, 153, 0.32)";
+        roundRect(x + 1, y + 1, cSize - 3, cSize - 3, 3);
+        ctx.fill();
+        if (linked) {
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      // Draw Tanner links for hovered bit (or first errored bit)
+      const focusBit = state.hoverBit >= 0 ? state.hoverBit : snap.hard.findIndex((b, idx) => b !== state.encoded.cw[idx]);
+      if (focusBit >= 0) {
+        const bx = gx + (focusBit % cols) * cellS + cellS / 2;
+        const by = gy + Math.floor(focusBit / cols) * (cellS + 4) + cellS / 2;
+        for (const chk of GRAPH.varChecks[focusBit]) {
+          const tx = cx0 + (chk % cCols) * cSize + cSize / 2;
+          const ty = gy + Math.floor(chk / cCols) * (cSize + 2) + cSize / 2;
+          ctx.strokeStyle = snap.rowFailed[chk] ? "rgba(251, 113, 133, 0.85)" : "rgba(251, 191, 36, 0.75)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        }
+      }
+
+      // Outcome pill under checks
+      const resY = gy + 10 * (cSize + 2) + 8;
+      ctx.fillStyle = snap.ok ? "rgba(52, 211, 153, 0.16)" : "rgba(251, 113, 133, 0.16)";
+      ctx.strokeStyle = snap.ok ? "#34d399" : "#fb7185";
+      ctx.lineWidth = 1.2;
+      roundRect(cx0, resY, cwAvail, 42, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = snap.ok ? "#6ee7b7" : "#fda4af";
+      ctx.font = "800 11px var(--font-mono)";
+      const decText = snap.ok && state.bpResult.crcValid
+        ? `✓ DECODED: ${frameToDisplayText(state.bpResult.decoded)}`
+        : snap.ok
+          ? "⚠️ 校验通过但 CRC-14 错"
+          : `✗ 尚余 ${snap.failedChecks} 条校验未平 (请点单步/动画或开交织)`;
+      ctx.fillText(decText, cx0 + 10, resY + 26);
+    }
+
+    // ============ M4: 12.6 KB EMBEDDED RAM ARENA ============
+    function renderM4(W, H, t) {
+      const pad = 14;
+      const topY = 54;
+      const budgetH = 112;
+      const arenaY = topY + budgetH + 10;
+      const arenaH = H - arenaY - pad;
+
+      // Top: Total RAM Budget vs 13,312 B Ferrite Limit
+      drawPanelBox(pad, topY, W - pad * 2, budgetH, "Cortex-M4F 嵌入式总内存预算 vs Ferrite 硬死线 (13,312 Bytes)");
+      const bx = pad + 20;
+      const bw = W - pad * 2 - 40;
+      const by = topY + 38;
+      const totalLimit = 13312;
+      const usedBytes = 12620;
+      const segments = [
+        { name: "work[4800×i16] 复用池", bytes: 9600, col: "#38bdf8", short: "work[] 9,600 B" },
+        { name: "8-Track 状态", bytes: 1920, col: "#34d399", short: "1,920 B" },
+        { name: "FIR + FFT", bytes: 1100, col: "#a78bfa", short: "1,100 B" },
+      ];
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      roundRect(bx, by, bw, 28, 6);
+      ctx.fill();
+
+      let curX = bx;
+      for (const seg of segments) {
+        const sw = (seg.bytes / totalLimit) * bw;
+        ctx.fillStyle = seg.col;
+        ctx.fillRect(curX + 1, by + 2, sw - 2, 24);
+        ctx.fillStyle = "#040814";
+        ctx.font = "800 10px var(--font-mono)";
+        ctx.fillText(seg.short, curX + 6, by + 18);
+        curX += sw;
+      }
+
+      // Free margin
+      const freeW = bx + bw - curX - 2;
+      ctx.fillStyle = "rgba(52, 211, 153, 0.22)";
+      ctx.fillRect(curX, by + 2, freeW, 24);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "700 9.5px var(--font-mono)";
+      ctx.fillText("692B", curX + 4, by + 18);
+
+      // Legend row beneath bar
+      ctx.font = "700 10px -apple-system, sans-serif";
+      let lx = bx;
+      for (const seg of segments) {
+        ctx.fillStyle = seg.col;
+        ctx.fillRect(lx, by + 37, 10, 10);
+        ctx.fillStyle = "#cbd5e1";
+        const txt = `${seg.name} (${seg.bytes} B)`;
+        ctx.fillText(txt, lx + 15, by + 46);
+        lx += ctx.measureText(txt).width + 30;
+      }
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`总计 ${usedBytes} B (12.32 KB) < 13,312 B 死线`, lx, by + 46);
+
+      // Bottom: 9,600 B work[0..4800 i16] Time-Sharing Map
+      const curPhase = state.slotTime < 2.64 ? 0 : state.slotTime < 9.2 ? 1 : 2;
+      drawPanelBox(pad, arenaY, W - pad * 2, arenaH, "9,600 B (4,800 × i16) work[] 同一片物理 SRAM 三段式原地翻页复用图");
+
+      const mx = pad + 20;
+      const mw = W - pad * 2 - 40;
+      const rowH = Math.min(72, Math.floor((arenaH - 168) / 3));
+      const phases = [
+        {
+          id: 0,
+          label: "阶段 1 · 0.00–2.64 s (Sym 0..32 盲捕获)",
+          blocks: [{ s: 0, e: 4800, title: "32 符号 × 2 相位 × 150 Bins 环形谱图 (9,600 B 满载)", col: "#38bdf8", textCol: "#040814" }],
+        },
+        {
+          id: 1,
+          label: "阶段 2 · 2.64–9.20 s (原地翻页为流式 Goertzel 解调)",
+          blocks: [
+            { s: 0, e: 840, title: "140ms PCM 环", col: "#fbbf24", textCol: "#040814" },
+            { s: 840, e: 3400, title: "8 路追踪 × 80 符号 × 4 音调能量槽", col: "#34d399", textCol: "#040814" },
+            { s: 3400, e: 3432, title: "", col: "#fb7185", textCol: "#040814" },
+            { s: 3432, e: 4800, title: "待译码留白 (2,736 B)", col: "#1e293b", textCol: "#94a3b8" },
+          ],
+        },
+        {
+          id: 2,
+          label: "阶段 3 · 9.20–9.55 s (finish_slot() 原地运行 LDPC BP)",
+          blocks: [
+            { s: 0, e: 3432, title: "保留已收集的 8 路对数似然比能量", col: "rgba(52, 211, 153, 0.28)", textCol: "#cbd5e1" },
+            { s: 3432, e: 3528, title: "", col: "#0f172a", textCol: "#94a3b8" },
+            { s: 3528, e: 4237, title: "post+c2v (1,418 B)", col: "#a78bfa", textCol: "#040814" },
+            { s: 4237, e: 4800, title: "1,126 B", col: "#1e293b", textCol: "#94a3b8" },
+          ],
+        },
+      ];
+
+      phases.forEach((ph, idx) => {
+        const y = arenaY + 36 + idx * (rowH + 12);
+        const isAct = ph.id === curPhase;
+        ctx.fillStyle = isAct ? "#fbbf24" : "#94a3b8";
+        ctx.font = `${isAct ? "800" : "700"} 11px var(--font-mono)`;
+        ctx.fillText((isAct ? "▶ " : "  ") + ph.label, mx, y + 12);
+
+        const barY = y + 18;
+        const bh = Math.max(28, rowH - 22);
+        ctx.fillStyle = "rgba(4, 8, 18, 0.9)";
+        ctx.strokeStyle = isAct ? "#fbbf24" : "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = isAct ? 2 : 1;
+        roundRect(mx, barY, mw, bh, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        for (const blk of ph.blocks) {
+          const x0 = mx + (blk.s / 4800) * mw;
+          const bw0 = ((blk.e - blk.s) / 4800) * mw;
+          ctx.fillStyle = blk.col;
+          ctx.globalAlpha = isAct ? 0.96 : 0.55;
+          ctx.fillRect(x0 + 1, barY + 2, Math.max(2, bw0 - 2), bh - 4);
+          ctx.globalAlpha = 1;
+          if (bw0 > 64 && blk.title) {
+            ctx.fillStyle = blk.textCol;
+            ctx.font = "800 10px var(--font-mono)";
+            ctx.fillText(blk.title, x0 + 6, barY + bh / 2 + 4);
+          }
+        }
+      });
+
+      // Drift tracking 3-branch visual trajectory chart at bottom
+      const footY = arenaY + 36 + 3 * (rowH + 12) + 4;
+      const footH = Math.max(82, arenaY + arenaH - footY - 12);
+      ctx.fillStyle = "rgba(10, 17, 34, 0.92)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+      ctx.lineWidth = 1;
+      roundRect(mx, footY, mw, footH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "800 11px var(--font-mono)";
+      ctx.fillText(
+        `3 路线性频率漂移追踪 (d ≥ 36 分岔 → S2 尾帧择优) · 当前多普勒 = ${state.driftHz >= 0 ? "+" : ""}${state.driftHz.toFixed(1)} Hz`,
+        mx + 12, footY + 18
+      );
+
+      // Draw 3 step-curves (-2 half-bins, 0, +2 half-bins) over rel_sym 0..110
+      const chartX = mx + 14;
+      const chartW = mw - 28;
+      const chartMidY = footY + 28 + (footH - 36) / 2;
+      const dyStep = Math.max(7, (footH - 44) / 5);
+      const branches = [
+        { sign: 1, col: state.driftHz > 0 ? "#fbbf24" : "rgba(251, 191, 36, 0.45)", label: "+11.72 Hz (+2 half-bins)" },
+        { sign: 0, col: state.driftHz === 0 ? "#34d399" : "rgba(52, 211, 153, 0.45)", label: "0.00 Hz (基准)" },
+        { sign: -1, col: "rgba(167, 139, 250, 0.45)", label: "-11.72 Hz (-2 half-bins)" },
+      ];
+      for (const br of branches) {
+        ctx.strokeStyle = br.col;
+        ctx.lineWidth = (br.sign > 0 && state.driftHz > 0) || (br.sign === 0 && state.driftHz === 0) ? 2.6 : 1.3;
+        ctx.beginPath();
+        for (let rs = 0; rs < N_SYMBOLS; rs++) {
+          const step = rs < 48 ? 0 : rs < 83 ? 1 : 2;
+          const x = chartX + (rs / (N_SYMBOLS - 1)) * chartW;
+          const y = chartMidY - br.sign * step * dyStep;
+          if (rs === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.fillStyle = br.col;
+        ctx.font = "700 9.5px var(--font-mono)";
+        ctx.fillText(br.label, chartX + chartW - 155, chartMidY - br.sign * 2 * dyStep - 3);
+      }
+    }
+
+    // Canvas hover detection for M3 Tanner links
+    canvas.addEventListener("mousemove", (e) => {
+      if (state.tab !== "m3") {
+        if (state.hoverBit !== -1) {
+          state.hoverBit = -1;
+          canvas.classList.remove("pointer");
+        }
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const W = rect.width;
+      const H = rect.height;
+      const pad = 14;
+      const botY = 54 + 148 + 10;
+      const gx = pad + 18;
+      const gy = botY + 38;
+      const cols = 23;
+      const rows = 8;
+      const gridW = Math.floor((W - pad * 2 - 48) * 0.58);
+      const cellS = Math.min(26, Math.floor(gridW / cols));
+
+      const c = Math.floor((x - gx) / cellS);
+      const r = Math.floor((y - gy) / (cellS + 4));
+      if (c >= 0 && c < cols && r >= 0 && r < rows) {
+        const idx = r * cols + c;
+        if (idx < N_BITS) {
+          state.hoverBit = idx;
+          canvas.classList.add("pointer");
+          return;
+        }
+      }
+      state.hoverBit = -1;
+      canvas.classList.remove("pointer");
+    });
+
+    // Main loop
+    let lastTs = performance.now();
+    function frameLoop(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+      state.animTime += dt;
+
+      if (state.tab === "m3" && state.bpPlaying && state.bpResult) {
+        state.bpTimer += dt;
+        if (state.bpTimer >= 0.55) {
+          state.bpTimer = 0;
+          if (state.bpIterIdx < state.bpResult.history.length - 1) {
+            state.bpIterIdx++;
+            updateUIReadouts();
+          } else {
+            state.bpPlaying = false;
+            document.getElementById("btnBpPlay").textContent = "▶ BP 演化";
+            document.getElementById("btnBpPlay").classList.remove("active");
+          }
+        }
+      }
+
+      if (state.tab === "m4" && state.ramPlaying) {
+        state.slotTime = (state.slotTime + dt * 1.4) % 9.56;
+        document.getElementById("slSlotTime").value = state.slotTime.toFixed(2);
+        document.getElementById("valSlotTime").textContent = `${state.slotTime.toFixed(2)} s`;
+        updateUIReadouts();
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      if (state.tab === "m1") renderM1(W, H, state.animTime);
+      else if (state.tab === "m2") renderM2(W, H, state.animTime);
+      else if (state.tab === "m3") renderM3(W, H, state.animTime);
+      else renderM4(W, H, state.animTime);
+
+      requestAnimationFrame(frameLoop);
+    }
+
+    // Wire UI Events
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.tab = btn.dataset.tab;
+        document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".module-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `panel-${state.tab}`));
+        updateUIReadouts();
+      });
+    });
+
+    for (const [id, key] of [["inTxCall", "txCall"], ["inTxGrid", "txGrid"], ["inRxCall", "rxCall"], ["inRxGrid", "rxGrid"]]) {
+      document.getElementById(id).addEventListener("input", (e) => {
+        state[key] = e.target.value.toUpperCase();
+        recomputeCodecAndChannel();
+        buildWaterfallHistory();
+      });
+    }
+
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+        const p = btn.dataset.preset;
+        if (p === "transpacific") {
+          state.frameMode = "CQ"; state.txCall = "NQ6N"; state.txGrid = "EN61"; state.rxCall = "JA1GHI"; state.rxGrid = "PM95";
+        } else if (p === "vec1") {
+          state.frameMode = "CQ"; state.txCall = "NQ6N"; state.txGrid = "EN61"; state.rxCall = "K1ABC"; state.rxGrid = "FN31";
+        } else {
+          state.frameMode = "RX"; state.txCall = "NQ6N"; state.txGrid = "EN61"; state.rxCall = "K1ABC"; state.rxGrid = "FN31"; state.snrReport = -12; state.ack = true;
+        }
+        document.getElementById("inTxCall").value = state.txCall;
+        document.getElementById("inTxGrid").value = state.txGrid;
+        document.getElementById("inRxCall").value = state.rxCall;
+        document.getElementById("inRxGrid").value = state.rxGrid;
+        recomputeCodecAndChannel();
+        buildWaterfallHistory();
+      });
+    });
+
+    document.querySelectorAll("[data-band]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.band = btn.dataset.band;
+        document.querySelectorAll("[data-band]").forEach((b) => b.classList.toggle("active", b === btn));
+        updateUIReadouts();
+      });
+    });
+
+    document.getElementById("slFoF2").addEventListener("input", (e) => {
+      state.foF2 = parseFloat(e.target.value);
+      document.getElementById("valFoF2").textContent = `${state.foF2.toFixed(1)} MHz`;
+      updateUIReadouts();
+    });
+    document.getElementById("slSkew").addEventListener("input", (e) => {
+      state.skewMs = parseInt(e.target.value, 10);
+      document.getElementById("valSkew").textContent = `${state.skewMs} ms`;
+      updateUIReadouts();
+    });
+    document.getElementById("btnToggleEs").addEventListener("click", (e) => {
+      state.sporadicE = !state.sporadicE;
+      e.target.textContent = `☁️ Es 突发云: ${state.sporadicE ? "开" : "关"}`;
+      e.target.classList.toggle("active", state.sporadicE);
+      updateUIReadouts();
+    });
+    document.getElementById("btnQsoStep").addEventListener("click", () => {
+      state.qsoStep = (state.qsoStep + 1) % 3;
+      updateUIReadouts();
+    });
+
+    document.getElementById("slBfo").addEventListener("input", (e) => {
+      state.bfoOffsetHz = parseInt(e.target.value, 10);
+      document.getElementById("valBfo").textContent = `${state.bfoOffsetHz} Hz`;
+      buildWaterfallHistory();
+      updateUIReadouts();
+    });
+    document.getElementById("slRxCorr").addEventListener("input", (e) => {
+      state.rxCorrHz = parseInt(e.target.value, 10);
+      document.getElementById("valRxCorr").textContent = `+${state.rxCorrHz} Hz`;
+      buildWaterfallHistory();
+      updateUIReadouts();
+    });
+    document.getElementById("slSnrM2").addEventListener("input", (e) => {
+      state.snrM2 = parseFloat(e.target.value);
+      document.getElementById("valSnrM2").textContent = `${state.snrM2.toFixed(1)} dB`;
+      STATIONS_M2[2].snr = state.snrM2;
+      buildWaterfallHistory();
+      updateUIReadouts();
+    });
+    document.getElementById("btnPlayAudio").addEventListener("click", toggle4FskAudio);
+    document.getElementById("btnResetBfo").addEventListener("click", () => {
+      state.bfoOffsetHz = -750;
+      state.rxCorrHz = state.rxCorrHz === 0 ? 750 : 0;
+      document.getElementById("slBfo").value = state.bfoOffsetHz;
+      document.getElementById("valBfo").textContent = `${state.bfoOffsetHz} Hz`;
+      document.getElementById("slRxCorr").value = state.rxCorrHz;
+      document.getElementById("valRxCorr").textContent = `+${state.rxCorrHz} Hz`;
+      buildWaterfallHistory();
+      updateUIReadouts();
+    });
+
+    document.getElementById("slSnrM3").addEventListener("input", (e) => {
+      state.snrM3 = parseFloat(e.target.value);
+      document.getElementById("valSnrM3").textContent = `${state.snrM3.toFixed(1)} dB`;
+      recomputeCodecAndChannel();
+    });
+    document.getElementById("slFadeLen").addEventListener("input", (e) => {
+      state.fadeLenSyms = parseInt(e.target.value, 10);
+      document.getElementById("valFadeLen").textContent = `${state.fadeLenSyms} syms`;
+      recomputeCodecAndChannel();
+    });
+    document.getElementById("btnInterleave").addEventListener("click", (e) => {
+      state.useInterleaver = !state.useInterleaver;
+      e.target.textContent = `🔀 Stride-37: ${state.useInterleaver ? "开" : "关"}`;
+      e.target.classList.toggle("active", state.useInterleaver);
+      recomputeCodecAndChannel();
+    });
+    document.getElementById("btnRad60").addEventListener("click", (e) => {
+      state.rad60 = !state.rad60;
+      e.target.textContent = `🔁 60s 5帧叠合: ${state.rad60 ? "开" : "关"}`;
+      e.target.classList.toggle("active", state.rad60);
+      recomputeCodecAndChannel();
+    });
+    document.getElementById("btnBpStep").addEventListener("click", () => {
+      state.bpPlaying = false;
+      document.getElementById("btnBpPlay").classList.remove("active");
+      if (state.bpIterIdx < state.bpResult.history.length - 1) state.bpIterIdx++;
+      else state.bpIterIdx = 0;
+      updateUIReadouts();
+    });
+    document.getElementById("btnBpPlay").addEventListener("click", (e) => {
+      if (!state.bpPlaying && state.bpIterIdx >= state.bpResult.history.length - 1) state.bpIterIdx = 0;
+      state.bpPlaying = !state.bpPlaying;
+      e.target.classList.toggle("active", state.bpPlaying);
+      e.target.textContent = state.bpPlaying ? "⏸ 暂停演化" : "▶ BP 演化";
+    });
+    document.getElementById("btnReroll").addEventListener("click", () => {
+      state.seedM3 = (state.seedM3 * 1664525 + 1013904223) >>> 0;
+      recomputeCodecAndChannel();
+    });
+
+    document.getElementById("slSlotTime").addEventListener("input", (e) => {
+      state.ramPlaying = false;
+      state.slotTime = parseFloat(e.target.value);
+      document.getElementById("valSlotTime").textContent = `${state.slotTime.toFixed(2)} s`;
+      updateUIReadouts();
+    });
+    document.querySelectorAll("[data-tjump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.ramPlaying = false;
+        state.slotTime = parseFloat(btn.dataset.tjump);
+        document.getElementById("slSlotTime").value = state.slotTime;
+        document.getElementById("valSlotTime").textContent = `${state.slotTime.toFixed(2)} s`;
+        updateUIReadouts();
+      });
+    });
+    document.getElementById("btnRamPlay").addEventListener("click", (e) => {
+      state.ramPlaying = !state.ramPlaying;
+      e.target.classList.toggle("active", state.ramPlaying);
+      e.target.textContent = state.ramPlaying ? "⏸ 暂停时隙" : "▶ 时隙自动推进";
+    });
+    document.getElementById("btnDriftBranch").addEventListener("click", (e) => {
+      state.driftHz = state.driftHz === 0 ? 11.7 : 0;
+      e.target.classList.toggle("active", state.driftHz !== 0);
+      e.target.textContent = state.driftHz ? "📈 恢复零漂移" : "📈 模拟多普勒 +11.7Hz";
+    });
+
+    // Init
+    resize();
+    recomputeCodecAndChannel();
+    buildWaterfallHistory();
+    state.bpPlaying = false;
+    document.getElementById("btnBpPlay").classList.remove("active");
+    state.ramPlaying = false;
+    document.getElementById("btnRamPlay").classList.remove("active");
+    requestAnimationFrame(frameLoop);
+  </script>
+</body>
+</html>

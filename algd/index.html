@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 24: ➗📜 Knuth Algorithm D & Odd-Radix Bug Lab · 高德纳大数除法 31 年奇进制幽灵实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-pink: #fb7185;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-purple: #c084fc;
+      --accent-orange: #fb923c;
+      --text-main: #edf4ff;
+      --text-muted: #90a4c2;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 42% 45%, #0e1934 0%, #070b18 68%, #04060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(11, 17, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 5px 9px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.25), rgba(251, 191, 36, 0.22));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--accent-mint); }
+    .hud-chip.bug { border-color: rgba(251, 113, 133, 0.68); color: var(--accent-pink); }
+    .hud-chip.warn { border-color: rgba(251, 191, 36, 0.68); color: var(--accent-gold); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.02fr 1.03fr 1.2fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(7, 11, 24, 0.97);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(14, 21, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.32;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.24);
+      border-color: rgba(251, 113, 133, 0.8);
+      color: #ffe4e6;
+    }
+    .guard-badge {
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.44;
+      color: #d6e4f8;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 326px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 11px 13px;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--accent-gold);
+    }
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.24;
+    }
+    .brand-title .grad-txt {
+      background: linear-gradient(90deg, #ffffff, #38bdf8, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .ctrl-box {
+      background: rgba(16, 24, 48, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-label span.sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .seg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .seg-btn {
+      background: rgba(10, 15, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      color: #cfe0f5;
+      padding: 6px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .seg-btn.active {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.2);
+      color: #fff;
+    }
+    .seg-btn.trap.active {
+      border-color: var(--accent-pink);
+      background: rgba(251, 113, 133, 0.22);
+      color: #ffe4e6;
+    }
+    .seg-btn.gold.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.2);
+      color: #fef3c7;
+    }
+
+    .act-btn {
+      background: rgba(16, 28, 56, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e4f2ff;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .act-btn:hover { border-color: var(--accent-cyan); background: rgba(56, 189, 248, 0.22); }
+    .act-btn.primary {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(251, 191, 36, 0.24));
+      border-color: var(--accent-cyan);
+    }
+    .act-btn.warn {
+      border-color: rgba(251, 113, 133, 0.55);
+      color: #ffe4e6;
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #b7c8e0;
+    }
+    .num-input {
+      width: 100%;
+      background: rgba(7, 11, 24, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 6px;
+      color: #ffffff;
+      padding: 4px 7px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      outline: none;
+      user-select: text;
+    }
+    .num-input:focus { border-color: var(--accent-gold); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .code-box {
+      background: rgba(5, 8, 18, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      line-height: 1.42;
+      color: #9cb3d1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    .code-line {
+      padding: 1px 4px;
+      border-radius: 3px;
+      white-space: pre;
+    }
+    .code-line.hit-ok { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; }
+    .code-line.hit-bug { background: rgba(251, 113, 133, 0.22); color: #fecdd3; }
+    .code-line.hit-warn { background: rgba(251, 191, 36, 0.2); color: #fef3c7; }
+
+    .note-box {
+      background: rgba(14, 20, 38, 0.72);
+      border: 1px dashed rgba(251, 191, 36, 0.28);
+      border-radius: 9px;
+      padding: 7px 9px;
+      font-size: 10.5px;
+      line-height: 1.42;
+      color: #b7c9e2;
+    }
+    .note-box strong { color: var(--accent-gold); }
+    .note-box code {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      color: #7dd3fc;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport" id="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 猫窝</a>
+          <button class="pill-btn active" data-mode="1" onclick="setMode(1)">1. 奇进制幽灵靶场</button>
+          <button class="pill-btn" data-mode="2" onclick="setMode(2)">2. Theorem B 扫雷</button>
+          <button class="pill-btn" data-mode="3" onclick="setMode(3)">3. LLVM qp==b 悬崖</button>
+          <button class="pill-btn" data-mode="4" onclick="setMode(4)">4. 45→0x2d & 3/2 除法</button>
+          <button class="pill-btn" id="soundBtn" onclick="toggleSound()">🔇 声效</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip bug" id="hudStatus">BUG: q^=(10)_3 砍成 q=0</div>
+          <div class="hud-chip warn" id="hudMetric">q^0 - q = +3</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📟 寄存器与算术探针</span>
+          <span class="tag" id="stripTag1">b=3 · 45 ÷ 16</span>
+        </div>
+        <div class="reg-grid" id="regGrid"></div>
+      </div>
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🛡️ 守卫条件与不变量灯</span>
+          <span class="tag" id="stripTag2">D3→D5 GUARD</span>
+        </div>
+        <div class="guard-grid" id="guardGrid"></div>
+      </div>
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📜 原理洞察与 TAOCP 勘误链</span>
+          <span class="tag" id="stripTag3">1995 → 2026</span>
+        </div>
+        <div class="insight-copy" id="insightCopy"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-head">
+      <div class="brand-eyebrow">RAINBOW LAB NO.24 · TAOCP VOL.2 §4.3.1</div>
+      <div class="brand-title"><span class="grad-txt">高德纳大数除法 31 年奇进制幽灵实验室</span></div>
+      <div class="brand-sub">还原 1995 MMIX 改版埋下的 <code>q^ = q+3 = b+2</code> 漏洞、2026-06-09 勘误 <code>0x$1.00</code> 支票与 LLVM <code>APInt</code> 幸存之谜。</div>
+    </div>
+
+    <!-- Mode 1 Panel -->
+    <div id="panelM1" class="ctrl-group" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🎯 经典靶场预设</span><span class="sub">奇进制 vs 正常基数</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="pre-b3" onclick="applyPresetM1('b3')">b=3 最小反例<br>45÷16 (0x2d)</button>
+          <button class="seg-btn trap" id="pre-b5" onclick="applyPresetM1('b5')">b=5 溢乘杀手<br>365÷74</button>
+          <button class="seg-btn trap" id="pre-b7" onclick="applyPresetM1('b7')">b=7 奇基再现<br>1323÷190</button>
+          <button class="seg-btn" id="pre-b10" onclick="applyPresetM1('b10')">b=10 借位回调<br>3129÷348</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>⚙️ 选择算法实现</span><span class="sub">同输入四路对照</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="eng-taocp95" onclick="setEngine('taocp95')">1995 TAOCP 两判<br>(有奇进制 BUG)</button>
+          <button class="seg-btn" id="eng-mix81" onclick="setEngine('mix81')">1981 MIX 饱和<br>min(q^, b-1)</button>
+          <button class="seg-btn" id="eng-knuth26" onclick="setEngine('knuth26')">2026-06 勘误<br>q^=b+2 → b-1</button>
+          <button class="seg-btn" id="eng-while" onclick="setEngine('while')">常见库 while<br>意外多减一次</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🔢 实时单步 (D3 → D5)</span><span class="sub" id="m1StepLbl">Step 4 / 4</span></div>
+        <div class="seg-grid-4">
+          <button class="act-btn" onclick="stepM1(-1)">‹ 上一步</button>
+          <button class="act-btn primary" onclick="stepM1(1)">下一步 ›</button>
+          <button class="act-btn" id="m1PlayBtn" onclick="togglePlayM1()">▶ 播放</button>
+          <button class="act-btn" onclick="setStepM1(0)">↺ 重置</button>
+        </div>
+        <div class="input-row">
+          <span>基数 b=<strong id="m1BaseVal" style="color:#38bdf8;">3</strong></span>
+          <input type="range" id="m1BaseSlider" min="3" max="16" value="3" oninput="onBaseInput(this.value)">
+        </div>
+        <div class="seg-grid-2">
+          <div class="input-row"><span>u=</span><input class="num-input" id="m1UInput" type="number" value="45" onchange="onCustomUV()"></div>
+          <div class="input-row"><span>v=</span><input class="num-input" id="m1VInput" type="number" value="16" onchange="onCustomUV()"></div>
+        </div>
+        <button class="act-btn" onclick="randomValidM1()">🎲 随机合法 (u, v) · 含奇进制陷阱抽样</button>
+      </div>
+    </div>
+
+    <!-- Mode 2 Panel -->
+    <div id="panelM2" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🗺️ 基数 b 全域扫雷 (n=3)</span><span class="sub">v[n-1] ≥ ⌊b/2⌋, u/b &lt; v</span></div>
+        <div class="seg-grid-4">
+          <button class="seg-btn gold active" id="m2b-3" onclick="setM2Base(3)">b=3 奇</button>
+          <button class="seg-btn" id="m2b-4" onclick="setM2Base(4)">b=4 偶</button>
+          <button class="seg-btn gold" id="m2b-5" onclick="setM2Base(5)">b=5 奇</button>
+          <button class="seg-btn" id="m2b-6" onclick="setM2Base(6)">b=6 偶</button>
+          <button class="seg-btn gold" id="m2b-7" onclick="setM2Base(7)">b=7 奇</button>
+          <button class="seg-btn" id="m2b-8" onclick="setM2Base(8)">b=8 偶</button>
+          <button class="seg-btn gold" id="m2b-9" onclick="setM2Base(9)">b=9 奇</button>
+          <button class="seg-btn" id="m2b-10" onclick="setM2Base(10)">b=10 偶</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>📌 选中反例坐标</span><span class="sub" id="m2CountLbl">9 个 +3 幽灵</span></div>
+        <div class="code-box" id="m2PickBox">点击左侧红点或下方按钮抽检反例</div>
+        <div class="seg-grid-2">
+          <button class="act-btn warn" onclick="pickNextGhostM2()">🎯 跳到下一个 +3 红点</button>
+          <button class="act-btn primary" onclick="sendM2ToM1()">🚀 送进 M1 处决 →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 3 Panel -->
+    <div id="panelM3" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🧬 LLVM APInt.cpp 现场复现</span><span class="sub">qp == b vs qp ≥ b</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m3pre-evenb1" onclick="setM3Preset('evenb1')">b=8 偶基 q^=b+1<br>(4,4,0,0)₈÷(4,4,1)₈</button>
+          <button class="seg-btn" id="m3pre-evenb0" onclick="setM3Preset('evenb0')">b=8 边界 q^=b<br>(4,0,0,0)₈÷(4,0,1)₈</button>
+          <button class="seg-btn trap" id="m3pre-oddov" onclick="setM3Preset('oddov')">b=5 奇基 2字溢乘<br>(2,4,3,0)₅÷(2,4,4)₅</button>
+          <button class="seg-btn" id="m3pre-b16" onclick="setM3Preset('b16')">b=16 类32位边界<br>(8,8,0,0)₁₆÷(8,8,1)₁₆</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🔧 硬件位宽 & 判断开关</span><span class="sub">观察“错代码为何没崩”</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m3cmp-eq" onclick="setM3Cmp('eq')">LLVM 写法: qp == b</button>
+          <button class="seg-btn" id="m3cmp-ge" onclick="setM3Cmp('ge')">2005 勘误: qp ≥ b</button>
+        </div>
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m3wrap-on" onclick="setM3Wrap(true)">2字乘积 mod b² 溢出</button>
+          <button class="seg-btn" id="m3wrap-off" onclick="setM3Wrap(false)">3字精确乘积不溢出</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>💻 APInt.cpp 执行轨迹</span><span class="sub">L1410–1419</span></div>
+        <div class="code-box" id="m3CodeBox"></div>
+      </div>
+    </div>
+
+    <!-- Mode 4 Panel -->
+    <div id="panelM4" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:8px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🔄 现实踩坑：三进制 → 十六进制</span><span class="sub">反复 ÷ (121)₃ = 16</span></div>
+        <div class="seg-grid-4">
+          <button class="seg-btn trap active" id="m4n-45" onclick="setM4Num(45)">45<br>0x2d</button>
+          <button class="seg-btn trap" id="m4n-93" onclick="setM4Num(93)">93<br>0x5d</button>
+          <button class="seg-btn trap" id="m4n-135" onclick="setM4Num(135)">135<br>0x87</button>
+          <button class="seg-btn" id="m4n-255" onclick="setM4Num(255)">255<br>0xff</button>
+        </div>
+        <div class="input-row">
+          <span>任意正整数 N =</span>
+          <input class="num-input" id="m4NInput" type="number" min="1" max="99999" value="45" onchange="setM4Num(this.value)">
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>⚡ 3/2 现代试商 q^^ (Eq. 3)</span><span class="sub" id="m4VnLbl">v[n-1] = 1 (无归一化)</span></div>
+        <input type="range" id="m4VnSlider" min="1" max="9" value="1" oninput="setM4Vn(this.value)">
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m4b-6" onclick="setM4SweepBase(6)">扫频 b=6</button>
+          <button class="seg-btn" id="m4b-8" onclick="setM4SweepBase(8)">扫频 b=8</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>🏅 史实手记 (2026)：</strong><br>
+      1995-09-28 高德纳把 TAOCP §4.3.1 的饱和试商改成现代 2/1 除法后，遗漏了<strong>奇进制 <code>q^ = q+3 = b+2</code></strong>。2026-05-14 Novak Kaluđerović (Kolja) 寄信纠错，2026-06-09 获 <strong>0x$1.00</strong> 支票并写入 <strong>Theorem B (2026)</strong>。作者还拿 TAOCP pp.270–275 考过 AI（Fable 5），AI 先算错复杂度自己撤回、又没找到 D3 漏洞，最后靠翻官网勘误才答出；而 2026-11-25 高德纳因 AI 狂刷重复纠错被迫宣布暂停收件喵。
+    </div>
+  </aside>
+
+<script>
+const MONO_FONT = '"SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace';
+const UI_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif';
+
+// ========== 音频引擎 ==========
+let audioCtx = null;
+let soundOn = false;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function playTone(kind) {
+  if (!soundOn) return;
+  ensureAudio();
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  if (kind === "bug") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(196, now);
+    osc.frequency.exponentialRampToValueAtTime(98, now + 0.24);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  } else if (kind === "ok") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(523.25, now);
+    osc.frequency.setValueAtTime(659.25, now + 0.06);
+    osc.frequency.setValueAtTime(783.99, now + 0.12);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+  } else {
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(kind === "warn" ? 392 : 466, now);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+  }
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.27);
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  const b = document.getElementById("soundBtn");
+  b.textContent = soundOn ? "🔊 声效" : "🔇 声效";
+  b.classList.toggle("sound-on", soundOn);
+  if (soundOn) playTone("ok");
+}
+
+// ========== 核心多精度数学内核 ==========
+function toDigits(val, b, minLen = 1) {
+  const res = [];
+  let x = Math.max(0, Math.floor(val));
+  while (x > 0) {
+    res.push(x % b);
+    x = Math.floor(x / b);
+  }
+  while (res.length < minLen) res.push(0);
+  return res.reverse();
+}
+
+function fmtDigitsAscii(arr, b) {
+  const alpha = "0123456789ABCDEF";
+  const body = arr.map(d => (b <= 16 && d < 16) ? alpha[d] : String(d)).join(b > 16 ? "," : "");
+  return `(${body})_${b}`;
+}
+
+function subNum(n) {
+  const m = { "0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉" };
+  return String(n).split("").map(c => m[c] || c).join("");
+}
+
+function fmtDigitsHtml(arr, b) {
+  const alpha = "0123456789ABCDEF";
+  const body = arr.map(d => (b <= 16 && d < 16) ? alpha[d] : String(d)).join(b > 16 ? "," : "");
+  return `(${body})${subNum(b)}`;
+}
+
+// 完整追踪中尺度 (n+1)/n 除法一步
+function traceMediumDiv(uVal, vVal, b, engine = "taocp95") {
+  const v = toDigits(vVal, b, 2);
+  const n = v.length;
+  const u = toDigits(uVal, b, n + 1);
+  const un = u[0], un1 = u[1], un2 = u[2] !== undefined ? u[2] : 0;
+  const vn1 = v[0], vn2 = v[1];
+  const normalized = vn1 >= Math.floor(b / 2);
+  const topLess = Math.floor(uVal / b) < vVal;
+
+  const num2 = un * b + un1;
+  let qh0 = Math.floor(num2 / vn1);
+  let rh0 = num2 % vn1;
+  if (engine === "mix81" && un === vn1) {
+    qh0 = b - 1;
+    rh0 = un1 + vn1;
+  } else if (engine === "mix81" && qh0 >= b) {
+    qh0 = b - 1;
+    rh0 = num2 - qh0 * vn1;
+  }
+
+  let qh = qh0, rh = rh0;
+  const checks = [];
+  const trueQ = Math.floor(uVal / vVal);
+  const trueR = uVal % vVal;
+
+  function testCond(q, r) {
+    const c1 = q >= b;
+    const lhs = q * vn2;
+    const rhs = b * r + un2;
+    const c2 = lhs > rhs;
+    return { hit: c1 || c2, c1, c2, lhs, rhs };
+  }
+
+  let knuth26Shortcut = false;
+  if (engine === "knuth26" && (b % 2 === 1) && qh === b + 2) {
+    knuth26Shortcut = true;
+    checks.push({
+      tag: "2026 补丁特判",
+      condText: `b=${b} 奇且 q^=${qh}==b+2`,
+      resText: `直接设 q^ = b-1 = ${b - 1}`,
+      subText: `Theorem B 唯一极值仅在 q=b-1 发生`,
+      hit: true, c1: true, c2: false,
+      qBefore: qh, rBefore: rh, qAfter: b - 1, rAfter: rh,
+      rLessB: false, shortcut: true
+    });
+    qh = b - 1;
+  } else if (engine === "while") {
+    let iter = 0;
+    while (iter < 10) {
+      const t = testCond(qh, rh);
+      if (!t.hit) {
+        checks.push({
+          tag: `while #${iter + 1} 终止`,
+          condText: `q^≥b(${t.c1?"T":"F"}) ∨ ${t.lhs}>${t.rhs}(${t.c2?"T":"F"})`,
+          resText: `未命中 → 退出并保持 q^=${qh}`,
+          subText: `while 循环在此安全收手`,
+          hit: false, ...t, qBefore: qh, rBefore: rh, qAfter: qh, rAfter: rh
+        });
+        break;
+      }
+      const qb = qh, rb = rh;
+      qh -= 1; rh += vn1;
+      checks.push({
+        tag: `while #${iter + 1}`,
+        condText: `q^≥b(${t.c1?"T":"F"}) ∨ ${qb}·${vn2}(${t.lhs})>${b}·${rb}+${un2}(${t.rhs})`,
+        resText: `命中 → q^:${qb}→${qh}, r^:${rb}→${rh}`,
+        subText: `r^=${rh} ${rh < b ? "< b (继续下一轮 while)" : "≥ b (退出)"}`,
+        hit: true, ...t, qBefore: qb, rBefore: rb, qAfter: qh, rAfter: rh, rLessB: rh < b
+      });
+      if (rh >= b) break;
+      iter++;
+    }
+  } else {
+    const t1 = testCond(qh, rh);
+    if (t1.hit) {
+      const qb = qh, rb = rh;
+      qh -= 1; rh += vn1;
+      checks.push({
+        tag: "D3 第 1 判",
+        condText: `q^≥b(${t1.c1?"T":"F"}) ∨ ${qb}·${vn2}(${t1.lhs})>${b}·${rb}+${un2}(${t1.rhs})`,
+        resText: `命中 → q^:${qb}→${qh}, r^:${rb}→${rh}`,
+        subText: `检验 r^=${rh} ${rh < b ? "< b (进入第 2 判)" : "≥ b (停止)"}`,
+        hit: true, ...t1, qBefore: qb, rBefore: rb, qAfter: qh, rAfter: rh, rLessB: rh < b
+      });
+      if (rh < b) {
+        const t2 = testCond(qh, rh);
+        if (t2.hit) {
+          const qb2 = qh, rb2 = rh;
+          qh -= 1; rh += vn1;
+          checks.push({
+            tag: "D3 第 2 判 (r^<b)",
+            condText: `q^≥b(${t2.c1?"T":"F"}) ∨ ${qb2}·${vn2}(${t2.lhs})>${b}·${rb2}+${un2}(${t2.rhs})`,
+            resText: `命中 → q^:${qb2}→${qh}, r^:${rb2}→${rh}`,
+            subText: qh >= b ? `⚠ 两次判完仍 q^=${qh}≥b=${b}！D3 硬退出！` : `已压回单字 q^=${qh}<b，退出 D3`,
+            hit: true, ...t2, qBefore: qb2, rBefore: rb2, qAfter: qh, rAfter: rh, rLessB: rh < b
+          });
+        } else {
+          checks.push({
+            tag: "D3 第 2 判 (r^<b)",
+            condText: `q^≥b(F) ∧ ${qh}·${vn2}(${t2.lhs})≤${b}·${rh}+${un2}(${t2.rhs})`,
+            resText: `未命中 → 退出并保持 q^=${qh}`,
+            subText: `已压回单字范围内`,
+            hit: false, ...t2, qBefore: qh, rBefore: rh, qAfter: qh, rAfter: rh
+          });
+        }
+      }
+    } else {
+      checks.push({
+        tag: "D3 第 1 判",
+        condText: `q^≥b(F) ∧ ${qh}·${vn2}(${t1.lhs})≤${b}·${rh}+${un2}(${t1.rhs})`,
+        resText: `未命中 → 直接退出 D3 (q^=${qh})`,
+        subText: `无需缩减商值`,
+        hit: false, ...t1, qBefore: qh, rBefore: rh, qAfter: qh, rAfter: rh
+      });
+    }
+  }
+
+  const qAfterD3 = qh;
+  const overflowedAfterD3 = qAfterD3 >= b;
+  const qD4 = qAfterD3 % b;
+  const qHiLost = Math.floor(qAfterD3 / b);
+  const remD4 = uVal - qD4 * vVal;
+  const borrowed = remD4 < 0;
+  let qFinal = qD4;
+  let rFinal = remD4;
+  if (borrowed) {
+    qFinal -= 1;
+    rFinal += vVal;
+  }
+  const ok = (qFinal === trueQ && rFinal === trueR);
+  return {
+    b, uVal, vVal, u, v, n, engine,
+    normalized, topLess,
+    un, un1, un2, vn1, vn2,
+    qh0, rh0, checks, knuth26Shortcut,
+    qAfterD3, rhAfterD3: rh,
+    overflowedAfterD3, qHiLost, qD4, remD4, borrowed,
+    qFinal, rFinal, trueQ, trueR, ok,
+    overshoot0: qh0 - trueQ
+  };
+}
+
+// ========== 全局状态 ==========
+let mode = 1;
+let m1State = {
+  preset: "b3",
+  engine: "taocp95",
+  b: 3, u: 45, v: 16,
+  step: 4,
+  playing: false,
+  timer: null
+};
+
+let m2State = {
+  b: 3,
+  cells: [],
+  counts: [0, 0, 0, 0],
+  ghosts: [],
+  selectedGhostIdx: 0,
+  selectedCell: null
+};
+
+let m3State = {
+  preset: "evenb1",
+  b: 8, u: 2304, v: 289,
+  cmpMode: "eq",
+  wrap2Limb: true
+};
+
+let m4State = {
+  nVal: 45,
+  vn1: 1,
+  sweepBase: 6
+};
+
+// ========== 模式切换 ==========
+function setMode(m) {
+  mode = m;
+  stopPlayM1();
+  document.querySelectorAll('.top-bar .pill-btn[data-mode]').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.mode) === m);
+  });
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`panelM${i}`).classList.toggle('hidden', i !== m);
+  }
+  if (m === 2 && m2State.cells.length === 0) computeM2Data(m2State.b);
+  playTone("tick");
+  updateAll();
+}
+
+// ========== M1 控制 ==========
+const M1_PRESETS = {
+  b3: { b: 3, u: 45, v: 16 },
+  b5: { b: 5, u: 365, v: 74 },
+  b7: { b: 7, u: 1323, v: 190 },
+  b10: { b: 10, u: 3129, v: 348 }
+};
+
+function applyPresetM1(key) {
+  const p = M1_PRESETS[key];
+  m1State.preset = key;
+  m1State.b = p.b; m1State.u = p.u; m1State.v = p.v;
+  m1State.step = 4;
+  document.querySelectorAll('#panelM1 [id^="pre-"]').forEach(el => el.classList.remove("active"));
+  const btn = document.getElementById(`pre-${key}`);
+  if (btn) btn.classList.add("active");
+  syncM1Inputs();
+  updateAll();
+}
+
+function setEngine(eng) {
+  m1State.engine = eng;
+  document.querySelectorAll('#panelM1 [id^="eng-"]').forEach(el => el.classList.remove("active"));
+  document.getElementById(`eng-${eng}`).classList.add("active");
+  const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, eng);
+  playTone(tr.ok ? "ok" : "bug");
+  updateAll();
+}
+
+function syncM1Inputs() {
+  document.getElementById("m1BaseSlider").value = m1State.b;
+  document.getElementById("m1BaseVal").textContent = m1State.b;
+  document.getElementById("m1UInput").value = m1State.u;
+  document.getElementById("m1VInput").value = m1State.v;
+}
+
+function onBaseInput(val) {
+  const b = Math.max(3, Math.min(16, Number(val)));
+  m1State.b = b;
+  document.getElementById("m1BaseVal").textContent = b;
+  if (b % 2 === 1) {
+    const t = (b - 1) / 2;
+    m1State.v = t * b * b + (b - 1) * b + 1;
+    m1State.u = t * (b ** 3) + (b - 1) * (b ** 2);
+  } else {
+    const t = b / 2;
+    m1State.v = t * b * b + t * b + 1;
+    m1State.u = t * (b ** 3) + t * (b ** 2);
+  }
+  m1State.preset = "";
+  document.querySelectorAll('#panelM1 [id^="pre-"]').forEach(el => el.classList.remove("active"));
+  syncM1Inputs();
+  updateAll();
+}
+
+function onCustomUV() {
+  const b = m1State.b;
+  let v = Math.max(b + 1, Math.min(b ** 3 - 1, Number(document.getElementById("m1VInput").value) || 16));
+  const minV = Math.floor(b / 2) * b * b;
+  if (v < minV) v = minV;
+  let u = Math.max(0, Math.min(v * b - 1, Number(document.getElementById("m1UInput").value) || 0));
+  m1State.u = u; m1State.v = v;
+  m1State.preset = "";
+  document.querySelectorAll('#panelM1 [id^="pre-"]').forEach(el => el.classList.remove("active"));
+  syncM1Inputs();
+  updateAll();
+}
+
+function randomValidM1() {
+  const b = m1State.b;
+  const t = Math.floor(b / 2);
+  if (b % 2 === 1 && Math.random() < 0.55) {
+    const v0 = 1 + Math.floor(Math.random() * (b - 1));
+    const u1 = Math.floor(Math.random() * v0);
+    const u0 = Math.floor(Math.random() * b);
+    m1State.v = t * b * b + (b - 1) * b + v0;
+    m1State.u = t * (b ** 3) + (b - 1) * (b ** 2) + u1 * b + u0;
+  } else {
+    m1State.v = t * b * b + Math.floor(Math.random() * ((b - t) * b * b));
+    m1State.u = Math.floor(Math.random() * (m1State.v * b));
+  }
+  m1State.step = 4;
+  syncM1Inputs();
+  const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, m1State.engine);
+  playTone(tr.ok ? "tick" : "bug");
+  updateAll();
+}
+
+function stepM1(delta) {
+  stopPlayM1();
+  setStepM1(Math.max(0, Math.min(4, m1State.step + delta)));
+}
+
+function setStepM1(s) {
+  m1State.step = s;
+  const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, m1State.engine);
+  if (s === 3 && tr.overflowedAfterD3) playTone("bug");
+  else if (s === 4 && tr.ok) playTone("ok");
+  else if (s === 4 && !tr.ok) playTone("bug");
+  else playTone("tick");
+  updateAll();
+}
+
+function togglePlayM1() {
+  if (m1State.playing) { stopPlayM1(); return; }
+  m1State.playing = true;
+  m1State.step = 0;
+  document.getElementById("m1PlayBtn").textContent = "⏸ 暂停";
+  updateAll();
+  m1State.timer = setInterval(() => {
+    if (m1State.step >= 4) { stopPlayM1(); return; }
+    m1State.step += 1;
+    const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, m1State.engine);
+    if (m1State.step === 4) playTone(tr.ok ? "ok" : "bug");
+    else playTone("tick");
+    updateAll();
+  }, 950);
+}
+
+function stopPlayM1() {
+  m1State.playing = false;
+  if (m1State.timer) { clearInterval(m1State.timer); m1State.timer = null; }
+  const btn = document.getElementById("m1PlayBtn");
+  if (btn) btn.textContent = "▶ 播放";
+}
+
+// ========== M2 扫雷计算 ==========
+function computeM2Data(b) {
+  m2State.b = b;
+  const t = Math.floor(b / 2);
+  const vStart = t * b * b;
+  const vEnd = b * b * b;
+  const counts = [0, 0, 0, 0];
+  const ghosts = [];
+  let totalValid = 0;
+
+  if (b <= 6) {
+    for (let v = vStart; v < vEnd; v++) {
+      const vn1 = Math.floor(v / (b * b));
+      for (let u = 0; u < v * b; u++) {
+        const un = Math.floor(u / (b ** 3));
+        const un1 = Math.floor(u / (b * b)) % b;
+        const qh = Math.floor((un * b + un1) / vn1);
+        const q = Math.floor(u / v);
+        const diff = Math.max(0, Math.min(3, qh - q));
+        counts[diff]++;
+        totalValid++;
+        if (diff === 3) ghosts.push({ u, v, q, qh });
+      }
+    }
+  } else {
+    const stepV = b >= 9 ? 3 : 2;
+    const stepU = b >= 9 ? 17 : 7;
+    for (let v = vStart; v < vEnd; v += stepV) {
+      const vn1 = Math.floor(v / (b * b));
+      for (let u = 0; u < v * b; u += stepU) {
+        const un = Math.floor(u / (b ** 3));
+        const un1 = Math.floor(u / (b * b)) % b;
+        const qh = Math.floor((un * b + un1) / vn1);
+        const q = Math.floor(u / v);
+        const diff = Math.max(0, Math.min(3, qh - q));
+        counts[diff]++;
+        totalValid++;
+      }
+    }
+    if (b % 2 === 1) {
+      for (let v0 = 1; v0 < b; v0++) {
+        const v = t * b * b + (b - 1) * b + v0;
+        for (let u1 = 0; u1 < v0; u1++) {
+          for (let u0 = 0; u0 < b; u0++) {
+            const u = t * (b ** 3) + (b - 1) * (b ** 2) + u1 * b + u0;
+            ghosts.push({ u, v, q: b - 1, qh: b + 2 });
+          }
+        }
+      }
+    }
+  }
+
+  const cols = 72, rows = 44;
+  const cells = [];
+  for (let cx = 0; cx < cols; cx++) {
+    const v = Math.min(vEnd - 1, vStart + Math.floor((cx + 0.5) / cols * (vEnd - vStart)));
+    const vn1 = Math.floor(v / (b * b));
+    for (let cy = 0; cy < rows; cy++) {
+      const frac = 1 - (cy + 0.5) / rows;
+      const u = Math.min(v * b - 1, Math.max(0, Math.floor(frac * v * b)));
+      const un = Math.floor(u / (b ** 3));
+      const un1 = Math.floor(u / (b * b)) % b;
+      const qh = Math.floor((un * b + un1) / vn1);
+      const q = Math.floor(u / v);
+      const diff = Math.max(0, Math.min(3, qh - q));
+      cells.push({ cx, cy, u, v, q, qh, diff });
+    }
+  }
+  if (ghosts.length > 0) {
+    m2State.selectedGhostIdx = 0;
+    m2State.selectedCell = ghosts[0];
+  } else {
+    m2State.selectedCell = cells.find(c => c.diff === 2) || cells[0];
+  }
+
+  m2State.cells = cells;
+  m2State.counts = counts;
+  m2State.totalValid = totalValid;
+  m2State.ghosts = ghosts;
+  m2State.exactGhostTotal = (b % 2 === 1) ? (Math.floor(b / 2) * b * b) : 0;
+  m2State.sampled = b > 6;
+}
+
+function setM2Base(b) {
+  document.querySelectorAll('#panelM2 [id^="m2b-"]').forEach(el => el.classList.remove("active"));
+  document.getElementById(`m2b-${b}`).classList.add("active");
+  computeM2Data(b);
+  playTone(m2State.ghosts.length > 0 ? "warn" : "ok");
+  updateAll();
+}
+
+function pickNextGhostM2() {
+  if (m2State.ghosts.length === 0) { playTone("tick"); return; }
+  m2State.selectedGhostIdx = (m2State.selectedGhostIdx + 1) % m2State.ghosts.length;
+  m2State.selectedCell = m2State.ghosts[m2State.selectedGhostIdx];
+  playTone("bug");
+  updateAll();
+}
+
+function sendM2ToM1() {
+  const c = m2State.selectedCell;
+  if (!c) return;
+  m1State.b = m2State.b;
+  m1State.u = c.u;
+  m1State.v = c.v;
+  m1State.step = 4;
+  m1State.engine = "taocp95";
+  m1State.preset = "";
+  document.querySelectorAll('#panelM1 [id^="pre-"]').forEach(el => el.classList.remove("active"));
+  document.querySelectorAll('#panelM1 [id^="eng-"]').forEach(el => el.classList.remove("active"));
+  document.getElementById("eng-taocp95").classList.add("active");
+  syncM1Inputs();
+  setMode(1);
+}
+
+// ========== M3 LLVM APInt 追踪 ==========
+const M3_PRESETS = {
+  evenb1: { b: 8, u: 2304, v: 289 },
+  evenb0: { b: 8, u: 2048, v: 257 },
+  oddov:  { b: 5, u: 365, v: 74 },
+  b16:    { b: 16, u: 34816, v: 2177 }
+};
+
+function setM3Preset(key) {
+  const p = M3_PRESETS[key];
+  m3State.preset = key;
+  m3State.b = p.b; m3State.u = p.u; m3State.v = p.v;
+  document.querySelectorAll('#panelM3 [id^="m3pre-"]').forEach(el => el.classList.remove("active"));
+  document.getElementById(`m3pre-${key}`).classList.add("active");
+  playTone("tick");
+  updateAll();
+}
+
+function setM3Cmp(c) {
+  m3State.cmpMode = c;
+  document.getElementById("m3cmp-eq").classList.toggle("active", c === "eq");
+  document.getElementById("m3cmp-ge").classList.toggle("active", c === "ge");
+  updateAll();
+}
+
+function setM3Wrap(w) {
+  m3State.wrap2Limb = w;
+  document.getElementById("m3wrap-on").classList.toggle("active", w);
+  document.getElementById("m3wrap-off").classList.toggle("active", !w);
+  updateAll();
+}
+
+function traceLLVM() {
+  const { b, u: uVal, v: vVal, cmpMode, wrap2Limb } = m3State;
+  const u = toDigits(uVal, b, 4);
+  const v = toDigits(vVal, b, 3);
+  const un = u[0], un1 = u[1], un2 = u[2];
+  const vn1 = v[0], vn2 = v[1];
+  const dividend = un * b + un1;
+  let qp = Math.floor(dividend / vn1);
+  let rp = dividend % vn1;
+  const qp0 = qp, rp0 = rp;
+
+  function evalCond(q, r) {
+    const cEq = cmpMode === "eq" ? (q === b) : (q >= b);
+    const exactProd = q * vn2;
+    const prod = wrap2Limb ? (exactProd % (b * b)) : exactProd;
+    const wrapped = exactProd >= b * b;
+    const rhs = b * r + un2;
+    const cMul = prod > rhs;
+    return { hit: cEq || cMul, cEq, cMul, exactProd, prod, wrapped, rhs };
+  }
+
+  const c1 = evalCond(qp, rp);
+  let c2 = null;
+  if (c1.hit) {
+    qp -= 1; rp += vn1;
+    if (rp < b) {
+      c2 = evalCond(qp, rp);
+      if (c2.hit) {
+        qp -= 1; rp += vn1;
+      }
+    }
+  }
+  const qpD4 = qp % b;
+  let rem = uVal - qpD4 * vVal;
+  let qFinal = qpD4;
+  let borrowed = false;
+  if (rem < 0) { qFinal -= 1; rem += vVal; borrowed = true; }
+  const trueQ = Math.floor(uVal / vVal);
+  const trueR = uVal % vVal;
+  const ok = (qFinal === trueQ && rem === trueR);
+  return { b, uVal, vVal, u, v, vn1, vn2, un2, qp0, rp0, c1, c2, qpAfterD3: qp, rpAfterD3: rp, qpD4, qFinal, rem, borrowed, trueQ, trueR, ok };
+}
+
+// ========== M4 进制转换 & 3/2 除法 ==========
+function setM4Num(n) {
+  const v = Math.max(1, Math.min(99999, Math.floor(Number(n) || 45)));
+  m4State.nVal = v;
+  document.getElementById("m4NInput").value = v;
+  document.querySelectorAll('#panelM4 [id^="m4n-"]').forEach(el => el.classList.remove("active"));
+  const btn = document.getElementById(`m4n-${v}`);
+  if (btn) btn.classList.add("active");
+  updateAll();
+}
+
+function setM4Vn(val) {
+  m4State.vn1 = Math.max(1, Math.min(m4State.sweepBase - 1, Number(val)));
+  document.getElementById("m4VnLbl").textContent = `v[n-1] = ${m4State.vn1} ${m4State.vn1 >= Math.floor(m4State.sweepBase/2) ? "(已归一化)" : "(未归一化!)"}`;
+  updateAll();
+}
+
+function setM4SweepBase(b) {
+  m4State.sweepBase = b;
+  const sl = document.getElementById("m4VnSlider");
+  sl.max = b - 1;
+  if (m4State.vn1 >= b) { m4State.vn1 = b - 1; sl.value = b - 1; }
+  document.getElementById("m4b-6").classList.toggle("active", b === 6);
+  document.getElementById("m4b-8").classList.toggle("active", b === 8);
+  setM4Vn(m4State.vn1);
+}
+
+function runBase3LongDiv(uVal, vVal, engine) {
+  const b = 3;
+  const v = toDigits(vVal, b);
+  const n = v.length;
+  let u = toDigits(uVal, b);
+  if (u.length < n + 1) u = Array(n + 1 - u.length).fill(0).concat(u);
+  else {
+    const topN = u.slice(0, n).reduce((a, d) => a * b + d, 0);
+    if (topN >= vVal) u = [0].concat(u);
+  }
+  const m = u.length - n - 1;
+  const r = u.slice();
+  const qDigits = [];
+  let bugTriggered = false;
+  const steps = [];
+  for (let j = 0; j <= m; j++) {
+    const winVal = r.slice(j, j + n + 1).reduce((a, d) => a * b + d, 0);
+    const tr = traceMediumDiv(winVal, vVal, b, engine);
+    if (tr.overflowedAfterD3) bugTriggered = true;
+    qDigits.push(tr.qFinal);
+    const remArr = toDigits(tr.rFinal, b, n + 1);
+    for (let k = 0; k <= n; k++) r[j + k] = remArr[k];
+    steps.push({ j, winVal, tr });
+  }
+  const qVal = qDigits.reduce((a, d) => a * b + d, 0);
+  const rVal = r.reduce((a, d) => a * b + d, 0);
+  return { qVal, rVal, qDigits, rDigits: r, bugTriggered, steps };
+}
+
+function convertBase3ToHex(N, engine) {
+  const rounds = [];
+  let cur = N;
+  const hexAlpha = "0123456789abcdef";
+  let safety = 0;
+  let broken = false;
+  while (cur > 0 && safety < 8) {
+    const res = runBase3LongDiv(cur, 16, engine);
+    const trueQ = Math.floor(cur / 16);
+    const trueR = cur % 16;
+    const stepOk = (res.qVal === trueQ && res.rVal === trueR);
+    if (!stepOk) broken = true;
+    const hexChar = res.rVal < 16 ? hexAlpha[res.rVal] : `[${res.rVal}!]`;
+    rounds.push({
+      inVal: cur,
+      inTernary: fmtDigitsAscii(toDigits(cur, 3), 3),
+      qVal: res.qVal,
+      rVal: res.rVal,
+      trueQ, trueR,
+      hexChar,
+      stepOk,
+      bugTriggered: res.bugTriggered,
+      innerSteps: res.steps
+    });
+    if (res.qVal >= cur) { broken = true; break; }
+    cur = res.qVal;
+    safety++;
+  }
+  const hexOut = "0x" + (rounds.length ? rounds.map(x => x.hexChar).reverse().join("") : "0");
+  return { rounds, hexOut, broken, trueHex: "0x" + N.toString(16) };
+}
+
+function computeSweep32(b) {
+  const rows = [];
+  for (let vn1 = 1; vn1 < b; vn1++) {
+    let max21 = -99, max32 = -99, min32 = 99;
+    const vStart = vn1 * b * b;
+    const vEnd = (vn1 + 1) * b * b;
+    for (let v = vStart; v < vEnd; v++) {
+      const vn2 = Math.floor(v / b) % b;
+      const v2 = vn1 * b + vn2;
+      for (let u = 0; u < v * b; u++) {
+        const un = Math.floor(u / (b ** 3));
+        const un1 = Math.floor(u / (b * b)) % b;
+        const un2 = Math.floor(u / b) % b;
+        const q = Math.floor(u / v);
+        const qh1 = Math.floor((un * b + un1) / vn1);
+        const qh2 = Math.floor((un * b * b + un1 * b + un2) / v2);
+        if (qh1 - q > max21) max21 = qh1 - q;
+        if (qh2 - q > max32) max32 = qh2 - q;
+        if (qh2 - q < min32) min32 = qh2 - q;
+      }
+    }
+    rows.push({ vn1, max21, max32, min32, bound21: Math.ceil(b / vn1) });
+  }
+  return rows;
+}
+
+// ========== Canvas 绘制工具 ==========
+const canvas = document.getElementById("mainCanvas");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+  const vp = document.getElementById("viewport");
+  const dpr = window.devicePixelRatio || 1;
+  const w = vp.clientWidth;
+  const h = vp.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w, h };
+}
+
+function drawLimbBox(x, y, w, h, val, sub, color, highlight = false, crossed = false) {
+  ctx.save();
+  ctx.fillStyle = highlight ? `${color}2b` : "rgba(15, 23, 46, 0.92)";
+  ctx.strokeStyle = highlight ? color : `${color}77`;
+  ctx.lineWidth = highlight ? 2.2 : 1.3;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = crossed ? "#fb7185" : "#f8fbff";
+  ctx.font = `800 ${Math.min(22, Math.round(h * 0.42))}px ${MONO_FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(val), x + w / 2, y + h * 0.42);
+
+  if (crossed) {
+    ctx.strokeStyle = "rgba(251, 113, 133, 0.78)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y + 6);
+    ctx.lineTo(x + w - 12, y + h * 0.66);
+    ctx.moveTo(x + w - 12, y + 6);
+    ctx.lineTo(x + 12, y + h * 0.66);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = color;
+  ctx.font = `700 9.5px ${MONO_FONT}`;
+  ctx.fillText(sub, x + w / 2, y + h * 0.82);
+  ctx.restore();
+}
+
+function drawPanelCard(x, y, w, h, title, borderCol = "rgba(56,189,248,0.28)") {
+  ctx.save();
+  ctx.fillStyle = "rgba(10, 16, 34, 0.84)";
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 11);
+  ctx.fill();
+  ctx.stroke();
+  if (title) {
+    ctx.fillStyle = "#94b4d8";
+    ctx.font = `700 11.5px ${MONO_FONT}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(title, x + 12, y + 9);
+  }
+  ctx.restore();
+}
+
+// ========== M1 绘制 ==========
+function renderM1(W, H) {
+  const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, m1State.engine);
+  const step = m1State.step;
+  const topY = 56;
+  const padX = 18;
+  const availW = W - padX * 2;
+  const availH = H - topY - 14;
+
+  const leftW = Math.round(availW * 0.54);
+  const rightX = padX + leftW + 14;
+  const rightW = availW - leftW - 14;
+
+  drawPanelCard(padX, topY, leftW, availH, `REGISTERS · b = ${tr.b} (${tr.b % 2 === 1 ? "ODD 奇进制" : "EVEN 偶进制"})`, tr.ok || step < 3 ? "rgba(56,189,248,0.32)" : "rgba(251,113,133,0.6)");
+
+  const boxW = Math.min(64, Math.floor((leftW - 135) / 4));
+  const boxH = 50;
+  const gap = 8;
+  const startX = padX + 102;
+
+  // Row 1: Dividend u
+  const yU = topY + 34;
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = `700 12px ${MONO_FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(`u = ${tr.uVal}`, padX + 14, yU + 10);
+  ctx.fillStyle = "#7c94b8";
+  ctx.font = `600 10.5px ${MONO_FONT}`;
+  ctx.fillText(fmtDigitsAscii(tr.u, tr.b), padX + 14, yU + 27);
+
+  for (let i = 0; i < tr.u.length; i++) {
+    const lbl = i === 0 ? "u[n]" : (i === 1 ? "u[n-1]" : (i === 2 ? "u[n-2]" : `u[${tr.u.length - 1 - i}]`));
+    const hl = (step >= 1 && i <= 1) || (step >= 2 && i === 2);
+    drawLimbBox(startX + i * (boxW + gap), yU, boxW, boxH, tr.u[i], lbl, "#38bdf8", hl);
+  }
+
+  // Row 2: Divisor v
+  const yV = yU + 60;
+  ctx.fillStyle = "#c084fc";
+  ctx.font = `700 12px ${MONO_FONT}`;
+  ctx.fillText(`v = ${tr.vVal}`, padX + 14, yV + 10);
+  ctx.fillStyle = "#7c94b8";
+  ctx.font = `600 10.5px ${MONO_FONT}`;
+  ctx.fillText(fmtDigitsAscii(tr.v, tr.b), padX + 14, yV + 27);
+
+  for (let i = 0; i < tr.v.length; i++) {
+    const lbl = i === 0 ? "v[n-1]" : (i === 1 ? "v[n-2]" : `v[${tr.v.length - 1 - i}]`);
+    const hl = (step >= 1 && i === 0) || (step >= 2 && i === 1);
+    drawLimbBox(startX + (i + 1) * (boxW + gap), yV, boxW, boxH, tr.v[i], lbl, "#c084fc", hl);
+  }
+
+  // Row 3: 2-Limb Trial Quotient Register q^ = (hi, lo)_b
+  const yQ = yV + 64;
+  const curQ = step === 0 ? null : (step === 1 ? tr.qh0 : tr.qAfterD3);
+  const curR = step === 0 ? null : (step === 1 ? tr.rh0 : tr.rhAfterD3);
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = `700 12px ${MONO_FONT}`;
+  ctx.fillText("试商寄存器", padX + 14, yQ + 10);
+  ctx.fillStyle = "#90a4c2";
+  ctx.font = `600 10.5px ${MONO_FONT}`;
+  ctx.fillText("2-Limb q^", padX + 14, yQ + 27);
+
+  if (curQ !== null) {
+    const qHi = Math.floor(curQ / tr.b);
+    const qLo = curQ % tr.b;
+    const qBoxX = startX + 14;
+    const isCut = step >= 3 && qHi > 0;
+    drawLimbBox(qBoxX, yQ, boxW, boxH, qHi, "hi(溢出)", qHi > 0 ? "#fb7185" : "#34d399", qHi > 0, isCut);
+    drawLimbBox(qBoxX + boxW + gap + 12, yQ, boxW, boxH, qLo, "lo(单字)", "#fbbf24", true);
+
+    const gx = qBoxX + boxW + 10;
+    ctx.save();
+    ctx.strokeStyle = isCut ? "#fb7185" : "rgba(251, 191, 36, 0.5)";
+    ctx.lineWidth = isCut ? 2.5 : 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(gx, yQ - 6);
+    ctx.lineTo(gx, yQ + boxH + 8);
+    ctx.stroke();
+    ctx.fillStyle = isCut ? "#fb7185" : "#fbbf24";
+    ctx.font = `700 9.5px ${MONO_FONT}`;
+    ctx.textAlign = "center";
+    ctx.fillText(isCut ? "D4斩断高位!" : "1-limb边界", gx, yQ + boxH + 13);
+    ctx.restore();
+
+    const infoX = qBoxX + (boxW + gap) * 2 + 24;
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = `700 11.5px ${MONO_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(`q^ = ${curQ} = (${qHi},${qLo})_${tr.b}`, infoX, yQ + 4);
+    ctx.fillStyle = curQ - tr.trueQ >= 3 ? "#fb7185" : "#fbbf24";
+    ctx.fillText(`过冲 q^ - q = +${curQ - tr.trueQ}`, infoX, yQ + 22);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(`r^ = ${curR}  |  真商 q = ${tr.trueQ}`, infoX, yQ + 40);
+  } else {
+    ctx.fillStyle = "#64748b";
+    ctx.font = `600 11.5px ${MONO_FONT}`;
+    ctx.fillText("点击「下一步」运行 D3.0 2/1 硬件试除...", startX, yQ + 18);
+  }
+
+  // Row 4: D4 数轴比例条 + 判决卡（填满左下区域，不再留大面积空白！）
+  const yVrd = yQ + 78;
+  const vrdH = topY + availH - yVrd - 12;
+  if (vrdH > 100) {
+    const isErr = step >= 3 && ((step === 3 && tr.overflowedAfterD3) || (step === 4 && !tr.ok));
+    ctx.save();
+    ctx.fillStyle = isErr ? "rgba(251, 113, 133, 0.11)" : (step === 4 && tr.ok ? "rgba(52, 211, 153, 0.10)" : "rgba(15, 24, 48, 0.72)");
+    ctx.strokeStyle = isErr ? "#fb7185" : (step === 4 && tr.ok ? "#34d399" : "rgba(255,255,255,0.12)");
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(padX + 14, yVrd, leftW - 28, vrdH, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    const bx = padX + 26;
+    const bw = leftW - 52;
+    ctx.textAlign = "left";
+    ctx.font = `800 12px ${MONO_FONT}`;
+    if (step < 3) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("D4 单字乘减与 D5 验算比例仪（Step 3-4 揭晓）", bx, yVrd + 14);
+    } else if (step === 3) {
+      ctx.fillStyle = tr.overflowedAfterD3 ? "#fb7185" : "#38bdf8";
+      ctx.fillText(
+        tr.overflowedAfterD3
+          ? `D4 截断事故: q^=${tr.qAfterD3} ≥ b=${tr.b}，1xn 乘法只见到低位 q^_lo=${tr.qD4}`
+          : `D4 单字乘减: u - ${tr.qD4}xv = ${tr.uVal} - ${tr.qD4 * tr.vVal} = ${tr.remD4}`,
+        bx, yVrd + 14
+      );
+    } else {
+      ctx.fillStyle = tr.ok ? "#34d399" : "#fb7185";
+      ctx.fillText(
+        tr.ok
+          ? `PASS: q = ${tr.qFinal}, r = ${tr.rFinal}  (${tr.qFinal}x${tr.vVal}+${tr.rFinal}=${tr.uVal})`
+          : `BUG: 输出 q=${tr.qFinal}, r=${tr.rFinal} (r ≥ v! 正确 q=${tr.trueQ}, r=${tr.trueR})`,
+        bx, yVrd + 14
+      );
+    }
+
+    // 比例条比较：u 全长 vs 真商块 q*v + r vs 实际减去 qD4*v + rFinal
+    const barY1 = yVrd + 44;
+    const barH = 22;
+    const maxScale = Math.max(tr.uVal, tr.qD4 * tr.vVal, 1);
+
+    ctx.fillStyle = "#90a4c2";
+    ctx.font = `700 10px ${MONO_FONT}`;
+    ctx.fillText(`被除数 u = ${tr.uVal}`, bx, barY1 - 13);
+    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+    ctx.fillRect(bx, barY1, (tr.uVal / maxScale) * bw, barH);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeRect(bx, barY1, (tr.uVal / maxScale) * bw, barH);
+
+    // 真商切分条
+    const barY2 = barY1 + 42;
+    ctx.fillStyle = "#a7f3d0";
+    ctx.fillText(`真值拆解: ${tr.trueQ} x v(=${tr.vVal}) = ${tr.trueQ * tr.vVal}  +  r = ${tr.trueR}`, bx, barY2 - 13);
+    const segW = (tr.vVal / maxScale) * bw;
+    for (let k = 0; k < tr.trueQ; k++) {
+      ctx.fillStyle = k % 2 === 0 ? "rgba(52, 211, 153, 0.38)" : "rgba(52, 211, 153, 0.24)";
+      ctx.fillRect(bx + k * segW, barY2, Math.max(1, segW - 1), barH);
+    }
+    ctx.fillStyle = "rgba(251, 191, 36, 0.45)";
+    ctx.fillRect(bx + tr.trueQ * segW, barY2, (tr.trueR / maxScale) * bw, barH);
+
+    // 实际执行条
+    const barY3 = barY2 + 42;
+    const actMul = step >= 3 ? (step === 3 ? tr.qD4 * tr.vVal : tr.qFinal * tr.vVal) : 0;
+    const actRem = step >= 3 ? (step === 3 ? tr.remD4 : tr.rFinal) : tr.uVal;
+    const actQ = step >= 3 ? (step === 3 ? tr.qD4 : tr.qFinal) : 0;
+    ctx.fillStyle = isErr ? "#fda4af" : "#bae6fd";
+    ctx.fillText(
+      step < 3
+        ? "当前执行: 等待 D4 乘法..."
+        : `算法实减: ${actQ} x v(=${tr.vVal}) = ${actMul}  +  剩余 r = ${actRem}`,
+      bx, barY3 - 13
+    );
+    if (step >= 3) {
+      if (actMul > 0) {
+        ctx.fillStyle = isErr ? "rgba(251, 113, 133, 0.42)" : "rgba(56, 189, 248, 0.35)";
+        ctx.fillRect(bx, barY3, Math.min(bw, (actMul / maxScale) * bw), barH);
+      }
+      if (actRem > 0) {
+        const rxStart = bx + Math.min(bw, (actMul / maxScale) * bw);
+        ctx.fillStyle = tr.ok ? "rgba(251, 191, 36, 0.45)" : "rgba(251, 113, 133, 0.25)";
+        ctx.fillRect(rxStart, barY3, Math.max(2, (actRem / maxScale) * bw), barH);
+      }
+    }
+
+    // 底部结论摘要一行
+    const footY = barY3 + 34;
+    if (footY + 14 < yVrd + vrdH) {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = `600 10.5px ${UI_FONT}`;
+      ctx.fillText(
+        step === 4 && !tr.ok
+          ? `根因: D3 仅判 2 次把 ${tr.qh0} 减成 ${tr.qAfterD3}，1-limb 乘法丢掉高位 ${tr.qHiLost}，D5 见 r≥0 不回调！`
+          : (step === 4 && tr.ok
+              ? (tr.borrowed ? `D5 负借位加回一次 v=${tr.vVal}，余数落入 [0, v) 圆满收尾。` : `商与余数严格满足 u = q*v + r 且 0 <= r < v。`)
+              : "蓝色全长 = 被除数 u；绿色块 = 每次扣除一个除数 v；黄色 = 合法余数。"),
+        bx, footY
+      );
+    }
+    ctx.restore();
+  }
+
+  // 右区：Step-by-Step 执行流水账
+  drawPanelCard(rightX, topY, rightW, availH, `STEP TRACE · ${m1State.engine.toUpperCase()}`, "rgba(192,132,252,0.34)");
+  const rows = [
+    {
+      s: 1, title: "D3.0 硬件 2/1 试商",
+      detail: `floor((${tr.un}*${tr.b}+${tr.un1}) / ${tr.vn1}) = ${tr.qh0}, r^ = ${tr.rh0}`,
+      sub: `真商 q=${tr.trueQ} -> 初始过冲 +${tr.overshoot0}`,
+      tone: tr.overshoot0 >= 3 ? "#fb7185" : "#fbbf24"
+    }
+  ];
+  tr.checks.forEach((chk) => {
+    rows.push({
+      s: 2,
+      title: chk.tag,
+      detail: `${chk.condText}`,
+      sub: `${chk.resText} | ${chk.subText}`,
+      tone: chk.hit ? (chk.shortcut ? "#34d399" : "#38bdf8") : "#94a3b8"
+    });
+  });
+  rows.push({
+    s: 3, title: "D4 1xn 单字乘减",
+    detail: `取低位 q^_lo = ${tr.qAfterD3} mod ${tr.b} = ${tr.qD4} (丢高位 ${tr.qHiLost})`,
+    sub: `r = ${tr.uVal} - ${tr.qD4}*${tr.vVal} = ${tr.remD4}`,
+    tone: tr.overflowedAfterD3 ? "#fb7185" : (tr.borrowed ? "#fbbf24" : "#34d399")
+  });
+  rows.push({
+    s: 4, title: "D5 借位回调与输出",
+    detail: tr.borrowed ? `r<0 借位 -> q=${tr.qFinal}, r=${tr.rFinal}` : `r=${tr.remD4}>=0 无回调 -> 输出 q=${tr.qFinal}, r=${tr.rFinal}`,
+    sub: tr.ok ? `PASS: 与真值 (${tr.trueQ}, ${tr.trueR}) 完全一致` : `FAIL: 真值应为 q=${tr.trueQ}, r=${tr.trueR}`,
+    tone: tr.ok ? "#34d399" : "#fb7185"
+  });
+
+  let ry = topY + 34;
+  const cardH = Math.min(76, Math.floor((availH - 44) / rows.length) - 6);
+  rows.forEach((r) => {
+    const active = step >= r.s;
+    ctx.save();
+    ctx.globalAlpha = active ? 1 : 0.35;
+    ctx.fillStyle = active ? "rgba(16, 26, 52, 0.92)" : "rgba(12, 18, 36, 0.55)";
+    ctx.strokeStyle = active ? r.tone : "rgba(255,255,255,0.1)";
+    ctx.lineWidth = active ? 1.4 : 1;
+    ctx.beginPath();
+    ctx.roundRect(rightX + 12, ry, rightW - 24, cardH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textBaseline = "top";
+    ctx.fillStyle = r.tone;
+    ctx.font = `800 11px ${MONO_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(r.title, rightX + 20, ry + 8);
+
+    ctx.fillStyle = "#eef5ff";
+    ctx.font = `600 10.2px ${MONO_FONT}`;
+    ctx.fillText(r.detail, rightX + 20, ry + 26, rightW - 40);
+
+    if (cardH >= 56) {
+      ctx.fillStyle = "#9bb0cc";
+      ctx.font = `500 10px ${MONO_FONT}`;
+      ctx.fillText(r.sub, rightX + 20, ry + 44, rightW - 40);
+    }
+    ctx.restore();
+    ry += cardH + 7;
+  });
+}
+
+// ========== M2 绘制：Theorem B 全域相图 ==========
+function renderM2(W, H) {
+  const b = m2State.b;
+  const topY = 56;
+  const padX = 18;
+  const availW = W - padX * 2;
+  const availH = H - topY - 14;
+  const mapW = Math.round(availW * 0.61);
+  const infoX = padX + mapW + 14;
+  const infoW = availW - mapW - 14;
+
+  drawPanelCard(padX, topY, mapW, availH, `PHASE MAP · b=${b} (${b % 2 === 1 ? "ODD" : "EVEN"}) · 横轴 v ∈ [floor(b/2)b^2, b^3-1]，纵轴 u/(v*b)`, "rgba(56,189,248,0.3)");
+
+  const plotX = padX + 46;
+  const plotY = topY + 36;
+  const plotW = mapW - 64;
+  const plotH = availH - 74;
+  const cols = 72, rows = 44;
+  const cw = plotW / cols, ch = plotH / rows;
+  const colors = ["#10b981", "#38bdf8", "#fbbf24", "#fb7185"];
+
+  m2State.mapGeom = { plotX, plotY, plotW, plotH, cols, rows };
+
+  for (const c of m2State.cells) {
+    ctx.fillStyle = colors[c.diff];
+    ctx.globalAlpha = c.diff === 3 ? 0.96 : (c.diff === 2 ? 0.72 : (c.diff === 1 ? 0.42 : 0.25));
+    ctx.fillRect(plotX + c.cx * cw, plotY + c.cy * ch, Math.ceil(cw), Math.ceil(ch));
+  }
+  ctx.globalAlpha = 1;
+
+  const t = Math.floor(b / 2);
+  const vStart = t * b * b;
+  const vRange = b * b * b - vStart;
+  if (m2State.ghosts.length > 0) {
+    for (const g of m2State.ghosts.slice(0, 120)) {
+      const gx = plotX + ((g.v - vStart) / vRange) * plotW;
+      const gy = plotY + (1 - g.u / (g.v * b)) * plotH;
+      ctx.fillStyle = "#ff2e63";
+      ctx.beginPath();
+      ctx.arc(gx, gy, 3.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const sel = m2State.selectedCell;
+    if (sel) {
+      const sx = plotX + ((sel.v - vStart) / vRange) * plotW;
+      const sy = plotY + (1 - sel.u / (sel.v * b)) * plotH;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#9bb0cc";
+  ctx.font = `600 10px ${MONO_FONT}`;
+  ctx.textAlign = "left";
+  ctx.fillText(`v[n-1]=${t} (最小归一化区)`, plotX, plotY + plotH + 6);
+  ctx.textAlign = "right";
+  ctx.fillText(`v[n-1]=${b - 1} (最大归一化区)`, plotX + plotW, plotY + plotH + 6);
+  ctx.fillText("q=b-1", plotX - 6, plotY + 2);
+  ctx.fillText("q=0", plotX - 6, plotY + plotH - 12);
+
+  const leg = [
+    ["q^0=q", "#10b981"], ["+1", "#38bdf8"], ["+2", "#fbbf24"], ["+3 幽灵 (D3崩!)", "#fb7185"]
+  ];
+  let lx = plotX;
+  for (const [txt, col] of leg) {
+    ctx.fillStyle = col;
+    ctx.fillRect(lx, topY + availH - 18, 10, 10);
+    ctx.fillStyle = "#d9e6f7";
+    ctx.textAlign = "left";
+    ctx.fillText(txt, lx + 14, topY + availH - 18);
+    lx += ctx.measureText(txt).width + 28;
+  }
+
+  // 右侧：直方分布 + 1969→1995→2026 定理演变卡
+  drawPanelCard(infoX, topY, infoW, availH, `THEOREM B 分布与公式实证 (b=${b})`, "rgba(251,191,36,0.34)");
+  const tot = Math.max(1, m2State.totalValid);
+  let by = topY + 34;
+  const barW = infoW - 32;
+  ["+0 一次猜中", "+1 需减 1", "+2 需减 2", "+3 破防 b+2"].forEach((lbl, idx) => {
+    const cnt = m2State.counts[idx];
+    const pct = (cnt / tot * 100).toFixed(2);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = `700 10.5px ${MONO_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(lbl, infoX + 16, by);
+    ctx.textAlign = "right";
+    const shownCnt = (idx === 3 && b % 2 === 1) ? `${m2State.exactGhostTotal} (精准 t*b^2)` : `${cnt}${m2State.sampled ? " 采样" : ""}`;
+    ctx.fillStyle = colors[idx];
+    ctx.fillText(`${shownCnt} · ${pct}%`, infoX + 16 + barW, by);
+
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.fillRect(infoX + 16, by + 16, barW, 10);
+    const fillFrac = idx === 3 && cnt > 0 ? Math.max(0.05, cnt / tot) : (cnt / tot);
+    ctx.fillStyle = colors[idx];
+    ctx.fillRect(infoX + 16, by + 16, Math.round(barW * fillFrac), 10);
+    by += 36;
+  });
+
+  const thY = by + 8;
+  const thH = topY + availH - thY - 12;
+  ctx.fillStyle = "rgba(16, 24, 48, 0.9)";
+  ctx.strokeStyle = b % 2 === 1 ? "rgba(251,113,133,0.45)" : "rgba(52,211,153,0.45)";
+  ctx.beginPath();
+  ctx.roundRect(infoX + 14, thY, infoW - 28, thH, 9);
+  ctx.fill();
+  ctx.stroke();
+
+  const lines = [
+    ["1969/81 MIX (旧版正确):", "#34d399"],
+    ["  q^_x86 = min(floor((u[n]b+u[n-1])/v[n-1]), b-1)", "#a7f3d0"],
+    ["  上界锁在 b-1 => b-4 >= q^-3 => q^ <= q+2", "#a7f3d0"],
+    ["1995 MMIX (3版漏改证明):", "#fb7185"],
+    ["  拿掉 min(..., b-1) 后却没重写 Theorem B!", "#fecdd3"],
+    ["  当 q^=b+2 时 q^-3 = b-1 > b-4 不等式直接崩坏", "#fecdd3"],
+    ["2026-06-09 勘误 · Theorem B (N.K.):", "#fbbf24"],
+    ["  q^ <= q+3；且等号仅当 b=2t+1, q=b-1, v[n-1]=t", "#fef3c7"],
+    [`  反例总数公式: t*b^2 = ${Math.floor(b/2)}*${b}^2 = ${b%2===1 ? Math.floor(b/2)*b*b : 0} (偶进制=0)`, b % 2 === 1 ? "#fb7185" : "#34d399"]
+  ];
+  let ly = thY + 12;
+  ctx.textAlign = "left";
+  ctx.font = `600 10.2px ${MONO_FONT}`;
+  for (const [txt, col] of lines) {
+    if (ly + 14 > thY + thH) break;
+    ctx.fillStyle = col;
+    ctx.fillText(txt, infoX + 22, ly, infoW - 44);
+    ly += 20;
+  }
+}
+
+// ========== M3 绘制：LLVM APInt.cpp 探针 ==========
+function renderM3(W, H) {
+  const tr = traceLLVM();
+  const topY = 56;
+  const padX = 18;
+  const availW = W - padX * 2;
+  const availH = H - topY - 14;
+
+  drawPanelCard(padX, topY, availW, availH, `LLVM APInt.cpp :: KnuthDiv 分析台 · b=${tr.b} (${tr.b%2===1?"奇":"偶"}) · qp 判据=${m3State.cmpMode==="eq"?"qp == b":"qp >= b"}`, tr.ok ? "rgba(52,211,153,0.45)" : "rgba(251,113,133,0.65)");
+
+  const colW = Math.floor((availW - 44) / 2);
+  const lx = padX + 16;
+  const rx = lx + colW + 12;
+  const cy = topY + 34;
+
+  drawLimbBox(lx, cy, 56, 46, tr.u[0], "u[n]", "#38bdf8", true);
+  drawLimbBox(lx + 62, cy, 56, 46, tr.u[1], "u[n-1]", "#38bdf8", true);
+  drawLimbBox(lx + 124, cy, 56, 46, tr.u[2], "u[n-2]", "#38bdf8", false);
+  drawLimbBox(lx + 186, cy, 56, 46, tr.u[3], "u[0]", "#38bdf8", false);
+
+  drawLimbBox(lx + 62, cy + 54, 56, 46, tr.v[0], "v[n-1]", "#c084fc", true);
+  drawLimbBox(lx + 124, cy + 54, 56, 46, tr.v[1], "v[n-2]", "#c084fc", true);
+  drawLimbBox(lx + 186, cy + 54, 56, 46, tr.v[2], "v[0]", "#c084fc", false);
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = `800 12px ${MONO_FONT}`;
+  ctx.fillText(`2/1 除法: qp=${tr.qp0} (qp-b=${tr.qp0-tr.b>=0?"+":""}${tr.qp0-tr.b}, 过冲=+${tr.qp0-tr.trueQ}), rp=${tr.rp0}`, lx, cy + 112);
+
+  const cCards = [
+    { name: "第 1 次 if 检查", c: tr.c1, y: cy + 136 },
+    { name: "第 2 次 if 检查 (rp < b)", c: tr.c2, y: cy + 216 }
+  ];
+  for (const item of cCards) {
+    const ch = 72;
+    ctx.save();
+    ctx.fillStyle = item.c ? (item.c.hit ? "rgba(56,189,248,0.12)" : "rgba(251,113,133,0.12)") : "rgba(255,255,255,0.03)";
+    ctx.strokeStyle = item.c ? (item.c.hit ? "#38bdf8" : "#fb7185") : "rgba(255,255,255,0.1)";
+    ctx.beginPath();
+    ctx.roundRect(lx, item.y, colW, ch, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = `800 11px ${MONO_FONT}`;
+    ctx.fillText(item.name, lx + 12, item.y + 8);
+    if (item.c) {
+      ctx.fillStyle = item.c.cEq ? "#34d399" : "#94a3b8";
+      ctx.font = `600 10.2px ${MONO_FONT}`;
+      ctx.fillText(`条件A (${m3State.cmpMode==="eq"?"qp==b":"qp>=b"}): ${item.c.cEq ? "TRUE" : "FALSE"}`, lx + 12, item.y + 27);
+      ctx.fillStyle = item.c.cMul ? "#34d399" : (item.c.wrapped && m3State.wrap2Limb ? "#fb7185" : "#94a3b8");
+      const prodStr = item.c.wrapped && m3State.wrap2Limb
+        ? `${item.c.exactProd} ≡ ${item.c.prod} (mod ${tr.b*tr.b} 溢出!)`
+        : `${item.c.exactProd}`;
+      ctx.fillText(`条件B (qp*v[n-2] > b*rp+u[n-2]): ${prodStr} > ${item.c.rhs} -> ${item.c.cMul ? "TRUE" : "FALSE"}`, lx + 12, item.y + 45, colW - 24);
+    } else {
+      ctx.fillStyle = "#64748b";
+      ctx.font = `600 10.5px ${MONO_FONT}`;
+      ctx.fillText("未进入（第1判未命中或 rp >= b）", lx + 12, item.y + 34);
+    }
+    ctx.restore();
+  }
+
+  // 左下：2-Limb 乘积寄存器可视框（展示 qp*v[n-2] 是否溢出 b^2）
+  const mBoxY = cy + 298;
+  const mBoxH = topY + availH - mBoxY - 12;
+  if (mBoxH > 72) {
+    const prod = tr.c1.exactProd;
+    const pHi = Math.floor(prod / (tr.b * tr.b));
+    const pMid = Math.floor(prod / tr.b) % tr.b;
+    const pLo = prod % tr.b;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 46, 0.85)";
+    ctx.strokeStyle = tr.c1.wrapped ? "rgba(251,113,133,0.65)" : "rgba(56,189,248,0.3)";
+    ctx.beginPath();
+    ctx.roundRect(lx, mBoxY, colW, mBoxH, 9);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = tr.c1.wrapped ? "#fb7185" : "#38bdf8";
+    ctx.font = `800 11px ${MONO_FONT}`;
+    ctx.fillText(
+      `乘积硬件寄存器: qp*v[n-2] = ${tr.qp0}*${tr.vn2} = ${prod}  (2-limb 上限 b^2-1 = ${tr.b*tr.b-1})`,
+      lx + 12, mBoxY + 10, colW - 24
+    );
+
+    const mbW = 54, mbH = 42, my = mBoxY + 34;
+    drawLimbBox(lx + 14, my, mbW, mbH, pHi, "第3字(溢)", pHi > 0 ? "#fb7185" : "#34d399", pHi > 0, pHi > 0 && m3State.wrap2Limb);
+    drawLimbBox(lx + 84, my, mbW, mbH, pMid, "字1 (hi)", "#fbbf24", true);
+    drawLimbBox(lx + 146, my, mbW, mbH, pLo, "字0 (lo)", "#fbbf24", true);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = `600 10.2px ${MONO_FONT}`;
+    ctx.fillText(`2-limb 实存: (${pMid},${pLo})_${tr.b} = ${prod % (tr.b*tr.b)}`, lx + 214, my + 8, colW - 224);
+    ctx.fillStyle = tr.c1.wrapped && m3State.wrap2Limb ? "#fb7185" : "#a7f3d0";
+    ctx.fillText(tr.c1.wrapped && m3State.wrap2Limb ? `高位 ${pHi} 丢失! 假判 3 > ${tr.c1.rhs} 失败` : `未溢 2 字，比较可靠`, lx + 214, my + 26, colW - 224);
+    ctx.restore();
+  }
+
+  // 右：数学解释卡 & 结论
+  const boxH = availH - 48;
+  ctx.fillStyle = "rgba(14, 22, 44, 0.9)";
+  ctx.strokeStyle = tr.ok ? "rgba(52,211,153,0.38)" : "rgba(251,113,133,0.65)";
+  ctx.beginPath();
+  ctx.roundRect(rx, cy, colW, boxH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = tr.ok ? "#34d399" : "#fb7185";
+  ctx.font = `800 12.5px ${MONO_FONT}`;
+  ctx.fillText(
+    tr.ok ? `PASS 最终结果正确: q = ${tr.qFinal}, r = ${tr.rem}` : `FAIL 彻底算错: 输出 q = ${tr.qFinal} (真值 ${tr.trueQ}), r = ${tr.rem}`,
+    rx + 14, cy + 16, colW - 28
+  );
+
+  const proofText = [
+    ["1. 为什么偶基 (b=2^32) 用 qp==b 没炸？", "#38bdf8"],
+    ["  * 偶基上限 q^ <= q+2 <= b+1，只有 qp=b+1 会漏过 qp==b。", "#cbd5e1"],
+    ["  * 若 qp=b+1，必有 u[n]=t 且 t <= u[n-1] <= v[n-2]。", "#cbd5e1"],
+    ["  * 此时 rp = u[n-1]-t <= v[n-2]-t < v[n-2]，因此", "#a7f3d0"],
+    ["    b*rp + u[n-2] < b*v[n-2] < (b+1)*v[n-2] = qp*v[n-2]！", "#a7f3d0"],
+    ["  * 条件 B 100% 命中，且 (b+1)(b-1)=b^2-1 永不溢 2 字！", "#a7f3d0"],
+    ["2. 如果 v[n-2] = 0 (如 0x80000000_...)？", "#fbbf24"],
+    ["  * 条件 B 变成 0 > 0 必假，此时全靠 qp == b 兜住 qp=b！", "#fef3c7"],
+    ["3. 奇基 (b=5) 2-limb 溢出杀手 (注脚 17):", "#fb7185"],
+    ["  * (b+2)(b-1) = b^2+b-2! 若只有 2 字寄存器会回绕成 b-2，", "#fecdd3"],
+    ["  * (2,4,3,0)_5 / (2,4,4)_5 令条件 B 与 qp==b 双双落空！", "#fecdd3"]
+  ];
+  let py = cy + 48;
+  ctx.font = `600 10.2px ${MONO_FONT}`;
+  for (const [line, col] of proofText) {
+    if (py + 16 > cy + boxH) break;
+    ctx.fillStyle = col;
+    ctx.fillText(line, rx + 14, py, colW - 28);
+    py += 23;
+  }
+}
+
+// ========== M4 绘制：45→0x2d 与 3/2 扫频 ==========
+function renderM4(W, H) {
+  const topY = 56;
+  const padX = 18;
+  const availW = W - padX * 2;
+  const availH = H - topY - 14;
+  const topH = Math.round(availH * 0.45);
+  const botY = topY + topH + 12;
+  const botH = availH - topH - 12;
+
+  const bugConv = convertBase3ToHex(m4State.nVal, "taocp95");
+  const okConv = convertBase3ToHex(m4State.nVal, "knuth26");
+
+  drawPanelCard(padX, topY, availW, topH, `RADIX CONVERSION · 把 ${m4State.nVal} = ${fmtDigitsAscii(toDigits(m4State.nVal, 3), 3)} 从三进制转为十六进制 (反复 ÷ 16 = (121)_3)`, bugConv.broken ? "rgba(251,113,133,0.55)" : "rgba(52,211,153,0.45)");
+
+  const halfW = Math.floor((availW - 36) / 2);
+  const cards = [
+    { title: `TAOCP 1995 两判 -> 输出 ${bugConv.hexOut}`, conv: bugConv, x: padX + 14, col: bugConv.broken ? "#fb7185" : "#34d399" },
+    { title: `Knuth 2026 勘误 -> 输出 ${okConv.hexOut}`, conv: okConv, x: padX + 22 + halfW, col: "#34d399" }
+  ];
+
+  for (const card of cards) {
+    const ch = topH - 42;
+    ctx.fillStyle = "rgba(15, 23, 46, 0.88)";
+    ctx.strokeStyle = card.col + "88";
+    ctx.beginPath();
+    ctx.roundRect(card.x, topY + 32, halfW, ch, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textBaseline = "top";
+    ctx.fillStyle = card.col;
+    ctx.font = `800 12px ${MONO_FONT}`;
+    ctx.textAlign = "left";
+    ctx.fillText(card.title, card.x + 12, topY + 42);
+
+    let ly = topY + 66;
+    ctx.font = `600 10.5px ${MONO_FONT}`;
+    for (const r of card.conv.rounds.slice(0, 4)) {
+      if (ly + 14 > topY + 32 + ch - 26) break;
+      ctx.fillStyle = r.stepOk ? "#cbd5e1" : "#fb7185";
+      ctx.fillText(
+        `${r.inVal} ${r.inTernary} / 16 -> q=${r.qVal}, r=${r.rVal} (${r.hexChar}) ${r.stepOk ? "OK" : `ERR 应(${r.trueQ},${r.trueR})`}`,
+        card.x + 12, ly, halfW - 24
+      );
+      ly += 19;
+    }
+
+    // 在底部补一行命中说明，让卡片更充实
+    const r0 = card.conv.rounds[0];
+    if (r0 && r0.innerSteps.length > 0) {
+      const s0 = r0.innerSteps[0].tr;
+      ctx.fillStyle = "#90a4c2";
+      ctx.font = `600 10px ${MONO_FONT}`;
+      ctx.fillText(
+        `首窗口 ${s0.uVal} ${fmtDigitsAscii(s0.u, 3)} / 16: q^0=${s0.qh0} -> D3后 q^=${s0.qAfterD3} -> D4取 ${s0.qD4}`,
+        card.x + 12, topY + 32 + ch - 20, halfW - 24
+      );
+    }
+  }
+
+  // 下半：2/1 vs 3/2 无归一化试商扫频图
+  const sb = m4State.sweepBase;
+  const sweep = computeSweep32(sb);
+  drawPanelCard(padX, botY, availW, botH, `2/1 (q^) vs 3/2 (q^^) 试商最大过冲扫频 · b=${sb} · 拖拽右栏 v[n-1] 观察不用归一化也能压到 <= +1`, "rgba(56,189,248,0.35)");
+
+  const gx = padX + 54;
+  const gy = botY + 38;
+  const gw = Math.round(availW * 0.54);
+  const gh = botH - 66;
+  const maxY = sb + 1;
+
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.lineWidth = 1;
+  ctx.textBaseline = "middle";
+  for (let v = 0; v <= maxY; v += (sb >= 8 ? 2 : 1)) {
+    const yy = gy + gh - (v / maxY) * gh;
+    ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke();
+    ctx.fillStyle = "#90a4c2";
+    ctx.font = `600 10px ${MONO_FONT}`;
+    ctx.textAlign = "right";
+    ctx.fillText(`+${v}`, gx - 8, yy);
+  }
+
+  const normIdx = Math.floor(sb / 2) - 1;
+  const normX = gx + ((normIdx + 0.5) / sweep.length) * gw;
+  ctx.save();
+  ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(normX, gy); ctx.lineTo(normX, gy + gh); ctx.stroke();
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = `700 10px ${MONO_FONT}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(`v[n-1] >= floor(b/2)=${Math.floor(sb/2)} 归一化区 ->`, normX + 6, gy + 4);
+  ctx.restore();
+
+  const barStep = gw / sweep.length;
+  sweep.forEach((row, idx) => {
+    const cx = gx + idx * barStep + barStep * 0.16;
+    const bw = Math.max(10, barStep * 0.3);
+    const h21 = (row.max21 / maxY) * gh;
+    const h32 = (row.max32 / maxY) * gh;
+    const isSel = row.vn1 === m4State.vn1;
+
+    ctx.fillStyle = isSel ? "#fb7185" : "rgba(251, 113, 133, 0.65)";
+    ctx.fillRect(cx, gy + gh - h21, bw, h21);
+    ctx.fillStyle = isSel ? "#34d399" : "rgba(52, 211, 153, 0.8)";
+    ctx.fillRect(cx + bw + 3, gy + gh - h32, bw, h32);
+
+    ctx.fillStyle = isSel ? "#ffffff" : "#9bb0cc";
+    ctx.font = isSel ? `800 10.5px ${MONO_FONT}` : `600 10px ${MONO_FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(`v=${row.vn1}`, cx + bw, gy + gh + 6);
+  });
+
+  const curRow = sweep.find(r => r.vn1 === m4State.vn1) || sweep[0];
+  const rx = gx + gw + 20;
+  const rw = padX + availW - rx - 14;
+  ctx.fillStyle = "rgba(15, 24, 48, 0.88)";
+  ctx.strokeStyle = "rgba(52, 211, 153, 0.4)";
+  ctx.beginPath();
+  ctx.roundRect(rx, gy, rw, gh + 14, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#34d399";
+  ctx.font = `800 11.5px ${MONO_FONT}`;
+  ctx.fillText(`实测 v[n-1] = ${curRow.vn1} (b=${sb})`, rx + 12, gy + 12);
+  ctx.fillStyle = "#fb7185";
+  ctx.font = `700 10.5px ${MONO_FONT}`;
+  ctx.fillText(`2/1 q^ 最大过冲: +${curRow.max21} (< 1+b/v[n-1])`, rx + 12, gy + 36, rw - 24);
+  ctx.fillStyle = "#34d399";
+  ctx.fillText(`3/2 q^^ 最大过冲: +${curRow.max32} (最小 +${curRow.min32})`, rx + 12, gy + 58, rw - 24);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = `600 10.2px ${MONO_FONT}`;
+  ctx.fillText("定理 Eq.(3) [2026 勘误新加]:", rx + 12, gy + 84, rw - 24);
+  ctx.fillStyle = "#fef3c7";
+  ctx.fillText("q^^ - 1 <= q <= q^^ (全程无需归一化!)", rx + 12, gy + 104, rw - 24);
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillText("踩坑三进制数: 45(0x2d), 93(0x5d), 135(0x87)", rx + 12, gy + 126, rw - 24);
+}
+
+// ========== HUD & 底栏更新 ==========
+function updateHUDAndStrip() {
+  const hudS = document.getElementById("hudStatus");
+  const hudM = document.getElementById("hudMetric");
+  const reg = document.getElementById("regGrid");
+  const guard = document.getElementById("guardGrid");
+  const ins = document.getElementById("insightCopy");
+  const t1 = document.getElementById("stripTag1");
+  const t2 = document.getElementById("stripTag2");
+  const t3 = document.getElementById("stripTag3");
+
+  if (mode === 1) {
+    const tr = traceMediumDiv(m1State.u, m1State.v, m1State.b, m1State.engine);
+    document.getElementById("m1StepLbl").textContent = `Step ${m1State.step} / 4`;
+    hudS.className = "hud-chip " + (tr.ok ? "ok" : "bug");
+    hudS.textContent = tr.ok ? `PASS: q=${tr.qFinal}, r=${tr.rFinal}` : `BUG: q^=${fmtDigitsHtml(toDigits(tr.qAfterD3, tr.b, 2), tr.b)} 砍成 q=${tr.qFinal}`;
+    hudM.className = "hud-chip " + (tr.overshoot0 >= 3 ? "bug" : "warn");
+    hudM.textContent = `q^0 - q = +${tr.overshoot0}`;
+
+    t1.textContent = `b=${tr.b} · ${tr.uVal} ÷ ${tr.vVal}`;
+    t2.textContent = m1State.engine.toUpperCase();
+    t3.textContent = "Step D3→D5";
+
+    reg.innerHTML = `
+      <div class="reg-row"><span class="reg-k">u / v</span><span class="reg-v">${fmtDigitsHtml(tr.u, tr.b)} / ${fmtDigitsHtml(tr.v, tr.b)}</span></div>
+      <div class="reg-row"><span class="reg-k">q^0 → q^_D3</span><span class="reg-v">${tr.qh0} → ${tr.qAfterD3} (${fmtDigitsHtml(toDigits(tr.qAfterD3, tr.b, 2), tr.b)})</span></div>
+      <div class="reg-row"><span class="reg-k">输出 vs 真值</span><span class="reg-v" style="color:${tr.ok ? "#34d399" : "#fb7185"}">(${tr.qFinal}, ${tr.rFinal}) vs (${tr.trueQ}, ${tr.trueR})</span></div>
+    `;
+    const g = [
+      ["v[n-1] >= ⌊b/2⌋", tr.normalized, tr.normalized ? "OK" : "NO"],
+      ["尺寸 u/b < v", tr.topLess, tr.topLess ? "OK" : "NO"],
+      ["D3 后 q^ < b", !tr.overflowedAfterD3, tr.overflowedAfterD3 ? "OVER" : "OK"],
+      ["u = q*v + r 验算", tr.ok && tr.rFinal < tr.vVal, tr.ok ? "PASS" : "FAIL"]
+    ];
+    guard.innerHTML = g.map(([k, ok, btxt]) => `<div class="guard-lamp ${ok ? "ok" : "err"}"><span>${k}</span><span class="guard-badge">${btxt}</span></div>`).join("");
+    ins.textContent = tr.ok
+      ? `当前参数在「${m1State.engine}」下通过！${tr.overshoot0 >= 3 ? "虽然初始 q^0 达到了奇进制极限 q+3=b+2，但该实现把试商压回了单字范围 (< b)。" : "D3 最多两次修正即可把 q^ 压入单字并在 D5 归位。"}`
+      : `复现了 TAOCP Vol.2 §4.3.1 在 1995 年埋下的 31 年暗坑！奇进制 b=${tr.b} 下 q^0 = b+2 = ${tr.qh0}，字面两次 if 只能减成 q^=${tr.qAfterD3}=(1,0)${subNum(tr.b)}；D4 单字乘减丢失高位后直接把商算成 ${tr.qFinal}！`;
+  } else if (mode === 2) {
+    const b = m2State.b;
+    const sel = m2State.selectedCell;
+    const ghostTot = m2State.exactGhostTotal;
+    document.getElementById("m2CountLbl").textContent = ghostTot > 0 ? `${ghostTot} 个 +3 幽灵` : `0 个 +3 (安全偶基)`;
+    hudS.className = "hud-chip " + (ghostTot > 0 ? "bug" : "ok");
+    hudS.textContent = ghostTot > 0 ? `ODD b=${b}: ${ghostTot} 处崩坏` : `EVEN b=${b}: 全域安全`;
+    hudM.className = "hud-chip warn";
+    hudM.textContent = `t·b² = ${ghostTot}`;
+
+    t1.textContent = `b=${b} 全域扫雷`;
+    t2.textContent = "THEOREM B";
+    t3.textContent = "1969→2026";
+
+    if (sel) {
+      document.getElementById("m2PickBox").textContent =
+        `u=${sel.u} ${fmtDigitsHtml(toDigits(sel.u, b, 4), b)}\nv=${sel.v} ${fmtDigitsHtml(toDigits(sel.v, b, 3), b)}\nq=${sel.q}, q^0=${sel.qh} (差 +${sel.qh - sel.q})`;
+    }
+    reg.innerHTML = `
+      <div class="reg-row"><span class="reg-k">扫雷基数 b</span><span class="reg-v">${b} (${b%2===1?"奇数 2t+1":"偶数 2t"}, t=${Math.floor(b/2)})</span></div>
+      <div class="reg-row"><span class="reg-k">当前选中点</span><span class="reg-v">${sel ? `u=${sel.u}, v=${sel.v} (差 +${sel.qh-sel.q})` : "-"}</span></div>
+      <div class="reg-row"><span class="reg-k">反例计数公式</span><span class="reg-v">${b%2===1 ? `${Math.floor(b/2)}·${b}² = ${ghostTot}` : "0 (偶进制不可能出现 +3)"}</span></div>
+    `;
+    guard.innerHTML = [
+      ["基数奇偶性", b % 2 === 0, b % 2 === 1 ? "ODD" : "EVEN"],
+      ["q^0 = q + 3 存在", ghostTot === 0, ghostTot > 0 ? "YES!" : "NONE"],
+      ["1995 旧证成立", b % 2 === 0, b % 2 === 1 ? "FAIL" : "OK"],
+      ["2026 定理 B", true, "OK"]
+    ].map(([k, ok, btxt]) => `<div class="guard-lamp ${ok ? "ok" : "err"}"><span>${k}</span><span class="guard-badge">${btxt}</span></div>`).join("");
+    ins.textContent = b % 2 === 1
+      ? `奇进制 b=${b} 在左上角最高商区集中出现了整整 t·b² = ${ghostTot} 组 q^0 = q+3 = b+2 幽灵点（红点）。1995 版证明默认 q^ ≤ b-1，在这里当场失效！`
+      : `偶进制 b=${b} 下由于 v[n-1] ≥ b/2，(q+1)/v[n-1] ≤ 2 严格成立，故 q^ < q+3 即 q^ ≤ q+2 永不越界，现代 2⁶⁴ 机器也因此躲过一劫。`;
+  } else if (mode === 3) {
+    const tr = traceLLVM();
+    hudS.className = "hud-chip " + (tr.ok ? "ok" : "bug");
+    hudS.textContent = tr.ok ? `LLVM 幸存: q=${tr.qFinal}` : `LLVM 崩坏: q=${tr.qFinal}≠${tr.trueQ}`;
+    hudM.className = "hud-chip warn";
+    hudM.textContent = `qp0 = ${tr.qp0} (b=${tr.b})`;
+
+    t1.textContent = `b=${tr.b} · qp=${tr.qp0}`;
+    t2.textContent = m3State.cmpMode === "eq" ? "qp == b" : "qp >= b";
+    t3.textContent = "APInt.cpp";
+
+    const codeEl = document.getElementById("m3CodeBox");
+    const cmpTxt = m3State.cmpMode === "eq" ? "qp == b" : "qp >= b";
+    codeEl.innerHTML = [
+      `<div class="code-line">uint64_t qp = dividend / v[n-1]; // ${tr.qp0}</div>`,
+      `<div class="code-line ${tr.c1.hit ? "hit-ok" : "hit-bug"}">if (${cmpTxt} || qp*v[n-2] &gt; b*rp+u[j+n-2]) { // ${tr.c1.hit ? "HIT" : "MISS"}</div>`,
+      `<div class="code-line">  qp--; rp += v[n-1];</div>`,
+      `<div class="code-line ${tr.c2 ? (tr.c2.hit ? "hit-ok" : "hit-warn") : ""}">  if (rp &lt; b &amp;&amp; (${cmpTxt} || qp*v[n-2] &gt; ...)) // ${tr.c2 ? (tr.c2.hit ? "HIT" : "MISS") : "SKIP"}</div>`,
+      `<div class="code-line">    qp--;</div>`,
+      `<div class="code-line">} // after D3: qp=${tr.qpAfterD3}, out q=${tr.qFinal}</div>`
+    ].join("");
+
+    reg.innerHTML = `
+      <div class="reg-row"><span class="reg-k">u / v</span><span class="reg-v">${fmtDigitsHtml(tr.u, tr.b)} / ${fmtDigitsHtml(tr.v, tr.b)}</span></div>
+      <div class="reg-row"><span class="reg-k">第1判 A / B</span><span class="reg-v">${tr.c1.cEq?"TRUE":"FALSE"} / ${tr.c1.cMul?"TRUE":"FALSE"} (乘=${tr.c1.prod})</span></div>
+      <div class="reg-row"><span class="reg-k">D3 后 qp vs 真q</span><span class="reg-v" style="color:${tr.ok?"#34d399":"#fb7185"}">${tr.qpAfterD3} → q=${tr.qFinal} (真 ${tr.trueQ})</span></div>
+    `;
+    guard.innerHTML = [
+      ["2字乘积不溢", !tr.c1.wrapped, tr.c1.wrapped ? "WRAP" : "OK"],
+      ["第1判是否命中", tr.c1.hit, tr.c1.hit ? "HIT" : "MISS"],
+      ["D3 后 qp < b", tr.qpAfterD3 < tr.b, tr.qpAfterD3 < tr.b ? "OK" : ">=b"],
+      ["APInt 商正确", tr.ok, tr.ok ? "PASS" : "FAIL"]
+    ].map(([k, ok, btxt]) => `<div class="guard-lamp ${ok ? "ok" : "err"}"><span>${k}</span><span class="guard-badge">${btxt}</span></div>`).join("");
+    ins.textContent = tr.ok
+      ? `虽然 LLVM APInt.cpp 遗留了 TAOCP 2005 年以前的旧误写 qp == b，但在偶进制下只要 qp=b+1，右侧乘积判断 qp·v[n-2] > b·r^+u[n-2] 必然成立且永不溢出两字，让代码误打误撞自洽成立！`
+      : `一换到奇进制加上 2-limb 乘法回绕 (mod b²)，如 b=5 的 (2,4,3,0)₅÷(2,4,4)₅，7×4=28≡3 导致条件 B 和 qp==b 同时落空，LLVM 当场输出错误商！`;
+  } else {
+    const bugConv = convertBase3ToHex(m4State.nVal, "taocp95");
+    const okConv = convertBase3ToHex(m4State.nVal, "knuth26");
+    hudS.className = "hud-chip " + (bugConv.broken ? "bug" : "ok");
+    hudS.textContent = bugConv.broken ? `转换崩坏: ${bugConv.hexOut} ≠ ${okConv.trueHex}` : `本数未踩坑: ${okConv.trueHex}`;
+    hudM.className = "hud-chip ok";
+    hudM.textContent = `3/2 过冲恒 ≤ +1`;
+
+    t1.textContent = `${m4State.nVal} → ${okConv.trueHex}`;
+    t2.textContent = "RADIX & 3/2";
+    t3.textContent = "Möller-Granlund";
+
+    const sweep = computeSweep32(m4State.sweepBase);
+    const curRow = sweep.find(r => r.vn1 === m4State.vn1) || sweep[0];
+    reg.innerHTML = `
+      <div class="reg-row"><span class="reg-k">三进制 → 十六进制</span><span class="reg-v">${fmtDigitsHtml(toDigits(m4State.nVal, 3), 3)} → 真值 ${okConv.trueHex}</span></div>
+      <div class="reg-row"><span class="reg-k">1995 vs 2026</span><span class="reg-v" style="color:${bugConv.broken?"#fb7185":"#34d399"}">${bugConv.hexOut} vs ${okConv.hexOut}</span></div>
+      <div class="reg-row"><span class="reg-k">3/2 扫频 (v=${curRow.vn1})</span><span class="reg-v">2/1:+${curRow.max21} vs 3/2:+${curRow.max32}</span></div>
+    `;
+    guard.innerHTML = [
+      ["1995 转 Hex", !bugConv.broken, bugConv.broken ? "ERR" : "OK"],
+      ["2026 转 Hex", !okConv.broken, "OK"],
+      ["3/2 无需归一化", true, "YES"],
+      ["3/2 过冲 <= +1", curRow.max32 <= 1, `+${curRow.max32}`]
+    ].map(([k, ok, btxt]) => `<div class="guard-lamp ${ok ? "ok" : "err"}"><span>${k}</span><span class="guard-badge">${btxt}</span></div>`).join("");
+    ins.textContent = `哪怕不造奇进制电脑，只要你用三进制反复除以 (121)₃=16 转十六进制，45=0x2d、93=0x5d、135=0x87 全会一头撞上 (1200)₃÷(121)₃ 这个最小反例！而改用现代 3/2 试商 q^^，不归一化也稳锁在 [q, q+1]。`;
+  }
+}
+
+function draw() {
+  const { w, h } = resizeCanvas();
+  ctx.clearRect(0, 0, w, h);
+  if (mode === 1) renderM1(w, h);
+  else if (mode === 2) renderM2(w, h);
+  else if (mode === 3) renderM3(w, h);
+  else renderM4(w, h);
+}
+
+function updateAll() {
+  updateHUDAndStrip();
+  draw();
+}
+
+canvas.addEventListener("click", (e) => {
+  if (mode !== 2 || !m2State.mapGeom) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const g = m2State.mapGeom;
+  if (mx < g.plotX || mx > g.plotX + g.plotW || my < g.plotY || my > g.plotY + g.plotH) return;
+  const b = m2State.b;
+  const t = Math.floor(b / 2);
+  const vStart = t * b * b;
+  const vRange = b * b * b - vStart;
+
+  let nearest = null, minDist = 14;
+  for (const gh of m2State.ghosts) {
+    const gx = g.plotX + ((gh.v - vStart) / vRange) * g.plotW;
+    const gy = g.plotY + (1 - gh.u / (gh.v * b)) * g.plotH;
+    const d = Math.hypot(mx - gx, my - gy);
+    if (d < minDist) { minDist = d; nearest = gh; }
+  }
+  if (nearest) {
+    m2State.selectedCell = nearest;
+    playTone("bug");
+  } else {
+    const cx = Math.min(g.cols - 1, Math.max(0, Math.floor((mx - g.plotX) / g.plotW * g.cols)));
+    const cy = Math.min(g.rows - 1, Math.max(0, Math.floor((my - g.plotY) / g.plotH * g.rows)));
+    const found = m2State.cells.find(c => c.cx === cx && c.cy === cy);
+    if (found) {
+      m2State.selectedCell = found;
+      playTone(found.diff === 3 ? "bug" : "tick");
+    }
+  }
+  updateAll();
+});
+
+window.addEventListener("resize", () => draw());
+
+syncM1Inputs();
+updateAll();
+</script>
+</body>
+</html>

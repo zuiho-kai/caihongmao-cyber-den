@@ -1,0 +1,1920 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 38: 🪙🔮 Unnatural Maths · 黎曼猜想、柳维尔硬币游走与非自然证明实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(10, 15, 28, 0.96);
+      --panel-border: rgba(251, 191, 36, 0.25);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #131a30 0%, #070b16 74%, #04070e 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.26), rgba(56, 189, 248, 0.22));
+      border-color: var(--accent-gold);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.92);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(251, 191, 36, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(251, 191, 36, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(251, 191, 36, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-gold);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #fbbf24, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
+    .ctrl-btn.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--accent-gold);
+      color: #fff;
+    }
+    .ctrl-btn.danger {
+      border-color: rgba(251, 113, 133, 0.45);
+      color: #fda4af;
+    }
+    .ctrl-btn.danger.active, .ctrl-btn.danger:hover {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #fff;
+    }
+    .ctrl-btn.mint {
+      border-color: rgba(52, 211, 153, 0.42);
+      color: #6ee7b7;
+    }
+    .ctrl-btn.mint.active, .ctrl-btn.mint:hover {
+      background: rgba(52, 211, 153, 0.20);
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-hdr span:last-child {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-blue);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-gold);
+      cursor: pointer;
+    }
+
+    .mono-note {
+      font-size: 10.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      background: rgba(6, 10, 20, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 7px;
+      padding: 7px 9px;
+    }
+
+    .prose-note {
+      font-size: 11px;
+      line-height: 1.54;
+      color: #cbd5e1;
+    }
+    .prose-note strong { color: #fef08a; }
+    .prose-note code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.12);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .verdict-box {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.48;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: rgba(52, 211, 153, 0.10);
+      color: #d1fae5;
+    }
+    .verdict-box.warn {
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.12);
+      color: #ffe4e6;
+    }
+    .verdict-box.info {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.10);
+      color: #e0f2fe;
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 960px) {
+      body { flex-direction: column; overflow: auto; height: auto; }
+      .main-area { height: 66vh; }
+      .sidebar { width: 100%; height: auto; border-left: none; border-top: 1px solid var(--panel-border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 返回主页</a>
+          <button class="pill-btn active" data-tab="m1">M1 硬币盲测 × λ(n)</button>
+          <button class="pill-btn" data-tab="m2">M2 Pólya 9.06亿崩塌</button>
+          <button class="pill-btn" data-tab="m3">M3 ζ临界线 × 显式公式</button>
+          <button class="pill-btn" data-tab="m4">M4 自然 vs 非自然证明</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="hudStatus">λ(1001..1040) 匹配验证 40/40</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="ro1Label">当前序列起点</div>
+        <div class="readout-val" id="ro1Val">n = 1001..1040</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro2Label">累计偏离 / 统计指标</div>
+        <div class="readout-val" id="ro2Val">ΣA = -6 · Runs 24</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro3Label">临界对照基准</div>
+        <div class="readout-val" id="ro3Val">L(906,150,257) = +1</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="ro4Label">核心校验状态</div>
+        <div class="readout-val" id="ro4Val">Ben Green 原文实破</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">NO.38 LAB · 2026-12-02 LRB ESSAY</div>
+      <div class="brand-title">Unnatural Maths · 黎曼猜想与柳维尔硬币实验室</div>
+      <div class="brand-sub">源自牛津数学家 Ben Green《Unnatural Maths》(2026-12-01)：从 Hardy 明信片、40 次硬币盲测、Pólya 9.06 亿反例到 1,700 万行 Lean 4 证明。</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrl-m1" class="ctrl-group" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>🪙 Ben Green 原文 40 枚硬币盲测</span><span id="m1GuessBadge">待揭晓</span></div>
+        <div class="prose-note">LRB 原文给出了两条 40 位序列：一条是随机抛硬币，另一条把整数 <code>n..n+39</code> 按素因子重数之和 <code>Ω(n)</code> 奇偶写成 <code>T/H</code>。先猜再掀底牌：</div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" id="btnGuessA">我猜 Seq A 是素数</button>
+          <button class="ctrl-btn" id="btnGuessB">我猜 Seq B 是素数</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint" id="btnRevealXray">🔍 揭秘素因子 X 光</button>
+          <button class="ctrl-btn" id="btnResetGuess">重置盲测遮罩</button>
+        </div>
+        <div class="verdict-box info" id="m1Verdict">
+          提示：点击画布上任意格子可查看该位（揭示后可见完整质因数分解树）。猜完之后点「揭秘」看我们破译出的秘密起点 <strong>n = 1001</strong>！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🎲 自定义窗口游走对比</span><span id="m1StartLabel">n = 1001</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn active" data-preset-n="1001">原文 1001</button>
+          <button class="ctrl-btn" data-preset-n="1">起点 n=1</button>
+          <button class="ctrl-btn" data-preset-n="906150237">Pólya 翻正段</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>自定义起点 n_start</span><span id="valStartN">1001</span></div>
+          <input type="range" id="rngStartN" min="1" max="50000" step="1" value="1001">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" id="btnRerollCoin">🎲 重掷对照组真硬币</button>
+          <button class="ctrl-btn" id="btnNext40">前进 +40 步 →</button>
+        </div>
+        <div class="mono-note" id="m1CellDetail">选中格 #1：Seq A = T | Seq B = T（点击揭秘可见 n=1001=7·11·13）</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📮 Hardy 给 Harald Bohr 的明信片</span></div>
+        <div class="prose-note">
+          1930s，无神论者 G.H. Hardy 乘小船穿暴风雨回渡北海前给 Bohr 寄了张明信片：<strong>“我证明了黎曼猜想 —— G.H. Hardy”</strong>。他当然没证出来，但觉得“上帝绝不会让他带着虚假的黎曼猜想桂冠沉入海底”。
+        </div>
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrl-m2" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>📈 视图模式：小尺度假象 vs 9.06亿崩塌</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-m2mode="local">🔬 实时计算 L(x) &amp; M(x)</button>
+          <button class="ctrl-btn danger" data-m2mode="collapse">💥 9.06 亿崩塌特写</button>
+        </div>
+        <div id="m2LocalPanel" style="display:flex;flex-direction:column;gap:7px;">
+          <div class="btn-grid">
+            <button class="ctrl-btn active" data-nmax="5000">N = 5,000</button>
+            <button class="ctrl-btn" data-nmax="25000">N = 25,000</button>
+            <button class="ctrl-btn" data-nmax="100000">N = 100,000</button>
+            <button class="ctrl-btn" data-nmax="200000">N = 200,000</button>
+          </div>
+          <div class="btn-grid">
+            <button class="ctrl-btn mint active" id="btnShowMertens">叠加 Mertens M(x)</button>
+            <button class="ctrl-btn active" id="btnShowCoinWalk">叠加真硬币游走</button>
+          </div>
+          <div class="prose-note">
+            在 <strong>x ≤ 200,000</strong> 里，<code>L(x) = ∑λ(n)</code> 全程死守负半轴（<code>L(100,000) = -288</code>），难怪 1919 年 Pólya 猜想它永远 <code>≤ 0</code>！
+          </div>
+        </div>
+        <div id="m2CollapsePanel" class="hidden" style="display:flex;flex-direction:column;gap:7px;">
+          <div class="slider-row">
+            <div class="slider-hdr"><span>崩塌特写探针 x</span><span id="valPolyaProbe">906,150,257</span></div>
+            <input type="range" id="rngPolyaProbe" min="0" max="165" step="1" value="3">
+          </div>
+          <div class="btn-grid">
+            <button class="ctrl-btn danger" id="btnJumpTanaka">跳至 Tanaka (906,150,257)</button>
+            <button class="ctrl-btn" id="btnJumpLehman">跳至 Lehman (906,180,359)</button>
+          </div>
+          <div class="verdict-box warn" id="m2CollapseReadout">
+            本机分段素数幂筛已从 n=1 实算至 906,200,000：在 x=906,150,256 归零，x=906,150,257 一举冲破成 <strong>+1</strong>！
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>⚖️ 为什么 L(x) = O(x^(1/2+ε)) 等价于 RH？</span></div>
+        <div class="prose-note">
+          Dirichlet 级数满足恒等式 <code>∑ λ(n)/n^s = ζ(2s)/ζ(s)</code>。只要 <code>ζ(s)</code> 在右半平面 <code>Re(s) &gt; 1/2</code> 没有零点，解析延拓就不会碰到极点，从而把 <code>L(x)</code> 锁死在 <strong>±√x</strong> 随机游走包络里。
+        </div>
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrl-m3" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>🌀 临界线 Re(s) = σ 相位螺旋</span><span id="m3ZeroBadge">|ζ| = 0.00</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>扫描虚部 t_max</span><span id="valTMax">36.0</span></div>
+          <input type="range" id="rngTMax" min="6" max="55" step="0.1" value="36.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>临界实部 σ（RH 规定 = 0.500）</span><span id="valSigma">0.500</span></div>
+          <input type="range" id="rngSigma" min="0.25" max="0.85" step="0.005" value="0.500">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" id="btnToggleSpiralAnim">⏸ 暂停/继续螺旋巡航</button>
+          <button class="ctrl-btn" id="btnSnapHalf">归位 σ = 0.500</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🎵 显式公式：前 K 对零点雕刻素数台阶</span><span id="m3RmseBadge">RMSE 1.42</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>叠加零点对数 K（1..50）</span><span id="valNumZeros">28 对</span></div>
+          <input type="range" id="rngNumZeros" min="0" max="50" step="1" value="28">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>💥 破坏 RH：拖拽前三颗零点实部 σ₁..₃</span><span id="valRogueSigma">0.500 (守则)</span></div>
+          <input type="range" id="rngRogueSigma" min="0.50" max="0.90" step="0.01" value="0.50">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" id="btnZerosAll">全开 50 对零点</button>
+          <button class="ctrl-btn danger" id="btnBreakRH">⚡ 破防 σ = 0.85</button>
+        </div>
+        <div class="verdict-box info" id="m3Verdict">
+          每加一对共轭零点，就往光滑直线 <code>x</code> 上叠加一段频率 <code>γₖ·ln x</code> 的余弦波，精准雕出 <code>2,3,4,5,7,8,9,11…</code> 素数幂台阶。一旦 <code>σ₁ &gt; 0.5</code>，右下长程波立刻刺穿 <code>±2.2√x</code> 黄金包络！
+        </div>
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrl-m4" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>📜 数学证明演化谱系（点选对比）</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" data-paradigm="euclid">Euclid (6行)</button>
+          <button class="ctrl-btn" data-paradigm="pnt">PNT 复分析 (35p)</button>
+          <button class="ctrl-btn" data-paradigm="feit_thompson">Feit-Thompson (255p)</button>
+          <button class="ctrl-btn danger active" data-paradigm="alpoge_rh_2026">2026 RH (17M Lean)</button>
+        </div>
+        <div class="prose-note" id="m4ParadigmDesc">
+          <strong>2026-11-20 Levent Alpöge + Claude</strong>：在个人主页发布 4 页 <code>remarks.pdf</code> 并附 14 个 zip 仓库共 <strong>1,700 万行 Lean 4</strong>，数小时内被独立专家跑通验证——但至今无人类能在讨论班讲清全貌策略。
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>⚗️ 理解赤字 &amp; AI 蒸馏推演</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>AI 蒸馏精简算力倍率</span><span id="valDistillBudget">1.0×</span></div>
+          <input type="range" id="rngDistillBudget" min="0" max="5" step="0.2" value="1.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>往后演进年数 (Ben Green 1–4 年窗)</span><span id="valHorizon">2.0 年</span></div>
+          <input type="range" id="rngHorizon" min="0.5" max="4.0" step="0.5" value="2.0">
+        </div>
+        <div class="verdict-box warn" id="m4Verdict">
+          Ben Green (2026-12-01): “只知道黎曼猜想为真几乎不改变世界；大家真正想要的是对素数的理解——就像为定义 ζ 而发明复分析那样。”
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      BEN_GREEN_SEQ_A,
+      BEN_GREEN_SEQ_B,
+      BEN_GREEN_SECRET_START,
+      GLOBAL_LIOUVILLE_TRACE,
+      POLYA_COLLAPSE_WINDOW,
+      ZETA_ZEROS_50,
+      factorizeDetailed,
+      sequenceStats,
+      computeLiouvilleWindow,
+      generateCoinTossSeq,
+      computePrefixWalks,
+      zetaComplex,
+      sampleZetaSpiral,
+      computeExplicitCurve,
+      computeLongRangeErrorWave,
+      PROOF_PARADIGMS,
+      simulateDistillation,
+    } from "./unnatural_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      tab: "m1",
+      // M1
+      guess: null, // 'A' | 'B' | null
+      revealed: false,
+      startN: 1001,
+      coinSeed: 20261202,
+      selectedCell: 0,
+      m1Window: null,
+      m1Coin: null,
+      // M2
+      m2Mode: "local", // 'local' | 'collapse'
+      nMax: 5000,
+      showMertens: true,
+      showCoinWalk: true,
+      localWalk: null,
+      polyaProbeIdx: 3, // 906150257
+      // M3
+      tMax: 36.0,
+      sigma: 0.5,
+      spiralAnim: true,
+      numZeros: 28,
+      rogueSigma: 0.5,
+      spiralCache: null,
+      explicitCache: null,
+      longRangeCache: null,
+      // M4
+      paradigmId: "alpoge_rh_2026",
+      distillBudget: 1.0,
+      horizonYears: 2.0,
+    };
+
+    const m1CellHitboxes = [];
+    const m4CardHitboxes = [];
+
+    function refreshM1Data() {
+      if (state.startN === 1001 && !state.revealed) {
+        // In initial blind test mode, top row is Seq A (1001..1040) and bottom row is Seq B (Ben Green's coin tosses)
+        state.m1Window = computeLiouvilleWindow(1001, 40);
+        state.m1Coin = { seed: 0, seq: BEN_GREEN_SEQ_B, stats: sequenceStats(BEN_GREEN_SEQ_B) };
+      } else if (state.startN === 1001 && state.revealed) {
+        state.m1Window = computeLiouvilleWindow(1001, 40);
+        state.m1Coin = { seed: 0, seq: BEN_GREEN_SEQ_B, stats: sequenceStats(BEN_GREEN_SEQ_B) };
+      } else {
+        state.m1Window = computeLiouvilleWindow(state.startN, 40);
+        state.m1Coin = generateCoinTossSeq(state.coinSeed, 40);
+      }
+    }
+
+    function refreshM2Data() {
+      state.localWalk = computePrefixWalks(state.nMax, 280, 20261202);
+    }
+
+    function refreshM3Spiral() {
+      state.spiralCache = sampleZetaSpiral(state.sigma, state.tMax, 380);
+    }
+
+    function refreshM3Explicit() {
+      state.explicitCache = computeExplicitCurve(60, state.numZeros, state.rogueSigma, 0.25);
+      state.longRangeCache = computeLongRangeErrorWave(1000, state.numZeros, state.rogueSigma, 220);
+    }
+
+    refreshM1Data();
+    refreshM2Data();
+    refreshM3Spiral();
+    refreshM3Explicit();
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function roundRectPath(c, x, y, w, h, r) {
+      c.beginPath();
+      c.roundRect(x, y, w, h, r);
+    }
+
+    function drawPanelBox(x, y, w, h, title, borderCol = "rgba(251, 191, 36, 0.22)") {
+      ctx.save();
+      roundRectPath(ctx, x, y, w, h, 10);
+      ctx.fillStyle = "rgba(10, 16, 31, 0.84)";
+      ctx.fill();
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (title) {
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "800 12px -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(title, x + 14, y + 11);
+      }
+      ctx.restore();
+    }
+
+    // ==================== M1 RENDER ====================
+    function renderM1(W, H) {
+      m1CellHitboxes.length = 0;
+      const topPad = 60;
+      const padX = 16;
+      const availH = H - topPad - 14;
+      const topBoxH = Math.min(278, Math.max(228, availH * 0.48));
+      const botBoxY = topPad + topBoxH + 12;
+      const botBoxH = H - botBoxY - 12;
+
+      const isOrig = state.startN === 1001;
+      const titleA = isOrig
+        ? (state.revealed ? "SEQ A = λ(1001..1040) 素因子奇偶 [真身已揭晓]" : "SEQ A · Ben Green 原文序列 A（点击任意格检查）")
+        : `λ(n) 确定性序列 · n = ${state.startN}..${state.startN + 39}`;
+      const titleB = isOrig
+        ? (state.revealed ? "SEQ B = 真实随机硬币 40 次 [对照组]" : "SEQ B · Ben Green 原文序列 B")
+        : `真随机硬币对照 · Seed #${state.coinSeed}`;
+
+      // Top box: 2 rows of 40 cells + factor tree inspector strip
+      drawPanelBox(padX, topPad, W - 2 * padX, topBoxH, "M1 · 40 枚硬币盲测板：素因子重数 (-1)^Ω(n) 能否冒充纯随机？");
+
+      const innerX = padX + 16;
+      const innerW = W - 2 * padX - 32;
+      const cellGap = 3;
+      const cellW = Math.floor((innerW - 39 * cellGap) / 40);
+      const cellH = 32;
+
+      const rowAY = topPad + 40;
+      const rowBY = topPad + 104;
+
+      const seqA = state.m1Window.seq;
+      const seqB = state.m1Coin.seq;
+
+      function drawRow(label, seqStr, y, isPrimeRow, isHiddenOrig) {
+        ctx.fillStyle = isPrimeRow && (!isHiddenOrig || state.revealed) ? "#38bdf8" : "#94a3b8";
+        ctx.font = "700 11px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(label, innerX, y - 4);
+
+        for (let i = 0; i < 40; i++) {
+          const cx = innerX + i * (cellW + cellGap);
+          const ch = seqStr[i];
+          const isH = ch === "H";
+          const isSel = state.selectedCell === i;
+          roundRectPath(ctx, cx, y, cellW, cellH, 4);
+          if (isH) {
+            ctx.fillStyle = isSel ? "rgba(251, 191, 36, 0.36)" : "rgba(251, 191, 36, 0.16)";
+            ctx.strokeStyle = isSel ? "#fbbf24" : "rgba(251, 191, 36, 0.55)";
+          } else {
+            ctx.fillStyle = isSel ? "rgba(56, 189, 248, 0.34)" : "rgba(56, 189, 248, 0.14)";
+            ctx.strokeStyle = isSel ? "#38bdf8" : "rgba(56, 189, 248, 0.45)";
+          }
+          ctx.lineWidth = isSel ? 2 : 1;
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isH ? "#fde68a" : "#bae6fd";
+          ctx.font = "800 12px 'SF Mono', Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(ch, cx + cellW / 2, y + cellH / 2);
+
+          if (!isHiddenOrig || state.revealed) {
+            if (isPrimeRow && i % 5 === 0) {
+              ctx.fillStyle = "#64748b";
+              ctx.font = "600 9px 'SF Mono', Menlo, monospace";
+              ctx.textBaseline = "top";
+              ctx.fillText(String(state.startN + i), cx + cellW / 2, y + cellH + 3);
+            }
+          }
+          m1CellHitboxes.push({ x: cx, y, w: cellW, h: cellH, idx: i });
+        }
+      }
+
+      drawRow(titleA, seqA, rowAY, true, isOrig);
+      drawRow(titleB, seqB, rowBY, false, isOrig);
+
+      // Selected item inspector banner inside topBox
+      const insY = rowBY + cellH + 18;
+      const insH = topPad + topBoxH - insY - 12;
+      roundRectPath(ctx, innerX, insY, innerW, insH, 8);
+      ctx.fillStyle = "rgba(6, 10, 22, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.30)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const item = state.m1Window.items[state.selectedCell];
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      if (isOrig && !state.revealed) {
+        ctx.fillStyle = "#fde68a";
+        ctx.font = "700 12px -apple-system, sans-serif";
+        ctx.fillText(
+          `[盲测第 ${state.selectedCell + 1} 枚] Seq A = ${seqA[state.selectedCell]}  |  Seq B = ${seqB[state.selectedCell]}  ·  当前已隐藏秘密整数 n，请先在右侧选 A 或 B 再揭晓！`,
+          innerX + 14, insY + insH / 2
+        );
+      } else {
+        ctx.fillStyle = "#34d399";
+        ctx.font = "800 12.5px 'SF Mono', Menlo, monospace";
+        const parityTxt = item.lambda === 1 ? "偶 Ω → H (+1)" : "奇 Ω → T (-1)";
+        ctx.fillText(
+          `[格 #${state.selectedCell + 1}]  n = ${item.n} = ${item.expr}  ·  素因子重数 Ω(n) = ${item.omegaBig}  ⇒  λ(n) = ${parityTxt}   |   对照硬币 = ${seqB[state.selectedCell]}`,
+          innerX + 14, insY + insH / 2
+        );
+      }
+
+      // Bottom box: Left 68% = 1D Random Walk trajectories; Right 30% = Statistical Comparison Bars
+      const splitGap = 12;
+      const walkW = Math.floor((W - 2 * padX - splitGap) * 0.68);
+      const statX = padX + walkW + splitGap;
+      const statW = W - padX - statX;
+
+      drawPanelBox(padX, botBoxY, walkW, botBoxH, "一维随机游走累计轨迹 S(k) = ∑ (±1) 与 ±2√k 扩散包络");
+      drawPanelBox(statX, botBoxY, statW, botBoxH, "随机性盲测指纹对比");
+
+      // Plot Walk inside left bottom box
+      const gx = padX + 48;
+      const gy = botBoxY + 42;
+      const gw = walkW - 66;
+      const gh = botBoxH - 72;
+
+      const sA = state.m1Window.stats;
+      const sB = state.m1Coin.stats;
+      const maxDev = Math.max(12, sA.maxAbs + 2, sB.maxAbs + 2, Math.ceil(2 * Math.sqrt(40)) + 1);
+
+      const xOf = k => gx + (k / 40) * gw;
+      const yOf = v => gy + gh * 0.5 - (v / maxDev) * (gh * 0.44);
+
+      // Grid & ±2√k envelope
+      ctx.save();
+      ctx.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const px = xOf(k), py = yOf(2 * Math.sqrt(k));
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      for (let k = 40; k >= 0; k--) {
+        ctx.lineTo(xOf(k), yOf(-2 * Math.sqrt(k)));
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(251, 191, 36, 0.06)";
+      ctx.fill();
+
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+      ctx.lineWidth = 1;
+      for (const sgn of [1, -1]) {
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) {
+          const px = xOf(k), py = yOf(sgn * 2 * Math.sqrt(k));
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Zero axis
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.beginPath();
+      ctx.moveTo(gx, yOf(0));
+      ctx.lineTo(gx + gw, yOf(0));
+      ctx.stroke();
+
+      // Y-axis ticks
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 10px 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const v of [-10, -5, 0, 5, 10]) {
+        if (Math.abs(v) <= maxDev) {
+          ctx.fillText((v > 0 ? "+" : "") + v, gx - 8, yOf(v));
+        }
+      }
+
+      // Draw Walk B (Coin)
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      sB.walk.forEach((v, k) => {
+        if (k === 0) ctx.moveTo(xOf(k), yOf(v)); else ctx.lineTo(xOf(k), yOf(v));
+      });
+      ctx.stroke();
+
+      // Draw Walk A (Liouville)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      sA.walk.forEach((v, k) => {
+        if (k === 0) ctx.moveTo(xOf(k), yOf(v)); else ctx.lineTo(xOf(k), yOf(v));
+      });
+      ctx.stroke();
+
+      // Highlight selected step
+      const selK = state.selectedCell + 1;
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.65)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xOf(selK), gy);
+      ctx.lineTo(xOf(selK), gy + gh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Legend inside walk box
+      ctx.textAlign = "left";
+      ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(`━ ${isOrig && !state.revealed ? "Seq A" : "λ(n) 素因子"} (终值 ${sA.sum})`, gx + 6, gy + gh + 16);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText(`━ ${isOrig && !state.revealed ? "Seq B" : "真硬币对照"} (终值 ${sB.sum})`, gx + 215, gy + gh + 16);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText("┄ ±2√k 扩散界", gx + 415, gy + gh + 16);
+      ctx.restore();
+
+      // Stats bars in right bottom box
+      const sx = statX + 16;
+      const sw = statW - 32;
+      const metrics = [
+        { name: "正面 H 个数 (期望 20)", a: sA.heads, b: sB.heads, max: 40, fmt: v => String(v) },
+        { name: "游程数 Runs (期望 20.5)", a: sA.runs, b: sB.runs, max: 35, fmt: v => String(v) },
+        { name: "最大单侧偏离 max|S|", a: sA.maxAbs, b: sB.maxAbs, max: 20, fmt: v => String(v) },
+        { name: "相邻自相关 |ρ₁| (期望 ≈0)", a: Math.abs(sA.lag1), b: Math.abs(sB.lag1), max: 0.6, fmt: v => v.toFixed(2) },
+      ];
+      metrics.forEach((m, idx) => {
+        const my = botBoxY + 46 + idx * Math.floor((botBoxH - 60) / 4);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "700 10.5px -apple-system, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(m.name, sx, my);
+
+        const barY = my + 17;
+        const barW = sw - 54;
+        // Bar A
+        ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.fillRect(sx, barY, barW, 8);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(sx, barY, Math.min(barW, (m.a / m.max) * barW), 8);
+        ctx.fillStyle = "#bae6fd";
+        ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("A:" + m.fmt(m.a), sx + sw, barY - 1);
+
+        // Bar B
+        ctx.fillStyle = "rgba(251, 113, 133, 0.16)";
+        ctx.fillRect(sx, barY + 11, barW, 8);
+        ctx.fillStyle = "#fb7185";
+        ctx.fillRect(sx, barY + 11, Math.min(barW, (m.b / m.max) * barW), 8);
+        ctx.fillStyle = "#fecdd3";
+        ctx.fillText("B:" + m.fmt(m.b), sx + sw, barY + 10);
+      });
+    }
+
+    // ==================== M2 RENDER ====================
+    function renderM2(W, H) {
+      const topPad = 60;
+      const padX = 16;
+
+      if (state.m2Mode === "local") {
+        const boxH = H - topPad - 12;
+        const w = state.localWalk;
+        drawPanelBox(padX, topPad, W - 2 * padX, boxH, `M2 · 小尺度算术幻觉：L(x) = ∑λ(n) 在 x ≤ ${w.N.toLocaleString()} 全程压在 0 以下`);
+
+        const gx = padX + 58;
+        const gy = topPad + 46;
+        const gw = W - 2 * padX - 84;
+        const gh = boxH - 96;
+
+        let maxY = 10;
+        for (const p of w.series) {
+          maxY = Math.max(maxY, Math.abs(p.L), p.sqrtX * 1.15);
+          if (state.showMertens) maxY = Math.max(maxY, Math.abs(p.M));
+          if (state.showCoinWalk) maxY = Math.max(maxY, Math.abs(p.W));
+        }
+        maxY *= 1.08;
+
+        const xOf = x => gx + ((x - 1) / Math.max(1, w.N - 1)) * gw;
+        const yOf = v => gy + gh * 0.5 - (v / maxY) * (gh * 0.45);
+
+        // Negative trap shading (Polya <= 0 zone)
+        ctx.fillStyle = "rgba(56, 189, 248, 0.04)";
+        ctx.fillRect(gx, yOf(0), gw, gy + gh - yOf(0));
+
+        // ±√x envelope
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+        ctx.lineWidth = 1.3;
+        for (const sgn of [1, -1]) {
+          ctx.beginPath();
+          w.series.forEach((p, idx) => {
+            const px = xOf(p.x), py = yOf(sgn * p.sqrtX);
+            if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Zero axis
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(gx, yOf(0));
+        ctx.lineTo(gx + gw, yOf(0));
+        ctx.stroke();
+
+        // Y-axis ticks
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (const frac of [-0.8, -0.4, 0, 0.4, 0.8]) {
+          const val = Math.round(frac * maxY);
+          ctx.fillText(String(val), gx - 8, yOf(val));
+        }
+
+        // Coin walk
+        if (state.showCoinWalk) {
+          ctx.strokeStyle = "rgba(251, 113, 133, 0.68)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          w.series.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(xOf(p.x), yOf(p.W)); else ctx.lineTo(xOf(p.x), yOf(p.W));
+          });
+          ctx.stroke();
+        }
+
+        // Mertens M(x)
+        if (state.showMertens) {
+          ctx.strokeStyle = "#34d399";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          w.series.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(xOf(p.x), yOf(p.M)); else ctx.lineTo(xOf(p.x), yOf(p.M));
+          });
+          ctx.stroke();
+        }
+
+        // Liouville L(x)
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        w.series.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(xOf(p.x), yOf(p.L)); else ctx.lineTo(xOf(p.x), yOf(p.L));
+        });
+        ctx.stroke();
+
+        // Legend & min point marker
+        const minPt = { x: w.minLx, y: w.minL };
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(xOf(minPt.x), yOf(minPt.y), 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(`最低谷 L(${minPt.x.toLocaleString()}) = ${minPt.y}`, Math.min(gx + gw - 210, xOf(minPt.x) + 8), Math.min(gy + gh - 16, yOf(minPt.y) + 12));
+
+        // Bottom Legend
+        const ly = gy + gh + 18;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText(`━ L(x)=∑λ(n) (终值 ${w.finalL})`, gx, ly);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(`━ M(x)=∑μ(n) (终值 ${w.finalM})`, gx + 230, ly);
+        ctx.fillStyle = "#fb7185";
+        ctx.fillText(`━ 真硬币对照 (终值 ${w.finalW})`, gx + 455, ly);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText("┄ ±√x 黎曼包络", gx + 675, ly);
+        ctx.restore();
+      } else {
+        // Collapse view: Top = global log-x L(x)/sqrt(x) up to 906.2M; Bottom = zoomed window 906,150,000..906,190,000
+        const availH = H - topPad - 14;
+        const topH = Math.floor(availH * 0.45);
+        const botY = topPad + topH + 12;
+        const botH = H - botY - 12;
+
+        drawPanelBox(padX, topPad, W - 2 * padX, topH, "全局足迹：x = 1 → 906,200,000 归一化指标 L(x) / √x（分段筛全量实算）");
+        drawPanelBox(padX, botY, W - 2 * padX, botH, "💥 Pólya 猜想崩塌现场放大镜：x ∈ [906,150,000, 906,190,000]", "rgba(251, 113, 133, 0.35)");
+
+        // Plot Top: log10(x) from 2 to 906200000
+        const gx1 = padX + 58;
+        const gy1 = topPad + 42;
+        const gw1 = W - 2 * padX - 84;
+        const gh1 = topH - 72;
+        const maxLog = Math.log10(910000000);
+        const xOf1 = x => gx1 + (Math.log10(Math.max(2, x)) / maxLog) * gw1;
+        const yOf1 = r => gy1 + gh1 * 0.20 - (r / 1.55) * (gh1 * 0.72); // r in [-1.5, +0.35]
+
+        ctx.save();
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (const r of [0, -0.5, -1.0, -1.5]) {
+          ctx.fillText(r.toFixed(1), gx1 - 8, yOf1(r));
+        }
+
+        ctx.beginPath();
+        ctx.rect(gx1 - 2, gy1 - 8, gw1 + 10, gh1 + 16);
+        ctx.clip();
+
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(gx1, yOf1(0));
+        ctx.lineTo(gx1 + gw1, yOf1(0));
+        ctx.stroke();
+
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let started = false;
+        GLOBAL_LIOUVILLE_TRACE.forEach(([x, L]) => {
+          if (x < 2) return;
+          const r = L / Math.sqrt(x);
+          if (!started) { ctx.moveTo(xOf1(x), yOf1(r)); started = true; }
+          else ctx.lineTo(xOf1(x), yOf1(r));
+        });
+        ctx.stroke();
+
+        // Annotate milestones cleanly without overlap
+        const marks = [
+          { x: 12897104, L: -4878, lbl: "1.29e7: 极值比 -1.3583", dx: -175, dy: 4 },
+          { x: 712638284, L: -29736, lbl: "7.13e8: 谷底 L=-29,736", dx: -152, dy: 16 },
+          { x: 906150257, L: 1, lbl: "9.06e8: 首度破 0 (+1)", dx: -152, dy: -16 },
+        ];
+        marks.forEach(m => {
+          const px = xOf1(m.x), py = yOf1(m.L / Math.sqrt(m.x));
+          ctx.fillStyle = m.L > 0 ? "#fb7185" : "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText(m.lbl, px + m.dx, py + m.dy);
+        });
+        ctx.restore();
+
+        // Plot Bottom: POLYA_COLLAPSE_WINDOW
+        const gx2 = padX + 58;
+        const gy2 = botY + 44;
+        const gw2 = W - 2 * padX - 84;
+        const gh2 = botH - 76;
+        const xMin = 906150000, xMax = 906190000;
+        const xOf2 = x => gx2 + ((x - xMin) / (xMax - xMin)) * gw2;
+        const yOf2 = L => gy2 + gh2 * 0.44 - (L / 280) * (gh2 * 0.48);
+
+        ctx.save();
+        // Positive zone tint
+        ctx.fillStyle = "rgba(251, 113, 133, 0.08)";
+        ctx.fillRect(gx2, gy2, gw2, Math.max(0, yOf2(0) - gy2));
+
+        ctx.strokeStyle = "rgba(251, 113, 133, 0.7)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(gx2, yOf2(0));
+        ctx.lineTo(gx2 + gw2, yOf2(0));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (const v of [150, 0, -150, -250]) {
+          ctx.fillText((v > 0 ? "+" : "") + v, gx2 - 8, yOf2(v));
+        }
+
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        POLYA_COLLAPSE_WINDOW.forEach(([x, L], i) => {
+          if (i === 0) ctx.moveTo(xOf2(x), yOf2(L)); else ctx.lineTo(xOf2(x), yOf2(L));
+        });
+        ctx.stroke();
+
+        // Highlight Tanaka & Lehman & Peak + active probe
+        const [probeX, probeL] = POLYA_COLLAPSE_WINDOW[state.polyaProbeIdx];
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
+        ctx.beginPath();
+        ctx.moveTo(xOf2(probeX), gy2);
+        ctx.lineTo(xOf2(probeX), gy2 + gh2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.arc(xOf2(probeX), yOf2(probeL), 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const keyPts = [
+          { x: 906150257, L: 1, tag: "Tanaka 1980 (+1)", dy: -16, col: "#fb7185" },
+          { x: 906180359, L: 1, tag: "Lehman 1960 (+1)", dx: -95, dy: -18, col: "#fbbf24" },
+          { x: 906186284, L: 156, tag: "峰值 +156", dx: -75, dy: -14, col: "#34d399" },
+        ];
+        keyPts.forEach(k => {
+          ctx.fillStyle = k.col;
+          ctx.beginPath();
+          ctx.arc(xOf2(k.x), yOf2(k.L), 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText(k.tag, xOf2(k.x) + (k.dx || 6), yOf2(k.L) + k.dy);
+        });
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(`探针 x = ${probeX.toLocaleString()}   L(x) = ${probeL >= 0 ? "+" : ""}${probeL}`, gx2, gy2 + gh2 + 16);
+        ctx.restore();
+      }
+    }
+
+    // ==================== M3 RENDER ====================
+    function renderM3(W, H) {
+      const topPad = 60;
+      const padX = 16;
+      const gap = 12;
+      const leftW = Math.floor((W - 2 * padX - gap) * 0.44);
+      const rightX = padX + leftW + gap;
+      const rightW = W - padX - rightX;
+
+      const fullH = H - topPad - 12;
+      const topRightH = Math.floor((fullH - gap) * 0.56);
+      const botRightY = topPad + topRightH + gap;
+      const botRightH = fullH - topRightH - gap;
+
+      drawPanelBox(padX, topPad, leftW, fullH, `ζ(σ + it) 相平面螺旋 · σ = ${state.sigma.toFixed(3)}`);
+      drawPanelBox(rightX, topPad, rightW, topRightH, `显式公式雕刻素数台阶 ψ(x) · 前 ${state.numZeros} 对零点`);
+      drawPanelBox(rightX, botRightY, rightW, botRightH, `长程误差波 ψ_K(x) - x vs ±2.2√x · σ₁ = ${state.rogueSigma.toFixed(2)}`);
+
+      // Left: Spiral
+      const cx = padX + leftW * 0.52;
+      const cy = topPad + fullH * 0.54;
+      const scale = Math.min(leftW, fullH) * 0.135;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padX + 20, cy);
+      ctx.lineTo(padX + leftW - 20, cy);
+      ctx.moveTo(cx, topPad + 44);
+      ctx.lineTo(cx, topPad + fullH - 28);
+      ctx.stroke();
+
+      // Origin crosshair (zero target!)
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText("原点 (0,0)", cx + 11, cy - 8);
+
+      const pts = state.spiralCache;
+      ctx.lineWidth = 1.9;
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1], p1 = pts[i];
+        const x0 = cx + p0.re * scale, y0 = cy - p0.im * scale;
+        const x1 = cx + p1.re * scale, y1 = cy - p1.im * scale;
+        if (Math.hypot(x1 - cx, y1 - cy) > Math.max(leftW, fullH) * 0.85) continue;
+        const frac = i / pts.length;
+        ctx.strokeStyle = Math.abs(state.sigma - 0.5) < 0.008
+          ? `hsla(${195 + frac * 110}, 92%, 64%, 0.88)`
+          : "rgba(251, 113, 133, 0.82)";
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
+      // Current head point
+      if (pts.length > 0) {
+        const last = pts[pts.length - 1];
+        const lx = cx + last.re * scale, ly = cy - last.im * scale;
+        ctx.fillStyle = "#34d399";
+        ctx.beginPath();
+        ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(`t=${last.t.toFixed(2)} |ζ|=${last.abs.toFixed(3)}`, padX + 16, topPad + fullH - 22);
+      }
+
+      // Mark passed zeros if on critical line
+      if (Math.abs(state.sigma - 0.5) < 0.015) {
+        const passed = ZETA_ZEROS_50.filter(z => z <= state.tMax);
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+        ctx.fillText(`过零点 (${passed.length}): ${passed.slice(0, 5).map(z => z.toFixed(2)).join(", ")}${passed.length > 5 ? "…" : ""}`, padX + 16, topPad + 38);
+      } else {
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "700 10px 'SF Mono', Menlo, monospace";
+        ctx.fillText("⚠ σ ≠ 0.500 螺旋偏心，绕过原点零点！", padX + 16, topPad + 38);
+      }
+      ctx.restore();
+
+      // Right Top: psi(x) vs psi_K(x)
+      const ex = state.explicitCache;
+      const gx = rightX + 46;
+      const gy = topPad + 38;
+      const gw = rightW - 64;
+      const gh = topRightH - 64;
+      const xOf = x => gx + ((x - 2) / 58) * gw;
+      const yOf = y => gy + gh - (y / 66) * gh;
+
+      ctx.save();
+      // x=y smooth baseline
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(xOf(2), yOf(2));
+      ctx.lineTo(xOf(60), yOf(60));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // True Chebyshev psi(x)
+      ctx.strokeStyle = "rgba(241, 245, 249, 0.72)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ex.curve.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(xOf(p.x), yOf(p.psi)); else ctx.lineTo(xOf(p.x), yOf(p.psi));
+      });
+      ctx.stroke();
+
+      // Explicit formula approx
+      ctx.strokeStyle = state.rogueSigma > 0.505 ? "#fb7185" : "#38bdf8";
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ex.curve.forEach((p, i) => {
+        const cyVal = Math.max(-5, Math.min(72, p.approx));
+        if (i === 0) ctx.moveTo(xOf(p.x), yOf(cyVal)); else ctx.lineTo(xOf(p.x), yOf(cyVal));
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 9.5px 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const v of [0, 20, 40, 60]) ctx.fillText(String(v), gx - 7, yOf(v));
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText("━ 真实 ψ(x)", gx + 8, gy + 10);
+      ctx.fillStyle = state.rogueSigma > 0.505 ? "#fb7185" : "#38bdf8";
+      ctx.fillText(`━ K=${state.numZeros} 零点合成 (RMSE ${ex.rmse.toFixed(2)})`, gx + 108, gy + 10);
+      ctx.restore();
+
+      // Right Bottom: Long-range error wave x in [4, 1000]
+      const lr = state.longRangeCache;
+      const bx = rightX + 46;
+      const by = botRightY + 38;
+      const bw = rightW - 64;
+      const bh = botRightH - 60;
+      const maxAmp = Math.max(85, lr.maxAbsWave * 1.1);
+      const lxOf = x => bx + ((x - 4) / 996) * bw;
+      const lyOf = v => by + bh * 0.5 - (v / maxAmp) * (bh * 0.44);
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+      ctx.beginPath();
+      ctx.moveTo(bx, lyOf(0));
+      ctx.lineTo(bx + bw, lyOf(0));
+      ctx.stroke();
+
+      // ±2.2√x envelope
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+      ctx.lineWidth = 1.3;
+      for (const sgn of [1, -1]) {
+        ctx.beginPath();
+        lr.curve.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(lxOf(p.x), lyOf(sgn * p.bound)); else ctx.lineTo(lxOf(p.x), lyOf(sgn * p.bound));
+        });
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Wave
+      ctx.strokeStyle = state.rogueSigma > 0.505 ? "#fb7185" : "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      lr.curve.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(lxOf(p.x), lyOf(p.wave)); else ctx.lineTo(lxOf(p.x), lyOf(p.wave));
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 9.5px 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText("+" + Math.round(maxAmp), bx - 6, lyOf(maxAmp * 0.9));
+      ctx.fillText("0", bx - 6, lyOf(0));
+      ctx.fillText("-" + Math.round(maxAmp), bx - 6, lyOf(-maxAmp * 0.9));
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = state.rogueSigma > 0.505 ? "#fda4af" : "#6ee7b7";
+      ctx.fillText(
+        state.rogueSigma > 0.505
+          ? `⚠ 破防！σ₁=${state.rogueSigma.toFixed(2)} 使振幅冲上 ±${lr.maxAbsWave.toFixed(1)}（刺穿 √x 包络！）`
+          : `安全区：全零点落于 σ=0.500，最大波幅 ±${lr.maxAbsWave.toFixed(1)} 严守 ±2.2√x`,
+        bx + 6, by + bh + 12
+      );
+      ctx.restore();
+    }
+
+    // ==================== M4 RENDER ====================
+    function renderM4(W, H) {
+      m4CardHitboxes.length = 0;
+      const topPad = 60;
+      const padX = 16;
+      const availH = H - topPad - 12;
+      const topH = Math.floor(availH * 0.51);
+      const botY = topPad + topH + 12;
+      const botH = availH - topH - 12;
+
+      drawPanelBox(padX, topPad, W - 2 * padX, topH, "M4 · 自然证明 vs 非自然证明谱系（点击卡片切入结构剖析）");
+
+      const gap = 10;
+      const cardW = (W - 2 * padX - 32 - 3 * gap) / 4;
+      const cardY = topPad + 40;
+      const cardH = topH - 54;
+
+      PROOF_PARADIGMS.forEach((p, idx) => {
+        const cx = padX + 16 + idx * (cardW + gap);
+        const isSel = p.id === state.paradigmId;
+        const accent = p.id === "alpoge_rh_2026" ? "#fb7185" : (p.id === "euclid" ? "#34d399" : "#38bdf8");
+
+        ctx.save();
+        roundRectPath(ctx, cx, cardY, cardW, cardH, 9);
+        ctx.fillStyle = isSel ? "rgba(255, 255, 255, 0.08)" : "rgba(6, 10, 22, 0.72)";
+        ctx.fill();
+        ctx.strokeStyle = isSel ? accent : "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = isSel ? 2 : 1;
+        ctx.stroke();
+
+        ctx.fillStyle = accent;
+        ctx.font = "800 10px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(p.era, cx + 11, cardY + 10);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "800 11.5px -apple-system, sans-serif";
+        ctx.fillText(p.title, cx + 11, cardY + 27);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10px 'SF Mono', Menlo, monospace";
+        ctx.fillText(p.lengthLabel, cx + 11, cardY + 46);
+
+        // Mini DAG nodes flow
+        p.nodes.forEach((nd, ni) => {
+          const ny = cardY + 72 + ni * Math.min(26, (cardH - 125) / p.nodes.length);
+          if (ni > 0) {
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+            ctx.beginPath();
+            ctx.moveTo(cx + 20, ny - 9);
+            ctx.lineTo(cx + 20, ny);
+            ctx.stroke();
+          }
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.arc(cx + 20, ny + 6, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "600 10px -apple-system, sans-serif";
+          ctx.fillText(nd.label, cx + 30, ny);
+        });
+
+        // Bottom bar: Intuition Score
+        const barY = cardY + cardH - 28;
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 9.5px 'SF Mono', Menlo, monospace";
+        ctx.fillText(`人类直觉度 ${p.intuitionScore}%`, cx + 11, barY - 13);
+        ctx.fillStyle = "rgba(255,255,255,0.08)";
+        ctx.fillRect(cx + 11, barY, cardW - 22, 7);
+        ctx.fillStyle = accent;
+        ctx.fillRect(cx + 11, barY, ((cardW - 22) * p.intuitionScore) / 100, 7);
+        ctx.restore();
+
+        m4CardHitboxes.push({ x: cx, y: cardY, w: cardW, h: cardH, id: p.id });
+      });
+
+      // Bottom split: Left = Distillation vs AI Theorem Explosion; Right = Selected Paradigm Profile
+      const halfGap = 12;
+      const lw = Math.floor((W - 2 * padX - halfGap) * 0.56);
+      const rx = padX + lw + halfGap;
+      const rw = W - padX - rx;
+
+      const sim = simulateDistillation(state.distillBudget, state.horizonYears);
+      drawPanelBox(padX, botY, lw, botH, `理解赤字剪刀差（${state.horizonYears.toFixed(1)} 年推演 · 蒸馏算力 ${state.distillBudget.toFixed(1)}×）`);
+      drawPanelBox(rx, botY, rw, botH, "当前选中证明范式：四维剖析");
+
+      // Plot scissor curves on left
+      const gx = padX + 52;
+      const gy = botY + 42;
+      const gw = lw - 74;
+      const gh = botH - 70;
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx, gy + gh);
+      ctx.lineTo(gx + gw, gy + gh);
+      ctx.stroke();
+
+      // Curve 1: Human comprehension % (mint)
+      // Curve 2: New ununderstood AI theorems / 12 (rose, capped)
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const yr = (i / 40) * 4.0;
+        const s = simulateDistillation(state.distillBudget, yr);
+        const px = gx + (yr / 4.0) * gw;
+        const py = gy + gh - (s.humanComprehensionPct / 100) * gh;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const yr = (i / 40) * 4.0;
+        const s = simulateDistillation(state.distillBudget, yr);
+        const norm = Math.min(1.0, s.newUnunderstoodTheorems / 3200);
+        const px = gx + (yr / 4.0) * gw;
+        const py = gy + gh - norm * gh;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Current marker
+      const mx = gx + (state.horizonYears / 4.0) * gw;
+      ctx.strokeStyle = "#fbbf24";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(mx, gy);
+      ctx.lineTo(mx, gy + gh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.fillText(`━ RH 单证明人类消化率 ${sim.humanComprehensionPct}%`, gx + 8, gy + 12);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText(`━ 人类未消化 AI 新定理 ${sim.newUnunderstoodTheorems} 项`, gx + 8, gy + 28);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(`Lean 压缩体积: ${(sim.distilledLoc / 1e6).toFixed(2)}M LOC (~${sim.readablePages} 页)`, gx + 8, gy + gh + 16);
+      ctx.restore();
+
+      // Right bottom: Selected paradigm breakdown
+      const curP = PROOF_PARADIGMS.find(p => p.id === state.paradigmId);
+      const sx = rx + 16;
+      const sw = rw - 32;
+      const bars = [
+        { label: "Lean/机器确定性", val: curP.machineCert, col: "#38bdf8" },
+        { label: "人类直觉可懂度", val: curP.intuitionScore, col: "#34d399" },
+        { label: "数学审美优雅度", val: curP.eleganceScore, col: "#a78bfa" },
+      ];
+      bars.forEach((b, i) => {
+        const by = botY + 44 + i * 36;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "700 10.5px -apple-system, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(b.label, sx, by);
+        ctx.font = "700 10.5px 'SF Mono', Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.fillStyle = b.col;
+        ctx.fillText(`${b.val}%`, sx + sw, by);
+        ctx.fillStyle = "rgba(255,255,255,0.08)";
+        ctx.fillRect(sx, by + 16, sw, 8);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(sx, by + 16, (sw * b.val) / 100, 8);
+      });
+
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "700 10.5px -apple-system, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const seminarFull = `讨论班现状：${curP.seminarTalk}`;
+      let line1 = seminarFull, line2 = "";
+      while (ctx.measureText(line1).width > sw && line1.length > 6) {
+        line2 = line1.slice(-1) + line2;
+        line1 = line1.slice(0, -1);
+      }
+      ctx.fillText(line1, sx, botY + botH - 42);
+      if (line2) ctx.fillText(line2, sx, botY + botH - 25);
+    }
+
+    function updateTelemetry() {
+      const ro1L = document.getElementById("ro1Label");
+      const ro1V = document.getElementById("ro1Val");
+      const ro2L = document.getElementById("ro2Label");
+      const ro2V = document.getElementById("ro2Val");
+      const ro3L = document.getElementById("ro3Label");
+      const ro3V = document.getElementById("ro3Val");
+      const ro4L = document.getElementById("ro4Label");
+      const ro4V = document.getElementById("ro4Val");
+      const hud = document.getElementById("hudStatus");
+
+      if (state.tab === "m1") {
+        const sA = state.m1Window.stats;
+        const sB = state.m1Coin.stats;
+        ro1L.textContent = "序列区间";
+        ro1V.textContent = (state.startN === 1001 && !state.revealed) ? "秘密整数 n = ?" : `n = ${state.startN}..${state.startN + 39}`;
+        ro2L.textContent = "游走终值与游程";
+        ro2V.textContent = `ΣA=${sA.sum} (R=${sA.runs}) | ΣB=${sB.sum} (R=${sB.runs})`;
+        ro3L.textContent = "单侧最大振幅";
+        ro3V.textContent = `A: ${sA.maxAbs}  vs  B: ${sB.maxAbs}`;
+        ro4L.textContent = "破译结果";
+        ro4V.textContent = state.revealed ? "Seq A = λ(1001..1040)" : "点击「揭秘」查源码";
+        hud.textContent = state.revealed ? "n=1001..1040 严格匹配 40/40" : "盲测进行中 · 猜 A 或 B";
+      } else if (state.tab === "m2") {
+        if (state.m2Mode === "local") {
+          const w = state.localWalk;
+          ro1L.textContent = "实时计算范围";
+          ro1V.textContent = `1 .. ${w.N.toLocaleString()}`;
+          ro2L.textContent = "柳维尔和 L(N)";
+          ro2V.textContent = `L = ${w.finalL}  (极谷 ${w.minL})`;
+          ro3L.textContent = "莫比乌斯和 M(N)";
+          ro3V.textContent = `M = ${w.finalM}  (±√N = ±${Math.round(Math.sqrt(w.N))})`;
+          ro4L.textContent = "Pólya ≤ 0 校验";
+          ro4V.textContent = w.maxL <= 0 ? "仍全负（假象持续）" : "存在正值";
+          hud.textContent = `线性筛实算至 N=${w.N.toLocaleString()}`;
+        } else {
+          const [px, pL] = POLYA_COLLAPSE_WINDOW[state.polyaProbeIdx];
+          ro1L.textContent = "崩塌探针 x";
+          ro1V.textContent = px.toLocaleString();
+          ro2L.textContent = "实算 L(x)";
+          ro2V.textContent = (pL >= 0 ? "+" : "") + pL;
+          ro3L.textContent = "最小正反例";
+          ro3V.textContent = "906,150,257 (+1)";
+          ro4L.textContent = "区间峰值";
+          ro4V.textContent = "906,186,284 (+156)";
+          hud.textContent = "9.062 亿分段素数幂筛全量实证";
+        }
+      } else if (state.tab === "m3") {
+        const last = state.spiralCache[state.spiralCache.length - 1];
+        ro1L.textContent = "ζ 复平面参数";
+        ro1V.textContent = `σ=${state.sigma.toFixed(3)} · t≤${state.tMax.toFixed(1)}`;
+        ro2L.textContent = "末端 |ζ(σ+it)|";
+        ro2V.textContent = last ? last.abs.toFixed(4) : "0";
+        ro3L.textContent = "显式公式谐波";
+        ro3V.textContent = `K=${state.numZeros} · RMSE ${state.explicitCache.rmse.toFixed(2)}`;
+        ro4L.textContent = "长程误差波幅 (x≤1000)";
+        ro4V.textContent = `±${state.longRangeCache.maxAbsWave.toFixed(1)} (σ₁=${state.rogueSigma.toFixed(2)})`;
+        document.getElementById("m3ZeroBadge").textContent = `|ζ|=${last ? last.abs.toFixed(3) : "0"}`;
+        document.getElementById("m3RmseBadge").textContent = `RMSE ${state.explicitCache.rmse.toFixed(2)}`;
+        hud.textContent = state.rogueSigma > 0.505 ? "⚠ RH 破防！误差冲穿 √x" : `Euler-Maclaurin · ${state.numZeros} 零点`;
+      } else {
+        const curP = PROOF_PARADIGMS.find(p => p.id === state.paradigmId);
+        const sim = simulateDistillation(state.distillBudget, state.horizonYears);
+        ro1L.textContent = "选中证明";
+        ro1V.textContent = curP.title;
+        ro2L.textContent = "体量对比";
+        ro2V.textContent = curP.lengthLabel;
+        ro3L.textContent = "人类消化率 / 直觉";
+        ro3V.textContent = `${sim.humanComprehensionPct}% · 直觉 ${curP.intuitionScore}%`;
+        ro4L.textContent = "未理解 AI 定理增长";
+        ro4V.textContent = `${sim.newUnunderstoodTheorems} 项 (${state.horizonYears} 年)`;
+        hud.textContent = `Lean 蒸馏 ≈ ${(sim.distilledLoc / 1e6).toFixed(2)}M LOC`;
+      }
+    }
+
+    let lastTick = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - lastTick) / 1000);
+      lastTick = now;
+
+      if (state.tab === "m3" && state.spiralAnim) {
+        state.tMax += dt * 2.2;
+        if (state.tMax > 55) state.tMax = 6.0;
+        document.getElementById("rngTMax").value = state.tMax.toFixed(1);
+        document.getElementById("valTMax").textContent = state.tMax.toFixed(1);
+        refreshM3Spiral();
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      if (state.tab === "m1") renderM1(rect.width, rect.height);
+      else if (state.tab === "m2") renderM2(rect.width, rect.height);
+      else if (state.tab === "m3") renderM3(rect.width, rect.height);
+      else renderM4(rect.width, rect.height);
+
+      updateTelemetry();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // ==================== INTERACTIONS ====================
+    function switchTab(tabId) {
+      state.tab = tabId;
+      document.querySelectorAll(".top-left .pill-btn[data-tab]").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === tabId);
+      });
+      document.querySelectorAll(".ctrl-group").forEach(g => {
+        g.classList.toggle("hidden", g.id !== `ctrl-${tabId}`);
+      });
+    }
+
+    document.querySelectorAll(".top-left .pill-btn[data-tab]").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    // Canvas click hitboxes
+    canvas.addEventListener("click", e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (state.tab === "m1") {
+        for (const hb of m1CellHitboxes) {
+          if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+            state.selectedCell = hb.idx;
+            const item = state.m1Window.items[hb.idx];
+            document.getElementById("m1CellDetail").textContent =
+              state.startN === 1001 && !state.revealed
+                ? `选中格 #${hb.idx + 1}：Seq A = ${state.m1Window.seq[hb.idx]} | Seq B = ${state.m1Coin.seq[hb.idx]}（点击揭秘看 n=${item.n}）`
+                : `选中格 #${hb.idx + 1}：n=${item.n}=${item.expr}, Ω=${item.omegaBig} ⇒ λ=${item.lambda}`;
+            break;
+          }
+        }
+      } else if (state.tab === "m4") {
+        for (const hb of m4CardHitboxes) {
+          if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+            selectParadigm(hb.id);
+            break;
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener("mousemove", e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      let hit = false;
+      if (state.tab === "m1") {
+        hit = m1CellHitboxes.some(hb => x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h);
+      } else if (state.tab === "m4") {
+        hit = m4CardHitboxes.some(hb => x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h);
+      }
+      canvas.classList.toggle("pointer", hit);
+    });
+
+    // M1 controls
+    function updateGuessUI() {
+      const vb = document.getElementById("m1Verdict");
+      const badge = document.getElementById("m1GuessBadge");
+      document.getElementById("btnGuessA").classList.toggle("active", state.guess === "A");
+      document.getElementById("btnGuessB").classList.toggle("active", state.guess === "B");
+      if (state.revealed) {
+        badge.textContent = "已破译 n=1001";
+        if (state.guess === "A") {
+          vb.className = "verdict-box";
+          vb.innerHTML = "🎯 <strong>神准猜中！</strong>Seq A 恰好是 <code>1001..1040</code> 的素因子重数奇偶（1001=7·11·13, 1002=2·3·167, 1003=17·59…），Seq B 才是真硬币！";
+        } else if (state.guess === "B") {
+          vb.className = "verdict-box warn";
+          vb.innerHTML = "🪙 <strong>掉进素数伪装陷阱啦！</strong>真硬币反而是 <strong>Seq B</strong>！<strong>Seq A</strong> 其实是 <code>n = 1001..1040</code> 的 <code>λ(n)</code>——连单侧偏离都比硬币更“随机”！";
+        } else {
+          vb.className = "verdict-box";
+          vb.innerHTML = "🔍 <strong>已揭示源码：</strong>Seq A = <code>λ(1001..1040)</code>（带重数素因子奇偶），Seq B = 40 次真实抛硬币。";
+        }
+      } else {
+        badge.textContent = state.guess ? `已选 Seq ${state.guess}` : "待揭晓";
+        vb.className = "verdict-box info";
+        vb.innerHTML = state.guess
+          ? `你已押注 <strong>Seq ${state.guess}</strong> 是素因子序列！点击下方「揭秘并开启素因子 X 光」当场验证。`
+          : "提示：点击画布上任意格子可查看该位，选好 A 或 B 后点「揭秘」验证 <strong>n = 1001</strong>！";
+      }
+    }
+
+    document.getElementById("btnGuessA").addEventListener("click", () => { state.guess = "A"; updateGuessUI(); });
+    document.getElementById("btnGuessB").addEventListener("click", () => { state.guess = "B"; updateGuessUI(); });
+    document.getElementById("btnRevealXray").addEventListener("click", () => {
+      state.revealed = true;
+      state.startN = 1001;
+      document.getElementById("rngStartN").value = "1001";
+      document.getElementById("valStartN").textContent = "1001";
+      document.getElementById("m1StartLabel").textContent = "n = 1001";
+      refreshM1Data();
+      updateGuessUI();
+    });
+    document.getElementById("btnResetGuess").addEventListener("click", () => {
+      state.guess = null;
+      state.revealed = false;
+      state.startN = 1001;
+      document.getElementById("rngStartN").value = "1001";
+      document.getElementById("valStartN").textContent = "1001";
+      document.getElementById("m1StartLabel").textContent = "n = 1001";
+      refreshM1Data();
+      updateGuessUI();
+    });
+
+    function setStartN(n) {
+      state.startN = Math.max(1, n);
+      state.revealed = true;
+      document.getElementById("valStartN").textContent = String(state.startN);
+      document.getElementById("m1StartLabel").textContent = `n = ${state.startN}`;
+      if (state.startN <= 50000) document.getElementById("rngStartN").value = String(state.startN);
+      document.querySelectorAll("[data-preset-n]").forEach(b => {
+        b.classList.toggle("active", Number(b.dataset.presetN) === state.startN);
+      });
+      refreshM1Data();
+      updateGuessUI();
+    }
+    document.querySelectorAll("[data-preset-n]").forEach(btn => {
+      btn.addEventListener("click", () => setStartN(Number(btn.dataset.presetN)));
+    });
+    document.getElementById("rngStartN").addEventListener("input", e => setStartN(Number(e.target.value)));
+    document.getElementById("btnNext40").addEventListener("click", () => setStartN(state.startN + 40));
+    document.getElementById("btnRerollCoin").addEventListener("click", () => {
+      state.coinSeed = (state.coinSeed + 1337) % 9999999;
+      if (state.startN === 1001) setStartN(1001);
+      else refreshM1Data();
+    });
+
+    // M2 controls
+    document.querySelectorAll("[data-m2mode]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.m2Mode = btn.dataset.m2mode;
+        document.querySelectorAll("[data-m2mode]").forEach(b => b.classList.toggle("active", b.dataset.m2mode === state.m2Mode));
+        document.getElementById("m2LocalPanel").classList.toggle("hidden", state.m2Mode !== "local");
+        document.getElementById("m2CollapsePanel").classList.toggle("hidden", state.m2Mode !== "collapse");
+      });
+    });
+    document.querySelectorAll("[data-nmax]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.nMax = Number(btn.dataset.nmax);
+        document.querySelectorAll("[data-nmax]").forEach(b => b.classList.toggle("active", Number(b.dataset.nmax) === state.nMax));
+        refreshM2Data();
+      });
+    });
+    document.getElementById("btnShowMertens").addEventListener("click", e => {
+      state.showMertens = !state.showMertens;
+      e.target.classList.toggle("active", state.showMertens);
+    });
+    document.getElementById("btnShowCoinWalk").addEventListener("click", e => {
+      state.showCoinWalk = !state.showCoinWalk;
+      e.target.classList.toggle("active", state.showCoinWalk);
+    });
+
+    function setPolyaProbe(idx) {
+      state.polyaProbeIdx = Math.max(0, Math.min(POLYA_COLLAPSE_WINDOW.length - 1, idx));
+      document.getElementById("rngPolyaProbe").value = String(state.polyaProbeIdx);
+      const [px, pL] = POLYA_COLLAPSE_WINDOW[state.polyaProbeIdx];
+      document.getElementById("valPolyaProbe").textContent = px.toLocaleString();
+      document.getElementById("m2CollapseReadout").innerHTML =
+        `x = <strong>${px.toLocaleString()}</strong> 时实算 <code>L(x) = ${pL >= 0 ? "+" : ""}${pL}</code>。` +
+        (pL > 0 ? " 💥 <strong>Pólya 猜想在此失效（已翻正）！</strong>" : " 处于 0 线之下，但正逼近下一次跃升。");
+    }
+    document.getElementById("rngPolyaProbe").addEventListener("input", e => setPolyaProbe(Number(e.target.value)));
+    document.getElementById("btnJumpTanaka").addEventListener("click", () => {
+      const idx = POLYA_COLLAPSE_WINDOW.findIndex(([x]) => x === 906150257);
+      if (idx >= 0) setPolyaProbe(idx);
+    });
+    document.getElementById("btnJumpLehman").addEventListener("click", () => {
+      const idx = POLYA_COLLAPSE_WINDOW.findIndex(([x]) => x === 906180359);
+      if (idx >= 0) setPolyaProbe(idx);
+    });
+
+    // M3 controls
+    document.getElementById("rngTMax").addEventListener("input", e => {
+      state.tMax = Number(e.target.value);
+      document.getElementById("valTMax").textContent = state.tMax.toFixed(1);
+      refreshM3Spiral();
+    });
+    document.getElementById("rngSigma").addEventListener("input", e => {
+      state.sigma = Number(e.target.value);
+      document.getElementById("valSigma").textContent = state.sigma.toFixed(3);
+      refreshM3Spiral();
+    });
+    document.getElementById("btnToggleSpiralAnim").addEventListener("click", e => {
+      state.spiralAnim = !state.spiralAnim;
+      e.target.classList.toggle("active", state.spiralAnim);
+    });
+    document.getElementById("btnSnapHalf").addEventListener("click", () => {
+      state.sigma = 0.5;
+      document.getElementById("rngSigma").value = "0.500";
+      document.getElementById("valSigma").textContent = "0.500";
+      refreshM3Spiral();
+    });
+    document.getElementById("rngNumZeros").addEventListener("input", e => {
+      state.numZeros = Number(e.target.value);
+      document.getElementById("valNumZeros").textContent = `${state.numZeros} 对`;
+      refreshM3Explicit();
+    });
+    function setRogueSigma(v) {
+      state.rogueSigma = v;
+      document.getElementById("rngRogueSigma").value = v.toFixed(2);
+      document.getElementById("valRogueSigma").textContent = v > 0.505 ? `${v.toFixed(2)} (💥 违背 RH)` : "0.500 (守则)";
+      refreshM3Explicit();
+      const box = document.getElementById("m3Verdict");
+      if (v > 0.505) {
+        box.className = "verdict-box warn";
+        box.innerHTML = `<strong>⚠ 破防！</strong>第一颗零点偏离到 <code>σ₁ = ${v.toFixed(2)}</code> 后，长程误差波幅暴涨至 <code>±${state.longRangeCache.maxAbsWave.toFixed(1)}</code>，彻底刺破 <code>±2.2√x</code> 包络！`;
+      } else {
+        box.className = "verdict-box info";
+        box.innerHTML = `每加一对共轭零点，就往光滑直线 <code>x</code> 上叠加一段频率 <code>γₖ·ln x</code> 的余弦波，精准雕出素数幂台阶。`;
+      }
+    }
+    document.getElementById("rngRogueSigma").addEventListener("input", e => setRogueSigma(Number(e.target.value)));
+    document.getElementById("btnZerosAll").addEventListener("click", () => {
+      state.numZeros = 50;
+      document.getElementById("rngNumZeros").value = "50";
+      document.getElementById("valNumZeros").textContent = "50 对";
+      refreshM3Explicit();
+    });
+    document.getElementById("btnBreakRH").addEventListener("click", () => {
+      setRogueSigma(state.rogueSigma > 0.6 ? 0.50 : 0.85);
+    });
+
+    // M4 controls
+    function selectParadigm(id) {
+      state.paradigmId = id;
+      document.querySelectorAll("[data-paradigm]").forEach(b => b.classList.toggle("active", b.dataset.paradigm === id));
+      const p = PROOF_PARADIGMS.find(x => x.id === id);
+      document.getElementById("m4ParadigmDesc").innerHTML = `<strong>${p.author}</strong>：${p.summary}`;
+    }
+    document.querySelectorAll("[data-paradigm]").forEach(btn => {
+      btn.addEventListener("click", () => selectParadigm(btn.dataset.paradigm));
+    });
+    document.getElementById("rngDistillBudget").addEventListener("input", e => {
+      state.distillBudget = Number(e.target.value);
+      document.getElementById("valDistillBudget").textContent = `${state.distillBudget.toFixed(1)}×`;
+    });
+    document.getElementById("rngHorizon").addEventListener("input", e => {
+      state.horizonYears = Number(e.target.value);
+      document.getElementById("valHorizon").textContent = `${state.horizonYears.toFixed(1)} 年`;
+    });
+  </script>
+</body>
+</html>

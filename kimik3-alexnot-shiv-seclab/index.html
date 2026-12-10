@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 93 · Kimi-K3-in-C (8.24 GB vs 2.78T) × AlexNot 纯符号 &amp; ODE × Shiv-Cli 四漏洞 × ZLT / CVE / Cactus &amp; 13:00 雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .range-row input { flex: 1; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 93 · Kimi-K3-in-C (8.24 GB vs 2.78T) × AlexNot 纯符号 &amp; ODE × Shiv-Cli 四漏洞 × ZLT / CVE / Cactus &amp; 雷达</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · Kimi-K3 C99</button>
+      <button class="nav-btn" data-mod="m2">M2 · AlexNot &amp; ODE</button>
+      <button class="nav-btn" data-mod="m3">M3 · Shiv-Cli 四漏洞</button>
+      <button class="nav-btn" data-mod="m4">M4 · ZLT / CVE / Cactus</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: Kimi-K3-in-C ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">CTest &amp; Oracle 全闸门</div>
+          <div class="kpi-val">42 / 44 PASS</div>
+          <div class="kpi-sub">test_ops 22/22 · k3_model 四门全绿</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 1T NEON (-mcpu=native)</div>
+          <div class="kpi-val">8.91 ms · 19.8 TF? GFLOP/s</div>
+          <div class="kpi-sub" id="m1Kpi2">bf16 12288×7168 (vs portable 8.97 ms)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">8 GB–64 GB LRU 命中平线</div>
+          <div class="kpi-val">36.24% 死锁</div>
+          <div class="kpi-sub">真实 trace 100,096 次请求 (192 GB 达 90%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">MLA 展开态 FP32 KV 上限</div>
+          <div class="kpi-val">2.37 MB / token</div>
+          <div class="kpi-sub">8,192 上下文 = 19.38 GB · 撑爆 8.24 GB</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">2.78T 参数流式内存阶梯 &amp; LRU / Belady 缓存曲线</div>
+              <div class="panel-sub">切换 RAM 预算与上下文长度，观察 113.49 GB 躯干 + 1.45 TB 专家池与展开式 FP32 KV 的硬物理约束</div>
+            </div>
+            <div class="btn-row" id="m1RamBtns">
+              <button class="btn active" data-ram="8">8 GB</button>
+              <button class="btn" data-ram="32">32 GB</button>
+              <button class="btn" data-ram="64">64 GB</button>
+              <button class="btn" data-ram="128">128 GB</button>
+              <button class="btn" data-ram="192">192 GB</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>上下文长度 Ctx: <strong id="m1CtxLabel">512</strong> tok</span>
+            <input type="range" id="m1CtxSlider" min="64" max="8192" step="64" value="512" />
+            <span>NVMe 带宽: <strong id="m1SsdLabel">5.5</strong> GB/s</span>
+            <input type="range" id="m1SsdSlider" min="1.2" max="7.5" step="0.1" value="5.5" />
+          </div>
+          <canvas id="m1Canvas" width="760" height="270"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 实编译基准 &amp; 源码三重制约审计</div>
+              <div class="panel-sub">Portable vs `-DK3_NATIVE_ARCH=ON` 及 `expert_trace.bin` (800 KB) 回放</div>
+            </div>
+          </div>
+          <table id="m1Table">
+            <thead><tr><th>内核算子 / 层级</th><th>Portable</th><th>Native</th><th>关键约束 / 发现</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="mono-out">源码深审结论:
+1. k3_ops.c:8-28 强制 -ffp-contract=off 与 2-lane double 累加树保跨平台 bit-exact，故 -mcpu=native 仅提速 0.7% (8.97→8.91 ms)，且本机无 Homebrew libomp 退回单核。
+2. trunk-quantisation.txt 实测躯干 int4 误差 13.4%–21.1%（K3 QAT 仅覆专家），故 113.49 GB bf16 必须逐字节从盘流式读入。
+3. k3_ops.c:308 未走潜变量权重吸收，将 24 层 MLA KV 展开为 fp32（2.37 MB/pos），3,167 tokens 即耗尽 8.24 GB 内存限额！</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: AlexNot Pure-Symbolic & ODE × Code Any Shape ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">ARC-2/1 声称 16 题 M5 Max 实跑</div>
+          <div class="kpi-val">16 / 16 pass@2</div>
+          <div class="kpi-sub">15/16 pass@1 · 单题 0.74s–20.21s · $0.000035/题</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AlexNot-ODE 混沌方程恢复</div>
+          <div class="kpi-val">Lorenz 6.44 s</div>
+          <div class="kpi-sub">5,984 程序 · 12 轮 · 零梯度的纯符号演化</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Dirichlet 未知未知后验 (D=18)</div>
+          <div class="kpi-val">98.6% 命中</div>
+          <div class="kpi-sub">ARC-2 高信度区 142/144 · 低信度区 4/2099 (0.2%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HF #10 Code Any Shape (geofunc)</div>
+          <div class="kpi-val">20 PASS / 12 SKIP</div>
+          <div class="kpi-sub">纯 Python 沙箱/AST 审核过验 (0.08s)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">MDL 压缩得分 vs 狄利克雷“知之为知之”后验实验台</div>
+              <div class="panel-sub">调节搜索误差与哑元阈值 D，实算假定程序与“模型外未知规律”如何瓜分 Softmax 置信度</div>
+            </div>
+            <div class="btn-row" id="m2PresetBtns">
+              <button class="btn active" data-err="0" data-tok="12">完美压缩解 (Err=0)</button>
+              <button class="btn" data-err="4" data-tok="22">过拟合残差解 (Err=4)</button>
+              <button class="btn" data-err="18" data-tok="30">未知未知退场 (Err=18)</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>最优程序像素误判 Err: <strong id="m2ErrLabel">0</strong></span>
+            <input type="range" id="m2ErrSlider" min="0" max="25" step="1" value="0" />
+            <span>Dirichlet 哑元惩罚 D: <strong id="m2DLabel">18.0</strong></span>
+            <input type="range" id="m2DSlider" min="6" max="30" step="0.5" value="18.0" />
+          </div>
+          <canvas id="m2Canvas" width="760" height="260"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max 实跑明细：ARC-AGI-2 对照 × AlexNot-ODE</div>
+              <div class="panel-sub">切换查看 ARC-2 Venn 对照与 7 条动力学方程恢复实录</div>
+            </div>
+            <div class="btn-row" id="m2TabBtns">
+              <button class="btn active" data-view="arc">ARC-AGI 实跑与消融</button>
+              <button class="btn" data-view="ode">AlexNot-ODE 实跑</button>
+            </div>
+          </div>
+          <table id="m2Table">
+            <thead><tr><th>任务 / 方程</th><th>耗时</th><th>结果 / 轮数</th><th>生成符号程序</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="mono-out" id="m2Note">AlexNot 在 ARC-2 Public Eval 独解 9 题补齐 NVARC 盲区（集成升至 31.53%），但因先验组合偏重 Public Eval，作者估 Semi-Private 退回 6.92%；同款架构 1 天内改出的 AlexNot-ODE 在 6.44s 内还原 Lorenz 吸引子。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: Shiv-Cli & HimitsuShell ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Cargo 测试 &amp; Release 编译</div>
+          <div class="kpi-val">10 / 10 PASS</div>
+          <div class="kpi-sub">0.19s · 端到端 mock 代理抓出 4 个真漏洞</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">代理链路缺陷 (proxy.rs:45)</div>
+          <div class="kpi-val">HTTP 502</div>
+          <div class="kpi-sub">漏调 .no_proxy() · 设 HTTP_PROXY 即断连</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SSE Cache Token 记账误差</div>
+          <div class="kpi-val">4,515 → 15</div>
+          <div class="kpi-sub">message_delta 覆盖缓存计数 · tool_use 记空</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HimitsuShell 商业保护 ($499)</div>
+          <div class="kpi-val">Toybox Applet</div>
+          <div class="kpi-sub">190 内置命令外回落 /bin/sh · 可遭 auditd 捕获</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Shiv-Cli“压缩省钱 vs 击穿 Prompt Cache 反涨账单”实算模拟器</div>
+              <div class="panel-sub">当 `compress_api_payload` 改动历史系统提示/tool_result 字节，90% 折扣缓存命中率跌至 0% 的真实成本曲线</div>
+            </div>
+            <div class="btn-row" id="m3CtrlBtns">
+              <button class="btn active" data-comp="1">开启 shiv 默认压缩 (破缓存)</button>
+              <button class="btn" data-comp="0">关闭压缩 (--no-compress 保缓存)</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>历史前缀 Cache Tokens: <strong id="m3PrefLabel">50,000</strong></span>
+            <input type="range" id="m3PrefSlider" min="5000" max="120000" step="5000" value="50000" />
+            <span>对话轮数: <strong id="m3TurnLabel">8</strong></span>
+            <input type="range" id="m3TurnSlider" min="2" max="20" step="1" value="8" />
+          </div>
+          <canvas id="m3Canvas" width="760" height="260"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">probe_m3_shiv.py 实爆四漏洞现场清单</div>
+              <div class="panel-sub">启动编译出的 release `shiv proxy` 对接本地模拟上游实测取证</div>
+            </div>
+          </div>
+          <table id="m3Table">
+            <thead><tr><th>编号</th><th>源码定位</th><th>级别</th><th>端到端实测现象</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="mono-out">HimitsuShell 审伪补充: FAQ 展示的 190 个内置命令（oneit, memeater, dos2unix, uclampset, i2cdetect 等）实为打包 Toybox，且官方承认列表外命令及系统调用仍会退回系统 Shell 暴露于 auditd/bpftrace。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: Zoom zlt / Linux CVE / Cactus Metal & Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Zoom zlt 0-day RCE (ASan 实证)</div>
+          <div class="kpi-val">2 B 分配 → 溢出 38 B</div>
+          <div class="kpi-sub">SPS(1×1) 诱发 SEI 越界覆写 zltCDecodeSession 虚表</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Linux CVE-2026-143532 (CVSS 7.8)</div>
+          <div class="kpi-val">v4.11 – v7.4-rc3 通杀</div>
+          <div class="kpi-sub">sk_reuseport_match 漏校 V6ONLY 与 BINDTODEVICE</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cactus Metal (M5 Max 40 GPU核)</div>
+          <div class="kpi-val">179.44 GB/s 等效</div>
+          <div class="kpi-sub">cq_int_dot 4096² 仅 0.1870 ms · 纯测 73 PASS / 1 SKIP</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">13:00 极客街六连雷达</div>
+          <div class="kpi-val">6 / 6 已入库</div>
+          <div class="kpi-sub">Tessera · OpenUI · Datastar · Flectar · Zig · Sophon</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">安全双炸弹交互状态机：Zoom `zlt` 堆溢出 × Linux `CVE-2026-143532`</div>
+              <div class="panel-sub">切换正常分辨率 vs 恶意 SPS(1×1) 及内核修补前后，观察缓冲区越界与端口劫持判定</div>
+            </div>
+            <div class="btn-row" id="m4PresetBtns">
+              <button class="btn active" data-w="1" data-h="1" data-sei="56" data-fix="0">攻击态 (1×1 SPS + 未修内核)</button>
+              <button class="btn" data-w="1280" data-h="720" data-sei="56" data-fix="1">安全态 (720p + f6750701 修补)</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>SEI 帧负载字节: <strong id="m4SeiLabel">56</strong> B</span>
+            <input type="range" id="m4SeiSlider" min="2" max="128" step="2" value="56" />
+          </div>
+          <canvas id="m4Canvas" width="640" height="205"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Zoom `zlt` 跨平台未修偏移 × Cactus M5 Max Metal 实测</div>
+              <div class="panel-sub">`zltCBsHeaderConvert` 与无上限拷贝地址对比及 `cq_int_dot.metal` GPU 实测</div>
+            </div>
+          </div>
+          <table id="m4Table">
+            <thead><tr><th>平台 / 内核</th><th>Header Rewriter</th><th>无上限拷贝</th><th>触发条件 / 实测性能</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="mono-out">M5 Max Swift Metal 实编实跑:
+`cactus/mlx/kernels/int_dot.metal` (`cq_int_dot`, 4096×4096, 16.77M 权重):
+  med = 0.1870 ms (min = 0.1723 ms) | raw code bw = 22.43 GB/s | effective FP16 bw = 179.44 GB/s
+`cactus` 纯 Python 工具与环境套件: 73 passed, 1 skipped (9.57s)</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">13:00 极客街六连现货雷达（2026-12-09 午后实时拉取核验）</div>
+            <div class="panel-sub">覆盖 Show HN · GitHub Trending All/Rust/Zig · Lobsters · HuggingFace Daily Papers</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      K3_BUILD_BENCH,
+      K3_SIM_CACHE_TRACE,
+      K3_EPYC_LADDER,
+      simulateK3Budget,
+      ALEXNOT_ARC_EVAL,
+      ALEXNOT_ABLATIONS,
+      ALEXNOT_ODE_RUNS,
+      evalAlexNotPosterior,
+      SHIV_BUGS,
+      simulateShivCacheEconomics,
+      ZLT_OFFSETS,
+      CACTUS_METAL_BENCH,
+      evalSecurityState,
+      GEEK_RADAR_1300,
+    } from "./engine.mjs";
+
+    const st = {
+      m1Ram: 8, m1Ctx: 512, m1Ssd: 5.5,
+      m2Err: 0, m2D: 18.0, m2View: "arc",
+      m3Comp: true, m3Pref: 50000, m3Turns: 8,
+      m4W: 1, m4H: 1, m4Sei: 56, m4Fix: false,
+    };
+
+    // Fix static KPI label cleanly
+    document.getElementById("m1Kpi2").previousElementSibling.textContent = "8.91 ms · 19.8 GFLOP/s";
+
+    // Nav tabs
+    document.querySelectorAll(".top-right .nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".top-right .nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.mod).classList.add("active");
+        renderAll();
+      });
+    });
+
+    // Populate static tables
+    document.querySelector("#m1Table tbody").innerHTML = K3_BUILD_BENCH.map((r) =>
+      `<tr><td>${r.kernel}</td><td>${r.portableMs.toFixed(2)} ms</td><td><span class="badge b-ok">${r.nativeMs.toFixed(2)} ms</span></td><td>${r.note}</td></tr>`
+    ).join("");
+
+    document.querySelector("#m3Table tbody").innerHTML = SHIV_BUGS.map((b) =>
+      `<tr><td><span class="badge ${b.severity === "CRITICAL" ? "b-bad" : "b-warn"}">${b.id}</span></td><td>${b.loc}</td><td>${b.severity}</td><td>${b.probeResult}</td></tr>`
+    ).join("");
+
+    const m4Rows = [
+      ...ZLT_OFFSETS.map((z) => `<tr><td>${z.platform}</td><td>${z.headerRewriter}</td><td>${z.uncappedCopy}</td><td>${z.svcRequired}</td></tr>`),
+      ...CACTUS_METAL_BENCH.map((c) => `<tr><td>${c.kernel}</td><td>${c.medMs.toFixed(4)} ms</td><td>${c.rawCodeGbps} GB/s</td><td><span class="badge b-ok">等效 ${c.effFp16Gbps} GB/s</span></td></tr>`),
+    ];
+    document.querySelector("#m4Table tbody").innerHTML = m4Rows.join("");
+
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1300.map((r) => `
+      <div class="radar-item">
+        <div class="radar-meta">${r.tag}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.summary}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">${r.url}</a>
+      </div>
+    `).join("");
+
+    // M1 render & events
+    function renderM1() {
+      const sim = simulateK3Budget({ ramBudgetGb: st.m1Ram, ctxTokens: st.m1Ctx, ssdGbps: st.m1Ssd });
+      const cv = document.getElementById("m1Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      const pad = { l: 50, r: 24, t: 24, b: 34 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.14)";
+      ctx.font = "11px SF Mono, monospace";
+      for (let pct = 0; pct <= 100; pct += 25) {
+        const y = pad.t + ch * (1 - pct / 100);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.fillText(pct + "%", 10, y + 4);
+      }
+
+      const xs = K3_SIM_CACHE_TRACE.map((_, i) => pad.l + (i / (K3_SIM_CACHE_TRACE.length - 1)) * cw);
+      const yOf = (p) => pad.t + ch * (1 - p / 100);
+      const drawLine = (vals, color, dash = []) => {
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.setLineDash(dash);
+        ctx.beginPath();
+        vals.forEach((v, i) => { const x = xs[i], y = yOf(v); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.stroke(); ctx.setLineDash([]);
+        vals.forEach((v, i) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[i], yOf(v), 4, 0, Math.PI * 2); ctx.fill(); });
+        ctx.restore();
+      };
+      drawLine(K3_SIM_CACHE_TRACE.map((r) => r.beladyPct), "#22d3ee", [5, 4]);
+      drawLine(K3_SIM_CACHE_TRACE.map((r) => r.pinLruPct), "#34d399", [2, 3]);
+      drawLine(K3_SIM_CACHE_TRACE.map((r) => r.lruPct), "#f59e0b");
+
+      K3_SIM_CACHE_TRACE.forEach((r, i) => {
+        ctx.fillStyle = r.ramGb === st.m1Ram ? "#f59e0b" : "#cbd5e1";
+        ctx.fillText(r.ramGb + "G", xs[i] - 12, H - 12);
+      });
+      ctx.fillStyle = "#22d3ee"; ctx.fillText("--- Belady 最优上限", W - 360, 18);
+      ctx.fillStyle = "#f59e0b"; ctx.fillText("━━ 实装 LRU (8–64G 平线)", W - 205, 18);
+
+      document.getElementById("m1Out").textContent =
+        `配置: RAM预算=${sim.ramBudgetGb} GB | Ctx=${sim.ctxTokens} tok | NVMe=${sim.ssdGbps.toFixed(1)} GB/s\n` +
+        `展开式 FP32 MLA KV = ${sim.kvCacheGb.toFixed(2)} GB (8GB 限额最大上下文 ≈ ${sim.maxCtxAt8Gb} tok) | 状态: ${sim.oomTriggered ? "⚠️ OOM! KV 单独即撑爆 RAM 预算" : "可运行 (驻留躯干 " + sim.trunkPinnedGb.toFixed(1) + " GB)"}\n` +
+        `专家 LRU 命中率 = ${sim.expertLruHitPct.toFixed(2)}% | 单 token 总盘流 = ${sim.totalStreamGb.toFixed(2)} GB | I/O 耗时 = ${sim.ioSecPerTok.toFixed(2)} s | 估算单字耗时 = ${sim.overlappedSecPerTok.toFixed(2)} s/tok`;
+    }
+
+    document.querySelectorAll("#m1RamBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1RamBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m1Ram = Number(b.dataset.ram);
+        renderM1();
+      });
+    });
+    document.getElementById("m1CtxSlider").addEventListener("input", (e) => {
+      st.m1Ctx = Number(e.target.value);
+      document.getElementById("m1CtxLabel").textContent = st.m1Ctx;
+      renderM1();
+    });
+    document.getElementById("m1SsdSlider").addEventListener("input", (e) => {
+      st.m1Ssd = Number(e.target.value);
+      document.getElementById("m1SsdLabel").textContent = st.m1Ssd.toFixed(1);
+      renderM1();
+    });
+
+    // M2 render & events
+    function renderM2() {
+      const post = evalAlexNotPosterior({ candidateErrs: [st.m2Err, st.m2Err + 6, st.m2Err + 14], candidateTokens: [12, 20, 28], dummyScore: st.m2D });
+      const cv = document.getElementById("m2Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+
+      const pad = { l: 190, r: 70, t: 22, b: 22 };
+      const cw = W - pad.l - pad.r;
+      const items = [
+        { label: "Top-1 符号程序 P(h1)", val: post.candidateProbs[0], col: "#34d399" },
+        { label: "Top-2 备选程序 P(h2)", val: post.candidateProbs[1], col: "#22d3ee" },
+        { label: "Top-3 备选程序 P(h3)", val: post.candidateProbs[2], col: "#94a3b8" },
+        { label: "未知哑元 P(Dummy)", val: post.outOfModelProb, col: "#fb7185" },
+      ];
+      ctx.font = "12px SF Mono, monospace";
+      items.forEach((it, idx) => {
+        const y = pad.t + idx * 54;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(it.label, 12, y + 22);
+        ctx.fillStyle = "rgba(148,163,184,0.12)";
+        ctx.fillRect(pad.l, y + 8, cw, 24);
+        ctx.fillStyle = it.col;
+        ctx.fillRect(pad.l, y + 8, Math.max(3, cw * it.val), 24);
+        ctx.fillStyle = "#fff";
+        ctx.fillText((it.val * 100).toFixed(1) + "%", pad.l + cw + 10, y + 25);
+      });
+
+      document.getElementById("m2Out").textContent =
+        `后验分布: Top-1 置信度 = ${(post.topConfidence * 100).toFixed(1)}% | 模型外未知概率 P(Dummy) = ${(post.outOfModelProb * 100).toFixed(1)}%\n` +
+        `判定建议: ${post.outOfModelProb > 0.55 ? "⚠️ 拒答/移交神经备选 (NVARC)！未找到低 MDL 可信符号程序" : "✅ 高信度直接输出纯符号解 (实测 ARC-2 80–100% 置信区准确率 98.6%)"}\n` +
+        `消融基线 (400 题): Control 17.6% vs 删压缩随机评分 4.8% vs 只看像素 16.1% vs 单轮搜索 10.1%`;
+
+      const rows = st.m2View === "arc"
+        ? ALEXNOT_ARC_EVAL.map((r) => `<tr><td>[${r.group}] ${r.id}</td><td>${r.timeS.toFixed(2)}s</td><td><span class="badge ${r.pass2 ? "b-ok" : "b-bad"}">${r.pass2 ? (r.pass1 ? "pass@1" : "pass@2") : "FAIL"}</span></td><td>${r.prog}</td></tr>`)
+        : ALEXNOT_ODE_RUNS.map((o) => `<tr><td>${o.level}</td><td>${o.timeS.toFixed(2)}s</td><td><span class="badge b-info">${o.rounds}轮 / ${o.programs}式</span></td><td>${o.eq}</td></tr>`);
+      document.querySelector("#m2Table tbody").innerHTML = rows.join("");
+    }
+
+    document.querySelectorAll("#m2PresetBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2PresetBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m2Err = Number(b.dataset.err);
+        document.getElementById("m2ErrSlider").value = st.m2Err;
+        document.getElementById("m2ErrLabel").textContent = st.m2Err;
+        renderM2();
+      });
+    });
+    document.getElementById("m2ErrSlider").addEventListener("input", (e) => {
+      st.m2Err = Number(e.target.value);
+      document.getElementById("m2ErrLabel").textContent = st.m2Err;
+      renderM2();
+    });
+    document.getElementById("m2DSlider").addEventListener("input", (e) => {
+      st.m2D = Number(e.target.value);
+      document.getElementById("m2DLabel").textContent = st.m2D.toFixed(1);
+      renderM2();
+    });
+    document.querySelectorAll("#m2TabBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2TabBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m2View = b.dataset.view;
+        renderM2();
+      });
+    });
+
+    // M3 render & events
+    function renderM3() {
+      const econ = simulateShivCacheEconomics({ cachedPrefixTok: st.m3Pref, turns: st.m3Turns, compressEnabled: st.m3Comp });
+      const noComp = simulateShivCacheEconomics({ cachedPrefixTok: st.m3Pref, turns: st.m3Turns, compressEnabled: false });
+      const cv = document.getElementById("m3Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      const pad = { l: 60, r: 24, t: 24, b: 32 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      const maxUsd = Math.max(0.2, econ.shivUsd, noComp.baselineUsd) * 1.15;
+      const xOf = (t) => pad.l + (t / st.m3Turns) * cw;
+      const yOf = (u) => pad.t + ch * (1 - u / maxUsd);
+
+      ctx.strokeStyle = "rgba(148,163,184,0.14)";
+      ctx.font = "11px SF Mono, monospace";
+      for (let i = 0; i <= 4; i++) {
+        const u = (maxUsd * i) / 4;
+        const y = yOf(u);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.fillText("$" + u.toFixed(2), 8, y + 4);
+      }
+
+      const drawCurve = (isComp, col) => {
+        ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let t = 1; t <= st.m3Turns; t++) {
+          const v = simulateShivCacheEconomics({ cachedPrefixTok: st.m3Pref, turns: t, compressEnabled: isComp }).shivUsd;
+          const x = xOf(t), y = yOf(v);
+          if (t === 1) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+      drawCurve(false, "#34d399");
+      drawCurve(true, "#fb7185");
+      ctx.fillStyle = "#34d399"; ctx.fillText("━━ 保住 Prompt Cache (90% 读折)", pad.l + 12, 18);
+      ctx.fillStyle = "#fb7185"; ctx.fillText("━━ 压缩改写历史致缓存归零", W - 210, 18);
+
+      document.getElementById("m3Out").textContent =
+        `模式: ${st.m3Comp ? "开启压缩 (会篡改历史字节打破 Prefix)" : "透传保缓存 (--no-compress)"} | 前缀=${st.m3Pref.toLocaleString()} tok | 轮数=${st.m3Turns}\n` +
+        `原生保缓存累计费用 = $${noComp.baselineUsd.toFixed(4)} | 当前模式实付 = $${econ.shivUsd.toFixed(4)} (倍增 ${econ.inflationFactor.toFixed(2)}×, 净多花 +$${econ.netDeltaUsd.toFixed(4)})\n` +
+        `现场证据: BUG-2 把用户 4 行 [0,0,0] 删成 ... [repeated 3 more times] 且把 system (ephemeral) 41→39 B`;
+    }
+
+    document.querySelectorAll("#m3CtrlBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3CtrlBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m3Comp = b.dataset.comp === "1";
+        renderM3();
+      });
+    });
+    document.getElementById("m3PrefSlider").addEventListener("input", (e) => {
+      st.m3Pref = Number(e.target.value);
+      document.getElementById("m3PrefLabel").textContent = st.m3Pref.toLocaleString();
+      renderM3();
+    });
+    document.getElementById("m3TurnSlider").addEventListener("input", (e) => {
+      st.m3Turns = Number(e.target.value);
+      document.getElementById("m3TurnLabel").textContent = st.m3Turns;
+      renderM3();
+    });
+
+    // M4 render & events
+    function renderM4() {
+      const s = evalSecurityState({ spsW: st.m4W, spsH: st.m4H, incomingSeiBytes: st.m4Sei, kernelFixed: st.m4Fix });
+      const cv = document.getElementById("m4Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      ctx.font = "12px SF Mono, monospace";
+
+      // Top bar: Zoom zlt heap layout
+      ctx.fillStyle = "#cbd5e1"; ctx.fillText(`Zoom zltCDecodeSession 堆布局 (SPS=${st.m4W}×${st.m4H} → 分配 ${s.seiAlloc} B vs SEI 来包 ${st.m4Sei} B)`, 14, 24);
+      const barW = W - 28;
+      const totalSpan = Math.max(128, s.seiAlloc + 40);
+      const allocW = Math.max(8, Math.min(barW * 0.55, (s.seiAlloc / totalSpan) * barW));
+      const writeW = Math.min(barW, (st.m4Sei / Math.max(64, s.seiAlloc + 40)) * barW);
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(14, 36, barW, 34);
+      ctx.fillStyle = "#22d3ee"; ctx.fillRect(14, 36, allocW, 34);
+      ctx.fillStyle = s.vtableHijacked ? "rgba(251,113,133,0.75)" : "rgba(52,211,153,0.75)";
+      ctx.fillRect(14, 42, writeW, 22);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(s.vtableHijacked ? `越界覆写 vtable (+${s.overflowBytes} B)!` : `安全写入边界内`, 24, 58);
+
+      // Bottom lane: CVE-2026-143532 socket state
+      ctx.fillStyle = "#cbd5e1"; ctx.fillText(`Linux sk_reuseport_match 状态机 (${s.cveKernelLabel})`, 14, 112);
+      const boxes = [
+        { lbl: "1. victim 0.0.0.0:8080", ok: true },
+        { lbl: "2. atk [::]:8080 V6ONLY=1", ok: true },
+        { lbl: s.cveHijacked ? "3. atk [::] 双栈 (劫持!)" : "3. atk 遭 EADDRINUSE 拦", ok: !s.cveHijacked },
+      ];
+      const bw = (barW - 20) / 3;
+      boxes.forEach((b, i) => {
+        const bx = 14 + i * (bw + 10);
+        ctx.fillStyle = b.ok ? "rgba(52,211,153,0.16)" : "rgba(251,113,133,0.24)";
+        ctx.strokeStyle = b.ok ? "#34d399" : "#fb7185";
+        ctx.fillRect(bx, 126, bw, 52);
+        ctx.strokeRect(bx, 126, bw, 52);
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillText(b.lbl.slice(0, 26), bx + 8, 156);
+      });
+
+      document.getElementById("m4Out").textContent =
+        `[Zoom zlt] SPS=${st.m4W}×${st.m4H} → malloc(${s.seiAlloc} B) | 来包=${st.m4Sei} B | 溢出=${s.overflowBytes} B | 虚表劫持=${s.vtableHijacked ? "YES (HIJACKED_VTABLE_CALL, rc=-999)" : "NO (安全)"}\n` +
+        `[CVE-2026-143532] ${s.cveKernelLabel} → ${s.cveOutcome}`;
+    }
+
+    document.querySelectorAll("#m4PresetBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4PresetBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m4W = Number(b.dataset.w);
+        st.m4H = Number(b.dataset.h);
+        st.m4Sei = Number(b.dataset.sei);
+        st.m4Fix = b.dataset.fix === "1";
+        document.getElementById("m4SeiSlider").value = st.m4Sei;
+        document.getElementById("m4SeiLabel").textContent = st.m4Sei;
+        renderM4();
+      });
+    });
+    document.getElementById("m4SeiSlider").addEventListener("input", (e) => {
+      st.m4Sei = Number(e.target.value);
+      document.getElementById("m4SeiLabel").textContent = st.m4Sei;
+      renderM4();
+    });
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

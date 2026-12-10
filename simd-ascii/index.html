@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 64: ASCII SIMD · 从 2.5 到 213.89 GB/s 向量加速与解码器验毒台</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --panel: #0b1220;
+      --card: #111b2e;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #10243d 0%, #050912 58%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 9, 18, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.36);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 27, 46, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--sky); color: #fff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 0.96fr 1.04fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 980px) { .grid-2, .grid-eq, .grid-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.22); border-color: var(--emerald); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.3px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.sky { color: var(--sky); }
+    .kpi-val.emerald { color: var(--emerald); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+
+    textarea, input[type="text"], select {
+      width: 100%; background: #070b14; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+      outline: none;
+    }
+    textarea { resize: vertical; }
+    textarea:focus, input[type="text"]:focus { border-color: var(--sky); }
+
+    pre.codebox {
+      background: #060a12; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 9px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+      color: #cbd5e1; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    }
+
+    .banner {
+      padding: 8px 11px; border-radius: 8px; font-size: 11.5px; line-height: 1.45;
+      border-left: 3px solid var(--sky); background: rgba(56, 189, 248, 0.10); color: #e2e8f0;
+    }
+    .banner.warn { border-left-color: var(--rose); background: rgba(251, 113, 133, 0.11); }
+    .banner.ok { border-left-color: var(--emerald); background: rgba(52, 211, 153, 0.11); }
+    .banner.gold { border-left-color: var(--gold); background: rgba(251, 191, 36, 0.10); }
+
+    .byte-lane-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; padding-right: 2px; }
+    .lane-row {
+      background: #070c17; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .lane-row.hit-bad { border-color: rgba(251, 113, 133, 0.72); background: rgba(251, 113, 133, 0.08); }
+    .lane-meta { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .lane-bytes { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+    .bcell {
+      border-radius: 4px; padding: 3px 1px; text-align: center;
+      font-family: var(--mono); border: 1px solid rgba(56, 189, 248, 0.22);
+      background: rgba(17, 27, 46, 0.92); display: flex; flex-direction: column; gap: 1px;
+    }
+    .bcell.head { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.08); }
+    .bcell.tail { border-color: rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.08); }
+    .bcell.bad { border-color: var(--rose); background: rgba(251, 113, 133, 0.24); box-shadow: 0 0 8px rgba(251, 113, 133, 0.38); }
+    .bcell .hx { font-size: 10px; font-weight: 800; color: #f8fafc; }
+    .bcell .ch { font-size: 9px; color: var(--sky); }
+    .bcell.bad .ch { color: #fda4af; font-weight: 800; }
+
+    .std-list { display: flex; flex-direction: column; gap: 6px; }
+    .std-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 7px 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .std-card.err { border-color: rgba(251, 113, 133, 0.52); }
+    .std-card.corrupt { border-color: rgba(251, 191, 36, 0.55); }
+    .std-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .std-name { font-size: 12px; font-weight: 800; color: #f8fafc; }
+    .badge {
+      font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(15, 23, 42, 0.85); color: var(--muted);
+    }
+    .badge.ok { color: var(--emerald); border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); }
+    .badge.err { color: var(--rose); border-color: rgba(251, 113, 133, 0.48); background: rgba(251, 113, 133, 0.14); }
+    .badge.warn { color: var(--gold); border-color: rgba(251, 191, 36, 0.48); background: rgba(251, 191, 36, 0.14); }
+
+    table.bench-tbl { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+    table.bench-tbl th, table.bench-tbl td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: right;
+    }
+    table.bench-tbl th:first-child, table.bench-tbl td:first-child { text-align: left; }
+    table.bench-tbl th { color: var(--muted); font-weight: 700; font-size: 10.5px; }
+    table.bench-tbl tr.hl td { color: var(--emerald); font-weight: 800; background: rgba(52, 211, 153, 0.08); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 900px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-tag { font-size: 10px; font-weight: 800; color: var(--gold); font-family: var(--mono); }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: #f8fafc; line-height: 1.38; }
+    .radar-src { font-size: 10px; font-family: var(--mono); color: var(--sky); }
+    .radar-desc { font-size: 11.5px; color: #cbd5e1; line-height: 1.48; }
+
+    .endian-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .ebox {
+      background: #070c17; border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 8px;
+      padding: 7px 9px; text-align: center; font-family: var(--mono);
+    }
+    .ebox .lbl { font-size: 9.5px; color: var(--muted); }
+    .ebox .val { font-size: 14px; font-weight: 800; color: var(--sky); margin-top: 2px; }
+    .ebox.rev .val { color: var(--rose); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <span class="lab-title">Lab 64 · ASCII SIMD 213.89 GB/s & 伪编码器验毒台</span>
+      <span class="lab-pill">M5 Max NEON 69.9× · L1D 128K · L2 16M</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 向量解剖</button>
+      <button class="nav-btn" data-mod="m2">M2 编码验毒</button>
+      <button class="nav-btn" data-mod="m3">M3 M5 Max天梯</button>
+      <button class="nav-btn" data-mod="m4">M4 午场雷达</button>
+      <a class="nav-btn" href="../index.html">返回主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: SIMD / SWAR Bitwise & Cache-Line Microscope -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-lbl">M5 Max 实测峰值 (S10 vs S0)</div><div class="kpi-val emerald" id="m1KpiPeak">213.89 GB/s (69.9×)</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">切分结构 (Head / Vec / Tail)</div><div class="kpi-val sky" id="m1KpiSplit">-</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">循环负载 & 分支次数</div><div class="kpi-val gold" id="m1KpiOps">-</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">Strict US-ASCII 校验结果</div><div class="kpi-val" id="m1KpiVerdict">-</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">输入字节切片与 10 步 SIMD 进化选档</div>
+            <span class="card-sub">支持文本或十六进制字节串 (如 41 80 E9)</span>
+          </div>
+          <div class="chip-row" id="m1Presets">
+            <button class="chip active" data-preset="clean64">64B 纯 ASCII 满线</button>
+            <button class="chip" data-preset="poison47">第47字节暗雷 0x80</button>
+            <button class="chip" data-preset="nodeMask">Node 偷换 é(0xE9)→i</button>
+            <button class="chip" data-preset="whatwgEuro">WHATWG 欧元 0x80→€</button>
+          </div>
+          <textarea id="m1Input" rows="3" spellcheck="false"></textarea>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="font-size:11px;color:var(--muted);font-family:var(--mono);">offsetInBytes (0..15): <strong id="m1OffLbl" style="color:var(--gold)">3</strong></label>
+            <input id="m1Offset" type="range" min="0" max="15" value="3" style="flex:1;accent-color:#fbbf24;" />
+          </div>
+          <div class="card-sub" style="margin-top:2px;">点击切换 10 步演进算法（对照 Apple M3 Dart 3.14 vs 本机 Apple M5 Max C/NEON）：</div>
+          <div class="chip-row" id="m1Steps"></div>
+          <div class="banner" id="m1StepDesc"></div>
+          <pre class="codebox" id="m1AsmBox"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">SWAR / ARM64 NEON 寄存器与 128B 缓存行通道视图</div>
+            <span class="card-sub" id="m1LaneSub">每条 16B = uint8x16_t · 8 独立累加器 v0..v7</span>
+          </div>
+          <div class="banner ok" id="m1ResultBanner"></div>
+          <div class="byte-lane-list" id="m1LaneList"></div>
+          <div class="card-sub"><strong>依赖链深度对比：</strong> S1/S6 单累加器 <code>acc |= x</code> 在 M5 Max 上制造跨迭代 RAW 串行链锁死在 <strong>2.28 / 37.2 GB/s</strong>；S10 用 4 条 <code>ldp</code> + <code>v0..v7</code> 彻底打断依赖吃满 128B 缓存行，直冲 <strong>213.89 GB/s</strong>。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: 6 "Fake ASCII" Decoders Toxicity Bench -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title rose">六大「假 ASCII 解码器」同场验毒台（逐字节对齐 Node v24.21.0 & Python 3.12）</div>
+          <span class="card-sub">0x00–0x7F 全球一致；0x80–0xFF 才是修罗场！</span>
+        </div>
+        <div class="chip-row" id="m2Presets">
+          <button class="chip active" data-hex="41 80 81 E9 C1 FF">41 80 81 E9 C1 FF（本机全测标本）</button>
+          <button class="chip" data-hex="48 65 6C 6C 6F 20 80 31 30 30">Hello \x80 100（欧元变身）</button>
+          <button class="chip" data-hex="43 61 66 E9 20 C1 6C 61">Caf\xE9 \xC1la（Node 清高位变 Caf i Ala）</button>
+          <button class="chip" data-hex="81 8D 8F 90 9D">81 8D 8F 90 9D（CP1252 五大空洞）</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="m2Input" type="text" value="41 80 81 E9 C1 FF" placeholder="输入十六进制字节或 UTF-8 文本..." />
+          <button class="chip active" id="m2BtnDecode" style="white-space:nowrap;">立即解码对照</button>
+        </div>
+        <div class="banner gold" id="m2Summary"></div>
+        <div class="std-list" id="m2StdList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">Apple M5 Max 本机原声输出证据（Node v24.21.0 + Python 3.12.15）</div>
+          <span class="card-sub">node_ascii_probe.mjs 实跑逐字节比对 256/256 全通</span>
+        </div>
+        <pre class="codebox">=== [0x41, 0x80, 0x81, 0xE9, 0xC1, 0xFF] 本机真机输出 ===
+Node TextDecoder('ascii')   [WHATWG]: "A€\x81éÁÿ"     ['U+0041','U+20AC','U+0081','U+00E9','U+00C1','U+00FF']
+Node Buffer.toString('ascii') [&0x7F]: "A\x00\x01iA\x7f" ['U+0041','U+0000','U+0001','U+0069','U+0041','U+007F']
+Node TextDecoder('latin1')  [WHATWG]: "A€\x81éÁÿ"     (注：与 'ascii' 同为 windows-1252 别名！)
+Python 'ascii'  strict              : UnicodeDecodeError: ordinal not in range(128) at pos 1
+Python 'cp1252' strict              : UnicodeDecodeError: character maps to &lt;undefined&gt; at pos 2 (0x81!)
+Python 'latin-1'                    : 'A\x80\x81éÁÿ'   (严格 U+0080，并非 €)</pre>
+      </div>
+    </section>
+
+    <!-- M3: Apple M5 Max Benchmark Ladder & Cache Walls -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title emerald">Apple M5 Max 单核实测天梯 & L1D (128K) / L2 (16M) 缓存阶梯穿透</div>
+          <div class="chip-row" id="m3ViewTabs">
+            <button class="chip active" data-view="c_steps">C/NEON 10 步全尺寸 (4K–64M)</button>
+            <button class="chip" data-view="runtimes">跨语言对决 (C / Node simdutf / Rust / JS)</button>
+            <button class="chip" data-view="chips">跨硬件对照 (M5 Max vs M3 vs iPhone vs x86)</button>
+          </div>
+        </div>
+        <canvas id="m3Canvas" width="1180" height="310" style="width:100%;height:285px;background:#060a13;border:1px solid rgba(148,163,184,0.2);border-radius:10px;"></canvas>
+        <div id="m3TableWrap" style="overflow-x:auto;"></div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title gold">反直觉 #1：单累加器反降速</div>
+          <p class="card-sub" style="color:#cbd5e1;line-height:1.5;">M5 Max 上 <code>s1_nobrn (2.28 GB/s)</code> 比 <code>s0_scal (3.06)</code> 慢，<code>s6_acc (37.2)</code> 比 <code>s5_hoist (69.6)</code> 慢一半！原因：分支预测 100% 命中时只读检测<strong>零跨迭代依赖</strong>；单寄存器 <code>acc |= v</code> 却锁死乱序窗口，直到 8 累加器才释放 <strong>213.89 GB/s</strong>。</p>
+        </div>
+        <div class="card">
+          <div class="card-title rose">反直觉 #2：BigUint64 慢 4×</div>
+          <p class="card-sub" style="color:#cbd5e1;line-height:1.5;">Node v24.21.0 中，用 <code>BigUint64Array</code> 写 64 位 SWAR 实测仅 <strong>4.41 GB/s</strong>，远输给 <code>Uint32Array</code> 4× 展开（<strong>21.54 GB/s</strong>）！V8 对 BigInt 拆箱/堆对象分配拖垮循环，而 Node 原生 <code>Buffer.isAscii</code>（<code>simdutf</code>）直接飙到 <strong>175.17 GB/s</strong>。</p>
+        </div>
+        <div class="card">
+          <div class="card-title">反直觉 #3：Rust std::is_ascii 慢 4×</div>
+          <p class="card-sub" style="color:#cbd5e1;line-height:1.5;"><code>rustc -O -C target-cpu=native</code> 在 M5 Max 实测：<code>slice::is_ascii()</code> 仅 <strong>36.58 GB/s</strong>（受限于单链循环），<code>iter().any()</code> 仅 <strong>4.59 GB/s</strong>；而零 <code>unsafe</code> 的 <code>chunks_exact(64)</code> 被 LLVM 自动消界展开冲上 <strong>179.04 GB/s</strong>！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: 12:00 Noon Geek Street Radar & 1.1.1.1 Palindrome Sandbox -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">现场彩蛋复现：1.1.1.1 is a palindrome（Pop!_OS nmrs 潜伏 7 个月的端序盲区）</div>
+          <div class="chip-row" id="m4IpPresets">
+            <button class="chip active" data-ip="10.2.0.1">10.2.0.1（WireGuard 翻车）</button>
+            <button class="chip" data-ip="1.1.1.1">1.1.1.1（回文漏测）</button>
+            <button class="chip" data-ip="8.8.8.8">8.8.8.8（回文漏测）</button>
+            <button class="chip" data-ip="192.168.1.42">192.168.1.42</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="m4IpInput" type="text" value="10.2.0.1" style="max-width:220px;" />
+          <div class="banner" id="m4IpBanner" style="flex:1;min-width:260px;"></div>
+        </div>
+        <div class="endian-boxes" id="m4EndianBoxes"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">2026-12-05 12:00 周六午场 · 极客街八大热点雷达</div>
+          <span class="card-sub">HN Top / Lobsters / HF Daily Papers / ArXiv 实抓</span>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      parseHexOrText,
+      formatHex,
+      decodeAllStandards,
+      simulatePipeline,
+      simulateIpEndian,
+      SIMD_STEPS,
+      BENCH_DATA,
+      RADAR_1200,
+    } from './engine.js';
+
+    // Nav tab switching
+    document.querySelectorAll('.nav-btn[data-mod]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mod = btn.dataset.mod;
+        document.querySelectorAll('.nav-btn[data-mod]').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.mod-panel').forEach(p => p.classList.toggle('active', p.id === `mod-${mod}`));
+        if (mod === 'm3') renderM3();
+      });
+    });
+
+    // ================= M1 =================
+    const M1_PRESETS = {
+      clean64: 'RainbowCat-AppleM5Max-NEON-128B-CacheLine-ASCII-FastPath-Pass!!!',
+      poison47: '41 42 43 44 45 46 47 48 49 4A 4B 4C 4D 4E 4F 50 51 52 53 54 55 56 57 58 59 5A 30 31 32 33 34 35 61 62 63 64 65 66 67 68 69 6A 6B 6C 6D 6E 6F 80 70 71 72 73 74 75 76 77 78 79 7A 21 22 23 24 25',
+      nodeMask: '43 61 66 E9 20 C1 6C 61 20 6D 61 69 73 6F 6E 21',
+      whatwgEuro: '50 72 69 63 65 3A 20 80 39 39 2E 30 30 20 2D 20 4F 4B',
+    };
+    let currentStepId = 's10';
+    const m1Input = document.getElementById('m1Input');
+    const m1Offset = document.getElementById('m1Offset');
+    const m1OffLbl = document.getElementById('m1OffLbl');
+    const m1StepsEl = document.getElementById('m1Steps');
+
+    function renderStepButtons() {
+      m1StepsEl.innerHTML = '';
+      for (const s of SIMD_STEPS) {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (s.id === currentStepId ? ' active' : '');
+        btn.dataset.step = s.id;
+        btn.textContent = s.label;
+        btn.addEventListener('click', () => {
+          currentStepId = s.id;
+          renderStepButtons();
+          renderM1();
+        });
+        m1StepsEl.appendChild(btn);
+      }
+    }
+
+    function byteCell(b, idx, cls = '') {
+      const bad = b >= 0x80;
+      const hx = b.toString(16).toUpperCase().padStart(2, '0');
+      const ch = (b >= 0x20 && b < 0x7F) ? String.fromCharCode(b) : (bad ? '!' + (b & 0x7F).toString(16) : '.');
+      return `<div class="bcell ${cls} ${bad ? 'bad' : ''}" title="offset=${idx}, 0x${hx}, b&0x80=0x${(b&0x80).toString(16)}"><span class="hx">${hx}</span><span class="ch">${ch}</span></div>`;
+    }
+
+    function renderM1() {
+      const bytes = parseHexOrText(m1Input.value, 'auto');
+      const off = parseInt(m1Offset.value, 10) || 0;
+      m1OffLbl.textContent = String(off);
+      const sim = simulatePipeline(bytes, currentStepId, off);
+
+      document.getElementById('m1KpiPeak').textContent = `${sim.step.m5Gbps.toFixed(2)} GB/s (${(sim.step.m5Gbps / 3.06).toFixed(1)}×)`;
+      document.getElementById('m1KpiSplit').textContent = `${sim.headCount}B / ${sim.fullVectors} vec / ${sim.tailCount}B`;
+      document.getElementById('m1KpiOps').textContent = `${sim.metrics.loads} loads · ${sim.metrics.branches} br`;
+
+      const verdEl = document.getElementById('m1KpiVerdict');
+      verdEl.textContent = sim.isAscii ? `PASS (${sim.length} B)` : `FAIL @ #${sim.firstBad} (0x${bytes[sim.firstBad].toString(16).toUpperCase()})`;
+      verdEl.className = 'kpi-val ' + (sim.isAscii ? 'emerald' : 'rose');
+
+      document.getElementById('m1StepDesc').innerHTML =
+        `<strong>${sim.step.label}</strong>（Dart M3 <strong>${sim.step.m3Gbps} GB/s</strong> · 本机 M5 Max <strong>${sim.step.m5Gbps} GB/s</strong> · 依赖深度：<code>${sim.step.depDepth}</code>）— ${sim.step.summary}`;
+      document.getElementById('m1AsmBox').textContent = sim.step.asmSnippet.join('\n');
+
+      const banner = document.getElementById('m1ResultBanner');
+      if (sim.isAscii) {
+        banner.className = 'banner ok';
+        banner.innerHTML = `✅ <strong>全 ASCII 通过</strong>：共扫描 ${sim.length} 字节，横跨 ${sim.metrics.cacheLines128B} 个 128B M5 Max 缓存行，边界检查 ${sim.metrics.boundsChecks} 次。`;
+      } else {
+        const badByte = bytes[sim.firstBad];
+        banner.className = 'banner warn';
+        banner.innerHTML = `🚨 <strong>在偏移 #${sim.firstBad} 捕获高位字节 <code>0x${badByte.toString(16).toUpperCase()}</code></strong>（最高位 bit7 = 1，<code>(b & 0x80) != 0</code>）— Node Buffer 会偷改它为 <code>0x${(badByte&0x7F).toString(16).toUpperCase()}</code>！`;
+      }
+
+      const list = document.getElementById('m1LaneList');
+      const htmlParts = [];
+      if (sim.headCount > 0) {
+        let cells = '';
+        for (let i = 0; i < sim.headCount; i++) cells += byteCell(bytes[i], i, 'head');
+        htmlParts.push(`<div class="lane-row"><div class="lane-meta"><span>HEAD 未对齐标量前缀 (0..${sim.headCount - 1})</span><span>${sim.headCount} B</span></div><div class="lane-bytes">${cells}</div></div>`);
+      }
+      const maxBlocks = Math.min(sim.blocks.length, 16);
+      for (let bIdx = 0; bIdx < maxBlocks; bIdx++) {
+        const blk = sim.blocks[bIdx];
+        let cells = '';
+        for (let j = blk.start; j <= blk.end; j++) cells += byteCell(bytes[j], j, '');
+        htmlParts.push(`<div class="lane-row ${blk.highBitTripped ? 'hit-bad' : ''}"><div class="lane-meta"><span>VEC #${blk.vecIndex} [${blk.start}..${blk.end}] · 累加器 <strong>${blk.accLane}</strong></span><span>OR=${blk.orHex} · highBit=${blk.highBitTripped ? '🚨1' : '0'}</span></div><div class="lane-bytes">${cells}</div></div>`);
+      }
+      if (sim.blocks.length > maxBlocks) {
+        htmlParts.push(`<div class="card-sub">… 已省略其余 ${sim.blocks.length - maxBlocks} 个向量块（全量已校验）</div>`);
+      }
+      if (sim.tailCount > 0) {
+        let cells = '';
+        for (let i = sim.tailStart; i < sim.length; i++) cells += byteCell(bytes[i], i, 'tail');
+        htmlParts.push(`<div class="lane-row"><div class="lane-meta"><span>TAIL 尾部标量清扫 (${sim.tailStart}..${sim.length - 1})</span><span>${sim.tailCount} B</span></div><div class="lane-bytes">${cells}</div></div>`);
+      }
+      list.innerHTML = htmlParts.join('');
+    }
+
+    document.getElementById('m1Presets').addEventListener('click', e => {
+      const btn = e.target.closest('[data-preset]');
+      if (!btn) return;
+      document.querySelectorAll('#m1Presets .chip').forEach(c => c.classList.toggle('active', c === btn));
+      m1Input.value = M1_PRESETS[btn.dataset.preset];
+      renderM1();
+    });
+    m1Input.value = M1_PRESETS.clean64;
+    m1Input.addEventListener('input', renderM1);
+    m1Offset.addEventListener('input', renderM1);
+    renderStepButtons();
+    renderM1();
+
+    // ================= M2 =================
+    const m2Input = document.getElementById('m2Input');
+    function renderM2() {
+      const bytes = parseHexOrText(m2Input.value, 'auto');
+      const res = decodeAllStandards(bytes);
+      const sumEl = document.getElementById('m2Summary');
+      if (res.isStrictAscii) {
+        sumEl.className = 'banner ok';
+        sumEl.innerHTML = `共 ${res.length} 字节（<code>${formatHex(bytes)}</code>）：全部处于 0x00–0x7F，六套解码器输出完全一致。`;
+      } else {
+        sumEl.className = 'banner warn';
+        sumEl.innerHTML = `共 ${res.length} 字节（<code>${formatHex(bytes)}</code>）：发现 <strong>${res.badIndices.length}</strong> 个高位字节（偏移 ${res.badIndices.join(', ')}）—— 请看下面六大标准的惊人分叉：`;
+      }
+
+      const listEl = document.getElementById('m2StdList');
+      listEl.innerHTML = res.standards.map(st => {
+        const cardCls = st.status === 'ERROR' ? 'err' : (st.status === 'CORRUPTED' ? 'corrupt' : '');
+        const bCls = st.status === 'OK' ? 'ok' : (st.status === 'ERROR' ? 'err' : 'warn');
+        return `<div class="std-card ${cardCls}">
+          <div class="std-top">
+            <div><span class="std-name">${st.name}</span> <span class="card-sub">(${st.engines})</span></div>
+            <span class="badge ${bCls}">${st.status}</span>
+          </div>
+          <pre class="codebox" style="padding:6px 8px;">${st.output.replace(/</g, '&lt;')}</pre>
+          <div class="card-sub">${st.note}</div>
+        </div>`;
+      }).join('');
+    }
+    document.getElementById('m2Presets').addEventListener('click', e => {
+      const btn = e.target.closest('[data-hex]');
+      if (!btn) return;
+      document.querySelectorAll('#m2Presets .chip').forEach(c => c.classList.toggle('active', c === btn));
+      m2Input.value = btn.dataset.hex;
+      renderM2();
+    });
+    document.getElementById('m2BtnDecode').addEventListener('click', renderM2);
+    m2Input.addEventListener('input', renderM2);
+    renderM2();
+
+    // ================= M3 =================
+    let m3View = 'c_steps';
+    function drawChart(seriesList, xLabels, cacheWalls = []) {
+      const cvs = document.getElementById('m3Canvas');
+      const ctx = cvs.getContext('2d');
+      const W = cvs.width, H = cvs.height;
+      ctx.clearRect(0, 0, W, H);
+      const pad = { l: 60, r: 22, t: 24, b: 40 };
+      const plotW = W - pad.l - pad.r;
+      const plotH = H - pad.t - pad.b;
+
+      let maxY = 10;
+      for (const s of seriesList) for (const v of s.data) if (v > maxY) maxY = v;
+      maxY = Math.ceil(maxY / 25) * 25;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148,163,184,0.14)';
+      ctx.lineWidth = 1;
+      ctx.font = '11px Menlo, monospace';
+      ctx.fillStyle = '#94a3b8';
+      for (let g = 0; g <= 5; g++) {
+        const yv = (maxY * g) / 5;
+        const py = pad.t + plotH - (yv / maxY) * plotH;
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(W - pad.r, py); ctx.stroke();
+        ctx.fillText(yv.toFixed(0) + ' GB/s', 6, py + 4);
+      }
+
+      const xPos = idx => pad.l + (idx / Math.max(1, xLabels.length - 1)) * plotW;
+
+      // Cache wall markers
+      for (const wall of cacheWalls) {
+        const px = xPos(wall.idx);
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = wall.color;
+        ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, pad.t + plotH); ctx.stroke();
+        ctx.fillStyle = wall.color;
+        ctx.fillText(wall.label, px + 4, pad.t + 14);
+        ctx.restore();
+      }
+
+      // X labels
+      ctx.fillStyle = '#cbd5e1';
+      xLabels.forEach((lbl, idx) => {
+        const px = xPos(idx);
+        ctx.fillText(lbl, px - 10, H - 14);
+      });
+
+      // Series lines + legend
+      let lx = pad.l + 8;
+      seriesList.forEach(s => {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.bold ? 3.2 : 2;
+        ctx.beginPath();
+        s.data.forEach((v, idx) => {
+          const px = xPos(idx);
+          const py = pad.t + plotH - (v / maxY) * plotH;
+          if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        s.data.forEach((v, idx) => {
+          const px = xPos(idx);
+          const py = pad.t + plotH - (v / maxY) * plotH;
+          ctx.fillStyle = s.color;
+          ctx.beginPath(); ctx.arc(px, py, s.bold ? 4 : 3, 0, Math.PI * 2); ctx.fill();
+        });
+
+        ctx.fillStyle = s.color;
+        ctx.fillRect(lx, 6, 12, 8);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(s.label, lx + 16, 14);
+        lx += ctx.measureText(s.label).width + 34;
+      });
+    }
+
+    function renderM3() {
+      const wrap = document.getElementById('m3TableWrap');
+      if (m3View === 'c_steps') {
+        const d = BENCH_DATA.cNeonM5Max;
+        drawChart([
+          { label: 'S10 NEON 8acc', data: d.s10_8acc, color: '#34d399', bold: true },
+          { label: 'Clang -O3', data: d.clangO3, color: '#38bdf8' },
+          { label: 'S7 Unroll8', data: d.s7_unr8, color: '#fbbf24' },
+          { label: 'S4 anyTrue', data: d.s4_anyT, color: '#a78bfa' },
+          { label: 'S6 单累加器', data: d.s6_acc, color: '#fb7185' },
+          { label: 'S2 SWAR64', data: d.s2_swar, color: '#22d3ee' },
+          { label: 'S0 标量', data: d.s0_scal, color: '#64748b' },
+        ], BENCH_DATA.sizes, [
+          { idx: 3, label: 'L1D=128K', color: '#fbbf24' },
+          { idx: 7, label: 'L2=16M', color: '#fb7185' },
+        ]);
+
+        const rows = [
+          ['S10 8-Acc NEON', d.s10_8acc, true],
+          ['Clang -O3 AutoVec', d.clangO3, false],
+          ['S7 Unroll 8×', d.s7_unr8, false],
+          ['S4 anyTrue (umaxv)', d.s4_anyT, false],
+          ['S5 Hoist Const', d.s5_hoist, false],
+          ['S6 Single Acc (依赖链)', d.s6_acc, false],
+          ['S2 SWAR 64-bit', d.s2_swar, false],
+          ['S0 Scalar', d.s0_scal, false],
+          ['S1 Branchless (RAW锁死)', d.s1_nobrn, false],
+        ];
+        wrap.innerHTML = `<table class="bench-tbl"><thead><tr><th>算法步骤 (Apple M5 Max 单核 GB/s)</th>${BENCH_DATA.sizes.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>${rows.map(([name, arr, hl]) => `<tr class="${hl ? 'hl' : ''}"><td>${name}</td>${arr.map(v => `<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      } else if (m3View === 'runtimes') {
+        const r = BENCH_DATA.runtimesM5Max;
+        drawChart([
+          { label: 'C NEON 8acc', data: r.c_8acc, color: '#34d399', bold: true },
+          { label: 'Node simdutf', data: r.node_simdutf, color: '#38bdf8', bold: true },
+          { label: 'Rust chunks_exact(64)', data: r.rust_unroll8, color: '#fbbf24' },
+          { label: 'Rust std::is_ascii', data: r.rust_stdlib, color: '#fb7185' },
+          { label: 'Node Uint32x4', data: r.node_u32_x4, color: '#a78bfa' },
+          { label: 'Node BigUint64', data: r.node_big64, color: '#94a3b8' },
+        ], r.labels);
+        const rows = [
+          ['C ARM64 NEON 8-Acc', r.c_8acc, true],
+          ['Node v24 Buffer.isAscii (simdutf)', r.node_simdutf, true],
+          ['Rust safe chunks_exact(64)', r.rust_unroll8, false],
+          ['Rust [u8]::is_ascii() stdlib', r.rust_stdlib, false],
+          ['Node JS Uint32Array 4×', r.node_u32_x4, false],
+          ['Rust iter().any()', r.rust_iter_any, false],
+          ['Node JS BigUint64Array', r.node_big64, false],
+          ['Node JS 标量循环', r.node_scalar, false],
+        ];
+        wrap.innerHTML = `<table class="bench-tbl"><thead><tr><th>语言 / 运行时 (M5 Max 实测 GB/s)</th>${r.labels.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>${rows.map(([name, arr, hl]) => `<tr class="${hl ? 'hl' : ''}"><td>${name}</td>${arr.map(v => `<td>${v.toFixed(2)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      } else {
+        const cs = BENCH_DATA.crossChips;
+        drawChart([
+          { label: 'L1 峰值 (64K)', data: cs.map(c => c.peak64K), color: '#34d399', bold: true },
+          { label: '大缓冲 (DRAM)', data: cs.map(c => c.dram64M), color: '#38bdf8' },
+          { label: 'SWAR 64-bit', data: cs.map(c => c.swar), color: '#fbbf24' },
+        ], ['M5 Max C', 'M5 simdutf', 'M3 Dart', 'iPhone 15P', 'i5-4670K']);
+        wrap.innerHTML = `<table class="bench-tbl"><thead><tr><th>硬件与实现</th><th>Scalar</th><th>SWAR</th><th>L1 峰值 (64K)</th><th>大缓冲 DRAM</th><th>备注</th></tr></thead><tbody>${cs.map((c, idx) => `<tr class="${idx < 2 ? 'hl' : ''}"><td>${c.chip}</td><td>${c.scalar.toFixed(2)}</td><td>${c.swar.toFixed(2)}</td><td>${c.peak64K.toFixed(2)}</td><td>${c.dram64M.toFixed(2)}</td><td style="text-align:left">${c.note}</td></tr>`).join('')}</tbody></table>`;
+      }
+    }
+
+    document.getElementById('m3ViewTabs').addEventListener('click', e => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      document.querySelectorAll('#m3ViewTabs .chip').forEach(c => c.classList.toggle('active', c === btn));
+      m3View = btn.dataset.view;
+      renderM3();
+    });
+
+    // ================= M4 =================
+    const m4IpInput = document.getElementById('m4IpInput');
+    function renderIpSim() {
+      const res = simulateIpEndian(m4IpInput.value);
+      const bEl = document.getElementById('m4IpBanner');
+      const boxesEl = document.getElementById('m4EndianBoxes');
+      if (!res.valid) {
+        bEl.className = 'banner warn';
+        bEl.textContent = res.error;
+        boxesEl.innerHTML = '';
+        return;
+      }
+      bEl.className = res.bugHidden ? 'banner gold' : 'banner warn';
+      bEl.innerHTML = res.bugHidden
+        ? `🪞 <strong>回文自掩护！</strong> <code>${res.inputIp}</code> 转小端内存后变成 <code>${res.nmReadIp}</code>（一模一样！），<code>nmrs</code> 单元测试测 1.1.1.1/8.8.8.8 连续 7 个月全绿！`
+        : `💥 <strong>当场抓包错位！</strong> <code>${res.inputIp}</code> 用 <code>u32::from</code> 写入小端内存变成 <code>${res.nmReadIp}</code>，DNS 彻底失联；改用 <code>u32::from_ne_bytes(octets())</code> 编码为 <code>${res.fixedNeHex}</code> 才恢复正常！`;
+
+      boxesEl.innerHTML = `
+        <div class="ebox"><div class="lbl">输入 IPv4</div><div class="val">${res.inputIp}</div></div>
+        <div class="ebox"><div class="lbl">u32::from (Host)</div><div class="val">${res.hostU32Hex}</div></div>
+        <div class="ebox rev"><div class="lbl">LE 内存四字节</div><div class="val">${res.leMemBytes}</div></div>
+        <div class="ebox rev"><div class="lbl">NetworkManager 读出</div><div class="val">${res.nmReadIp}</div></div>
+      `;
+    }
+    document.getElementById('m4IpPresets').addEventListener('click', e => {
+      const btn = e.target.closest('[data-ip]');
+      if (!btn) return;
+      document.querySelectorAll('#m4IpPresets .chip').forEach(c => c.classList.toggle('active', c === btn));
+      m4IpInput.value = btn.dataset.ip;
+      renderIpSim();
+    });
+    m4IpInput.addEventListener('input', renderIpSim);
+    renderIpSim();
+
+    document.getElementById('m4RadarGrid').innerHTML = RADAR_1200.map(item => `
+      <div class="radar-card">
+        <div class="radar-tag">${item.tag}</div>
+        <div class="radar-title">${item.title}</div>
+        <div class="radar-src">${item.source}</div>
+        <div class="radar-desc">${item.detail}</div>
+      </div>
+    `).join('');
+  </script>
+</body>
+</html>

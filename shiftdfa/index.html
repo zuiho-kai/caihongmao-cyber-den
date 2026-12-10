@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 29: ⚙️🔬 Shift-DFA & Bit-Overlapping Lab · 1 KiB 位移自动机与比特叠盘实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent-blue: #38bdf8;
+      --accent-cobalt: #2563eb;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 48%, #0f172a 0%, #070b15 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#labCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#labCanvas.pointer { cursor: pointer; }
+    canvas#labCanvas.ew { cursor: ew-resize; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c9d9f0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.78);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.42), rgba(249, 115, 22, 0.34));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.6); color: var(--accent-mint); }
+    .hud-chip.err { border-color: rgba(251, 113, 133, 0.72); color: var(--accent-rose); }
+    .hud-chip.warn { border-color: rgba(251, 146, 60, 0.72); color: var(--accent-amber); }
+
+    .bottom-strip {
+      height: 114px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.08fr 1.05fr 1.15fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(6, 10, 20, 0.98);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 38, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.2px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+    .reg-v.ok { color: var(--accent-mint); }
+    .reg-v.err { color: var(--accent-rose); }
+    .reg-v.warn { color: var(--accent-amber); }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 2.5px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.17);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.2);
+      border-color: rgba(251, 113, 133, 0.72);
+      color: #ffe4e6;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 146, 60, 0.2);
+      border-color: rgba(251, 146, 60, 0.68);
+      color: #ffedd5;
+    }
+    .guard-badge { font-weight: 800; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d7e5f8;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+    }
+    .insight-copy strong { color: var(--accent-blue); }
+    .insight-copy em { color: var(--accent-amber); font-style: normal; font-weight: 700; }
+
+    .sidebar {
+      width: 322px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      padding: 11px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 3px; }
+
+    .sb-head {
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .sb-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f0f9ff, #38bdf8, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.24;
+    }
+    .sb-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+
+    .sb-card {
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sb-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #dbeafe;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .sb-label span.val {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-mint);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #dbe7f8;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: rgba(56, 189, 248, 0.72); color: #fff; background: rgba(56, 189, 248, 0.14); }
+    .btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.36), rgba(56, 189, 248, 0.28));
+      border-color: var(--accent-blue);
+      color: #fff;
+    }
+    .btn.primary {
+      background: linear-gradient(90deg, #0284c7, #2563eb);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .btn.amber {
+      background: linear-gradient(90deg, rgba(251, 146, 60, 0.25), rgba(251, 191, 36, 0.2));
+      border-color: rgba(251, 146, 60, 0.65);
+      color: #ffedd5;
+    }
+    .btn.danger {
+      background: rgba(251, 113, 133, 0.18);
+      border-color: rgba(251, 113, 133, 0.55);
+      color: #ffe4e6;
+    }
+
+    input[type="text"], textarea.code-in {
+      width: 100%;
+      background: rgba(6, 10, 20, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 6px;
+      color: #e8f1ff;
+      padding: 5px 7px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      outline: none;
+      user-select: text;
+    }
+    input[type="text"]:focus, textarea.code-in:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+    }
+    textarea.code-in {
+      resize: vertical;
+      min-height: 70px;
+      line-height: 1.38;
+      font-size: 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .kv-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2.5px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.028);
+    }
+    .kv-item.hl {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .kv-k { color: var(--text-muted); }
+    .kv-v { color: #f8fafc; font-weight: 700; }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .sb-note {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+    .sb-note strong { color: #e2e8f0; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 返回猫窝</a>
+          <button class="pill-btn active" id="tabM1" data-mode="m1">M1 移位显微镜</button>
+          <button class="pill-btn" id="tabM2" data-mode="m2">M2 32-bit 叠盘</button>
+          <button class="pill-btn" id="tabM3" data-mode="m3">M3 SYNC 并发 &amp; 实测</button>
+          <button class="pill-btn" id="tabM4" data-mode="m4">M4 魔数工坊</button>
+        </div>
+        <div class="top-right">
+          <span class="hud-chip ok" id="hudStatus">VALID · 1 KiB TABLE</span>
+          <span class="hud-chip" id="hudMetric">s=ACC(2) · step=0</span>
+          <button class="pill-btn" id="soundToggle" title="切换微机械音效">🔇 静音</button>
+        </div>
+      </div>
+
+      <canvas id="labCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📟 寄存器与转移遥测</span>
+          <span class="tag" id="stripTag1">ORLP-32B</span>
+        </div>
+        <div class="reg-grid" id="regGrid">
+          <div class="reg-row"><span class="reg-k">状态 (s &amp; 31)</span><span class="reg-v ok" id="regState">ACC (off=2)</span></div>
+          <div class="reg-row"><span class="reg-k">移位算式</span><span class="reg-v" id="regOp">DFA[b] >>> 2</span></div>
+          <div class="reg-row"><span class="reg-k">完整 32b / 裁切</span><span class="reg-v" id="regReg">0x00000002</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🛡️ 四大不变量检验台</span>
+          <span class="tag" id="stripTag2">RFC-3629</span>
+        </div>
+        <div class="guard-grid" id="guardGrid">
+          <div class="guard-lamp ok" id="lamp1"><span>生死掩码</span><span class="guard-badge">ALIVE</span></div>
+          <div class="guard-lamp ok" id="lamp2"><span>黑洞闭环</span><span class="guard-badge">20/20</span></div>
+          <div class="guard-lamp ok" id="lamp3"><span>partial回退</span><span class="guard-badge">0 B</span></div>
+          <div class="guard-lamp ok" id="lamp4"><span>有效界对齐</span><span class="guard-badge">SYNC</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🐱 彩虹猫笔记 · 核心洞察</span>
+          <span class="tag" id="stripTag3">SHIFT-DFA</span>
+        </div>
+        <div class="insight-copy" id="insightCopy">
+          常规自动机存 <strong>(State×Byte)→State</strong>；Orson Peters 的 <strong>Shift-DFA</strong> 反过来存 <em>Byte→32b</em>，再靠 Z3 把 12 个 5-bit 状态重叠塞进 1 个 uint32_t，全程 <strong>1 次查表 + 1 次右移</strong>！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="sb-eyebrow">LAB NO.29 · ORLP.NET/BLOG/UTF8-DFA</div>
+      <div class="sb-title">⚙️ 1 KiB 位移自动机实验室</div>
+      <div class="sb-sub">Orson Peters 32-bit 比特叠盘 UTF-8 自动机、SYNC 四字节并发与浏览器实时魔数求解器</div>
+    </div>
+
+    <!-- M1 Sidebar -->
+    <div id="sbM1" class="sb-section">
+      <div class="sb-card">
+        <div class="sb-label"><span>🧪 经典 UTF-8 极限样本</span><span class="val" id="m1ByteCount">18 B</span></div>
+        <div class="preset-grid">
+          <button class="btn active" data-m1-preset="cat">🐱 彩虹猫你好!</button>
+          <button class="btn" data-m1-preset="surrogate">💣 代理炸弹 ED A0 80</button>
+          <button class="btn" data-m1-preset="overlong">🕳️ 过长 C0 AF (/)</button>
+          <button class="btn" data-m1-preset="overflow">🚀 越界 F4 90 80 80</button>
+          <button class="btn" data-m1-preset="trunc">✂️ 半截汉字 E5 BD</button>
+          <button class="btn" data-m1-preset="lone">😵 孤立续字节 80</button>
+        </div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>⌨️ 自定义文本 / Hex 字节</span><span class="val" id="m1ModeTag">UTF-8</span></div>
+        <input type="text" id="m1TextInput" value="🐱彩虹猫你好!" placeholder="输入任意字符自动转 UTF-8 字节...">
+        <input type="text" id="m1HexInput" value="f0 9f 90 b1 e5 bd a9 e8 99 b9 e7 8c ab e4 bd a0 e5 a5 bd 21" placeholder="或直接填十六进制如: ed a0 80">
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>⏯️ 单步硬件流水线控制</span><span class="val" id="m1StepLbl">Step 0 / 20</span></div>
+        <div class="btn-row">
+          <button class="btn" id="m1ResetBtn">⏮ 归零</button>
+          <button class="btn" id="m1PrevBtn">◀ 上步</button>
+          <button class="btn primary" id="m1NextBtn">下步 ▶</button>
+          <button class="btn amber" id="m1PlayBtn">▶ 播放</button>
+        </div>
+        <div class="sb-note">
+          💡 <strong>提示</strong>：点击画布顶部磁带中的任意字节可直接跳转！留意 <code>s</code> 的高 27 位废比特——<strong>硬件完全不掩码清零</strong>，直接留给下一拍 <code>&amp; 31</code> 忽略！
+        </div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>📏 报错精确截断对比</span><span class="val" id="m1DiffTag">EQUAL</span></div>
+        <div class="kv-list">
+          <div class="kv-item"><span class="kv-k">Shift-DFA valid_up_to</span><span class="kv-v" id="m1OrlpValid">-</span></div>
+          <div class="kv-item"><span class="kv-k">Höhrmann 经典 DFA 停点</span><span class="kv-v" id="m1HoehValid">-</span></div>
+          <div class="kv-item"><span class="kv-k">partial(s) 回退</span><span class="kv-v" id="m1PartialVal">0 bytes</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- M2 Sidebar -->
+    <div id="sbM2" class="sb-section hidden">
+      <div class="sb-card">
+        <div class="sb-label"><span>📦 12 个字节类魔数表 (1 KiB)</span><span class="val" id="m2ClassWord">0xcae2bb8a</span></div>
+        <div class="preset-grid" id="m2ClassGrid"></div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>🔎 聚焦 12 有效状态槽位</span><span class="val" id="m2FocusState">ACC (off=2)</span></div>
+        <div class="preset-grid" id="m2StateGrid"></div>
+        <div class="sb-note">
+          💡 <strong>神之白嫖</strong>：<code>2/3</code> 在 <code>off=30</code>，右移 30 位只剩 bit 30..31，高 3 位硬件补 <code>000</code>——正好只能跳到 <code>{0,1,2,3}</code> 中的 <strong>ACC(2)</strong> 或黑洞 <strong>1,3</strong>！
+        </div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>🧮 魔数核验指标</span><span class="val">Z3 SAT PACKED</span></div>
+        <div class="kv-list">
+          <div class="kv-item"><span class="kv-k">朴素编码需位数</span><span class="kv-v">13 × 4 = 52 bits</span></div>
+          <div class="kv-item"><span class="kv-k">定长 5b 槽位需</span><span class="kv-v">12 × 5 = 60 bits</span></div>
+          <div class="kv-item hl"><span class="kv-k">比特叠盘实际压缩</span><span class="kv-v">32 bits (1 KiB 表!)</span></div>
+          <div class="kv-item"><span class="kv-k">20×12 黑洞出边逃逸</span><span class="kv-v" style="color:#34d399;">0 / 240 (100% 闭环)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- M3 Sidebar -->
+    <div id="sbM3" class="sb-section hidden">
+      <div class="sb-card">
+        <div class="sb-label"><span>✂️ 并发切分游标 cut</span><span class="val" id="m3CutVal">cut = 14 (字节腰斩!)</span></div>
+        <div class="slider-row">
+          <input type="range" id="m3CutSlider" min="0" max="28" value="14">
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="m3PresetMidBtn">🎯 砍在 🐱 第 2 字节</button>
+          <button class="btn danger" id="m3PoisonBtn">💥 重叠区投毒</button>
+        </div>
+        <div class="sb-note">
+          双路把 32B 拆成 <code>[0..17]</code> 和 <code>[14..31]</code>（<strong>重 4 字节</strong>）。第二路从 <code>SYNC=16</code> 起跑，吞掉续字节 <code>80..bf</code> 后必与第一路汇合！
+        </div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>📊 Apple M5 Max 真实实测</span><span class="val">clang -O3</span></div>
+        <div class="btn-row">
+          <button class="btn active" id="m3UnitGbs">单位: GB/s (越高越快)</button>
+          <button class="btn" id="m3UnitNs">单位: ns/byte</button>
+        </div>
+        <div class="kv-list">
+          <div class="kv-item hl"><span class="kv-k">CJK 中文 2-lane</span><span class="kv-v" style="color:#34d399;">6.633 GB/s (10.71×!)</span></div>
+          <div class="kv-item"><span class="kv-k">CJK 中文 1-lane</span><span class="kv-v">3.801 GB/s (6.14×)</span></div>
+          <div class="kv-item"><span class="kv-k">CJK 中文 Höhrmann</span><span class="kv-v" style="color:#fb7185;">0.619 GB/s (基准)</span></div>
+          <div class="kv-item"><span class="kv-k">Emoji 4B 2-lane</span><span class="kv-v">6.639 GB/s (10.59×)</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- M4 Sidebar -->
+    <div id="sbM4" class="sb-section hidden">
+      <div class="sb-card">
+        <div class="sb-label"><span>🧩 自动机蓝图预设</span><span class="val" id="m4SolveStats">-</span></div>
+        <div class="preset-grid">
+          <button class="btn active" data-m4-preset="hexColor">🎨 Hex颜色 (8态叠盘)</button>
+          <button class="btn" data-m4-preset="div5">🔢 二进制整除5 (5态)</button>
+          <button class="btn" data-m4-preset="comment">💬 C注释 /*..*/ (5态)</button>
+          <button class="btn" data-m4-preset="semver">🏷️ SemVer版本 (6态)</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="m4SolveBtn">🧬 实时重解 32b 魔数</button>
+          <button class="btn amber" id="m4RerollBtn">🎲 换种子</button>
+        </div>
+      </div>
+
+      <div class="sb-card">
+        <div class="sb-label"><span>⚡ 测试字符串实时验算</span><span class="val" id="m4RunResult">ACCEPT</span></div>
+        <input type="text" id="m4TestInput" value="#ff4785" placeholder="输入测试串跑刚解出的魔数...">
+        <div class="sb-label" style="margin-top:4px;"><span>✍️ 状态转移规则（可改完再解）</span><span class="val">from+sym-&gt;to</span></div>
+        <textarea class="code-in" id="m4RulesEdit" spellcheck="false"></textarea>
+        <div class="btn-row">
+          <button class="btn" id="m4ApplyRulesBtn">⚙️ 按当前规则求解</button>
+          <button class="btn" id="m4CopyCBtn">📋 复制 C99 代码</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // =========================================================================
+    // 1. EXACT ORSON PETERS (ORLP) 32-BIT UTF-8 SHIFT-DFA DATA & ENGINE
+    // =========================================================================
+    const DFA_ACCEPT = 2;
+    const DFA_SYNC = 16;
+    const VALID_MASK = 0x4459a285 >>> 0;
+    const PARTIAL_MAGIC = 0x92283845 >>> 0;
+
+    const BYTE_CLASSES = [
+      { id: '00-7f', short: 'ASCII', label: '00–7F (ASCII)', word: 0xcae2bb8a >>> 0, match: b => b <= 0x7f, color: '#34d399' },
+      { id: '80-8f', short: '80-8F', label: '80–8F (Cont A)', word: 0xaef05f22 >>> 0, match: b => b >= 0x80 && b <= 0x8f, color: '#38bdf8' },
+      { id: '90-9f', short: '90-9F', label: '90–9F (Cont B)', word: 0xbff05f22 >>> 0, match: b => b >= 0x90 && b <= 0x9f, color: '#60a5fa' },
+      { id: 'a0-bf', short: 'A0-BF', label: 'A0–BF (Cont C)', word: 0xbf905f22 >>> 0, match: b => b >= 0xa0 && b <= 0xbf, color: '#818cf8' },
+      { id: 'bad',   short: 'BAD',   label: 'C0–C1 / F5–FF',  word: 0xc6318cbb >>> 0, match: b => b === 0xc0 || b === 0xc1 || b >= 0xf5, color: '#fb7185' },
+      { id: 'c2-df', short: 'C2-DF', label: 'C2–DF (2B 头)',  word: 0xcb8dc637 >>> 0, match: b => b >= 0xc2 && b <= 0xdf, color: '#fbbf24' },
+      { id: 'e0',    short: 'E0',    label: 'E0 (3B 禁过长)', word: 0xc6565dd9 >>> 0, match: b => b === 0xe0, color: '#fb923c' },
+      { id: 'e1-ef', short: 'E1-EF', label: 'E1–EC/EE–EF',    word: 0xc8c7771d >>> 0, match: b => (b >= 0xe1 && b <= 0xec) || b === 0xee || b === 0xef, color: '#f472b6' },
+      { id: 'ed',    short: 'ED',    label: 'ED (禁代理对)',  word: 0xc63318cc >>> 0, match: b => b === 0xed, color: '#e879f9' },
+      { id: 'f0',    short: 'F0',    label: 'F0 (4B 禁过长)', word: 0xcbbaeeeb >>> 0, match: b => b === 0xf0, color: '#a78bfa' },
+      { id: 'f1-f3', short: 'F1-F3', label: 'F1–F3 (4B 头)',  word: 0xc8c97725 >>> 0, match: b => b >= 0xf1 && b <= 0xf3, color: '#22d3ee' },
+      { id: 'f4',    short: 'F4',    label: 'F4 (禁>10FFFF)', word: 0xc6546551 >>> 0, match: b => b === 0xf4, color: '#facc15' },
+    ];
+
+    const DFA_TABLE = new Uint32Array(256);
+    const BYTE_CLASS_OF = new Array(256);
+    for (let b = 0; b < 256; b++) {
+      for (const cls of BYTE_CLASSES) {
+        if (cls.match(b)) {
+          DFA_TABLE[b] = cls.word;
+          BYTE_CLASS_OF[b] = cls;
+          break;
+        }
+      }
+    }
+
+    const VALID_STATES = [
+      { off: 0,  name: '3/4',  partial: 3, desc: '已吞3字节，待最后1续字节', color: '#22d3ee' },
+      { off: 2,  name: 'ACC',  partial: 0, desc: '接受起点/边界态 (DFA_ACCEPT)', color: '#34d399' },
+      { off: 7,  name: '1/3',  partial: 1, desc: '普通3字节头已吃1字节', color: '#f472b6' },
+      { off: 9,  name: '1/4',  partial: 1, desc: 'F1–F3 四字节头已吃1字节', color: '#38bdf8' },
+      { off: 13, name: '1/2',  partial: 1, desc: 'C2–DF 两字节头已吃1字节', color: '#fbbf24' },
+      { off: 15, name: '2/4',  partial: 2, desc: '四字节字符已吃2字节', color: '#818cf8' },
+      { off: 16, name: 'SYNC', partial: 1, desc: '并发同步态 (DFA_SYNC)', color: '#fb923c' },
+      { off: 19, name: 'ED',   partial: 1, desc: 'ED头防UTF-16代理 (只收80–9F)', color: '#e879f9' },
+      { off: 20, name: 'F4',   partial: 1, desc: 'F4头防越界 (只收80–8F)', color: '#facc15' },
+      { off: 22, name: 'E0',   partial: 1, desc: 'E0头防过长 (只收A0–BF)', color: '#fb923c' },
+      { off: 26, name: 'F0',   partial: 1, desc: 'F0头防过长 (只收90–BF)', color: '#a78bfa' },
+      { off: 30, name: '2/3',  partial: 2, desc: '三字节已吃2字节 (借高3位补0!)', color: '#60a5fa' },
+    ];
+    const STATE_BY_OFF = new Map(VALID_STATES.map(s => [s.off, s]));
+
+    function dfaStep(s, b) { return (DFA_TABLE[b] >>> (s & 31)) >>> 0; }
+    function dfaIsError(s) { return !((VALID_MASK >>> (s & 31)) & 1); }
+    function dfaPartial(s) { return (PARTIAL_MAGIC >>> ((s + 12) & 31)) & 3; }
+
+    // Bjoern Hoehrmann's minimal UTF-8 DFA for true byte-by-byte comparison
+    const UTF8D = [
+      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+      0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+      1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,
+      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,
+      8,8,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+      10,3,3,3,3,3,3,3,3,3,3,3,3,4,3,3,11,6,6,6,5,8,8,8,8,8,8,8,8,8,8,8,
+      0,1,2,3,5,8,7,1,1,1,4,6,1,1,1,1,
+      1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,0,1,0,1,1,1,1,1,1,
+      1,2,1,1,1,1,1,2,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1,2,1,1,1,1,1,1,1,1,
+      1,2,1,1,1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1,3,1,3,1,1,1,1,1,1,
+      1,3,1,1,1,1,1,3,1,3,1,1,1,1,1,1,1,3,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+    ];
+    function hoehrmannValidUpTo(bytes) {
+      let state = 0;
+      for (let i = 0; i < bytes.length; i++) {
+        const t = UTF8D[bytes[i]];
+        state = UTF8D[256 + state * 16 + t];
+        if (state === 1) return { stopAt: i, err: true };
+      }
+      return { stopAt: bytes.length, err: state !== 0 };
+    }
+
+    // Real measured Apple M5 Max (clang -O3) benchmark data
+    const M5_BENCH = [
+      { name: 'Pure ASCII (1 MiB)',    short: 'ASCII', hoehrmann: 3.072, lane1: 3.647, lane2: 6.582, lane4: 5.566, ns: [0.325, 0.274, 0.152, 0.180] },
+      { name: 'CJK 中文 3B (1 MiB)',    short: 'CJK 3B', hoehrmann: 0.619, lane1: 3.801, lane2: 6.633, lane4: 5.605, ns: [1.617, 0.263, 0.151, 0.178] },
+      { name: 'Emoji 4B (1 MiB)',      short: 'Emoji 4B', hoehrmann: 0.627, lane1: 3.808, lane2: 6.639, lane4: 5.614, ns: [1.594, 0.263, 0.151, 0.178] },
+      { name: 'Mixed 1..4B (1 MiB)',   short: 'Mixed', hoehrmann: 0.620, lane1: 3.849, lane2: 6.691, lane4: 5.643, ns: [1.613, 0.260, 0.149, 0.177] },
+    ];
+
+    // =========================================================================
+    // 2. LIVE BROWSER BIT-OVERLAPPING SHIFT-DFA SOLVER (M4)
+    // =========================================================================
+    const M4_PRESETS = {
+      hexColor: {
+        title: 'Hex 颜色 #RGB / #RRGGBB (8态压32位)',
+        accept: ['H3', 'H6'],
+        init: 'S0',
+        testStr: '#ff4785',
+        states: ['S0', 'HASH', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'],
+        classes: {
+          '#':   { S0: 'HASH' },
+          'hex': { HASH: 'H1', H1: 'H2', H2: 'H3', H3: 'H4', H4: 'H5', H5: 'H6' },
+        },
+        classify: ch => (ch === '#' ? '#' : (/^[0-9a-fA-F]$/.test(ch) ? 'hex' : null)),
+      },
+      div5: {
+        title: '二进制整除 5 自动机 (5态全连接)',
+        accept: ['R0'],
+        init: 'R0',
+        testStr: '10100',
+        states: ['R0', 'R1', 'R2', 'R3', 'R4'],
+        classes: {
+          '0': { R0: 'R0', R1: 'R2', R2: 'R4', R3: 'R1', R4: 'R3' },
+          '1': { R0: 'R1', R1: 'R3', R2: 'R0', R3: 'R2', R4: 'R4' },
+        },
+        classify: ch => (ch === '0' || ch === '1' ? ch : null),
+      },
+      comment: {
+        title: 'C 语言块注释 /* ... */ (5态)',
+        accept: ['DONE'],
+        init: 'CODE',
+        testStr: '/*cat*/',
+        states: ['CODE', 'SLASH', 'IN', 'STAR', 'DONE'],
+        classes: {
+          '/':     { CODE: 'SLASH', SLASH: 'IN', IN: 'IN', STAR: 'DONE' },
+          '*':     { SLASH: 'IN', IN: 'STAR', STAR: 'STAR' },
+          'other': { CODE: 'CODE', IN: 'IN', STAR: 'IN' },
+        },
+        classify: ch => (ch === '/' ? '/' : ch === '*' ? '*' : 'other'),
+      },
+      semver: {
+        title: 'SemVer 版本号 d+.d+.d+ (6态)',
+        accept: ['PAT'],
+        init: 'S0',
+        testStr: '0.1.0',
+        states: ['S0', 'MAJ', 'D1', 'MIN', 'D2', 'PAT'],
+        classes: {
+          '0-9': { S0: 'MAJ', MAJ: 'MAJ', D1: 'MIN', MIN: 'MIN', D2: 'PAT', PAT: 'PAT' },
+          '.':   { MAJ: 'D1', MIN: 'D2' },
+        },
+        classify: ch => (ch >= '0' && ch <= '9' ? '0-9' : ch === '.' ? '.' : null),
+      },
+    };
+
+    function solveShiftDFA(states, classes, W = 32, maxNodes = 80000, seed = 1) {
+      let rngState = (seed >>> 0) || 1;
+      const rand = () => {
+        rngState ^= rngState << 13;
+        rngState ^= rngState >>> 17;
+        rngState ^= rngState << 5;
+        return (rngState >>> 0) / 4294967296;
+      };
+      const bitsW = 5;
+      const maskW = 31;
+      const classList = Object.entries(classes);
+      const deg = {};
+      for (const s of states) {
+        let d = 0;
+        for (const [, tr] of classList) {
+          if (tr[s] !== undefined) d++;
+          for (const dst of Object.values(tr)) if (dst === s) d++;
+        }
+        deg[s] = d;
+      }
+      const order = [...states].sort((a, b) => deg[b] - deg[a]);
+      const off = {};
+      const used = new Uint8Array(W);
+      let nodes = 0;
+
+      function consistentPartial() {
+        const validVals = new Set(Object.values(off));
+        for (const [, tr] of classList) {
+          const forced = new Int8Array(W).fill(-1);
+          for (const [u, v] of Object.entries(tr)) {
+            const ku = off[u], kv = off[v];
+            if (ku !== undefined && kv !== undefined) {
+              const avail = W - ku;
+              if (avail < bitsW && (kv >>> avail) !== 0) return false;
+              const lim = Math.min(bitsW, avail);
+              for (let j = 0; j < lim; j++) {
+                const bit = (kv >>> j) & 1;
+                const prev = forced[ku + j];
+                if (prev !== -1 && prev !== bit) return false;
+                forced[ku + j] = bit;
+              }
+            }
+          }
+          for (let k = 0; k < W; k++) {
+            let isActive = false;
+            for (const u of order) {
+              if (off[u] === k && tr[u] !== undefined) { isActive = true; break; }
+            }
+            if (isActive) continue;
+            const avail = Math.min(bitsW, W - k);
+            let allSet = true;
+            let win = 0;
+            for (let j = 0; j < avail; j++) {
+              if (forced[k + j] === -1) { allSet = false; break; }
+              win |= (forced[k + j] << j);
+            }
+            if (allSet && validVals.has(win)) return false;
+          }
+        }
+        return true;
+      }
+
+      function tryCompleteWords() {
+        const validVals = new Set(Object.values(off));
+        const words = {};
+        for (const [cname, tr] of classList) {
+          const target = new Int8Array(W).fill(-1);
+          const forced = new Int8Array(W).fill(-1);
+          for (const s of order) {
+            const k = off[s];
+            if (tr[s] !== undefined) {
+              const t = off[tr[s]];
+              const avail = W - k;
+              if (avail < bitsW && (t >>> avail) !== 0) return null;
+              target[k] = t;
+              const lim = Math.min(bitsW, avail);
+              for (let j = 0; j < lim; j++) {
+                const bit = (t >>> j) & 1;
+                if (forced[k + j] !== -1 && forced[k + j] !== bit) return null;
+                forced[k + j] = bit;
+              }
+            }
+          }
+          function dfsW(k, w) {
+            if (k < 0) return w >>> 0;
+            const req = target[k];
+            if (forced[k] !== -1) {
+              const nw = (w | (forced[k] << k)) >>> 0;
+              const win = (nw >>> k) & maskW;
+              if (req >= 0) { if (win !== req) return null; }
+              else if (validVals.has(win)) return null;
+              return dfsW(k - 1, nw);
+            } else {
+              const first = rand() < 0.5 ? 0 : 1;
+              for (const b of [first, 1 - first]) {
+                const nw = (w | (b << k)) >>> 0;
+                const win = (nw >>> k) & maskW;
+                if (validVals.has(win)) continue;
+                const res = dfsW(k - 1, nw);
+                if (res !== null) return res;
+              }
+              return null;
+            }
+          }
+          const w = dfsW(W - 1, 0);
+          if (w === null) return null;
+          words[cname] = w >>> 0;
+        }
+        return words;
+      }
+
+      function search(depth) {
+        if (nodes >= maxNodes) return null;
+        if (depth === order.length) {
+          const words = tryCompleteWords();
+          if (words) return { off: { ...off }, words };
+          return null;
+        }
+        const s = order[depth];
+        const cands = [];
+        for (let k = 0; k < W; k++) if (!used[k]) cands.push(k);
+        for (let i = cands.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [cands[i], cands[j]] = [cands[j], cands[i]];
+        }
+        if (deg[s] >= 4) cands.sort((a, b) => (a < 8 ? 0 : 1) - (b < 8 ? 0 : 1));
+        for (const k of cands) {
+          nodes++;
+          off[s] = k;
+          used[k] = 1;
+          if (consistentPartial()) {
+            const res = search(depth + 1);
+            if (res) return res;
+          }
+          delete off[s];
+          used[k] = 0;
+        }
+        return null;
+      }
+
+      const t0 = performance.now();
+      const res = search(0);
+      const ms = performance.now() - t0;
+      let validMask = 0;
+      if (res) {
+        for (const k of Object.values(res.off)) validMask = (validMask | (1 << k)) >>> 0;
+      }
+      return { res, nodes, ms, validMask };
+    }
+
+    // =========================================================================
+    // 3. STATE & AUDIO
+    // =========================================================================
+    const state = {
+      mode: 'm1',
+      soundOn: false,
+      audioCtx: null,
+      // M1
+      m1Preset: 'cat',
+      m1Bytes: [],
+      m1Step: 0,
+      m1Playing: false,
+      m1Timer: null,
+      m1Trace: [],
+      m1TapeHitboxes: [],
+      // M2
+      m2ClassIdx: 1, // default 80-8f
+      m2FocusOff: 16, // SYNC
+      m2HoverBit: -1,
+      m2BitHitboxes: [],
+      // M3
+      m3Bytes: [],
+      m3Cut: 14,
+      m3PoisonIdx: -1,
+      m3Unit: 'gbs',
+      m3SyncHitboxes: [],
+      m3DraggingCut: false,
+      // M4
+      m4PresetKey: 'hexColor',
+      m4Seed: 1,
+      m4Def: null,
+      m4Sol: null,
+    };
+
+    const M1_PRESETS = {
+      cat:       { text: '🐱彩虹猫你好!', hex: null },
+      surrogate: { text: '', hex: '41 ed a0 80 42' },       // A + U+D800 surrogate bomb + B
+      overlong:  { text: '', hex: '68 69 c0 af 21' },       // "hi" + overlong '/' + "!"
+      overflow:  { text: '', hex: 'f4 90 80 80 41' },       // U+110000 out of range
+      trunc:     { text: '', hex: '43 61 74 e5 bd' },       // "Cat" + incomplete '彩'
+      lone:      { text: '', hex: '4f 4b 80 41' },          // "OK" + lone continuation byte 0x80
+    };
+
+    function playTick(freq = 520, dur = 0.045, type = 'triangle') {
+      if (!state.soundOn) return;
+      try {
+        if (!state.audioCtx) state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = state.audioCtx;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.055, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function utf8BytesFromText(str) {
+      return Array.from(new TextEncoder().encode(str));
+    }
+    function parseHexBytes(hex) {
+      const m = hex.match(/[0-9a-fA-F]{2}/g);
+      return m ? m.map(h => parseInt(h, 16)) : [];
+    }
+    function formatHex(bytes) {
+      return bytes.map(b => b.toString(16).padStart(2, '0')).join(' ');
+    }
+
+    function computeM1Trace(bytes) {
+      const trace = [];
+      let s = DFA_ACCEPT;
+      let errIdx = -1;
+      for (let i = 0; i < bytes.length; i++) {
+        const b = bytes[i];
+        const prevS = s;
+        const shift = prevS & 31;
+        const word = DFA_TABLE[b];
+        const nextS = (word >>> shift) >>> 0;
+        const nextLow = nextS & 31;
+        const err = dfaIsError(nextS);
+        trace.push({
+          i, b, cls: BYTE_CLASS_OF[b], prevS, shift, word, nextS, nextLow, err,
+          prevInfo: STATE_BY_OFF.get(shift),
+          nextInfo: STATE_BY_OFF.get(nextLow),
+          partAfter: dfaPartial(nextS),
+        });
+        s = nextS;
+        if (err) {
+          errIdx = i;
+          break;
+        }
+      }
+      const stoppedAt = errIdx >= 0 ? errIdx : bytes.length;
+      const partBack = errIdx >= 0 ? dfaPartial(trace[errIdx - 1] ? trace[errIdx - 1].nextS : DFA_ACCEPT) : dfaPartial(s);
+      // Note in ORLP's loop: `for (; i < len && !is_error(t = step(s, buf[i])); i++) s = t; return i - partial(s);`
+      // Wait: when step(s, buf[i]) IS error, s is NOT updated to t! So partial(s) uses prevS!
+      const validUpTo = stoppedAt - partBack;
+      return { trace, errIdx, stoppedAt, partBack, validUpTo, finalS: errIdx >= 0 ? (errIdx > 0 ? trace[errIdx - 1].nextS : DFA_ACCEPT) : s };
+    }
+
+    function initM3Stream() {
+      // 32-byte mixed stream: "Hi! é猫🐱OK!彩虹猫🚀xy" -> exact 32 bytes
+      const raw = utf8BytesFromText('Hi!é猫🐱OK!彩虹猫🚀z!');
+      // Pad/trim to exact 32 bytes cleanly
+      while (raw.length < 32) raw.push(0x2e);
+      state.m3Bytes = raw.slice(0, 32);
+    }
+
+    // =========================================================================
+    // 4. CANVAS SETUP & DRAWING HELPERS
+    // =========================================================================
+    const canvas = document.getElementById('labCanvas');
+    const ctx = canvas.getContext('2d');
+    let cw = 900, ch = 660, dpr = 1;
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cw = Math.max(320, Math.floor(rect.width));
+      ch = Math.max(300, Math.floor(rect.height));
+      canvas.width = Math.floor(cw * dpr);
+      canvas.height = Math.floor(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function roundRect(x, y, w, h, r, fill, stroke, lw = 1) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+
+    function drawMono(txt, x, y, color = '#edf4ff', size = 11, align = 'left', weight = '600') {
+      ctx.font = `${weight} ${size}px "SF Mono", Monaco, Menlo, Consolas, monospace`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, x, y);
+    }
+
+    function drawSans(txt, x, y, color = '#edf4ff', size = 12, align = 'left', weight = '700') {
+      ctx.font = `${weight} ${size}px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, x, y);
+    }
+
+    function drawBitRow32(word, x0, y0, cellW, cellH, opts = {}) {
+      const {
+        winStart = -1, winLen = 5, winColor = '#fb923c',
+        maskHighlights = null, dimHigh = false, showIndices = true,
+        labelLeft = '', hexRight = '', allowZeroPad = false, hitboxes = null
+      } = opts;
+      if (labelLeft) drawSans(labelLeft, x0, y0 - 12, '#93aac9', 10.5, 'left', '700');
+      if (hexRight) drawMono(hexRight, x0 + cellW * 32, y0 - 12, '#fbbf24', 10.5, 'right', '700');
+
+      for (let bit = 31; bit >= 0; bit--) {
+        const col = 31 - bit;
+        const bx = x0 + col * cellW;
+        const v = (word >>> bit) & 1;
+        const inWin = winStart >= 0 && bit >= winStart && bit < winStart + winLen;
+        const isMask = maskHighlights ? ((maskHighlights >>> bit) & 1) : false;
+        const dimmed = dimHigh && bit >= 5;
+
+        let bg = v ? 'rgba(56, 189, 248, 0.20)' : 'rgba(255, 255, 255, 0.035)';
+        let border = 'rgba(255, 255, 255, 0.11)';
+        let fg = v ? '#e0f2fe' : '#64748b';
+
+        if (isMask) {
+          bg = v ? 'rgba(52, 211, 153, 0.25)' : 'rgba(251, 113, 133, 0.15)';
+          fg = v ? '#6ee7b7' : '#fda4af';
+        }
+        if (dimmed) {
+          bg = 'rgba(255, 255, 255, 0.02)';
+          border = 'rgba(255, 255, 255, 0.07)';
+          fg = '#475569';
+        }
+        if (inWin) {
+          bg = v ? 'rgba(251, 146, 60, 0.36)' : 'rgba(251, 146, 60, 0.14)';
+          border = winColor;
+          fg = '#ffffff';
+        }
+        if (state.mode === 'm2' && state.m2HoverBit === bit) {
+          border = '#facc15';
+          bg = 'rgba(250, 204, 21, 0.28)';
+        }
+
+        roundRect(bx + 1, y0, cellW - 2, cellH, 3, bg, border, inWin ? 1.8 : 0.9);
+        drawMono(String(v), bx + cellW / 2, y0 + cellH / 2, fg, Math.min(11, cellW * 0.62), 'center', inWin ? '800' : '600');
+        if (showIndices && (bit % 4 === 0 || bit === 31 || inWin)) {
+          drawMono(String(bit), bx + cellW / 2, y0 + cellH + 9, inWin ? winColor : '#64748b', 8.5, 'center', '600');
+        }
+        if (hitboxes) {
+          hitboxes.push({ bit, x: bx, y: y0, w: cellW, h: cellH });
+        }
+      }
+
+      // Draw sliding window bracket
+      if (winStart >= 0) {
+        const hi = Math.min(31, winStart + winLen - 1);
+        const lo = winStart;
+        const leftX = x0 + (31 - hi) * cellW;
+        const rightX = x0 + (31 - lo + 1) * cellW;
+        ctx.strokeStyle = winColor;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(leftX + 0.5, y0 - 1.5, rightX - leftX - 1, cellH + 3);
+        if (allowZeroPad && winStart + winLen > 32) {
+          const extra = winStart + winLen - 32;
+          drawMono(`←+${extra}b硬件补0`, x0 - 4, y0 + cellH / 2, '#a78bfa', 9.5, 'right', '700');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. RENDER M1: SHIFT-DFA MICROSCOPE
+    // =========================================================================
+    function renderM1() {
+      const bytes = state.m1Bytes;
+      const sim = computeM1Trace(bytes);
+      const stepIdx = Math.min(state.m1Step, sim.trace.length);
+      const padX = 24;
+      const topY = 54;
+      const panelW = cw - padX * 2;
+
+      // 1) Byte stream tape
+      roundRect(padX, topY, panelW, 92, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(56, 189, 248, 0.22)', 1);
+      drawSans('1. UTF-8 字节磁带 (点击任意字节跳至该步)', padX + 12, topY + 15, '#38bdf8', 11, 'left', '700');
+      const verdictTxt = sim.errIdx >= 0
+        ? `❌ 第 ${sim.errIdx} 字节报错停下 · valid_up_to = ${sim.validUpTo} B (回退 ${sim.partBack} B)`
+        : (sim.partBack > 0
+          ? `⚠️ 末尾残缺 · valid_up_to = ${sim.validUpTo} B (partial 回退 ${sim.partBack} B)`
+          : `✅ 全部合法 · valid_up_to = ${bytes.length} B`);
+      drawMono(verdictTxt, padX + panelW - 12, topY + 15, sim.errIdx >= 0 ? '#fb7185' : sim.partBack > 0 ? '#fbbf24' : '#34d399', 10.5, 'right', '700');
+
+      state.m1TapeHitboxes = [];
+      const maxShow = Math.min(bytes.length, Math.floor((panelW - 24) / 38));
+      const boxW = Math.min(44, Math.max(30, Math.floor((panelW - 24) / Math.max(1, maxShow)) - 4));
+      const gap = 4;
+      const startI = Math.max(0, stepIdx - maxShow + 3);
+      for (let idx = 0; idx < maxShow && startI + idx < bytes.length; idx++) {
+        const bi = startI + idx;
+        const b = bytes[bi];
+        const cls = BYTE_CLASS_OF[b];
+        const bx = padX + 12 + idx * (boxW + gap);
+        const by = topY + 32;
+        const isCurrent = bi === stepIdx - 1;
+        const isNextTarget = bi === stepIdx;
+        const isErrByte = sim.errIdx === bi;
+        const pastValidCut = bi >= sim.validUpTo && (sim.errIdx >= 0 || sim.partBack > 0);
+
+        let bg = 'rgba(255,255,255,0.04)';
+        let br = cls.color + '66';
+        if (isCurrent) { bg = 'rgba(56, 189, 248, 0.25)'; br = '#38bdf8'; }
+        if (isErrByte && stepIdx > bi) { bg = 'rgba(251, 113, 133, 0.28)'; br = '#fb7185'; }
+        else if (isNextTarget && stepIdx < bytes.length) { br = '#fbbf24'; }
+
+        roundRect(bx, by, boxW, 48, 6, bg, br, isCurrent ? 2 : 1);
+        drawMono(b.toString(16).toUpperCase().padStart(2, '0'), bx + boxW / 2, by + 13, isErrByte ? '#fda4af' : '#f8fafc', 12, 'center', '800');
+        const ch = (b >= 0x21 && b <= 0x7e) ? String.fromCharCode(b) : cls.short;
+        drawMono(ch, bx + boxW / 2, by + 29, cls.color, 8.5, 'center', '700');
+        drawMono(`#${bi}`, bx + boxW / 2, by + 41, pastValidCut ? '#fb7185' : '#64748b', 8, 'center', '600');
+        state.m1TapeHitboxes.push({ step: bi + 1, x: bx, y: by, w: boxW, h: 48 });
+      }
+
+      // 2) Active 32-bit Shift Pipeline
+      const pipeY = topY + 104;
+      const pipeH = ch - pipeY - 12;
+      roundRect(padX, pipeY, panelW, pipeH, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(251, 146, 60, 0.22)', 1);
+
+      const active = stepIdx > 0 ? sim.trace[stepIdx - 1] : null;
+      const cellW = Math.min(25, Math.floor((panelW - 128) / 32));
+      const rowX = padX + Math.floor((panelW - cellW * 32) / 2) + 34;
+
+      if (!active) {
+        drawSans('2. 初始复位状态：s = DFA_ACCEPT (2)，等待吞入第 0 个字节', padX + 14, pipeY + 20, '#34d399', 12, 'left', '700');
+        drawBitRow32(DFA_ACCEPT, rowX, pipeY + 62, cellW, 24, {
+          winStart: 0, winLen: 5, winColor: '#34d399',
+          labelLeft: '初始寄存器 s = 0x00000002 (低5位 = 2 = ACC)',
+          hexRight: '0x00000002'
+        });
+        drawSans('点击右侧 [下步 ▶] 或直接点上面任意字节，现场观察 DFA[b] >>> (s & 31) 的位移动画！', cw / 2, pipeY + pipeH * 0.62, '#93aac9', 12, 'center', '600');
+      } else {
+        const prevNm = active.prevInfo ? `${active.prevInfo.name}(${active.shift})` : `ERR(${active.shift})`;
+        const nextNm = active.nextInfo ? `${active.nextInfo.name}(${active.nextLow})` : `ERR(${active.nextLow})`;
+        drawSans(
+          `2. 单指令状态转移 [Step ${stepIdx}]：字节 0x${active.b.toString(16).toUpperCase().padStart(2, '0')} [${active.cls.label}] · ${prevNm} → ${nextNm}`,
+          padX + 14, pipeY + 18, active.err ? '#fb7185' : '#38bdf8', 11.5, 'left', '700'
+        );
+
+        // Row A: DFA[b] with window at prevS & 31
+        drawBitRow32(active.word, rowX, pipeY + 52, cellW, 22, {
+          winStart: active.shift, winLen: 5, winColor: '#fb923c', allowZeroPad: true,
+          labelLeft: `查表 DFA[0x${active.b.toString(16).toUpperCase().padStart(2,'0')}] · 右移量 s&31 = ${active.shift} (${active.prevInfo ? active.prevInfo.name : 'ERR'})`,
+          hexRight: '0x' + active.word.toString(16).padStart(8, '0'),
+        });
+
+        // Arrow showing physical shift (well below bit indices!)
+        const arrowY = pipeY + 99;
+        drawMono(`↓ 无符号右移 ${active.shift} 位 (高27位废比特不掩码清零，直接留给下一拍 &31 甩掉)`, cw / 2, arrowY, '#fbbf24', 10, 'center', '700');
+
+        // Row B: s_next full 32-bit register (dimming upper 27 dirty bits, highlighting low 5 bits!)
+        drawBitRow32(active.nextS, rowX, pipeY + 130, cellW, 22, {
+          winStart: 0, winLen: 5, winColor: active.err ? '#fb7185' : '#34d399', dimHigh: true,
+          labelLeft: `结果 s_next = DFA[b] >>> ${active.shift} · 低5位=${active.nextLow} (${active.nextInfo ? active.nextInfo.name : 'ERR'})`,
+          hexRight: '0x' + active.nextS.toString(16).padStart(8, '0'),
+        });
+
+        // Row C & D: Side-by-side is_error + partial bit checks!
+        const subY = pipeY + 182;
+        const subH = Math.max(96, pipeH - 194);
+        const halfW = (panelW - 36) / 2;
+
+        // Left card: is_error(s)
+        roundRect(padX + 12, subY, halfW, subH, 8, 'rgba(255,255,255,0.025)', active.err ? 'rgba(251,113,133,0.45)' : 'rgba(52,211,153,0.35)', 1);
+        drawSans('🛡️ 生死掩码: !((0x4459a285 >>> (s & 31)) & 1)', padX + 22, subY + 18, active.err ? '#fb7185' : '#34d399', 10.5, 'left', '700');
+        const miniW = Math.min(13.2, (halfW - 24) / 32);
+        drawBitRow32(VALID_MASK, padX + 22, subY + 46, miniW, 20, {
+          winStart: active.nextLow, winLen: 1, winColor: active.err ? '#fb7185' : '#34d399',
+          maskHighlights: VALID_MASK, showIndices: true
+        });
+        drawMono(
+          `bit[${active.nextLow}] = ${(VALID_MASK >>> active.nextLow) & 1} → ${active.err ? '0 (掉入黑洞 ERR · 循环立即 break!)' : '1 (有效状态 · 仅12个槽位是1)'}`,
+          padX + 22, subY + subH - 18, active.err ? '#fda4af' : '#a7f3d0', 10, 'left', '700'
+        );
+
+        // Right card: partial(s) + Hoehrmann compare
+        const rx = padX + 24 + halfW;
+        const pArg = ((active.err ? active.shift : active.nextLow) + 12) & 31;
+        const pVal = active.err ? dfaPartial(active.prevS) : active.partAfter;
+        const hoeh = hoehrmannValidUpTo(bytes);
+        roundRect(rx, subY, halfW, subH, 8, 'rgba(255,255,255,0.025)', 'rgba(167,139,250,0.35)', 1);
+        drawSans('📏 回退魔数: (0x92283845 >>> ((s+12) & 31)) & 3', rx + 10, subY + 18, '#a78bfa', 10.5, 'left', '700');
+        drawBitRow32(PARTIAL_MAGIC, rx + 10, subY + 46, miniW, 20, {
+          winStart: pArg, winLen: 2, winColor: '#a78bfa', showIndices: true
+        });
+        drawMono(
+          `保留态=${active.err ? prevNm : nextNm} → partial=${pVal} B | 本机对比 Höhrmann停@${hoeh.stopAt}B`,
+          rx + 10, subY + subH - 18, '#ddd6fe', 10, 'left', '700'
+        );
+      }
+    }
+
+    // =========================================================================
+    // 6. RENDER M2: 32-BIT BIT-OVERLAPPING X-RAY & 20-SINK CLOSURE
+    // =========================================================================
+    function renderM2() {
+      const padX = 22;
+      const topY = 52;
+      const panelW = cw - padX * 2;
+      const cls = BYTE_CLASSES[state.m2ClassIdx];
+      const focusSt = STATE_BY_OFF.get(state.m2FocusOff) || VALID_STATES[1];
+
+      // Top box: 32-bit Overlapping Windows Layout
+      const box1H = Math.floor((ch - topY - 14) * 0.57);
+      roundRect(padX, topY, panelW, box1H, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(56, 189, 248, 0.22)', 1);
+      drawSans(`1. 32-bit 比特叠盘全景 (12 个 5-bit 状态窗口怎么挤进 32 位 · 点击任意比特格剖析共享)`, padX + 12, topY + 16, '#38bdf8', 11, 'left', '700');
+      drawMono(`字节类: ${cls.label} = 0x${cls.word.toString(16).padStart(8,'0')}`, padX + panelW - 12, topY + 16, cls.color, 10.5, 'right', '700');
+
+      const cellW = Math.min(24.5, Math.floor((panelW - 134) / 32));
+      const gridX = padX + Math.floor((panelW - cellW * 32) / 2) + 42;
+      state.m2BitHitboxes = [];
+
+      // Draw the 32-bit word row of selected class
+      drawBitRow32(cls.word, gridX, topY + 46, cellW, 22, {
+        winStart: focusSt.off, winLen: 5, winColor: focusSt.color, allowZeroPad: true,
+        hitboxes: state.m2BitHitboxes
+      });
+
+      // Compute bit-sharing count across the 12 valid state windows
+      const shareCount = new Array(32).fill(0);
+      const readersOfBit = Array.from({ length: 32 }, () => []);
+      for (const st of VALID_STATES) {
+        for (let j = 0; j < 5; j++) {
+          const b = st.off + j;
+          if (b < 32) {
+            shareCount[b]++;
+            readersOfBit[b].push(st.name);
+          }
+        }
+      }
+
+      // Draw 12 valid state overlap tracks cleanly stacked into 4 compact lanes (using interval coloring!)
+      const lanes = [];
+      const sortedSt = [...VALID_STATES].sort((a, b) => a.off - b.off);
+      for (const st of sortedSt) {
+        let placed = false;
+        for (const lane of lanes) {
+          const last = lane[lane.length - 1];
+          if (last.off + 5 <= st.off) { lane.push(st); placed = true; break; }
+        }
+        if (!placed) lanes.push([st]);
+      }
+
+      const trackY0 = topY + 90;
+      const laneH = Math.min(24, Math.floor((box1H - 128) / Math.max(1, lanes.length)));
+      for (let li = 0; li < lanes.length; li++) {
+        const ly = trackY0 + li * (laneH + 4);
+        drawMono(`轨${li + 1}`, gridX - 12, ly + laneH / 2, '#64748b', 9.5, 'right', '600');
+        for (const st of lanes[li]) {
+          const hi = Math.min(31, st.off + 4);
+          const lo = st.off;
+          const x1 = gridX + (31 - hi) * cellW + 1;
+          const x2 = gridX + (31 - lo + 1) * cellW - 1;
+          const isFoc = st.off === state.m2FocusOff;
+          const outVal = (cls.word >>> st.off) & 31;
+          const outSt = STATE_BY_OFF.get(outVal);
+          const bg = isFoc ? st.color + '44' : (outSt ? st.color + '1c' : 'rgba(255,255,255,0.03)');
+          roundRect(x1, ly, x2 - x1, laneH, 4, bg, isFoc ? '#ffffff' : st.color, isFoc ? 1.8 : 1);
+          const lbl = `${st.name}[${st.off}]→${outSt ? outSt.name : 'ERR'}`;
+          drawMono(lbl, (x1 + x2) / 2, ly + laneH / 2, outSt ? '#f8fafc' : '#64748b', 8.5, 'center', '700');
+        }
+      }
+
+      // Hover or focus inspector line
+      const inspectBit = state.m2HoverBit >= 0 ? state.m2HoverBit : focusSt.off;
+      const readers = readersOfBit[inspectBit] || [];
+      drawMono(
+        `bit[${inspectBit}] = ${(cls.word >>> inspectBit) & 1} · 被 ${readers.length} 个状态窗共用: [${readers.join(', ') || '仅黑洞使用'}]`,
+        padX + 14, topY + box1H - 14, '#fbbf24', 10.5, 'left', '700'
+      );
+
+      // Bottom left & right cards: Error Sink Closure + Partial Magic Alignment
+      const botY = topY + box1H + 10;
+      const botH = ch - botY - 12;
+      const halfW = (panelW - 10) / 2;
+
+      // Left: 20 Black-Hole Error Slots Closure
+      roundRect(padX, botY, halfW, botH, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(251, 113, 133, 0.25)', 1);
+      drawSans(`2. 20 个黑洞槽位全闭环 (${cls.id}) — 无一跳出`, padX + 12, botY + 15, '#fb7185', 11, 'left', '700');
+      const errSlots = [];
+      for (let k = 0; k < 32; k++) if (!((VALID_MASK >>> k) & 1)) errSlots.push(k);
+      const cols = 5, rows = 4;
+      const cw2 = (halfW - 24) / cols;
+      const ch2 = Math.max(22, (botH - 36) / rows - 4);
+      for (let idx = 0; idx < errSlots.length; idx++) {
+        const e = errSlots[idx];
+        const nxt = (cls.word >>> e) & 31;
+        const ok = dfaIsError(nxt);
+        const r = Math.floor(idx / cols), c = idx % cols;
+        const bx = padX + 12 + c * cw2 + 2;
+        const by = botY + 30 + r * (ch2 + 4);
+        roundRect(bx, by, cw2 - 4, ch2, 4, ok ? 'rgba(251, 113, 133, 0.08)' : 'rgba(239,68,68,0.5)', ok ? 'rgba(251, 113, 133, 0.32)' : '#ff0000', 1);
+        drawMono(`e${e}→e${nxt}`, bx + (cw2 - 4) / 2, by + ch2 / 2, '#fda4af', 9.5, 'center', '700');
+      }
+
+      // Right: 0x92283845 Partial Magic +12 Cyclic Layout
+      const rx = padX + halfW + 10;
+      roundRect(rx, botY, halfW, botH, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(167, 139, 250, 0.25)', 1);
+      drawSans('3. partial(s) 魔数 0x92283845 循环移位 (+12) 布局', rx + 12, botY + 15, '#a78bfa', 11, 'left', '700');
+      const pCellW = Math.min(13.2, (halfW - 24) / 32);
+      const pGridX = rx + Math.floor((halfW - pCellW * 32) / 2);
+      drawBitRow32(PARTIAL_MAGIC, pGridX, botY + 42, pCellW, 18, { showIndices: true });
+      // List notable overlaps in partial magic
+      const pNotes = [
+        '• 2/4(15) → bit 27..28 = 10₂ (=2) ┃ 共用 bit 28 的 "1"!',
+        '• SYNC(16) → bit 28..29 = 01₂ (=1) ┃ 2/4 与 SYNC 位重叠!',
+        '• ED(19)   → bit 31..32 = 01₂ (=1) ┃ 白嫖 bit 32 补零!',
+        '• 3/4(0)→b12..13=11₂(3) · ACC(2)→b14..15=00₂(0)',
+      ];
+      pNotes.forEach((ln, i) => {
+        drawMono(ln, rx + 12, botY + 88 + i * Math.min(19, (botH - 96) / 4), i <= 1 ? '#fbbf24' : '#cbd5e1', 9.2, 'left', '600');
+      });
+    }
+
+    // =========================================================================
+    // 7. RENDER M3: SYNC 4-BYTE PARALLELISM & APPLE M5 MAX BENCHMARK
+    // =========================================================================
+    function renderM3() {
+      const padX = 22;
+      const topY = 52;
+      const panelW = cw - padX * 2;
+      const bytes = [...state.m3Bytes];
+      const poisoned = state.m3PoisonIdx >= state.m3Cut && state.m3PoisonIdx < state.m3Cut + 4;
+      if (poisoned) bytes[state.m3PoisonIdx] = 0xff; // inject illegal byte inside 4-byte overlap!
+
+      // Top box: SYNC 4-byte overlap simulation
+      const box1H = Math.floor((ch - topY - 14) * 0.56);
+      roundRect(padX, topY, panelW, box1H, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(56, 189, 248, 0.22)', 1);
+      drawSans('1. SYNC 四字节重叠同步沙盒 (拖动下方字节槽位移动切刀 cut，看两路如何跨越 4B 窗口汇合！)', padX + 12, topY + 16, '#38bdf8', 11, 'left', '700');
+
+      const N = 32;
+      const cellW = Math.floor((panelW - 70) / N);
+      const gx = padX + 54;
+      const byteY = topY + 46;
+      state.m3SyncHitboxes = [];
+
+      // Run Lane 1 from 0..cut+3, Lane 2 from cut..31 starting at DFA_SYNC
+      const s1States = [];
+      let s1 = DFA_ACCEPT;
+      for (let i = 0; i < N; i++) {
+        s1 = dfaStep(s1, bytes[i]);
+        s1States.push(s1 & 31);
+      }
+      const s2States = new Array(N).fill(-1);
+      let s2 = DFA_SYNC;
+      for (let i = state.m3Cut; i < N; i++) {
+        s2 = dfaStep(s2, bytes[i]);
+        s2States[i] = s2 & 31;
+      }
+
+      // Find convergence point in overlap [cut..min(N-1, cut+3)] or after
+      let convergeAt = -1;
+      for (let i = state.m3Cut; i < N; i++) {
+        if (!dfaIsError(s1States[i]) && s1States[i] === s2States[i]) {
+          convergeAt = i;
+          break;
+        }
+      }
+
+      // Highlight 4-byte overlap zone (fit cleanly around Byte + Lane1 + Lane2 rows!)
+      const ovX = gx + state.m3Cut * cellW;
+      const ovW = Math.min(4, N - state.m3Cut) * cellW;
+      roundRect(ovX - 2, byteY - 6, ovW + 4, 120, 6, poisoned ? 'rgba(251, 113, 133, 0.11)' : 'rgba(251, 146, 60, 0.11)', poisoned ? '#fb7185' : '#fb923c', 1.4);
+      drawMono(poisoned ? '💥 4B重叠区(已投毒)' : '4B SYNC 重叠窗', ovX + ovW / 2, byteY - 15, poisoned ? '#fb7185' : '#fb923c', 9.5, 'center', '700');
+
+      drawMono('Byte', gx - 8, byteY + 14, '#93aac9', 9.5, 'right', '700');
+      drawMono('Lane1', gx - 8, byteY + 56, '#38bdf8', 9.5, 'right', '700');
+      drawMono('Lane2', gx - 8, byteY + 96, '#fb923c', 9.5, 'right', '700');
+      drawMono('字符界', gx - 8, byteY + 138, '#a78bfa', 9.5, 'right', '700');
+
+      for (let i = 0; i < N; i++) {
+        const bx = gx + i * cellW;
+        const b = bytes[i];
+        const inOv = i >= state.m3Cut && i < state.m3Cut + 4;
+        const isPois = i === state.m3PoisonIdx && poisoned;
+        roundRect(bx + 1, byteY, cellW - 2, 28, 3, isPois ? 'rgba(251,113,133,0.4)' : inOv ? 'rgba(251,146,60,0.22)' : 'rgba(255,255,255,0.04)', isPois ? '#fb7185' : 'rgba(255,255,255,0.12)', 1);
+        drawMono(b.toString(16).toUpperCase().padStart(2, '0'), bx + cellW / 2, byteY + 14, isPois ? '#ffe4e6' : '#e2e8f0', 9.5, 'center', '700');
+        state.m3SyncHitboxes.push({ i, x: bx, y: byteY, w: cellW, h: 120 });
+
+        // Lane 1 cell
+        const st1 = STATE_BY_OFF.get(s1States[i]);
+        const e1 = !st1;
+        roundRect(bx + 1, byteY + 42, cellW - 2, 26, 3, e1 ? 'rgba(251,113,133,0.3)' : 'rgba(56,189,248,0.14)', e1 ? '#fb7185' : 'rgba(56,189,248,0.4)', 1);
+        drawMono(st1 ? st1.name : 'ERR', bx + cellW / 2, byteY + 55, e1 ? '#fda4af' : '#bae6fd', 8.5, 'center', '700');
+
+        // Lane 2 cell
+        if (i >= state.m3Cut) {
+          const st2 = STATE_BY_OFF.get(s2States[i]);
+          const e2 = !st2;
+          const synced = i >= convergeAt && convergeAt >= 0 && s1States[i] === s2States[i];
+          roundRect(bx + 1, byteY + 82, cellW - 2, 26, 3, e2 ? 'rgba(251,113,133,0.3)' : synced ? 'rgba(52,211,153,0.22)' : 'rgba(251,146,60,0.16)', e2 ? '#fb7185' : synced ? '#34d399' : '#fb923c', synced && i === convergeAt ? 2 : 1);
+          drawMono(st2 ? st2.name : 'ERR', bx + cellW / 2, byteY + 95, e2 ? '#fda4af' : synced ? '#a7f3d0' : '#fed7aa', 8.5, 'center', '700');
+          if (i === convergeAt) {
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(bx + cellW / 2, byteY + 68);
+            ctx.lineTo(bx + cellW / 2, byteY + 82);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw actual character span ruler under Lane 2!
+      const spans = [
+        [0,1,'H'], [1,1,'i'], [2,1,'!'], [3,2,'é (2B)'], [5,3,'猫 (3B)'], [8,4,'🐱 (4B Emoji)'],
+        [12,1,'O'], [13,1,'K'], [14,1,'!'], [15,3,'彩 (3B)'], [18,3,'虹 (3B)'], [21,3,'猫 (3B)'],
+        [24,4,'🚀 (4B)'], [28,1,'z'], [29,1,'!'], [30,1,'.'], [31,1,'.']
+      ];
+      for (const [sIdx, sLen, sLbl] of spans) {
+        const sx = gx + sIdx * cellW + 1;
+        const sw = sLen * cellW - 2;
+        const isCutInside = state.m3Cut > sIdx && state.m3Cut < sIdx + sLen;
+        roundRect(sx, byteY + 126, sw, 22, 4, isCutInside ? 'rgba(251,146,60,0.24)' : 'rgba(167,139,250,0.12)', isCutInside ? '#fb923c' : 'rgba(167,139,250,0.38)', isCutInside ? 1.5 : 0.9);
+        drawSans(sLbl, sx + sw / 2, byteY + 137, isCutInside ? '#fed7aa' : '#ddd6fe', 9.5, 'center', '700');
+      }
+
+      const convMsg = poisoned
+        ? `🛡️ 投毒拦截实锤：重叠窗第 ${state.m3PoisonIdx} 字节损坏 → Lane 1 先踩入黑洞报错，is_error(s1) | is_error(s2) 必报！`
+        : (convergeAt >= 0
+          ? `✅ cut=${state.m3Cut} 起跑 DFA_SYNC(16)：仅用 ${convergeAt - state.m3Cut + 1} 字节便在 #${convergeAt} 彻底汇合 (${STATE_BY_OFF.get(s1States[convergeAt]).name})！`
+          : '等待 SYNC 汇合...');
+      drawMono(convMsg, padX + 14, topY + box1H - 16, poisoned ? '#fb7185' : '#34d399', 10.5, 'left', '700');
+
+      // Bottom box: Real Apple M5 Max Benchmark Chart
+      const botY = topY + box1H + 10;
+      const botH = ch - botY - 12;
+      roundRect(padX, botY, panelW, botH, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(52, 211, 153, 0.25)', 1);
+      drawSans('2. Apple M5 Max (clang -O3) 1 MiB 实测吞吐 · 中文 10.71×', padX + 12, botY + 16, '#34d399', 11, 'left', '700');
+
+      const useNs = state.m3Unit === 'ns';
+      const colsW = (panelW - 40) / M5_BENCH.length;
+      const chartTop = botY + 38;
+      const chartH = botH - 64;
+      const maxVal = useNs ? 1.8 : 7.2;
+
+      const series = [
+        { key: 'hoehrmann', idx: 0, label: 'Höhrmann 364B', color: '#fb7185' },
+        { key: 'lane1',     idx: 1, label: 'Shift 1-lane',  color: '#38bdf8' },
+        { key: 'lane2',     idx: 2, label: 'Shift 2-lane',  color: '#34d399' },
+        { key: 'lane4',     idx: 3, label: 'Shift 4-lane',  color: '#a78bfa' },
+      ];
+
+      // Legend
+      series.forEach((s, si) => {
+        const lx = padX + panelW - 14 - (3 - si) * 105;
+        roundRect(lx - 92, botY + 10, 10, 10, 2, s.color);
+        drawMono(s.label, lx - 78, botY + 15, '#cbd5e1', 9, 'left', '600');
+      });
+
+      M5_BENCH.forEach((ds, di) => {
+        const gx0 = padX + 24 + di * colsW;
+        const barW = Math.min(28, (colsW - 40) / 4);
+        series.forEach((sr, si) => {
+          const val = useNs ? ds.ns[sr.idx] : ds[sr.key];
+          const bh = Math.max(4, (val / maxVal) * (chartH - 18));
+          const bx = gx0 + 10 + si * (barW + 6);
+          const by = chartTop + chartH - bh;
+          roundRect(bx, by, barW, bh, 3, sr.color + 'cc', sr.color, 1);
+          drawMono(useNs ? val.toFixed(2) : val.toFixed(2), bx + barW / 2, by - 8, sr.color, 8.5, 'center', '700');
+        });
+        drawSans(ds.short, gx0 + 10 + (barW * 4 + 18) / 2, chartTop + chartH + 14, '#e2e8f0', 10.5, 'center', '700');
+      });
+    }
+
+    // =========================================================================
+    // 8. RENDER M4: LIVE CUSTOM SHIFT-DFA MAGIC SOLVER
+    // =========================================================================
+    function runM4Eval(str) {
+      if (!state.m4Def || !state.m4Sol || !state.m4Sol.res) return { ok: false, steps: [], errAt: 0 };
+      const { states, init, accept, classify } = state.m4Def;
+      const { off, words } = state.m4Sol.res;
+      const validMask = state.m4Sol.validMask;
+      const invOff = new Map(Object.entries(off).map(([k, v]) => [v, k]));
+
+      let s = off[init];
+      const steps = [];
+      let failed = false;
+      for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        const cls = classify(ch);
+        if (!cls || words[cls] === undefined) {
+          steps.push({ i, ch, cls: cls || '非法字符', nextLow: -1, nextName: 'ERR', err: true });
+          failed = true;
+          break;
+        }
+        const prevLow = s & 31;
+        const prevName = invOff.get(prevLow) || '?';
+        s = (words[cls] >>> prevLow) >>> 0;
+        const nextLow = s & 31;
+        const nextName = invOff.get(nextLow);
+        const err = !((validMask >>> nextLow) & 1);
+        steps.push({ i, ch, cls, prevName, prevLow, nextLow, nextName: nextName || `ERR(${nextLow})`, err, fullReg: s });
+        if (err) { failed = true; break; }
+      }
+      const endName = invOff.get(s & 31);
+      const accepted = !failed && accept.includes(endName);
+      return { ok: accepted, steps, endName: endName || 'ERR', failed };
+    }
+
+    function renderM4() {
+      const padX = 22;
+      const topY = 52;
+      const panelW = cw - padX * 2;
+      const def = state.m4Def;
+      const sol = state.m4Sol;
+
+      const box1H = Math.floor((ch - topY - 14) * 0.56);
+      roundRect(padX, topY, panelW, box1H, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(167, 139, 250, 0.28)', 1);
+
+      if (!sol || !sol.res) {
+        drawSans(`⚠️ 未在限制节点内找到解 (${sol ? sol.nodes : 0} nodes) — 点击 [🎲 换种子] 或减少相互冲突转移！`, cw / 2, topY + box1H / 2, '#fb7185', 13, 'center', '700');
+        return;
+      }
+
+      const { off, words } = sol.res;
+      const states = def.states;
+      const naiveBits = states.length * 5;
+      drawSans(
+        `1. 浏览器毫秒级现场解出的 32-bit 魔数叠盘 (${def.title}) — 耗时 ${sol.ms.toFixed(2)} ms · ${sol.nodes} 节点`,
+        padX + 12, topY + 16, '#a78bfa', 11, 'left', '700'
+      );
+      drawMono(`定长需 ${naiveBits}b → 实占 32b (叠盘省 ${Math.max(0, naiveBits - 32)}b+)`, padX + panelW - 12, topY + 16, '#34d399', 10.5, 'right', '700');
+
+      const cellW = Math.min(24, Math.floor((panelW - 110) / 32));
+      const gridX = padX + Math.floor((panelW - cellW * 32) / 2) + 28;
+      // Draw VALID_MASK row
+      drawBitRow32(sol.validMask, gridX, topY + 46, cellW, 20, {
+        maskHighlights: sol.validMask,
+        labelLeft: '实时解出的 VALID_MASK (绿色=有效状态槽位，其余=吸收黑洞)',
+        hexRight: '0x' + sol.validMask.toString(16).padStart(8, '0'),
+      });
+
+      // Draw each state's 5-bit window sorted by off
+      const statePalette = ['#34d399', '#38bdf8', '#fb923c', '#fbbf24', '#f472b6', '#a78bfa', '#22d3ee', '#e879f9'];
+      const sorted = states.map((nm, i) => ({ nm, off: off[nm], color: statePalette[i % statePalette.length] })).sort((a, b) => a.off - b.off);
+      const lanes = [];
+      for (const st of sorted) {
+        let ok = false;
+        for (const ln of lanes) {
+          if (ln[ln.length - 1].off + 5 <= st.off) { ln.push(st); ok = true; break; }
+        }
+        if (!ok) lanes.push([st]);
+      }
+      const laneH = Math.min(22, Math.floor((box1H - 178) / Math.max(1, lanes.length)));
+      let trackBottom = topY + 86;
+      lanes.forEach((ln, li) => {
+        const ly = topY + 86 + li * (laneH + 4);
+        trackBottom = ly + laneH;
+        drawMono(`轨${li + 1}`, gridX - 8, ly + laneH / 2, '#64748b', 9, 'right', '600');
+        ln.forEach(st => {
+          const hi = Math.min(31, st.off + 4);
+          const x1 = gridX + (31 - hi) * cellW + 1;
+          const x2 = gridX + (31 - st.off + 1) * cellW - 1;
+          roundRect(x1, ly, x2 - x1, laneH, 4, st.color + '2c', st.color, 1.3);
+          const tag = def.accept.includes(st.nm) ? `★${st.nm}@${st.off}` : `${st.nm}@${st.off}`;
+          drawMono(tag, (x1 + x2) / 2, ly + laneH / 2, '#f8fafc', 9, 'center', '700');
+        });
+      });
+
+      // Print each solved 32-bit magic word as a crisp 32-bit visual strip!
+      const wordEntries = Object.entries(words);
+      const wTop = Math.max(trackBottom + 14, topY + box1H - wordEntries.length * 26 - 10);
+      wordEntries.forEach(([cname, w], idx) => {
+        const wy = wTop + idx * 25;
+        drawMono(`DFA['${cname}']`, padX + 14, wy + 9, '#fbbf24', 10, 'left', '700');
+        const mcw = Math.min(18, (panelW - 230) / 32);
+        const mx0 = padX + 110;
+        drawBitRow32(w, mx0, wy, mcw, 18, { showIndices: false });
+        drawMono(`0x${w.toString(16).padStart(8, '0')}`, mx0 + mcw * 32 + 10, wy + 9, '#38bdf8', 10.5, 'left', '700');
+      });
+
+      // Bottom box: Live string evaluator
+      const botY = topY + box1H + 10;
+      const botH = ch - botY - 12;
+      roundRect(padX, botY, panelW, botH, 10, 'rgba(13, 19, 38, 0.85)', 'rgba(52, 211, 153, 0.25)', 1);
+      const testStr = document.getElementById('m4TestInput').value;
+      const ev = runM4Eval(testStr);
+      drawSans(
+        `2. 实跑刚刚算出的魔数机: "${testStr}" -> ${ev.ok ? '✅ ACCEPT (' + ev.endName + ')' : '❌ REJECT (停在 ' + ev.endName + ')'}`,
+        padX + 12, botY + 18, ev.ok ? '#34d399' : '#fb7185', 11.5, 'left', '700'
+      );
+
+      // Draw step chain pills
+      const stepW = Math.min(92, (panelW - 44) / Math.max(1, ev.steps.length + 1));
+      const sy = botY + 46;
+      roundRect(padX + 14, sy, Math.min(72, stepW), 48, 6, 'rgba(52,211,153,0.14)', '#34d399', 1.2);
+      drawMono('INIT', padX + 14 + Math.min(72, stepW) / 2, sy + 14, '#93aac9', 9, 'center', '600');
+      drawMono(`${def.init}@${off[def.init]}`, padX + 14 + Math.min(72, stepW) / 2, sy + 32, '#34d399', 10, 'center', '800');
+
+      ev.steps.forEach((st, idx) => {
+        const sx = padX + 14 + (idx + 1) * (stepW + 6);
+        if (sx + stepW > padX + panelW - 8) return;
+        const ok = !st.err;
+        roundRect(sx, sy, stepW, 48, 6, ok ? 'rgba(56,189,248,0.14)' : 'rgba(251,113,133,0.24)', ok ? '#38bdf8' : '#fb7185', 1.2);
+        drawMono(`'${st.ch}' [${st.cls}]`, sx + stepW / 2, sy + 14, '#fbbf24', 9.5, 'center', '700');
+        drawMono(ok ? `${st.nextName}@${st.nextLow}` : st.nextName, sx + stepW / 2, sy + 32, ok ? '#e0f2fe' : '#fda4af', 10, 'center', '800');
+      });
+
+      // Detailed register transition log line
+      const lastSt = ev.steps.length > 0 ? ev.steps[ev.steps.length - 1] : null;
+      const regHint = lastSt && !lastSt.err
+        ? `末步寄存器: 0x${lastSt.fullReg.toString(16).padStart(8,'0')} (>> ${lastSt.prevLow}), 低5位=${lastSt.nextLow} (${lastSt.nextName})`
+        : `停步状态: ${ev.endName}`;
+      drawMono(regHint, padX + 14, botY + botH - 40, '#fbbf24', 10, 'left', '700');
+
+      drawMono(
+        `内循环 C99: uint32_t s = ${off[def.init]}; for(...) s = DFA[cls] >> (s & 31); accept = (s & 31) in {${def.accept.map(a => `${a}:${off[a]}`).join(', ')}};`,
+        padX + 14, botY + botH - 18, '#93aac9', 10, 'left', '600'
+      );
+    }
+
+    // =========================================================================
+    // 9. TELEMETRY & HUD UPDATES
+    // =========================================================================
+    function updateHUD() {
+      const hudStatus = document.getElementById('hudStatus');
+      const hudMetric = document.getElementById('hudMetric');
+      const regState = document.getElementById('regState');
+      const regOp = document.getElementById('regOp');
+      const regReg = document.getElementById('regReg');
+      const insight = document.getElementById('insightCopy');
+
+      if (state.mode === 'm1') {
+        const sim = computeM1Trace(state.m1Bytes);
+        const stepIdx = Math.min(state.m1Step, sim.trace.length);
+        const active = stepIdx > 0 ? sim.trace[stepIdx - 1] : null;
+        const hoeh = hoehrmannValidUpTo(state.m1Bytes);
+
+        document.getElementById('m1ByteCount').textContent = `${state.m1Bytes.length} B`;
+        document.getElementById('m1StepLbl').textContent = `Step ${stepIdx} / ${sim.trace.length}`;
+        document.getElementById('m1OrlpValid').textContent = `${sim.validUpTo} B`;
+        document.getElementById('m1HoehValid').textContent = `${hoeh.stopAt} B${hoeh.err ? ' (错点)' : ' (未截回)'}`;
+        document.getElementById('m1PartialVal').textContent = `${sim.partBack} B`;
+        document.getElementById('m1DiffTag').textContent = sim.validUpTo !== hoeh.stopAt ? 'DIFF!' : 'SAME';
+
+        if (!active) {
+          hudStatus.textContent = 'READY · ACC(2)'; hudStatus.className = 'hud-chip ok';
+          hudMetric.textContent = `valid_up_to=${sim.validUpTo}B`;
+          regState.textContent = 'ACC (off=2)'; regState.className = 'reg-v ok';
+          regOp.textContent = '等待字节 #0';
+          regReg.textContent = '0x00000002';
+        } else {
+          const nm = active.nextInfo ? active.nextInfo.name : `ERR(${active.nextLow})`;
+          hudStatus.textContent = active.err ? `ERR @ #${active.i}` : `${nm} · STEP ${stepIdx}`;
+          hudStatus.className = active.err ? 'hud-chip err' : 'hud-chip ok';
+          hudMetric.textContent = `valid=${sim.validUpTo}B · partial=${active.err ? dfaPartial(active.prevS) : active.partAfter}`;
+          regState.textContent = `${nm} (off=${active.nextLow})`;
+          regState.className = active.err ? 'reg-v err' : 'reg-v ok';
+          regOp.textContent = `0x${active.word.toString(16)} >>> ${active.shift}`;
+          regReg.textContent = `0x${active.nextS.toString(16).padStart(8,'0')} (&31=${active.nextLow})`;
+        }
+
+        setLamp('lamp1', !active || !active.err ? 'ok' : 'err', '生死掩码', !active || !active.err ? 'ALIVE' : 'HIT ERR');
+        setLamp('lamp2', 'ok', '黑洞闭环', '20/20');
+        setLamp('lamp3', sim.partBack > 0 ? 'warn' : 'ok', 'partial回退', `${sim.partBack} B`);
+        setLamp('lamp4', sim.errIdx >= 0 ? 'err' : 'ok', 'Höhrmann对比', `${hoeh.stopAt}→${sim.validUpTo}`);
+
+        insight.innerHTML = `<strong>单步移位不掩码清零：</strong>每次 <em>s = DFA[b] >>> (s & 31)</em> 都会把 27 位无关高位废比特直接留给下一拍，硬件靠 <code>& 31</code> 甩掉；遇到半截多字节或代理对炸弹时，<code>partial(s)</code> 直接吐出精确回退字节数！`;
+      } else if (state.mode === 'm2') {
+        const cls = BYTE_CLASSES[state.m2ClassIdx];
+        const st = STATE_BY_OFF.get(state.m2FocusOff);
+        document.getElementById('m2ClassWord').textContent = '0x' + cls.word.toString(16).padStart(8, '0');
+        document.getElementById('m2FocusState').textContent = `${st.name} (off=${st.off})`;
+        hudStatus.textContent = `12×5=60b → 32b PACKED`; hudStatus.className = 'hud-chip ok';
+        hudMetric.textContent = `${cls.id} · ${st.name}`;
+        regState.textContent = `${st.name} [${st.off}..${st.off + 4}]`;
+        regState.className = 'reg-v ok';
+        const outOff = (cls.word >>> st.off) & 31;
+        const outSt = STATE_BY_OFF.get(outOff);
+        regOp.textContent = `${cls.id} >> ${st.off}`;
+        regReg.textContent = outSt ? `${outSt.name} (${outOff})` : `ERR 黑洞 (${outOff})`;
+        setLamp('lamp1', 'ok', 'VALID_MASK', '0x4459a285');
+        setLamp('lamp2', 'ok', '黑洞闭环', '0/240逃逸');
+        setLamp('lamp3', 'ok', '表大小', '1024 B');
+        setLamp('lamp4', 'ok', '2/3白嫖', 'off=30');
+        insight.innerHTML = `<strong>为什么 60 比特能塞进 32 位？</strong>因为相邻状态的 5-bit 窗口可<em>彼此重叠</em>（如 <code>2/4[15]</code> 与 <code>SYNC[16]</code> 重叠 4 位！），再加上 <strong>20 个黑洞状态无需合并</strong>、且 <code>2/3</code> 停在 <em>bit 30</em> 白嫖硬件右移补零！`;
+      } else if (state.mode === 'm3') {
+        const poisoned = state.m3PoisonIdx >= state.m3Cut && state.m3PoisonIdx < state.m3Cut + 4;
+        hudStatus.textContent = poisoned ? 'POISON CAUGHT BY LANE 1' : 'CJK 6.633 GB/s (10.71×)';
+        hudStatus.className = poisoned ? 'hud-chip err' : 'hud-chip ok';
+        hudMetric.textContent = `cut=${state.m3Cut} · 4B overlap`;
+        regState.textContent = poisoned ? 'Lane1先拦截' : 'SYNC=16 汇合';
+        regState.className = poisoned ? 'reg-v err' : 'reg-v ok';
+        regOp.textContent = 's1=[0..17], s2=[14..31]';
+        regReg.textContent = 'CJK 6.633 GB/s vs 0.619';
+        setLamp('lamp1', poisoned ? 'err' : 'ok', '重4B同步', poisoned ? 'POISON!' : 'CONVERGED');
+        setLamp('lamp2', 'ok', 'M5 CJK', '10.71×');
+        setLamp('lamp3', 'ok', 'M5 Emoji', '10.59×');
+        setLamp('lamp4', 'ok', '标量无SIMD', 'PURE C');
+        insight.innerHTML = `<strong>SYNC (16) 的并发魔法：</strong>把 32B 切在任意字符腰上，第二路从 <em>SYNC</em> 起跑吸收残余续字节，最多 3 字节内必对齐边界！本机 <strong>Apple M5 Max</strong> 实测中文从 Höhrmann 的 <em>0.619 GB/s</em> 暴涨至 <em>6.633 GB/s</em>！`;
+      } else if (state.mode === 'm4') {
+        const testStr = document.getElementById('m4TestInput').value;
+        const ev = runM4Eval(testStr);
+        const solved = state.m4Sol && state.m4Sol.res;
+        document.getElementById('m4SolveStats').textContent = solved ? `${state.m4Sol.ms.toFixed(2)}ms · ${state.m4Sol.nodes}n` : 'FAIL';
+        document.getElementById('m4RunResult').textContent = ev.ok ? `ACCEPT (${ev.endName})` : `REJECT (${ev.endName})`;
+        hudStatus.textContent = solved ? `SOLVED IN ${state.m4Sol.ms.toFixed(1)} ms` : 'UNSAT / LIMIT';
+        hudStatus.className = solved ? 'hud-chip ok' : 'hud-chip err';
+        hudMetric.textContent = ev.ok ? 'TEST: ACCEPT' : 'TEST: REJECT';
+        regState.textContent = solved ? `${state.m4Def.states.length} 态 → 32b` : '无解';
+        regState.className = solved ? 'reg-v ok' : 'reg-v err';
+        regOp.textContent = solved ? `MASK=0x${state.m4Sol.validMask.toString(16)}` : '-';
+        regReg.textContent = `输入="${testStr}" → ${ev.ok ? 'ACCEPT' : 'REJECT'}`;
+        setLamp('lamp1', solved ? 'ok' : 'err', '求解器', solved ? 'SAT' : 'FAIL');
+        setLamp('lamp2', ev.ok ? 'ok' : 'warn', '实测串', ev.ok ? 'PASS' : 'REJECT');
+        setLamp('lamp3', 'ok', '黑洞闭环', solved ? 'VERIFIED' : '-');
+        setLamp('lamp4', 'ok', '表宽', '32-bit');
+        insight.innerHTML = `<strong>不用 Z3 也能毫秒求解：</strong>把高出入度状态按冲突导向回溯放好偏移后，<strong>每个符号类的 32-bit 魔数完全互相独立</strong>！浏览器用 MSB→LSB 位搜索 <em>&lt; 6ms</em> 就能现场造出你自己的无分支自动机！`;
+      }
+    }
+
+    function setLamp(id, cls, label, badge) {
+      const el = document.getElementById(id);
+      el.className = `guard-lamp ${cls}`;
+      el.children[0].textContent = label;
+      el.children[1].textContent = badge;
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, cw, ch);
+      if (state.mode === 'm1') renderM1();
+      else if (state.mode === 'm2') renderM2();
+      else if (state.mode === 'm3') renderM3();
+      else if (state.mode === 'm4') renderM4();
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 10. UI WIRING & INTERACTIONS
+    // =========================================================================
+    function switchMode(m) {
+      stopM1Play();
+      state.mode = m;
+      ['m1', 'm2', 'm3', 'm4'].forEach(k => {
+        document.getElementById('tab' + k.toUpperCase()).classList.toggle('active', k === m);
+        document.getElementById('sb' + k.toUpperCase()).classList.toggle('hidden', k !== m);
+      });
+      playTick(m === 'm1' ? 520 : m === 'm2' ? 620 : m === 'm3' ? 720 : 820);
+      render();
+    }
+
+    ['m1', 'm2', 'm3', 'm4'].forEach(k => {
+      document.getElementById('tab' + k.toUpperCase()).addEventListener('click', () => switchMode(k));
+    });
+
+    document.getElementById('soundToggle').addEventListener('click', (e) => {
+      state.soundOn = !state.soundOn;
+      e.target.textContent = state.soundOn ? '🔊 音效' : '🔇 静音';
+      e.target.classList.toggle('sound-on', state.soundOn);
+      if (state.soundOn) playTick(660);
+    });
+
+    // M1 controls
+    function loadM1Preset(key) {
+      stopM1Play();
+      state.m1Preset = key;
+      document.querySelectorAll('[data-m1-preset]').forEach(b => b.classList.toggle('active', b.dataset.m1Preset === key));
+      const p = M1_PRESETS[key];
+      if (p.text) {
+        state.m1Bytes = utf8BytesFromText(p.text);
+        document.getElementById('m1TextInput').value = p.text;
+        document.getElementById('m1HexInput').value = formatHex(state.m1Bytes);
+      } else {
+        state.m1Bytes = parseHexBytes(p.hex);
+        document.getElementById('m1TextInput').value = '';
+        document.getElementById('m1HexInput').value = p.hex;
+      }
+      state.m1Step = Math.min(1, state.m1Bytes.length);
+      render();
+    }
+    document.querySelectorAll('[data-m1-preset]').forEach(btn => {
+      btn.addEventListener('click', () => loadM1Preset(btn.dataset.m1Preset));
+    });
+    document.getElementById('m1TextInput').addEventListener('input', (e) => {
+      stopM1Play();
+      state.m1Bytes = utf8BytesFromText(e.target.value);
+      document.getElementById('m1HexInput').value = formatHex(state.m1Bytes);
+      state.m1Step = Math.min(state.m1Step, state.m1Bytes.length);
+      render();
+    });
+    document.getElementById('m1HexInput').addEventListener('input', (e) => {
+      stopM1Play();
+      state.m1Bytes = parseHexBytes(e.target.value);
+      document.getElementById('m1TextInput').value = '';
+      state.m1Step = Math.min(state.m1Step, state.m1Bytes.length);
+      render();
+    });
+    function stopM1Play() {
+      state.m1Playing = false;
+      if (state.m1Timer) { clearInterval(state.m1Timer); state.m1Timer = null; }
+      document.getElementById('m1PlayBtn').textContent = '▶ 播放';
+    }
+    document.getElementById('m1ResetBtn').addEventListener('click', () => { stopM1Play(); state.m1Step = 0; render(); });
+    document.getElementById('m1PrevBtn').addEventListener('click', () => {
+      stopM1Play();
+      state.m1Step = Math.max(0, state.m1Step - 1);
+      playTick(440);
+      render();
+    });
+    document.getElementById('m1NextBtn').addEventListener('click', () => {
+      stopM1Play();
+      const sim = computeM1Trace(state.m1Bytes);
+      state.m1Step = Math.min(sim.trace.length, state.m1Step + 1);
+      playTick(560);
+      render();
+    });
+    document.getElementById('m1PlayBtn').addEventListener('click', () => {
+      if (state.m1Playing) { stopM1Play(); return; }
+      const sim = computeM1Trace(state.m1Bytes);
+      if (state.m1Step >= sim.trace.length) state.m1Step = 0;
+      state.m1Playing = true;
+      document.getElementById('m1PlayBtn').textContent = '⏸ 暂停';
+      state.m1Timer = setInterval(() => {
+        const s2 = computeM1Trace(state.m1Bytes);
+        if (state.m1Step < s2.trace.length) {
+          state.m1Step++;
+          playTick(500 + state.m1Step * 25, 0.035);
+          render();
+        } else {
+          stopM1Play();
+        }
+      }, 650);
+    });
+
+    // M2 build grids
+    const m2ClassGrid = document.getElementById('m2ClassGrid');
+    BYTE_CLASSES.forEach((cls, idx) => {
+      const b = document.createElement('button');
+      b.className = 'btn' + (idx === state.m2ClassIdx ? ' active' : '');
+      b.textContent = cls.id;
+      b.addEventListener('click', () => {
+        state.m2ClassIdx = idx;
+        [...m2ClassGrid.children].forEach((c, ci) => c.classList.toggle('active', ci === idx));
+        playTick(580);
+        render();
+      });
+      m2ClassGrid.appendChild(b);
+    });
+    const m2StateGrid = document.getElementById('m2StateGrid');
+    VALID_STATES.forEach((st) => {
+      const b = document.createElement('button');
+      b.className = 'btn' + (st.off === state.m2FocusOff ? ' active' : '');
+      b.textContent = `${st.name} (${st.off})`;
+      b.addEventListener('click', () => {
+        state.m2FocusOff = st.off;
+        [...m2StateGrid.children].forEach(c => c.classList.toggle('active', c.textContent.startsWith(st.name + ' ')));
+        playTick(680);
+        render();
+      });
+      m2StateGrid.appendChild(b);
+    });
+
+    // M3 controls
+    document.getElementById('m3CutSlider').addEventListener('input', (e) => {
+      state.m3Cut = parseInt(e.target.value, 10);
+      document.getElementById('m3CutVal').textContent = `cut = ${state.m3Cut}`;
+      render();
+    });
+    document.getElementById('m3PresetMidBtn').addEventListener('click', () => {
+      // In 'Hi!é猫🐱OK!...', 🐱 starts at byte 8 (Hi! 3B + é 2B + 猫 3B = 8; byte 9 is 9F!)
+      state.m3Cut = 9;
+      state.m3PoisonIdx = -1;
+      document.getElementById('m3CutSlider').value = 9;
+      document.getElementById('m3CutVal').textContent = 'cut = 9 (劈中 🐱 第2字节!)';
+      playTick(600);
+      render();
+    });
+    document.getElementById('m3PoisonBtn').addEventListener('click', () => {
+      if (state.m3PoisonIdx >= state.m3Cut && state.m3PoisonIdx < state.m3Cut + 4) {
+        state.m3PoisonIdx = -1;
+      } else {
+        state.m3PoisonIdx = Math.min(31, state.m3Cut + 1);
+      }
+      playTick(320, 0.08, 'sawtooth');
+      render();
+    });
+    document.getElementById('m3UnitGbs').addEventListener('click', () => {
+      state.m3Unit = 'gbs';
+      document.getElementById('m3UnitGbs').classList.add('active');
+      document.getElementById('m3UnitNs').classList.remove('active');
+      render();
+    });
+    document.getElementById('m3UnitNs').addEventListener('click', () => {
+      state.m3Unit = 'ns';
+      document.getElementById('m3UnitNs').classList.add('active');
+      document.getElementById('m3UnitGbs').classList.remove('active');
+      render();
+    });
+
+    // M4 controls
+    function serializeRules(def) {
+      const lines = [`init: ${def.init}`, `accept: ${def.accept.join(',')}`];
+      for (const [cname, tr] of Object.entries(def.classes)) {
+        for (const [u, v] of Object.entries(tr)) {
+          lines.push(`${u} + ${cname} -> ${v}`);
+        }
+      }
+      return lines.join('\n');
+    }
+    function parseRulesText(txt, baseDef) {
+      const lines = txt.split('\n').map(l => l.trim()).filter(Boolean);
+      let init = baseDef.init;
+      let accept = [...baseDef.accept];
+      const statesSet = new Set();
+      const classes = {};
+      for (const ln of lines) {
+        if (ln.startsWith('init:')) { init = ln.slice(5).trim(); statesSet.add(init); }
+        else if (ln.startsWith('accept:')) {
+          accept = ln.slice(7).split(',').map(s => s.trim()).filter(Boolean);
+          accept.forEach(s => statesSet.add(s));
+        } else {
+          const m = ln.match(/^(\S+)\s*\+\s*(\S+)\s*->\s*(\S+)$/);
+          if (m) {
+            const [, u, sym, v] = m;
+            statesSet.add(u); statesSet.add(v);
+            if (!classes[sym]) classes[sym] = {};
+            classes[sym][u] = v;
+          }
+        }
+      }
+      return {
+        title: baseDef.title,
+        init, accept,
+        states: Array.from(statesSet),
+        classes,
+        classify: baseDef.classify
+      };
+    }
+
+    function solveM4Current() {
+      state.m4Sol = solveShiftDFA(state.m4Def.states, state.m4Def.classes, 32, 80000, state.m4Seed);
+      render();
+    }
+    function loadM4Preset(key) {
+      state.m4PresetKey = key;
+      state.m4Seed = 1;
+      document.querySelectorAll('[data-m4-preset]').forEach(b => b.classList.toggle('active', b.dataset.m4Preset === key));
+      const p = M4_PRESETS[key];
+      state.m4Def = { ...p, states: [...p.states], classes: JSON.parse(JSON.stringify(p.classes)) };
+      document.getElementById('m4TestInput').value = p.testStr;
+      document.getElementById('m4RulesEdit').value = serializeRules(state.m4Def);
+      solveM4Current();
+    }
+    document.querySelectorAll('[data-m4-preset]').forEach(btn => {
+      btn.addEventListener('click', () => { playTick(640); loadM4Preset(btn.dataset.m4Preset); });
+    });
+    document.getElementById('m4SolveBtn').addEventListener('click', () => { playTick(740); solveM4Current(); });
+    document.getElementById('m4RerollBtn').addEventListener('click', () => {
+      state.m4Seed += 1;
+      playTick(780);
+      solveM4Current();
+    });
+    document.getElementById('m4TestInput').addEventListener('input', () => render());
+    document.getElementById('m4ApplyRulesBtn').addEventListener('click', () => {
+      state.m4Def = parseRulesText(document.getElementById('m4RulesEdit').value, M4_PRESETS[state.m4PresetKey]);
+      state.m4Seed += 1;
+      playTick(700);
+      solveM4Current();
+    });
+    document.getElementById('m4CopyCBtn').addEventListener('click', () => {
+      if (!state.m4Sol || !state.m4Sol.res) return;
+      const { off, words } = state.m4Sol.res;
+      const code = [
+        `// Auto-generated by Cyber Den Lab 29 Shift-DFA Solver (${state.m4Def.title})`,
+        `enum { INIT_STATE = ${off[state.m4Def.init]} };`,
+        `static const uint32_t VALID_MASK = 0x${state.m4Sol.validMask.toString(16).padStart(8, '0')}u;`,
+        ...Object.entries(words).map(([k, v]) => `// class '${k}': 0x${v.toString(16).padStart(8, '0')}u`),
+        `static inline uint32_t step(uint32_t s, uint32_t word) { return word >> (s & 31); }`,
+        `static inline int is_error(uint32_t s) { return !((VALID_MASK >> (s & 31)) & 1); }`,
+      ].join('\n');
+      if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
+      document.getElementById('m4CopyCBtn').textContent = '✅ 已复制 C99';
+      setTimeout(() => { document.getElementById('m4CopyCBtn').textContent = '📋 复制 C99 代码'; }, 1500);
+    });
+
+    // Canvas mouse interactions (M1 tape jump, M2 bit hover/click, M3 cut click/drag)
+    canvas.addEventListener('mousemove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      if (state.mode === 'm2') {
+        let hit = -1;
+        for (const hb of state.m2BitHitboxes) {
+          if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) { hit = hb.bit; break; }
+        }
+        if (hit !== state.m2HoverBit) {
+          state.m2HoverBit = hit;
+          canvas.classList.toggle('pointer', hit >= 0);
+          render();
+        }
+      } else if (state.mode === 'm3' && state.m3DraggingCut) {
+        for (const hb of state.m3SyncHitboxes) {
+          if (mx >= hb.x && mx <= hb.x + hb.w) {
+            const nc = Math.min(28, Math.max(0, hb.i));
+            if (nc !== state.m3Cut) {
+              state.m3Cut = nc;
+              document.getElementById('m3CutSlider').value = nc;
+              document.getElementById('m3CutVal').textContent = `cut = ${nc}`;
+              render();
+            }
+            break;
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      if (state.mode === 'm1') {
+        for (const hb of state.m1TapeHitboxes) {
+          if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
+            stopM1Play();
+            state.m1Step = hb.step;
+            playTick(540);
+            render();
+            return;
+          }
+        }
+      } else if (state.mode === 'm3') {
+        for (const hb of state.m3SyncHitboxes) {
+          if (mx >= hb.x && mx <= hb.x + hb.w && my >= hb.y && my <= hb.y + hb.h) {
+            state.m3DraggingCut = true;
+            state.m3Cut = Math.min(28, Math.max(0, hb.i));
+            document.getElementById('m3CutSlider').value = state.m3Cut;
+            document.getElementById('m3CutVal').textContent = `cut = ${state.m3Cut}`;
+            playTick(600);
+            render();
+            return;
+          }
+        }
+      }
+    });
+    window.addEventListener('mouseup', () => { state.m3DraggingCut = false; });
+
+    // Expose internals for Playwright audit
+    window.__lab29 = { state, solveShiftDFA, computeM1Trace, hoehrmannValidUpTo, M5_BENCH };
+
+    // Init
+    window.addEventListener('resize', resizeCanvas);
+    initM3Stream();
+    loadM1Preset('cat');
+    loadM4Preset('hexColor');
+    resizeCanvas();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 32: ✂️🕸️ Martinez-Rueda &amp; Half-Edge Graph Faces Lab · 多边形布尔裁剪与半边面拓扑实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 45%, #111830 0%, #070b16 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    canvas#mainCanvas.grabbing { cursor: grabbing; }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      background: rgba(10, 15, 29, 0.88);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 380px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 342px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-blue);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+    }
+    .ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      color: #ffffff;
+    }
+    .ctrl-btn.rose.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #ffffff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-mint);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .note-box {
+      font-size: 11px;
+      line-height: 1.48;
+      color: #c5d6ef;
+      background: rgba(6, 10, 20, 0.65);
+      border-left: 3px solid var(--accent-blue);
+      padding: 7px 9px;
+      border-radius: 5px;
+    }
+    .note-box strong { color: #ffffff; }
+    .note-box code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--accent-gold);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 0 3px;
+      border-radius: 3px;
+    }
+
+    .table-box {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.45;
+      max-height: 185px;
+      overflow-y: auto;
+      background: rgba(5, 8, 17, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 7px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .t-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .t-row:hover { background: rgba(56, 189, 248, 0.12); }
+    .t-row.sel { background: rgba(52, 211, 153, 0.18); border: 1px solid rgba(52, 211, 153, 0.4); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 返回猫窝</a>
+          <button class="pill-btn active" data-mode="m1" id="btnM1">✂️ M1 布尔扫掠</button>
+          <button class="pill-btn" data-mode="m2" id="btnM2">💥 M2 畸形拓扑</button>
+          <button class="pill-btn" data-mode="m3" id="btnM3">🕸️ M3 扩散选面</button>
+          <button class="pill-btn" data-mode="m4" id="btnM4">🧭 M4 半边罗盘</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="hudMain">INIT · 准备中...</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="rl1">RESULT FACES / HOLES</div>
+        <div class="readout-val" id="rv1">—</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rl2">DOUBLE-AREA INVARIANT</div>
+        <div class="readout-val" id="rv2">—</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rl3">CHAINING VS GRAPH O(E)</div>
+        <div class="readout-val" id="rv3">—</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rl4">SELECTION / SNAP STATUS</div>
+        <div class="readout-val" id="rv4">—</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">NO.32 RAINBOW LAB · COMPUTATIONAL GEOMETRY</div>
+      <div class="brand-title">✂️🕸️ Martinez-Rueda &amp; Graph Faces Lab</div>
+      <div class="brand-sub">还原 Lior Sinai (2026-11-28) 多边形布尔裁剪「线段转路径」全套拓扑引擎：在画布可拖拽裁剪多边形、扫掠线逐事件注解、并对比 <code>MERGE_FACES</code> 与 <code>SPLIT_FACES</code> 递归扩散。</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div class="card" id="panelM1">
+      <div class="card-title">
+        <span>✂️ 布尔运算与几何组合</span>
+        <span style="font-size:10px;color:#38bdf8;">可拖拽橙色 Clip</span>
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn active" data-m1scene="spiral_star">螺旋 × 星</button>
+        <button class="ctrl-btn" data-m1scene="ring_gear">双环 × 齿轮</button>
+        <button class="ctrl-btn" data-m1scene="crescent_grid">月牙 × 方格</button>
+      </div>
+      <div class="btn-grid-5">
+        <button class="ctrl-btn active mint" data-op="DIFF_1_2">1−2</button>
+        <button class="ctrl-btn mint" data-op="DIFF_2_1">2−1</button>
+        <button class="ctrl-btn mint" data-op="INTERSECTION">交集</button>
+        <button class="ctrl-btn mint" data-op="UNION">并集</button>
+        <button class="ctrl-btn mint" data-op="XOR">异或</button>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="btnRuleEO">Even-Odd 奇偶填充</button>
+        <button class="ctrl-btn" id="btnRuleNZ">Non-Zero 非零环绕</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr">
+          <span>扫掠线 x 扫描进度</span>
+          <span class="slider-val" id="valSweep">100%</span>
+        </div>
+        <input type="range" id="rngSweep" min="0" max="100" value="100">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn" id="btnPlaySweep">▶ 播放线扫掠</button>
+        <button class="ctrl-btn" id="btnResetOffset">↺ 重置 Clip 位置</button>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="btnShowFillMarks">显示上下注解 (▲/▼)</button>
+        <button class="ctrl-btn" id="btnToggleChainM1">对照链式拼接</button>
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div class="card hidden" id="panelM2">
+      <div class="card-title">
+        <span>💥 畸形多边形 vs O(E) 半边面</span>
+        <span style="font-size:10px;color:#fb7185;">度数 ≠ 2 翻车现场</span>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" data-imp="antennas">① 双刺尖顶三角</button>
+        <button class="ctrl-btn" data-imp="bowtie">② 蝴蝶结自交沙漏</button>
+        <button class="ctrl-btn" data-imp="chord">③ 穿越弦线 T 切</button>
+        <button class="ctrl-btn" data-imp="spiral_xor">④ 螺旋×星 XOR</button>
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn active mint" data-m2view="both">并排对照</button>
+        <button class="ctrl-btn rose" data-m2view="chain">仅链式翻车</button>
+        <button class="ctrl-btn" data-m2view="graph">仅半边解环</button>
+      </div>
+      <div class="note-box" id="impDiagBox">
+        Naive <code>segmentChaining</code> 假定每个顶点恰好连接 2 条边；遇到 4-度交叉或 1-度悬垂刺时立刻留下未闭合残链。
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div class="card hidden" id="panelM3">
+      <div class="card-title">
+        <span>🕸️ MERGE_FACES vs SPLIT_FACES</span>
+        <span style="font-size:10px;color:#a78bfa;">§3–§4 选面与扩散</span>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn" data-m3case="c1">C1 边界缺口</button>
+        <button class="ctrl-btn active" data-m3case="c2">C2 单点相切孔</button>
+        <button class="ctrl-btn" data-m3case="c3">C3 三角切三岛</button>
+        <button class="ctrl-btn" data-m3case="c4">C4 全内置真孔</button>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn mint" data-m3case="frontier">级联扩散阵 (y1..yN)</button>
+        <button class="ctrl-btn" id="btnToggleNormals">显示内法线投票</button>
+      </div>
+      <div class="btn-grid-3">
+        <button class="ctrl-btn active" data-m3mode="COMPARE">双栏对比</button>
+        <button class="ctrl-btn" data-m3mode="SPLIT">SPLIT</button>
+        <button class="ctrl-btn" data-m3mode="MERGE">MERGE</button>
+      </div>
+      <div class="slider-row" id="frontierControls">
+        <div class="slider-hdr">
+          <span>级联层数 k (y1..yk)</span>
+          <span class="slider-val" id="valDepth">4</span>
+        </div>
+        <input type="range" id="rngDepth" min="3" max="6" value="4">
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr">
+          <span>Frontier 扩散波次 Pass</span>
+          <span class="slider-val" id="valPass">ALL</span>
+        </div>
+        <input type="range" id="rngPass" min="0" max="6" value="6">
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div class="card hidden" id="panelM4">
+      <div class="card-title">
+        <span>🧭 半边顺时针表与半格点吸附</span>
+        <span style="font-size:10px;color:#fbbf24;">点击画布顶点查看</span>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="btnPinSelectPrev">◀ 上一多度顶点</button>
+        <button class="ctrl-btn" id="btnPinSelectNext">下一多度顶点 ▶</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr">
+          <span>坐标微扰 δ (基准 0.0078125)</span>
+          <span class="slider-val" id="valSnapDelta">+0.500005e-6</span>
+        </div>
+        <input type="range" id="rngSnapDelta" min="-40" max="80" value="50">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active mint" id="btnSnapHalf">0.6×step 吸附已有点</button>
+        <button class="ctrl-btn rose" id="btnSnapNaive">朴素四舍五入</button>
+      </div>
+      <div class="note-box" id="snapBox">
+        <code>0.007812</code> 既已存在，对 <code>0.007812500005</code> 用半距判据吸附回 <code>0.007812</code>，避免直接舍入成 <code>0.007813</code> 撕裂共线。
+      </div>
+    </div>
+
+    <!-- Live Faces / Connections Inspector -->
+    <div class="card">
+      <div class="card-title">
+        <span id="listTitle">📋 面环解剖列表 (O(E) Walk)</span>
+        <span style="font-size:10px;color:#93aac9;" id="listBadge">点击高亮</span>
+      </div>
+      <div class="table-box" id="faceList"></div>
+    </div>
+
+    <!-- Algorithm Theory Note -->
+    <div class="note-box" id="theoryBox">
+      <strong>原理要点：</strong>对有向半边图在每个节点 <code>X</code> 顺时针排序后，建立 <code>connections[(e_{i+1}.to, X)] = e_i</code> 映射：每次沿来边最锐右拐贴壁，自动把外部面绕成 <strong>CCW (+面积)</strong>、内部面绕成 <strong>CW (−面积)</strong>，总面积恒等于图面积的 <strong>2 倍</strong>；再由 <code>filled_above / filled_below</code> 顺内法线多数投票判断空洞喵！
+    </div>
+  </aside>
+
+<script type="module">
+import {
+  computeArrangement, naiveSegmentChaining, computeGraphFaces,
+  makeSpiralStarPreset, makeImproperPreset, makeFaceSelectionCase,
+  makeExpandingFrontier, SnapGrid
+} from './graphclip_engine.mjs';
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+
+// Global app state
+const state = {
+  mode: 'm1', // m1 | m2 | m3 | m4
+  // M1
+  m1Scene: 'spiral_star',
+  op: 'DIFF_1_2',
+  fillRule: 'EVEN_ODD',
+  clipOffset: { x: 0, y: 0 },
+  sweepPct: 100,
+  sweepPlaying: false,
+  showFillMarks: true,
+  showChainM1: false,
+  // M2
+  impKind: 'antennas',
+  m2View: 'both', // both | chain | graph
+  // M3
+  m3Case: 'c2', // c1 | c2 | c3 | c4 | frontier
+  m3Mode: 'COMPARE', // COMPARE | SPLIT | MERGE
+  frontierDepth: 4,
+  passLimit: 6,
+  showNormals: true,
+  // M4
+  selectedVertexIdx: 0,
+  snapDeltaTicks: 50,
+  useHalfSnap: true,
+  // Shared inspection
+  hoverFaceId: null,
+  pinnedFaceId: null,
+  hoverVertexKey: null,
+  draggingClip: false,
+  dragStartWorld: null,
+  dragOrigOffset: null,
+};
+
+let cachedResult = null;
+let viewTransform = { cx: 0, cy: 0, scale: 20, w: 900, h: 740 };
+
+function makeRingGearPreset(ox = 0, oy = 0) {
+  // Concentric annulus subject + gear clip
+  const outer = [], inner = [];
+  const N = 40;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    outer.push({ x: 14 * Math.cos(a), y: 14 * Math.sin(a) });
+    inner.push({ x: 7.5 * Math.cos(-a), y: 7.5 * Math.sin(-a) });
+  }
+  const gear = [];
+  const teeth = 10;
+  for (let i = 0; i < teeth * 4; i++) {
+    const a = (i / (teeth * 4)) * Math.PI * 2;
+    const slot = i % 4;
+    const r = (slot === 1 || slot === 2) ? 13.5 : 9.0;
+    gear.push({ x: ox + r * Math.cos(a), y: oy + r * Math.sin(a) });
+  }
+  return { subj: [{ ring: outer, closed: true }, { ring: inner, closed: true }], clip: [{ ring: gear, closed: true }] };
+}
+
+function makeCrescentGridPreset(ox = 0, oy = 0) {
+  const cres = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = -Math.PI * 0.72 + (i / 28) * Math.PI * 1.44;
+    cres.push({ x: 13 * Math.cos(a), y: 13 * Math.sin(a) });
+  }
+  for (let i = 28; i >= 0; i--) {
+    const a = -Math.PI * 0.62 + (i / 28) * Math.PI * 1.24;
+    cres.push({ x: 3.8 + 9.8 * Math.cos(a), y: 9.8 * Math.sin(a) });
+  }
+  const bars = [];
+  for (let k = -1; k <= 1; k++) {
+    const x0 = ox + k * 5.2 - 1.6;
+    const x1 = ox + k * 5.2 + 1.6;
+    bars.push({ ring: [{ x: x0, y: oy - 12 }, { x: x1, y: oy - 12 }, { x: x1, y: oy + 12 }, { x: x0, y: oy + 12 }], closed: true });
+  }
+  return { subj: [{ ring: cres, closed: true }], clip: bars };
+}
+
+function rebuildGeometry() {
+  if (state.mode === 'm1' || state.mode === 'm4') {
+    let base;
+    if (state.m1Scene === 'spiral_star') base = makeSpiralStarPreset(state.clipOffset.x, state.clipOffset.y);
+    else if (state.m1Scene === 'ring_gear') base = makeRingGearPreset(state.clipOffset.x, state.clipOffset.y);
+    else base = makeCrescentGridPreset(state.clipOffset.x, state.clipOffset.y);
+
+    const arr = computeArrangement(base.subj, base.clip, state.op, state.fillRule);
+    const chain = naiveSegmentChaining(arr.resultSegments);
+    const gf = computeGraphFaces(arr.resultSegments);
+    const multiNodes = [...gf.nodes.values()].filter(n => n.halfEdges.length >= 3);
+    const allNodes = multiNodes.length > 0 ? multiNodes : [...gf.nodes.values()];
+    if (allNodes.length > 0) {
+      state.selectedVertexIdx = ((state.selectedVertexIdx % allNodes.length) + allNodes.length) % allNodes.length;
+    }
+    cachedResult = { kind: state.mode, subj: base.subj, clip: base.clip, arr, chain, gf, multiNodes: allNodes };
+  } else if (state.mode === 'm2') {
+    let subj, clip, op, keepDeg;
+    if (state.impKind === 'spiral_xor') {
+      const ss = makeSpiralStarPreset(0, 0);
+      subj = ss.subj; clip = ss.clip; op = 'XOR'; keepDeg = false;
+    } else {
+      const imp = makeImproperPreset(state.impKind);
+      subj = imp.subj; clip = imp.clip; op = imp.op; keepDeg = true;
+    }
+    const arr = computeArrangement(subj, clip, op, 'EVEN_ODD', { keepDegenerate: keepDeg });
+    const chain = naiveSegmentChaining(arr.resultSegments);
+    const gf = computeGraphFaces(arr.resultSegments);
+    cachedResult = { kind: 'm2', subj, clip, arr, chain, gf };
+  } else if (state.mode === 'm3') {
+    if (state.m3Case === 'frontier') {
+      const ef = makeExpandingFrontier(state.frontierDepth);
+      const shapes = [...ef.subj, ...ef.clip, ...ef.cascadePolys.map(ring => ({ ring, closed: true }))];
+      const arr = computeArrangement(shapes, [], 'SINGLE', 'EVEN_ODD');
+      const chain = naiveSegmentChaining(arr.resultSegments);
+      const gf = computeGraphFaces(arr.resultSegments);
+      const maxP = Math.max(1, gf.split.passes.length);
+      document.getElementById('rngPass').max = String(maxP);
+      if (state.passLimit > maxP) state.passLimit = maxP;
+      cachedResult = { kind: 'm3', isFrontier: true, subj: ef.subj, clip: ef.clip, cascade: ef.cascadePolys, arr, chain, gf };
+    } else {
+      const idx = parseInt(state.m3Case.slice(1), 10);
+      const fc = makeFaceSelectionCase(idx);
+      const arr = computeArrangement(fc.subj, fc.clip, fc.op, 'EVEN_ODD');
+      const chain = naiveSegmentChaining(arr.resultSegments);
+      const gf = computeGraphFaces(arr.resultSegments);
+      document.getElementById('rngPass').max = String(Math.max(1, gf.split.passes.length));
+      cachedResult = { kind: 'm3', isFrontier: false, subj: fc.subj, clip: fc.clip, arr, chain, gf };
+    }
+  }
+  updateUIReadouts();
+}
+
+function getWorldBounds() {
+  if (state.mode === 'm1' || state.mode === 'm4') {
+    return { minX: -19, maxX: 21, minY: -19, maxY: 20 };
+  }
+  if (state.mode === 'm2') {
+    if (state.impKind === 'spiral_xor') return { minX: -19, maxX: 21, minY: -19, maxY: 20 };
+    return { minX: -6.8, maxX: 7.2, minY: -6.5, maxY: 7.5 };
+  }
+  if (state.mode === 'm3') {
+    if (state.m3Case === 'frontier') return { minX: -0.8, maxX: 10.8, minY: 0.4, maxY: 6.7 };
+    return { minX: 0.2, maxX: 9.8, minY: 0.4, maxY: 6.7 };
+  }
+  return { minX: -10, maxX: 10, minY: -10, maxY: 10 };
+}
+
+function makeMapper(rect, bounds) {
+  const padX = 36, padTop = 58, padBot = 28;
+  const uw = Math.max(40, rect.w - padX * 2);
+  const uh = Math.max(40, rect.h - padTop - padBot);
+  const bw = bounds.maxX - bounds.minX;
+  const bh = bounds.maxY - bounds.minY;
+  const s = Math.min(uw / bw, uh / bh);
+  const mx = (bounds.minX + bounds.maxX) * 0.5;
+  const my = (bounds.minY + bounds.maxY) * 0.5;
+  const ox = rect.x + rect.w * 0.5;
+  const oy = rect.y + padTop + uh * 0.5;
+  return {
+    scale: s,
+    toScreen: (pt) => ({ x: ox + (pt.x - mx) * s, y: oy - (pt.y - my) * s }),
+    toWorld: (sx, sy) => ({ x: mx + (sx - ox) / s, y: my - (sy - oy) / s }),
+  };
+}
+
+function tracePolyPath(pts, mapper) {
+  if (!pts || pts.length === 0) return;
+  const p0 = mapper.toScreen(pts[0]);
+  ctx.moveTo(p0.x, p0.y);
+  for (let i = 1; i < pts.length; i++) {
+    const pi = mapper.toScreen(pts[i]);
+    ctx.lineTo(pi.x, pi.y);
+  }
+  ctx.closePath();
+}
+
+const PASS_COLORS = [
+  ['rgba(56, 189, 248, 0.42)', '#38bdf8'],
+  ['rgba(251, 146, 60, 0.52)', '#fb923c'],
+  ['rgba(52, 211, 153, 0.52)', '#34d399'],
+  ['rgba(167, 139, 250, 0.52)', '#a78bfa'],
+  ['rgba(251, 191, 36, 0.52)', '#fbbf24'],
+  ['rgba(251, 113, 133, 0.52)', '#fb7185'],
+];
+
+function drawGrid(rect, bounds, mapper) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect.x, rect.y, rect.w, rect.h);
+  ctx.clip();
+
+  const step = (bounds.maxX - bounds.minX) > 20 ? 5 : 1;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  for (let x = Math.ceil(bounds.minX / step) * step; x <= bounds.maxX; x += step) {
+    const p1 = mapper.toScreen({ x, y: bounds.minY });
+    const p2 = mapper.toScreen({ x, y: bounds.maxY });
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+  }
+  for (let y = Math.ceil(bounds.minY / step) * step; y <= bounds.maxY; y += step) {
+    const p1 = mapper.toScreen({ x: bounds.minX, y });
+    const p2 = mapper.toScreen({ x: bounds.maxX, y });
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+  }
+  // Axes
+  const ax0 = mapper.toScreen({ x: 0, y: bounds.minY });
+  const ax1 = mapper.toScreen({ x: 0, y: bounds.maxY });
+  const ay0 = mapper.toScreen({ x: bounds.minX, y: 0 });
+  const ay1 = mapper.toScreen({ x: bounds.maxX, y: 0 });
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  ctx.beginPath(); ctx.moveTo(ax0.x, ax0.y); ctx.lineTo(ax1.x, ax1.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ay0.x, ay0.y); ctx.lineTo(ay1.x, ay1.y); ctx.stroke();
+  ctx.restore();
+}
+
+function drawResultPolys(polygons, holes, mapper, usePassColor = false, passLimit = 99) {
+  // Draw filled polygons with even-odd cutouts for explicit holes
+  for (let i = 0; i < polygons.length; i++) {
+    const poly = polygons[i];
+    if (usePassColor && poly.pass && poly.pass > passLimit) continue;
+    const pal = usePassColor && poly.pass
+      ? PASS_COLORS[(poly.pass - 1) % PASS_COLORS.length]
+      : ['rgba(52, 211, 153, 0.34)', '#34d399'];
+
+    const isHighlighted = state.hoverFaceId === poly.faceId || state.pinnedFaceId === poly.faceId;
+    ctx.save();
+    ctx.beginPath();
+    tracePolyPath(poly.pts, mapper);
+    if (poly.holes) {
+      for (const h of poly.holes) tracePolyPath(h.pts, mapper);
+    }
+    ctx.fillStyle = isHighlighted ? 'rgba(251, 191, 36, 0.45)' : pal[0];
+    ctx.fill('evenodd');
+    ctx.lineWidth = isHighlighted ? 3.0 : 2.0;
+    ctx.strokeStyle = isHighlighted ? '#fbbf24' : pal[1];
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Draw explicit hole tints & strokes
+  for (const h of holes) {
+    const isH = state.hoverFaceId === h.faceId || state.pinnedFaceId === h.faceId;
+    ctx.save();
+    ctx.beginPath();
+    tracePolyPath(h.pts, mapper);
+    ctx.fillStyle = isH ? 'rgba(251, 113, 133, 0.38)' : 'rgba(148, 163, 184, 0.16)';
+    ctx.fill();
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = isH ? 2.6 : 1.6;
+    ctx.strokeStyle = isH ? '#fb7185' : '#94a3b8';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawGhostInputs(subj, clip, mapper) {
+  ctx.save();
+  for (const s of subj) {
+    ctx.beginPath();
+    const p0 = mapper.toScreen(s.ring[0]);
+    ctx.moveTo(p0.x, p0.y);
+    for (let i = 1; i < s.ring.length; i++) {
+      const p = mapper.toScreen(s.ring[i]);
+      ctx.lineTo(p.x, p.y);
+    }
+    if (s.closed !== false) ctx.closePath();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+  for (const c of clip) {
+    ctx.beginPath();
+    const p0 = mapper.toScreen(c.ring[0]);
+    ctx.moveTo(p0.x, p0.y);
+    for (let i = 1; i < c.ring.length; i++) {
+      const p = mapper.toScreen(c.ring[i]);
+      ctx.lineTo(p.x, p.y);
+    }
+    if (c.closed !== false) ctx.closePath();
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(251, 146, 60, 0.08)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawFillAnnotations(arr, sweepX, mapper) {
+  for (const seg of arr.resultSegments) {
+    const mx = 0.5 * (seg.a.x + seg.b.x);
+    if (mx > sweepX) continue;
+    const p1 = mapper.toScreen(seg.a);
+    const p2 = mapper.toScreen(seg.b);
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 4) continue;
+    // Note: in screen coords +y is down; Cartesian +y up means Cartesian filledAbove is screen normal (dy, -dx)
+    //Wait: check: Cartesian (dx_c, dy_c), screen (dx_s = dx_c, dy_s = -dy_c).
+    // Cartesian left normal (-dy_c, dx_c) -> screen (dy_s, -dx_s)! Let's verify: if dx_c > 0, dy_c = 0:
+    // screen dx_s > 0, dy_s = 0 -> (0, -dx_s) points UP on screen = ABOVE! Exact!
+    const nx = dy / len;
+    const ny = -dx / len;
+    const off = 4.2;
+
+    if (seg.filledAbove) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x + nx * off, p1.y + ny * off);
+      ctx.lineTo(p2.x + nx * off, p2.y + ny * off);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    }
+    if (seg.filledBelow) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x - nx * off, p1.y - ny * off);
+      ctx.lineTo(p2.x - nx * off, p2.y - ny * off);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    }
+  }
+}
+
+function drawArrow(x1, y1, x2, y2, color, lw = 1.8) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  const hl = 6.5;
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+  ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function renderM1(W, H) {
+  const bounds = getWorldBounds();
+  const rect = { x: 0, y: 0, w: W, h: H };
+  const mapper = makeMapper(rect, bounds);
+  viewTransform = mapper;
+  drawGrid(rect, bounds, mapper);
+
+  const { subj, clip, arr, chain, gf } = cachedResult;
+  drawGhostInputs(subj, clip, mapper);
+  drawResultPolys(gf.merge.polygons, gf.merge.holes, mapper, false);
+
+  // Sweep line
+  const events = arr.events;
+  let sweepX = Infinity;
+  if (events.length > 0 && state.sweepPct < 100) {
+    const minX = events[0].x;
+    const maxX = events[events.length - 1].x;
+    sweepX = minX + (maxX - minX) * (state.sweepPct / 100);
+    const topP = mapper.toScreen({ x: sweepX, y: bounds.maxY });
+    const botP = mapper.toScreen({ x: sweepX, y: bounds.minY });
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(topP.x, topP.y); ctx.lineTo(botP.x, botP.y); ctx.stroke();
+    ctx.restore();
+  }
+
+  if (state.showFillMarks) {
+    drawFillAnnotations(arr, sweepX, mapper);
+  }
+
+  // Intersection vertices
+  for (const pt of arr.intersections) {
+    if (pt.x > sweepX) continue;
+    const sp = mapper.toScreen(pt);
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, 3.3, 0, Math.PI * 2);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fill();
+    ctx.strokeStyle = '#050814';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Optional naive chaining overlay
+  if (state.showChainM1) {
+    for (const bv of chain.branchVertices) {
+      const sp = mapper.toScreen(bv);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 9, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.fillStyle = chain.failed ? 'rgba(251, 113, 133, 0.92)' : 'rgba(52, 211, 153, 0.92)';
+    ctx.font = '700 12px "SF Mono", Menlo, monospace';
+    const msg = chain.failed
+      ? `SEGMENT CHAINING FAILED: ${chain.branchVertices.length} multi-edge junctions (deg≠2), ${chain.openChains.length} open chains`
+      : `SEGMENT CHAINING OK: all ${arr.resultSegments.length} segments have degree=2`;
+    ctx.fillText(msg, 16, H - 14);
+    ctx.restore();
+  }
+
+  // Legend pill inside canvas bottom-right
+  ctx.save();
+  ctx.font = '600 11px -apple-system, sans-serif';
+  ctx.fillStyle = 'rgba(10,15,29,0.82)';
+  ctx.fillRect(W - 252, H - 36, 240, 26);
+  ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+  ctx.strokeRect(W - 252, H - 36, 240, 26);
+  ctx.fillStyle = '#34d399';
+  ctx.fillText('▲ filled_above', W - 242, H - 19);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('▼ filled_below', W - 142, H - 19);
+  ctx.restore();
+}
+
+function renderM2(W, H) {
+  const bounds = getWorldBounds();
+  const { subj, clip, arr, chain, gf } = cachedResult;
+
+  const drawPanel = (rect, title, subtitle, mode) => {
+    const mapper = makeMapper(rect, bounds);
+    drawGrid(rect, bounds, mapper);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+
+    if (mode === 'chain') {
+      // Draw ghost subject
+      drawGhostInputs(subj, clip, mapper);
+      // Draw closed loops from naive chaining
+      for (const lp of chain.closedLoops) {
+        ctx.beginPath();
+        tracePolyPath(lp, mapper);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.fill();
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      // Draw unclosed open chains in glowing crimson!
+      for (const ch of chain.openChains) {
+        ctx.beginPath();
+        const p0 = mapper.toScreen(ch[0]);
+        ctx.moveTo(p0.x, p0.y);
+        for (let i = 1; i < ch.length; i++) {
+          const p = mapper.toScreen(ch[i]);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
+      // Fault circles at degree != 2
+      for (const bv of chain.branchVertices) {
+        const sp = mapper.toScreen(bv);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.22)';
+        ctx.fill();
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.fillStyle = '#fecdd3';
+        ctx.font = '700 10px "SF Mono", Menlo, monospace';
+        ctx.fillText(`deg=${bv.degree}`, sp.x + 13, sp.y + 3);
+      }
+    } else {
+      // Graph Faces O(E): draw SPLIT polygons clean + show exterior CCW loop dashed + all half-edge arrows
+      drawGhostInputs(subj, clip, mapper);
+      drawResultPolys(gf.split.polygons, gf.split.holes, mapper, true, 99);
+      // Highlight any raw face hovered/pinned
+      for (const f of gf.rawFaces) {
+        const isH = state.hoverFaceId === f.id || state.pinnedFaceId === f.id;
+        if (isH) {
+          ctx.beginPath();
+          tracePolyPath(f.pts, mapper);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        // Draw oriented half-edge mid-arrows for raw faces
+        for (const he of f.chain) {
+          const p1 = mapper.toScreen(he.from);
+          const p2 = mapper.toScreen(he.to);
+          const dx = p2.x - p1.x, dy = p2.y - p1.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 18) continue;
+          const mx = 0.5 * (p1.x + p2.x), my = 0.5 * (p1.y + p2.y);
+          const nx = -dy / len, ny = dx / len;
+          const shift = f.isCCW ? 4.5 : -4.5;
+          drawArrow(mx - (dx/len)*7 + nx*shift, my - (dy/len)*7 + ny*shift, mx + (dx/len)*7 + nx*shift, my + (dy/len)*7 + ny*shift, f.isCCW ? 'rgba(56,189,248,0.75)' : 'rgba(52,211,153,0.85)', 1.5);
+        }
+      }
+    }
+
+    // Panel header label
+    ctx.fillStyle = 'rgba(6, 10, 20, 0.85)';
+    ctx.fillRect(rect.x + 12, rect.y + 52, rect.w - 24, 34);
+    ctx.strokeStyle = mode === 'chain' ? 'rgba(251,113,133,0.45)' : 'rgba(52,211,153,0.45)';
+    ctx.strokeRect(rect.x + 12, rect.y + 52, rect.w - 24, 34);
+    ctx.fillStyle = mode === 'chain' ? '#fb7185' : '#34d399';
+    ctx.font = '800 12px -apple-system, sans-serif';
+    ctx.fillText(title, rect.x + 22, rect.y + 70);
+    ctx.fillStyle = '#93aac9';
+    ctx.font = '500 10.5px "SF Mono", Menlo, monospace';
+    ctx.fillText(subtitle, rect.x + 22, rect.y + 82);
+    ctx.restore();
+  };
+
+  if (state.m2View === 'both') {
+    const hw = Math.floor(W / 2);
+    drawPanel(
+      { x: 0, y: 0, w: hw, h: H },
+      '❌ Naive Segment Chaining',
+      chain.failed ? `CRASH: ${chain.openChains.length} open chains · ${chain.branchVertices.length} deg≠2 nodes` : 'OK',
+      'chain'
+    );
+    drawPanel(
+      { x: hw, y: 0, w: W - hw, h: H },
+      '✅ Half-Edge Graph Faces O(E)',
+      `${gf.rawFaces.length} cycles · ${gf.split.polygons.length} clean faces · 2×Area=${gf.doubleAreaCheck.totalGraphFacesArea.toFixed(1)}`,
+      'graph'
+    );
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(hw, 48); ctx.lineTo(hw, H); ctx.stroke();
+  } else if (state.m2View === 'chain') {
+    drawPanel(
+      { x: 0, y: 0, w: W, h: H },
+      '❌ Naive Segment Chaining',
+      `faults: ${chain.faults.slice(0, 2).join(' | ')}`,
+      'chain'
+    );
+  } else {
+    drawPanel(
+      { x: 0, y: 0, w: W, h: H },
+      '✅ Half-Edge Graph Faces O(E)',
+      `${gf.rawFaces.length} directed cycles · ${gf.split.polygons.length} extracted regions`,
+      'graph'
+    );
+  }
+}
+
+function drawNormalsOnFaces(faces, mapper) {
+  for (const f of faces) {
+    if (f.isDegenerate) continue;
+    for (const he of f.chain) {
+      const dx = he.to.x - he.from.x;
+      if (Math.abs(dx) < 1e-8) continue;
+      if (he.seg.filledAbove === he.seg.filledBelow) continue;
+      const p1 = mapper.toScreen(he.from);
+      const p2 = mapper.toScreen(he.to);
+      const sdx = p2.x - p1.x, sdy = p2.y - p1.y;
+      const slen = Math.hypot(sdx, sdy);
+      if (slen < 20) continue;
+      const mx = 0.5 * (p1.x + p2.x), my = 0.5 * (p1.y + p2.y);
+      // Inward normal for CCW is LEFT; for CW is RIGHT.
+      // Screen left normal is (sdy/slen, -sdx/slen).
+      const dir = f.isCCW ? 1 : -1;
+      const inx = (sdy / slen) * dir;
+      const iny = (-sdx / slen) * dir;
+      const col = f.isHole ? '#fb7185' : '#34d399';
+      drawArrow(mx, my, mx + inx * 13, my + iny * 13, col, 1.5);
+    }
+  }
+}
+
+function renderM3(W, H) {
+  const bounds = getWorldBounds();
+  const { subj, clip, gf } = cachedResult;
+
+  const drawFaceMode = (rect, modeName, title, sub) => {
+    const mapper = makeMapper(rect, bounds);
+    drawGrid(rect, bounds, mapper);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(rect.x, rect.y, rect.w, rect.h); ctx.clip();
+    drawGhostInputs(subj, clip, mapper);
+
+    if (modeName === 'SPLIT') {
+      drawResultPolys(gf.split.polygons, gf.split.holes, mapper, true, state.passLimit);
+      // Label pass numbers safely inside each polygon
+      for (const p of gf.split.polygons) {
+        if (p.pass && p.pass > state.passLimit) continue;
+        let lx = 0, ly = 0;
+        if (state.m3Case === 'frontier' && p.pass === 1) {
+          lx = 2.0; ly = 5.5;
+        } else {
+          for (const q of p.pts) { lx += q.x; ly += q.y; }
+          lx /= p.pts.length; ly /= p.pts.length;
+        }
+        const sc = mapper.toScreen({ x: lx, y: ly });
+        ctx.fillStyle = 'rgba(5, 8, 20, 0.9)';
+        ctx.beginPath(); ctx.arc(sc.x, sc.y, 8.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 9.5px "SF Mono", Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`P${p.pass}`, sc.x, sc.y + 3.2);
+      }
+      ctx.textAlign = 'left';
+      if (state.showNormals) {
+        const facesToShow = gf.split.polygons.filter(p => !p.pass || p.pass <= state.passLimit).map(p => p.face);
+        drawNormalsOnFaces(facesToShow, mapper);
+      }
+    } else {
+      drawResultPolys(gf.merge.polygons, gf.merge.holes, mapper, false);
+      if (state.showNormals) {
+        drawNormalsOnFaces([...gf.merge.polygons.map(p => p.face), ...gf.merge.holes.map(h => h.face)], mapper);
+      }
+    }
+
+    ctx.fillStyle = 'rgba(6, 10, 20, 0.85)';
+    ctx.fillRect(rect.x + 12, rect.y + 52, rect.w - 24, 34);
+    ctx.strokeStyle = modeName === 'SPLIT' ? 'rgba(56,189,248,0.45)' : 'rgba(167,139,250,0.45)';
+    ctx.strokeRect(rect.x + 12, rect.y + 52, rect.w - 24, 34);
+    ctx.fillStyle = modeName === 'SPLIT' ? '#38bdf8' : '#a78bfa';
+    ctx.font = '800 12px -apple-system, sans-serif';
+    ctx.fillText(title, rect.x + 22, rect.y + 70);
+    ctx.fillStyle = '#93aac9';
+    ctx.font = '500 10.5px "SF Mono", Menlo, monospace';
+    ctx.fillText(sub, rect.x + 22, rect.y + 82);
+    ctx.restore();
+  };
+
+  if (state.m3Mode === 'COMPARE') {
+    const hw = Math.floor(W / 2);
+    drawFaceMode(
+      { x: 0, y: 0, w: hw, h: H },
+      'SPLIT',
+      'SPLIT_FACES (Frontier Expansion)',
+      `polys=${gf.split.polygons.length} · holes=${gf.split.holes.length} · passes=${gf.split.passes.length}`
+    );
+    drawFaceMode(
+      { x: hw, y: 0, w: W - hw, h: H },
+      'MERGE',
+      'MERGE_FACES (Outer + Explicit Holes)',
+      `polys=${gf.merge.polygons.length} · explicit_holes=${gf.merge.holes.length}`
+    );
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(hw, 48); ctx.lineTo(hw, H); ctx.stroke();
+  } else if (state.m3Mode === 'SPLIT') {
+    drawFaceMode(
+      { x: 0, y: 0, w: W, h: H },
+      'SPLIT',
+      'SPLIT_FACES (Frontier Expansion)',
+      `polys=${gf.split.polygons.length} · holes=${gf.split.holes.length} · passes=${gf.split.passes.length}`
+    );
+  } else {
+    drawFaceMode(
+      { x: 0, y: 0, w: W, h: H },
+      'MERGE',
+      'MERGE_FACES (Outer + Explicit Holes)',
+      `polys=${gf.merge.polygons.length} · explicit_holes=${gf.merge.holes.length}`
+    );
+  }
+}
+
+function renderM4(W, H) {
+  const hw = Math.floor(W * 0.56);
+  const leftRect = { x: 0, y: 0, w: hw, h: H };
+  const rightRect = { x: hw, y: 0, w: W - hw, h: H };
+  const bounds = getWorldBounds();
+  const mapper = makeMapper(leftRect, bounds);
+  viewTransform = mapper;
+
+  drawGrid(leftRect, bounds, mapper);
+  const { gf, multiNodes } = cachedResult;
+  drawResultPolys(gf.merge.polygons, gf.merge.holes, mapper, false);
+
+  const selNode = multiNodes[state.selectedVertexIdx] || multiNodes[0];
+
+  // Draw all vertices clickable
+  for (let i = 0; i < multiNodes.length; i++) {
+    const n = multiNodes[i];
+    const sp = mapper.toScreen(n.pt);
+    const isSel = selNode && n.key === selNode.key;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, isSel ? 7.5 : 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? '#fbbf24' : 'rgba(56, 189, 248, 0.75)';
+    ctx.fill();
+    if (isSel) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // Right Panel Top: Half-Edge Clockwise Pinwheel Microscope
+  ctx.save();
+  ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(hw, 48); ctx.lineTo(hw, H); ctx.stroke();
+
+  const cx = rightRect.x + rightRect.w * 0.5;
+  const cy = rightRect.y + rightRect.h * 0.37;
+  const R = Math.min(rightRect.w, rightRect.h) * 0.25;
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 12px -apple-system, sans-serif';
+  ctx.fillText('🧭 Half-Edge Pinwheel around Vertex X', rightRect.x + 16, 68);
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '500 10.5px "SF Mono", Menlo, monospace';
+  if (selNode) {
+    ctx.fillText(`X = (${selNode.pt.x.toFixed(3)}, ${selNode.pt.y.toFixed(3)}) · deg=${selNode.halfEdges.length}`, rightRect.x + 16, 84);
+  }
+
+  // Compass rings
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.7)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.55, 0, Math.PI * 2);
+  ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+  if (selNode) {
+    const hes = selNode.halfEdges; // sorted clockwise!
+    for (let i = 0; i < hes.length; i++) {
+      const he = hes[i];
+      const ux = Math.cos(he.angle);
+      const uy = -Math.sin(he.angle); // screen y down
+      const tipX = cx + ux * (R * 0.92);
+      const tipY = cy + uy * (R * 0.92);
+      // Outgoing e_i (cyan)
+      drawArrow(cx, cy, tipX, tipY, '#38bdf8', 2.2);
+      // Incoming (e_{i+1}.to -> X) offset slightly clockwise-side in amber to show connection!
+      const nextHe = hes[(i + 1) % hes.length];
+      const nux = Math.cos(nextHe.angle);
+      const nuy = -Math.sin(nextHe.angle);
+      const inStartX = cx + nux * (R * 0.72) - nuy * 7;
+      const inStartY = cy + nuy * (R * 0.72) + nux * 7;
+      const inEndX = cx - nuy * 7;
+      const inEndY = cy + nux * 7;
+      drawArrow(inStartX, inStartY, inEndX, inEndY, '#fb923c', 1.6);
+
+      // Curved arc showing connections[(e_{i+1}.to, X)] -> e_i
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 11px "SF Mono", Menlo, monospace';
+      ctx.fillText(`e${i}`, cx + ux * (R + 14) - 8, cy + uy * (R + 14) + 4);
+    }
+    ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#fbbf24'; ctx.fill();
+    ctx.fillStyle = '#050814'; ctx.font = '800 9px monospace'; ctx.fillText('X', cx - 3, cy + 3);
+  }
+
+  // Right Panel Bottom: Snap-to-Grid Precision Bench
+  const bx = rightRect.x + 16;
+  const by = rightRect.y + rightRect.h * 0.68;
+  const bw = rightRect.w - 32;
+  const bh = rightRect.h * 0.28;
+  ctx.fillStyle = 'rgba(10, 15, 29, 0.9)';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.32)';
+  ctx.strokeRect(bx, by, bw, bh);
+
+  const step = 1e-6;
+  const baseVal = 0.007812;
+  const delta = state.snapDeltaTicks * 1e-8 + (state.snapDeltaTicks === 50 ? 5e-12 : 0);
+  const rawX = 0.0078120 + delta;
+  const naiveRounded = Math.round(rawX / step) * step;
+  const halfSnapped = state.useHalfSnap && Math.abs(rawX - baseVal) <= step * 0.6 ? baseVal : naiveRounded;
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '800 11.5px -apple-system, sans-serif';
+  ctx.fillText('📏 Snap-to-Grid 微米坐标标尺 (Lior Sinai §2)', bx + 12, by + 20);
+
+  ctx.fillStyle = '#93aac9';
+  ctx.font = '600 10.5px "SF Mono", Menlo, monospace';
+  ctx.fillText(`existing = 0.007812  |  input = ${rawX.toFixed(12)}`, bx + 12, by + 40);
+  ctx.fillText(`naive_round  → ${naiveRounded.toFixed(6)}   ${Math.abs(naiveRounded - baseVal) > 1e-8 ? '❌ DRIFT (+1e-6 撕裂!)' : '✓'}`, bx + 12, by + 58);
+  ctx.fillStyle = Math.abs(halfSnapped - baseVal) < 1e-9 ? '#34d399' : '#fb7185';
+  ctx.fillText(`snap_to_grid → ${halfSnapped.toFixed(6)}   ${Math.abs(halfSnapped - baseVal) < 1e-9 ? '✅ SNAPPED TO EXISTING' : '⚠ NEW GRID POINT'}`, bx + 12, by + 76);
+
+  // Number line bar
+  const barX0 = bx + 20, barX1 = bx + bw - 20, barY = by + bh - 26;
+  ctx.strokeStyle = 'rgba(148,163,184,0.4)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(barX0, barY); ctx.lineTo(barX1, barY); ctx.stroke();
+  const mapNum = (v) => barX0 + ((v - 0.0078115) / 0.0000020) * (barX1 - barX0);
+  for (const [val, lbl, col, below] of [
+    [0.007812, '.007812', '#38bdf8', false],
+    [0.0078125, '0.5×', '#93aac9', true],
+    [0.007813, '.007813', '#fb7185', false],
+    [rawX, 'in', '#fbbf24', false],
+  ]) {
+    const px = Math.max(barX0, Math.min(barX1, mapNum(val)));
+    ctx.beginPath(); ctx.arc(px, barY, lbl === 'in' ? 5 : 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.fillStyle = col; ctx.font = '700 9.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(lbl, px, below ? barY + 14 : barY - 9);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+function drawScene() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.max(200, Math.round(rect.width));
+  const H = Math.max(200, Math.round(rect.height));
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+  }
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  if (!cachedResult) rebuildGeometry();
+  if (state.mode === 'm1') renderM1(W, H);
+  else if (state.mode === 'm2') renderM2(W, H);
+  else if (state.mode === 'm3') renderM3(W, H);
+  else renderM4(W, H);
+
+  ctx.restore();
+}
+
+function updateUIReadouts() {
+  if (!cachedResult) return;
+  const { arr, chain, gf } = cachedResult;
+  const mergeNet = gf.merge.polygons.reduce((s, p) => s + p.area, 0) - gf.merge.holes.reduce((s, h) => s + h.area, 0);
+  const splitNet = gf.split.polygons.reduce((s, p) => s + p.area, 0) - gf.split.holes.reduce((s, h) => s + h.area, 0);
+
+  if (state.mode === 'm1') {
+    document.getElementById('hudMain').innerText = `M1 ${state.op} · ${gf.merge.polygons.length} 多边形 / ${gf.merge.holes.length} 孔 · ${arr.intersections.length} 交点`;
+  } else if (state.mode === 'm2') {
+    document.getElementById('hudMain').innerText = chain.failed
+      ? `M2 链式翻车 (${chain.branchVertices.length} 非2度点) vs Graph Faces ${gf.rawFaces.length} 环`
+      : `M2 全部 ${gf.rawFaces.length} 个半边面环闭合`;
+  } else if (state.mode === 'm3') {
+    document.getElementById('hudMain').innerText = `M3 MERGE=${gf.merge.polygons.length}P/${gf.merge.holes.length}H vs SPLIT=${gf.split.polygons.length}P (${gf.split.passes.length} 波)`;
+  } else {
+    const selNode = cachedResult.multiNodes?.[state.selectedVertexIdx];
+    document.getElementById('hudMain').innerText = selNode
+      ? `M4 顶点 (${selNode.pt.x.toFixed(2)}, ${selNode.pt.y.toFixed(2)}) · deg=${selNode.halfEdges.length}`
+      : `M4 半边罗盘`;
+  }
+
+  document.getElementById('rv1').innerText = `${gf.merge.polygons.length}P/${gf.merge.holes.length}H · SPLIT ${gf.split.polygons.length}P`;
+  document.getElementById('rv2').innerText = `CCW ${gf.doubleAreaCheck.extAreaSum.toFixed(1)} + CW ${gf.doubleAreaCheck.intAreaSum.toFixed(1)} = ${gf.doubleAreaCheck.totalGraphFacesArea.toFixed(1)}`;
+  document.getElementById('rv3').innerText = chain.failed
+    ? `Chain ❌ (${chain.branchVertices.length} deg≠2) · Graph ✅`
+    : `Chain ✅ · Graph ✅ (${arr.resultSegments.length}E)`;
+  document.getElementById('rv4').innerText = `Area ${mergeNet.toFixed(2)} = ${splitNet.toFixed(2)} (${gf.split.passes.length}P)`;
+
+  // Populate face or connection list
+  const listEl = document.getElementById('faceList');
+  listEl.innerHTML = '';
+  if (state.mode === 'm4') {
+    document.getElementById('listTitle').innerText = '🔄 Map Connections 邻接跳转表';
+    document.getElementById('listBadge').innerText = '顺时针表';
+    const selNode = cachedResult.multiNodes?.[state.selectedVertexIdx];
+    if (selNode) {
+      const hes = selNode.halfEdges;
+      for (let i = 0; i < hes.length; i++) {
+        const eCurr = hes[i];
+        const eNext = hes[(i + 1) % hes.length];
+        const row = document.createElement('div');
+        row.className = 't-row';
+        const degTxt = ((eCurr.angle * 180) / Math.PI).toFixed(0);
+        row.innerHTML = `<span style="color:#fb923c">(${eNext.to.x.toFixed(1)},${eNext.to.y.toFixed(1)})→X</span><span style="color:#38bdf8">⇒ e${i} (${degTxt}°)</span>`;
+        listEl.appendChild(row);
+      }
+    }
+  } else {
+    document.getElementById('listTitle').innerText = `📋 面环解剖列表 (${gf.rawFaces.length} 环)`;
+    document.getElementById('listBadge').innerText = '悬停/点击高亮';
+    for (const f of gf.rawFaces) {
+      const row = document.createElement('div');
+      row.className = 't-row' + (state.pinnedFaceId === f.id ? ' sel' : '');
+      const dir = f.isDegenerate ? 'ZERO' : (f.isCCW ? 'CCW 外部' : 'CW 内部');
+      const role = f.isDegenerate ? '退化线段' : (f.isHole ? `HOLE (空${f.holeVotes}:实${f.fillVotes})` : `FILL (实${f.fillVotes}:空${f.holeVotes})`);
+      const col = f.isHole ? '#fb7185' : (f.isCCW ? '#38bdf8' : '#34d399');
+      row.innerHTML = `<span style="color:${col}">#F${f.id} ${dir}</span><span>${role} · A=${f.area.toFixed(2)}</span>`;
+      row.addEventListener('mouseenter', () => { state.hoverFaceId = f.id; drawScene(); });
+      row.addEventListener('mouseleave', () => { state.hoverFaceId = null; drawScene(); });
+      row.addEventListener('click', () => {
+        state.pinnedFaceId = state.pinnedFaceId === f.id ? null : f.id;
+        updateUIReadouts();
+        drawScene();
+      });
+      listEl.appendChild(row);
+    }
+  }
+}
+
+function switchMode(mode) {
+  state.mode = mode;
+  state.hoverFaceId = null;
+  state.pinnedFaceId = null;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  document.getElementById('panelM1').classList.toggle('hidden', mode !== 'm1');
+  document.getElementById('panelM2').classList.toggle('hidden', mode !== 'm2');
+  document.getElementById('panelM3').classList.toggle('hidden', mode !== 'm3');
+  document.getElementById('panelM4').classList.toggle('hidden', mode !== 'm4');
+  rebuildGeometry();
+  drawScene();
+}
+
+// Wire controls
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+});
+
+document.querySelectorAll('[data-m1scene]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.m1Scene = btn.dataset.m1scene;
+    state.clipOffset = { x: 0, y: 0 };
+    document.querySelectorAll('[data-m1scene]').forEach(b => b.classList.toggle('active', b === btn));
+    rebuildGeometry(); drawScene();
+  });
+});
+
+document.querySelectorAll('[data-op]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.op = btn.dataset.op;
+    document.querySelectorAll('[data-op]').forEach(b => b.classList.toggle('active', b === btn));
+    rebuildGeometry(); drawScene();
+  });
+});
+
+document.getElementById('btnRuleEO').addEventListener('click', () => {
+  state.fillRule = 'EVEN_ODD';
+  document.getElementById('btnRuleEO').classList.add('active');
+  document.getElementById('btnRuleNZ').classList.remove('active');
+  rebuildGeometry(); drawScene();
+});
+document.getElementById('btnRuleNZ').addEventListener('click', () => {
+  state.fillRule = 'NON_ZERO';
+  document.getElementById('btnRuleNZ').classList.add('active');
+  document.getElementById('btnRuleEO').classList.remove('active');
+  rebuildGeometry(); drawScene();
+});
+
+document.getElementById('rngSweep').addEventListener('input', (e) => {
+  state.sweepPct = Number(e.target.value);
+  document.getElementById('valSweep').innerText = `${state.sweepPct}%`;
+  drawScene();
+});
+
+let sweepTimer = null;
+document.getElementById('btnPlaySweep').addEventListener('click', () => {
+  state.sweepPlaying = !state.sweepPlaying;
+  const btn = document.getElementById('btnPlaySweep');
+  btn.classList.toggle('active', state.sweepPlaying);
+  btn.innerText = state.sweepPlaying ? '⏸ 暂停扫掠' : '▶ 播放线扫掠';
+  if (state.sweepPlaying && state.sweepPct >= 100) state.sweepPct = 0;
+  if (state.sweepPlaying) {
+    sweepTimer = setInterval(() => {
+      if (!state.sweepPlaying) { clearInterval(sweepTimer); return; }
+      state.sweepPct += 2;
+      if (state.sweepPct >= 100) {
+        state.sweepPct = 100;
+        state.sweepPlaying = false;
+        btn.classList.remove('active');
+        btn.innerText = '▶ 播放线扫掠';
+        clearInterval(sweepTimer);
+      }
+      document.getElementById('rngSweep').value = String(state.sweepPct);
+      document.getElementById('valSweep').innerText = `${state.sweepPct}%`;
+      drawScene();
+    }, 35);
+  }
+});
+
+document.getElementById('btnResetOffset').addEventListener('click', () => {
+  state.clipOffset = { x: 0, y: 0 };
+  rebuildGeometry(); drawScene();
+});
+
+document.getElementById('btnShowFillMarks').addEventListener('click', (e) => {
+  state.showFillMarks = !state.showFillMarks;
+  e.target.classList.toggle('active', state.showFillMarks);
+  drawScene();
+});
+document.getElementById('btnToggleChainM1').addEventListener('click', (e) => {
+  state.showChainM1 = !state.showChainM1;
+  e.target.classList.toggle('active', state.showChainM1);
+  drawScene();
+});
+
+// M2 controls
+document.querySelectorAll('[data-imp]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.impKind = btn.dataset.imp;
+    document.querySelectorAll('[data-imp]').forEach(b => b.classList.toggle('active', b === btn));
+    rebuildGeometry(); drawScene();
+  });
+});
+document.querySelectorAll('[data-m2view]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.m2View = btn.dataset.m2view;
+    document.querySelectorAll('[data-m2view]').forEach(b => b.classList.toggle('active', b === btn));
+    drawScene();
+  });
+});
+
+// M3 controls
+document.querySelectorAll('[data-m3case]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.m3Case = btn.dataset.m3case;
+    document.querySelectorAll('[data-m3case]').forEach(b => b.classList.toggle('active', b === btn));
+    state.passLimit = 99;
+    rebuildGeometry();
+    document.getElementById('rngPass').value = document.getElementById('rngPass').max;
+    document.getElementById('valPass').innerText = 'ALL';
+    drawScene();
+  });
+});
+document.querySelectorAll('[data-m3mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.m3Mode = btn.dataset.m3mode;
+    document.querySelectorAll('[data-m3mode]').forEach(b => b.classList.toggle('active', b === btn));
+    drawScene();
+  });
+});
+document.getElementById('btnToggleNormals').addEventListener('click', (e) => {
+  state.showNormals = !state.showNormals;
+  e.target.classList.toggle('active', state.showNormals);
+  drawScene();
+});
+document.getElementById('rngDepth').addEventListener('input', (e) => {
+  state.frontierDepth = Number(e.target.value);
+  document.getElementById('valDepth').innerText = String(state.frontierDepth);
+  state.m3Case = 'frontier';
+  document.querySelectorAll('[data-m3case]').forEach(b => b.classList.toggle('active', b.dataset.m3case === 'frontier'));
+  state.passLimit = 99;
+  rebuildGeometry();
+  document.getElementById('rngPass').value = document.getElementById('rngPass').max;
+  document.getElementById('valPass').innerText = 'ALL';
+  drawScene();
+});
+document.getElementById('rngPass').addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  const mx = Number(e.target.max);
+  state.passLimit = v >= mx ? 99 : v;
+  document.getElementById('valPass').innerText = v >= mx ? 'ALL' : `Pass ≤ ${v}`;
+  drawScene();
+});
+
+// M4 controls
+document.getElementById('btnPinSelectPrev').addEventListener('click', () => {
+  state.selectedVertexIdx--;
+  rebuildGeometry(); drawScene();
+});
+document.getElementById('btnPinSelectNext').addEventListener('click', () => {
+  state.selectedVertexIdx++;
+  rebuildGeometry(); drawScene();
+});
+document.getElementById('rngSnapDelta').addEventListener('input', (e) => {
+  state.snapDeltaTicks = Number(e.target.value);
+  const sign = state.snapDeltaTicks >= 0 ? '+' : '';
+  document.getElementById('valSnapDelta').innerText = `${sign}${(state.snapDeltaTicks * 0.01).toFixed(2)}e-6`;
+  drawScene();
+});
+document.getElementById('btnSnapHalf').addEventListener('click', () => {
+  state.useHalfSnap = true;
+  document.getElementById('btnSnapHalf').classList.add('active');
+  document.getElementById('btnSnapNaive').classList.remove('active');
+  drawScene();
+});
+document.getElementById('btnSnapNaive').addEventListener('click', () => {
+  state.useHalfSnap = false;
+  document.getElementById('btnSnapNaive').classList.add('active');
+  document.getElementById('btnSnapHalf').classList.remove('active');
+  drawScene();
+});
+
+// Canvas mouse interactions (drag Clip in M1, click Vertex in M4)
+canvas.addEventListener('mousedown', (e) => {
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left;
+  const sy = e.clientY - r.top;
+  if (state.mode === 'm1' && viewTransform.toWorld) {
+    state.draggingClip = true;
+    state.dragStartWorld = viewTransform.toWorld(sx, sy);
+    state.dragOrigOffset = { ...state.clipOffset };
+    canvas.classList.add('grabbing');
+  } else if (state.mode === 'm4' && cachedResult?.multiNodes && viewTransform.toScreen) {
+    let bestIdx = -1, bestD = 24;
+    cachedResult.multiNodes.forEach((n, idx) => {
+      const sp = viewTransform.toScreen(n.pt);
+      const d = Math.hypot(sp.x - sx, sp.y - sy);
+      if (d < bestD) { bestD = d; bestIdx = idx; }
+    });
+    if (bestIdx >= 0) {
+      state.selectedVertexIdx = bestIdx;
+      updateUIReadouts();
+      drawScene();
+    }
+  }
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (!state.draggingClip || state.mode !== 'm1') return;
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left;
+  const sy = e.clientY - r.top;
+  const w = viewTransform.toWorld(sx, sy);
+  state.clipOffset = {
+    x: Math.max(-12, Math.min(12, state.dragOrigOffset.x + (w.x - state.dragStartWorld.x))),
+    y: Math.max(-12, Math.min(12, state.dragOrigOffset.y + (w.y - state.dragStartWorld.y))),
+  };
+  rebuildGeometry();
+  drawScene();
+});
+
+window.addEventListener('mouseup', () => {
+  state.draggingClip = false;
+  canvas.classList.remove('grabbing');
+});
+
+window.addEventListener('resize', drawScene);
+
+rebuildGeometry();
+drawScene();
+</script>
+</body>
+</html>

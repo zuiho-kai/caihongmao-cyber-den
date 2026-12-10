@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 17: 🔭📱 Tetraprism &amp; Asphere Ray Lab | 手机潜望四棱镜与非球面光路实验室</title>
+  <style>
+    :root {
+      --bg-dark: #03060e;
+      --panel-bg: rgba(9, 13, 25, 0.94);
+      --panel-border: rgba(56, 232, 255, 0.28);
+      --accent-cyan: #38e8ff;
+      --accent-pink: #ff4791;
+      --accent-gold: #ffd447;
+      --accent-mint: #38f2a4;
+      --text-main: #edf4ff;
+      --text-muted: #849bb8;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 44% 46%, #0a142d 0%, #040814 68%, #020409 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      cursor: ns-resize;
+    }
+
+    canvas#rayCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(10, 16, 32, 0.88);
+      border: 1px solid rgba(56, 232, 255, 0.42);
+      color: var(--accent-cyan);
+      padding: 5px 8px;
+      border-radius: 7px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: rgba(56, 232, 255, 0.16);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 14px rgba(56, 232, 255, 0.32);
+    }
+
+    .lab-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: #030712;
+      background: linear-gradient(90deg, #38e8ff, #ff4791);
+      padding: 4px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: 0 0 14px rgba(56, 232, 255, 0.4);
+    }
+
+    .pill-btn {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(10, 16, 32, 0.88);
+      color: #a6bad8;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 232, 255, 0.65);
+      color: #edf4ff;
+    }
+    .pill-btn.active {
+      background: rgba(16, 58, 92, 0.72);
+      border-color: var(--accent-cyan);
+      color: #9bf7ff;
+      box-shadow: 0 0 10px rgba(56, 232, 255, 0.28);
+    }
+    .pill-btn.warn {
+      background: rgba(104, 24, 48, 0.78);
+      border-color: #ff477e;
+      color: #ffb8cd;
+      box-shadow: 0 0 12px rgba(255, 71, 126, 0.35);
+    }
+
+    .telemetry-hud {
+      display: flex;
+      gap: 10px;
+      background: rgba(8, 12, 24, 0.88);
+      border: 1px solid rgba(56, 232, 255, 0.22);
+      border-radius: 8px;
+      padding: 5px 11px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 56px;
+    }
+    .hud-label {
+      font-size: 9px;
+      letter-spacing: 0.4px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .hud-val {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+    .hud-val.gold { color: var(--accent-gold); }
+    .hud-val.pink { color: #ff7ab2; }
+    .hud-val.mint { color: var(--accent-mint); }
+
+    .lens-callout {
+      position: absolute;
+      left: 14px;
+      bottom: 10px;
+      max-width: 540px;
+      background: rgba(7, 11, 22, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 10.5px;
+      line-height: 1.42;
+      color: #c2d4ef;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      z-index: 15;
+    }
+    .lens-callout strong {
+      color: var(--accent-cyan);
+    }
+
+    .tir-alert {
+      position: absolute;
+      top: 56px;
+      right: 14px;
+      max-width: 330px;
+      background: rgba(120, 18, 42, 0.90);
+      border: 1px solid #ff477e;
+      color: #ffdce6;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 10.5px;
+      line-height: 1.4;
+      font-weight: 700;
+      display: none;
+      z-index: 18;
+      box-shadow: 0 0 18px rgba(255, 71, 126, 0.4);
+      pointer-events: none;
+    }
+    .tir-alert.show { display: block; }
+
+    /* 底部双光学分析仪 */
+    .bottom-analyzers {
+      height: 154px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 8px 12px 10px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 232, 255, 0.22);
+      flex-shrink: 0;
+    }
+
+    .analyzer-card {
+      background: rgba(11, 17, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .analyzer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 11px;
+      font-weight: 700;
+      color: #dce9ff;
+    }
+    .analyzer-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }
+
+    .analyzer-body {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+    .analyzer-body canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 右侧控制台 */
+    .sidebar {
+      width: 372px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px 15px 18px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb {
+      background: rgba(56, 232, 255, 0.28);
+      border-radius: 3px;
+    }
+
+    .side-title {
+      font-size: 15px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38e8ff, #ff4791, #ffd447);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.3;
+    }
+    .side-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.45;
+      margin-top: 3px;
+    }
+
+    .section-box {
+      background: rgba(14, 20, 38, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .sec-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #a9c7ea;
+      letter-spacing: 0.4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .preset-btn {
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(18, 26, 48, 0.85);
+      color: #d6e4fb;
+      cursor: pointer;
+      transition: all 0.18s;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .preset-btn:hover {
+      border-color: rgba(56, 232, 255, 0.5);
+      background: rgba(24, 38, 68, 0.92);
+    }
+    .preset-btn.active {
+      border-color: var(--accent-cyan);
+      background: rgba(18, 56, 86, 0.75);
+      box-shadow: 0 0 14px rgba(56, 232, 255, 0.22);
+    }
+    .preset-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .preset-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.25;
+    }
+
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #d2e1fa;
+    }
+    .ctrl-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38e8ff;
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .toggle-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .action-btn {
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 232, 255, 0.35);
+      background: rgba(14, 36, 62, 0.72);
+      color: #cbefff;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+      text-align: center;
+    }
+    .action-btn:hover {
+      background: rgba(56, 232, 255, 0.2);
+      border-color: var(--accent-cyan);
+    }
+    .action-btn.active {
+      background: linear-gradient(90deg, rgba(56, 232, 255, 0.28), rgba(255, 71, 145, 0.28));
+      border-color: #ff69ad;
+      color: #ffffff;
+    }
+
+    .material-table {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 162px;
+      overflow-y: auto;
+    }
+    .mat-item {
+      display: grid;
+      grid-template-columns: 36px 1fr 48px 46px;
+      gap: 6px;
+      align-items: center;
+      font-size: 10px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(8, 12, 24, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .mat-item:hover, .mat-item.selected {
+      border-color: var(--accent-gold);
+      background: rgba(28, 36, 60, 0.86);
+    }
+    .mat-badge {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      color: var(--accent-cyan);
+    }
+    .mat-role {
+      color: #c7d9f2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mat-num {
+      font-family: var(--font-mono);
+      text-align: right;
+      color: #93ecc0;
+    }
+
+    .wiki-note {
+      font-size: 11px;
+      line-height: 1.55;
+      color: #b7c9e6;
+      background: rgba(8, 13, 28, 0.72);
+      border-left: 3px solid var(--accent-pink);
+      padding: 8px 10px;
+      border-radius: 0 7px 7px 0;
+    }
+    .wiki-note strong {
+      color: #ffd447;
+    }
+  </style>
+</head>
+<body>
+
+<div class="main-area">
+  <div class="viewport" id="viewport">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html#labs" class="back-btn">← 返回猫窝</a>
+        <div class="lab-badge">No.17 · TETRAPRISM LAB</div>
+        <button class="pill-btn active" id="btnPulse" title="开关动态光子波前脉冲">⚡ 光脉冲</button>
+        <button class="pill-btn active" id="btnMultiField" title="同时追迹 0°、中视场与边缘视场">🌈 三视场</button>
+        <button class="pill-btn" id="btnUnfold" title="对比折叠光路与展开等效长度">🔀 展开对比</button>
+        <button class="pill-btn" id="btnAudio" title="开启光学调焦与全反射谐振音">🔇 声效</button>
+      </div>
+      <div class="telemetry-hud" style="gap: 7px; padding: 4px 9px;">
+        <div class="hud-stat">
+          <span class="hud-label">等效焦距</span>
+          <span class="hud-val" id="hudEfl">120mm</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">全反射次数</span>
+          <span class="hud-val gold" id="hudTir">4× TIR</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">光斑 RMS</span>
+          <span class="hud-val mint" id="hudRms">4.2 μm</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">机身总厚</span>
+          <span class="hud-val pink" id="hudThick">8.1 mm</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="tir-alert" id="tirAlert">
+      ⚠️ 临界角失守！当前棱镜折射率过低或入射角过陡，光线已在棱镜内壁发生透射漏光（非全反射）！
+    </div>
+
+    <canvas id="rayCanvas"></canvas>
+
+    <div class="lens-callout" id="lensCallout">
+      <strong>5x 潜望四棱镜长焦（Tetraprism）：</strong>前组 1G2P 会聚光线后钻进一块实心镧系高折射玻璃（nd=1.788），光线在内部经历 <strong>53°→47°→47°→53° 四次全反射</strong>折返折叠，把 24mm+ 长焦光程压缩进仅 <strong>~8mm</strong> 厚的手机背壳里！上下拖拽画布可直接扫动入瞳视场角。
+    </div>
+  </div>
+
+  <div class="bottom-analyzers">
+    <div class="analyzer-card">
+      <div class="analyzer-head">
+        <span>🎯 CMOS 像面光斑与色差分布 (Spot Diagram)</span>
+        <span class="analyzer-sub" id="spotMeta">λ = 486 / 588 / 656 nm · 1.22μm Pixel</span>
+      </div>
+      <div class="analyzer-body">
+        <canvas id="spotCanvas"></canvas>
+      </div>
+    </div>
+    <div class="analyzer-card">
+      <div class="analyzer-head">
+        <span>💎 材料折射率–阿贝数分布图 (n<sub>d</sub> vs ν<sub>d</sub> Abbe Diagram)</span>
+        <span class="analyzer-sub" id="abbeMeta">横轴阿贝数左高右低 · 塑料窄带 vs 玻璃库</span>
+      </div>
+      <div class="analyzer-body">
+        <canvas id="abbeCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div>
+    <div class="side-title">📱🔭 手机潜望四棱镜与非球面光路实验室</div>
+    <div class="side-sub">依据真实光学专利重现的 2D 矢量光线追迹与柯西色散仿真台：亲手把 120mm 长焦折叠塞进 8mm 机身、把海鸥翼非球面掰直看像场炸开！</div>
+  </div>
+
+  <div class="section-box">
+    <div class="sec-label">
+      <span>1. 镜头光学架构切换</span>
+      <span style="color: var(--accent-gold); font-size: 10px;" id="presetTag">TELEPHOTO</span>
+    </div>
+    <div class="preset-grid">
+      <button class="preset-btn active" data-mode="tetra">
+        <span class="preset-name">5x 潜望四棱镜</span>
+        <span class="preset-desc">120mm · 4次全反射折叠</span>
+      </button>
+      <button class="preset-btn" data-mode="main6p">
+        <span class="preset-name">1x 6P 海鸥翼主摄</span>
+        <span class="preset-desc">24mm · Lens6 场曲硬掰</span>
+      </button>
+      <button class="preset-btn" data-mode="ultrawide">
+        <span class="preset-name">0.5x 超广角光阑</span>
+        <span class="preset-desc">13mm · 光阑退居L1之后</span>
+      </button>
+      <button class="preset-btn" data-mode="triplet">
+        <span class="preset-name">3P 古典塑料对比</span>
+        <span class="preset-desc">为何手机非要6~9片？</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="section-box">
+    <div class="sec-label">
+      <span>2. 实时光学工程调节</span>
+      <button class="pill-btn" id="btnReset" style="padding: 2px 8px;">↺ 复位最佳合焦</button>
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-head">
+        <span>📐 入射视场角 (Field Angle)</span>
+        <span class="ctrl-val" id="valField">0.0° (多视场对比)</span>
+      </div>
+      <input type="range" id="rngField" min="-1" max="1" step="0.01" value="0">
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-head">
+        <span>🕊️ 非球面海鸥翼强度 (Asphere)</span>
+        <span class="ctrl-val" id="valAsphere">100%</span>
+      </div>
+      <input type="range" id="rngAsphere" min="0" max="140" step="1" value="100">
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-head">
+        <span>⭕ 入瞳光阑口径 (F-Number)</span>
+        <span class="ctrl-val" id="valAperture">F/2.2</span>
+      </div>
+      <input type="range" id="rngAperture" min="35" max="100" step="1" value="88">
+    </div>
+
+    <div class="ctrl-row">
+      <div class="ctrl-head">
+        <span>🎛️ VCM 对焦平移 (Sensor Shift)</span>
+        <span class="ctrl-val" id="valFocus">0.00 mm</span>
+      </div>
+      <input type="range" id="rngFocus" min="-1.0" max="1.0" step="0.02" value="0">
+    </div>
+
+    <div class="ctrl-row" id="rowPrismN">
+      <div class="ctrl-head">
+        <span>💎 四棱镜折射率 (n<sub>d</sub> 临界角)</span>
+        <span class="ctrl-val" id="valPrismN">1.788 (θc=34.0°)</span>
+      </div>
+      <input type="range" id="rngPrismN" min="1.35" max="1.95" step="0.005" value="1.788">
+    </div>
+
+    <div class="ctrl-row" id="rowOis">
+      <div class="ctrl-head">
+        <span>🫨 模拟手抖倾角 / OIS 防抖</span>
+        <span class="ctrl-val" id="valShake">0.0°</span>
+      </div>
+      <input type="range" id="rngShake" min="-3.5" max="3.5" step="0.1" value="0">
+    </div>
+
+    <div class="toggle-row">
+      <button class="action-btn" id="btnHybridGlass">🧪 L1 换低色散玻璃</button>
+      <button class="action-btn active" id="btnOisStabilize">🛡️ 3D OIS 防抖: 开</button>
+    </div>
+  </div>
+
+  <div class="section-box">
+    <div class="sec-label">
+      <span>3. 镜片材料与职责透视表</span>
+      <span style="font-size: 10px; color: var(--text-muted);">点击镜片高亮</span>
+    </div>
+    <div class="material-table" id="matTable"></div>
+  </div>
+
+  <div class="wiki-note" id="wikiNote">
+    <strong>光学工程师冷知识：</strong>单反镜头有上百种光学玻璃随便选，而手机塑料镜片几乎只有 <strong>n<sub>d</sub>≈1.545/ν<sub>d</sub>≈56</strong> 和 <strong>1.640/23.5</strong> 两种主力材料！设计师没材料可用，只能靠把最后一片塑料碾成正负曲率反转的 <strong>“海鸥翅膀”非球面</strong>来暴力掰平像场；而最前沿的高端主摄与潜望前组，正把一片<strong>模造低色散玻璃（1G6P）</strong>请回最前排扛大梁！
+  </div>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------------- 柯西波长色散模型 ----------------
+  const WAVELENGTHS = [
+    { name: 'F (486nm 蓝)', um: 0.48613, color: '#38b6ff', glow: 'rgba(56,182,255,0.45)' },
+    { name: 'd (588nm 绿黄)', um: 0.58756, color: '#5bff9a', glow: 'rgba(91,255,154,0.45)' },
+    { name: 'C (656nm 红)', um: 0.65627, color: '#ff4d79', glow: 'rgba(255,77,121,0.45)' }
+  ];
+
+  function cauchyN(nd, vd, wlUm) {
+    if (nd <= 1.0001) return 1.0;
+    if (!vd || vd <= 0) return nd;
+    const invF2 = 1.0 / (0.48613 * 0.48613);
+    const invC2 = 1.0 / (0.65627 * 0.65627);
+    const invd2 = 1.0 / (0.58756 * 0.58756);
+    const B = ((nd - 1.0) / vd) / (invF2 - invC2);
+    const A = nd - B * invd2;
+    return A + B / (wlUm * wlUm);
+  }
+
+  // ---------------- 偶次非球面方程与矢量求交 ----------------
+  function sag(y, s, asphereScale) {
+    const r2 = y * y;
+    const c = s.c;
+    const k = s.k || 0;
+    const arg = Math.max(0.08, 1.0 - (1.0 + k) * c * c * r2);
+    const a4 = (s.a4 || 0) * asphereScale;
+    const a6 = (s.a6 || 0) * asphereScale;
+    const a8 = (s.a8 || 0) * asphereScale;
+    return s.z + (c * r2) / (1.0 + Math.sqrt(arg)) + a4 * r2 * r2 + a6 * r2 * r2 * r2 + a8 * r2 * r2 * r2 * r2;
+  }
+
+  function dsag(y, s, asphereScale) {
+    const r2 = y * y;
+    const c = s.c;
+    const k = s.k || 0;
+    const arg = Math.max(0.08, 1.0 - (1.0 + k) * c * c * r2);
+    const a4 = (s.a4 || 0) * asphereScale;
+    const a6 = (s.a6 || 0) * asphereScale;
+    const a8 = (s.a8 || 0) * asphereScale;
+    return (c * y) / Math.sqrt(arg) + 4 * a4 * y * r2 + 6 * a6 * y * r2 * r2 + 8 * a8 * y * r2 * r2 * r2;
+  }
+
+  function intersectSurf(ox, oy, dx, dy, s, asphereScale) {
+    if (Math.abs(dx) < 1e-6) return null;
+    const tMid = (s.z - ox) / dx;
+    const t0 = Math.max(1e-4, tMid - 2.9);
+    const t1 = tMid + 2.9;
+    const N = 36;
+    const dt = (t1 - t0) / N;
+    const F = (t) => (ox + t * dx) - sag(oy + t * dy, s, asphereScale);
+    let pt = t0;
+    let pf = F(pt);
+    for (let i = 1; i <= N; i++) {
+      const ct = t0 + i * dt;
+      const cf = F(ct);
+      if (pf === 0 || (pf < 0 && cf > 0) || (pf > 0 && cf < 0)) {
+        let a = pt, b = ct, fa = pf;
+        for (let k = 0; k < 22; k++) {
+          const m = 0.5 * (a + b);
+          const fm = F(m);
+          if ((fa < 0 && fm < 0) || (fa > 0 && fm > 0)) {
+            a = m; fa = fm;
+          } else {
+            b = m;
+          }
+        }
+        const th = 0.5 * (a + b);
+        const yh = oy + th * dy;
+        if (Math.abs(yh) <= s.r) {
+          return { x: ox + th * dx, y: yh, dz: dsag(yh, s, asphereScale) };
+        }
+      }
+      pt = ct; pf = cf;
+    }
+    return null;
+  }
+
+  function refractVec(dx, dy, nx, ny, n1, n2) {
+    let dot = dx * nx + dy * ny;
+    if (dot > 0) {
+      nx = -nx; ny = -ny; dot = -dot;
+    }
+    const ci = -dot;
+    const eta = n1 / n2;
+    const k = 1.0 - eta * eta * (1.0 - ci * ci);
+    if (k < 0) {
+      return {
+        dx: dx + 2 * ci * nx,
+        dy: dy + 2 * ci * ny,
+        tir: true,
+        thetaDeg: Math.acos(Math.min(1, ci)) * 180 / Math.PI
+      };
+    }
+    const ct = Math.sqrt(k);
+    const tx = eta * dx + (eta * ci - ct) * nx;
+    const ty = eta * dy + (eta * ci - ct) * ny;
+    const len = Math.hypot(tx, ty);
+    return {
+      dx: tx / len,
+      dy: ty / len,
+      tir: false,
+      thetaDeg: Math.acos(Math.min(1, ci)) * 180 / Math.PI
+    };
+  }
+
+  // ---------------- 四套已验算的手机光学设计库 ----------------
+  function buildTetraprismPoly() {
+    const S = 1.25;
+    const P1 = [1.8 * S, 0.0];
+    const P2 = [2.792 * S, 3.461 * S];
+    const P3 = [-0.591 * S, 4.692 * S];
+    const P4 = [0.402 * S, 8.152 * S];
+    const t1 = [0.7986, 0.6018];
+    const t2 = [-0.4540, 0.8910];
+    const t3 = [0.4540, -0.8910];
+    const t4 = [-0.7986, -0.6018];
+    const lIsect = (p1, d1, p2, d2) => {
+      const det = d1[0] * (-d2[1]) - d1[1] * (-d2[0]);
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+      const t = (dx * (-d2[1]) - dy * (-d2[0])) / det;
+      return [p1[0] + t * d1[0], p1[1] + t * d1[1]];
+    };
+    const ye = P4[1];
+    const V0 = [-0.8, -1.85];
+    const V1 = lIsect(V0, [1, 0], P1, t1);
+    const V2 = lIsect(P1, t1, P2, t2);
+    const V4 = [3.0, ye - 1.95];
+    const V3 = lIsect(P2, t2, V4, [1, 0]);
+    const V5 = [3.0, ye + 1.95];
+    const V6 = lIsect(P4, t4, V5, [1, 0]);
+    const V7 = lIsect(P3, t3, P4, t4);
+    const V9 = [-0.8, 1.85];
+    const V8 = lIsect(P3, t3, V9, [1, 0]);
+    return { poly: [V0, V1, V2, V3, V4, V5, V6, V7, V8, V9], yExit: ye };
+  }
+
+  const TETRA_GEOM = buildTetraprismPoly();
+
+  const SYSTEMS = {
+    tetra: {
+      id: 'tetra',
+      tag: '5× TETRAPRISM',
+      eflLabel: '120mm (5×)',
+      maxFieldDeg: 5.5,
+      multiFields: [0, 3.0, -4.8],
+      defaultStopRadius: 0.88,
+      stopZ: -4.5,
+      sensorX: 4.9,
+      sensorY: TETRA_GEOM.yExit,
+      sensorHalfH: 1.95,
+      thicknessMM: 8.1,
+      unfoldedMM: 25.4,
+      callout: '<strong>5× 潜望四棱镜长焦（Tetraprism）：</strong>前组 1G2P 把远景光束温和聚拢后钻进实心镧系高折射玻璃，经历 <strong>53°→47°→47°→53° 四次全反射</strong>折返，将 25mm+ 长焦光程折叠塞进 8.1mm 手机厚度内！试试拉低棱镜折射率，亲眼见证临界角破裂漏光！',
+      note: '<strong>为什么叫 Tetraprism（四棱镜）？</strong>传统潜望镜用一块 45° 棱镜把光弯 90° 横躺在手机里；苹果从 15 Pro Max 开始改用一块实心四面全反射棱镜，光束在 3.5mm 厚度的空间里 Z 字折返四次，等效于把长焦镜头“盘”成一圈，还把 3D 防抖直接做在棱镜微倾机构上。',
+      elements: [
+        { name: 'L1', role: '前主聚光镜 (1G 模造玻璃)', nd: 1.589, vd: 61.2, type: 'glass',
+          s1: { z: -4.50, r: 1.55, c: 0.1492, a4: -0.00071, a6: 0 },
+          s2: { z: -3.55, r: 1.48, c: -0.02108, a4: 0, a6: 0 } },
+        { name: 'L2', role: '高色散色差矫正片', nd: 1.640, vd: 23.5, type: 'flint',
+          s1: { z: -3.15, r: 1.38, c: -0.09956, a4: 0, a6: 0 },
+          s2: { z: -2.60, r: 1.32, c: 0.08000, a4: 0, a6: 0 } },
+        { name: 'L3', role: '前群非球面微调片', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: -2.25, r: 1.30, c: 0.09922, a4: 0, a6: 0 },
+          s2: { z: -1.55, r: 1.25, c: -0.05033, a4: 0.00132, a6: 0 } },
+        { name: 'Prism', role: '四次全反射玻璃四棱镜', nd: 1.788, vd: 47.4, type: 'prism', isPrism: true }
+      ]
+    },
+    main6p: {
+      id: 'main6p',
+      tag: '1× 6P GULL-WING',
+      eflLabel: '24mm (1×)',
+      maxFieldDeg: 26.0,
+      multiFields: [0, 14.0, -24.0],
+      defaultStopRadius: 0.88,
+      stopZ: 0.0,
+      sensorX: 6.10,
+      sensorY: 0.0,
+      sensorHalfH: 2.35,
+      thicknessMM: 6.8,
+      unfoldedMM: 6.8,
+      callout: '<strong>1× 广角主摄（6P 海鸥翼非球面）：</strong>重现 Apple US20170299845A1 专利材料分布——<strong>只有第 2 片</strong>选用高色散聚合物 (1.640/23.5) 抵消色差，第 3~6 片清一色低色散塑料！拖动右侧「非球面强度」到 0%，立刻看见失去海鸥翼形状的 Lens 6 像场弯到散架！',
+      note: '<strong>读材料表就能破案：</strong>单反靠几百种玻璃互相补色差，手机塑料没得选，只能在前两片模仿古典消色差对，然后让后三片用<strong>同一种塑料靠夸张的“海鸥翅膀（Gull-Wing）”曲线</strong>硬把边角像场掰平，而 1G5P/1G6P 正在把第 1 片换回模造玻璃。',
+      elements: [
+        { name: 'L1', role: '前主聚光片 (可切换 1G 玻璃)', nd: 1.545, vd: 56.0, type: 'crown', canUpgradeGlass: true,
+          s1: { z: 0.00, r: 1.42, c: 0.4892, a4: 0, a6: 0 },
+          s2: { z: 0.78, r: 1.35, c: -0.0410, a4: 0, a6: 0 } },
+        { name: 'L2', role: '孤立高色散矫正片 (Flint)', nd: 1.640, vd: 23.5, type: 'flint',
+          s1: { z: 0.96, r: 1.30, c: -0.1575, a4: 0, a6: 0 },
+          s2: { z: 1.38, r: 1.25, c: 0.2808, a4: 0, a6: 0 } },
+        { name: 'L3', role: '光路接力低色散中继片', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 1.66, r: 1.28, c: 0.1572, a4: 0, a6: 0 },
+          s2: { z: 2.12, r: 1.32, c: -0.0805, a4: 0, a6: 0 } },
+        { name: 'L4', role: '像散平衡弯月片', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 2.38, r: 1.45, c: -0.1244, a4: 0, a6: 0 },
+          s2: { z: 2.86, r: 1.56, c: 0.0641, a4: 0, a6: 0 } },
+        { name: 'L5', role: '大视场畸变控制非球面', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 3.16, r: 1.85, c: 0.3653, a4: -0.0284, a6: 0 },
+          s2: { z: 3.74, r: 1.98, c: -0.1778, a4: 0.0239, a6: 0 } },
+        { name: 'L6', role: '海鸥翼 Gull-Wing 场曲校正片', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 4.10, r: 2.25, c: 0.2362, a4: -0.0345, a6: 0.0078 },
+          s2: { z: 4.82, r: 2.38, c: 0.4416, a4: -0.0585, a6: 0.0021 } }
+      ]
+    },
+    ultrawide: {
+      id: 'ultrawide',
+      tag: '0.5× ULTRA-WIDE',
+      eflLabel: '13mm (0.5×)',
+      maxFieldDeg: 50.0,
+      multiFields: [0, 26.0, -48.0],
+      defaultStopRadius: 0.40,
+      stopZ: 1.12,
+      sensorX: 6.35,
+      sensorY: 0.0,
+      sensorHalfH: 2.55,
+      thicknessMM: 7.0,
+      unfoldedMM: 7.0,
+      callout: '<strong>0.5× 超广角（光阑夹心大战）：</strong>±50° 超大视角光线太斜，光阑绝不能摆最前面！必须先靠大号负弯月前片 <strong>Lens 1</strong> 把大斜角光线“掰顺”，再钻进 <strong>L1 与 L2 之间的光阑孔</strong>，交给后组高倍正透镜聚焦到传感器上！',
+      note: '<strong>主摄、超广角、长焦的三场不同战争：</strong>主摄最难在样样都要好；超广角最难在把 120° 边角慧差与场曲摁住；潜望长焦最难在物理空间打包！所以你手机背面才被迫装三颗完全不同的“专科镜头”。',
+      elements: [
+        { name: 'L1', role: '超大前负弯月收角片', nd: 1.544, vd: 55.9, type: 'crown',
+          s1: { z: 0.00, r: 2.48, c: -0.1248, a4: -0.0110, a6: 0 },
+          s2: { z: 0.50, r: 1.82, c: 0.3567, a4: -0.0056, a6: 0 } },
+        { name: 'L2', role: '光阑后高色散补偿片', nd: 1.660, vd: 20.4, type: 'flint',
+          s1: { z: 1.35, r: 1.25, c: 0.2054, a4: 0, a6: 0 },
+          s2: { z: 1.85, r: 1.45, c: -0.1245, a4: 0, a6: 0 } },
+        { name: 'L3', role: '高光焦度主聚光正透镜', nd: 1.544, vd: 55.9, type: 'crown',
+          s1: { z: 2.08, r: 1.75, c: 0.2164, a4: 0, a6: 0 },
+          s2: { z: 2.75, r: 1.85, c: -0.0863, a4: 0, a6: 0 } },
+        { name: 'L4', role: '第二高光焦度聚光片', nd: 1.544, vd: 55.9, type: 'crown',
+          s1: { z: 2.95, r: 2.05, c: 0.1969, a4: 0, a6: 0 },
+          s2: { z: 3.60, r: 2.20, c: -0.0074, a4: 0, a6: 0 } },
+        { name: 'L5', role: '场曲兼色差双修片', nd: 1.639, vd: 23.5, type: 'flint',
+          s1: { z: 3.85, r: 2.40, c: 0.0360, a4: -0.0049, a6: 0 },
+          s2: { z: 4.35, r: 2.50, c: -0.0953, a4: 0.0240, a6: 0 } },
+        { name: 'L6', role: '大边缘海鸥翼像场拉平片', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 4.62, r: 2.75, c: 0.3185, a4: -0.0182, a6: 0.0019 },
+          s2: { z: 5.22, r: 2.85, c: 0.3058, a4: -0.0242, a6: 0.0020 } }
+      ]
+    },
+    triplet: {
+      id: 'triplet',
+      tag: '3P TRIPLET',
+      eflLabel: '32mm (3P)',
+      maxFieldDeg: 22.0,
+      multiFields: [0, 12.0, -21.0],
+      defaultStopRadius: 0.85,
+      stopZ: 0.0,
+      sensorX: 5.60,
+      sensorY: 0.0,
+      sensorHalfH: 2.15,
+      thicknessMM: 6.2,
+      unfoldedMM: 6.2,
+      callout: '<strong>3P 古典手机三片式（Triplet 对比基准）：</strong>早期功能机只有 3 片塑料，第 1 片聚光、第 2 片高色散纠色、第 3 片既要压像场又要管畸变，结果自由度严重不足，边缘视场与蓝红光斑瞬间发散！切换回 6P 立即明白为什么要多塞三片。',
+      note: '<strong>少并不代表简单：</strong>文章作者曾以为设计两片/三片手机镜头是小菜一碟，做过才发现片数越少自由度越紧绷，每片塑料要同时扛三四种像差。现代旗舰塞到 7P~9P，其实就是花物理空间买矫正自由度。',
+      elements: [
+        { name: 'L1', role: '前强聚光 Crown 塑料', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 0.00, r: 1.45, c: 0.4279, a4: 0, a6: 0 },
+          s2: { z: 0.90, r: 1.40, c: -0.2199, a4: 0, a6: 0 } },
+        { name: 'L2', role: '中置高色散负纠偏片', nd: 1.640, vd: 23.5, type: 'flint',
+          s1: { z: 1.35, r: 1.25, c: -0.2945, a4: 0, a6: 0 },
+          s2: { z: 1.85, r: 1.25, c: 0.3186, a4: 0, a6: 0 } },
+        { name: 'L3', role: '后置孤军奋战非球面', nd: 1.545, vd: 56.0, type: 'crown',
+          s1: { z: 2.75, r: 1.75, c: 0.3289, a4: -0.0325, a6: 0 },
+          s2: { z: 3.60, r: 1.85, c: -0.1775, a4: -0.0172, a6: 0 } }
+      ]
+    }
+  };
+
+  // ---------------- 应用状态 ----------------
+  const state = {
+    mode: 'tetra',
+    fieldFrac: 0.0,
+    aspherePct: 100,
+    aperturePct: 88,
+    focusShift: 0.0,
+    prismNd: 1.788,
+    shakeDeg: 0.0,
+    oisEnabled: true,
+    hybridGlass: false,
+    pulseOn: true,
+    multiField: true,
+    unfoldCompare: false,
+    audioOn: false,
+    selectedElem: -1,
+    time: 0,
+    tirBreached: false,
+    lastTirWarnTime: -10,
+    traceData: null,
+    audioCtx: null,
+    lastPingTime: 0
+  };
+
+  // ---------------- DOM ----------------
+  const rayCanvas = document.getElementById('rayCanvas');
+  const spotCanvas = document.getElementById('spotCanvas');
+  const abbeCanvas = document.getElementById('abbeCanvas');
+  const viewport = document.getElementById('viewport');
+  const rCtx = rayCanvas.getContext('2d');
+  const sCtx = spotCanvas.getContext('2d');
+  const aCtx = abbeCanvas.getContext('2d');
+
+  const btnPulse = document.getElementById('btnPulse');
+  const btnMultiField = document.getElementById('btnMultiField');
+  const btnUnfold = document.getElementById('btnUnfold');
+  const btnAudio = document.getElementById('btnAudio');
+  const btnReset = document.getElementById('btnReset');
+  const btnHybridGlass = document.getElementById('btnHybridGlass');
+  const btnOisStabilize = document.getElementById('btnOisStabilize');
+  const tirAlert = document.getElementById('tirAlert');
+
+  const rngField = document.getElementById('rngField');
+  const rngAsphere = document.getElementById('rngAsphere');
+  const rngAperture = document.getElementById('rngAperture');
+  const rngFocus = document.getElementById('rngFocus');
+  const rngPrismN = document.getElementById('rngPrismN');
+  const rngShake = document.getElementById('rngShake');
+
+  // ---------------- 声效合成器 (Web Audio) ----------------
+  function ensureAudio() {
+    if (!state.audioOn) return null;
+    if (!state.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) state.audioCtx = new AC();
+    }
+    if (state.audioCtx && state.audioCtx.state === 'suspended') {
+      state.audioCtx.resume().catch(() => {});
+    }
+    return state.audioCtx;
+  }
+
+  function playClickSound(freq = 720) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.045);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+  }
+
+  function playServoTick(rmsUm) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = performance.now();
+    if (now - state.lastPingTime < 110) return;
+    state.lastPingTime = now;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    // 越锐利清脆，音高越明亮纯净
+    const clarity = Math.max(0, Math.min(1, 1 - rmsUm / 120));
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(360 + clarity * 580, t);
+    gain.gain.setValueAtTime(0.035, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.08);
+  }
+
+  function playTirAlertSound() {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = performance.now();
+    if (now - state.lastTirWarnTime < 750) return;
+    state.lastTirWarnTime = now;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, t);
+    osc.frequency.linearRampToValueAtTime(140, t + 0.16);
+    gain.gain.setValueAtTime(0.05, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  }
+
+  // ---------------- 核心光学追迹计算 ----------------
+  function getActiveElements(sys) {
+    return sys.elements.map((el, idx) => {
+      if (idx === 0 && el.canUpgradeGlass && state.hybridGlass) {
+        return { ...el, nd: 1.589, vd: 61.2, type: 'glass', role: '前主聚光片 (升级 1G 模造玻璃!)' };
+      }
+      if (el.isPrism) {
+        return { ...el, nd: state.prismNd };
+      }
+      return el;
+    });
+  }
+
+  function getRotatedPrismPoly(tiltDeg) {
+    const rad = tiltDeg * Math.PI / 180;
+    const cx = 1.1, cy = TETRA_GEOM.yExit * 0.5;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    return TETRA_GEOM.poly.map(([x, y]) => {
+      const dx = x - cx, dy = y - cy;
+      return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+    });
+  }
+
+  function findUltrawideChiefOffset(sys, elements, rad, asphereScale) {
+    if (Math.abs(rad) < 1e-4) return 0;
+    const dx0 = Math.cos(rad), dy0 = Math.sin(rad);
+    const n1 = cauchyN(elements[0].nd, elements[0].vd, 0.58756);
+    let lo = -2.8, hi = 2.8;
+    // 确保 lo/hi 覆盖反向倾斜符号
+    for (let it = 0; it < 16; it++) {
+      const mid = 0.5 * (lo + hi);
+      let ox = -1.2, oy = mid, dx = dx0, dy = dy0, ok = true;
+      const surfs = [elements[0].s1, elements[0].s2];
+      const ns = [1.0, n1, 1.0];
+      for (let i = 0; i < 2; i++) {
+        const res = intersectSurf(ox, oy, dx, dy, surfs[i], asphereScale);
+        if (!res) { ok = false; break; }
+        const nl = Math.hypot(1.0, -res.dz);
+        const rf = refractVec(dx, dy, 1.0 / nl, -res.dz / nl, ns[i], ns[i + 1]);
+        if (rf.tir || rf.dx <= 0.05) { ok = false; break; }
+        ox = res.x; oy = res.y; dx = rf.dx; dy = rf.dy;
+      }
+      if (!ok) {
+        if (rad > 0) hi = mid; else lo = mid;
+      } else {
+        const sy = oy + (sys.stopZ - ox) * (dy / dx);
+        if (sy < 0) lo = mid; else hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  function traceAllRays() {
+    const sys = SYSTEMS[state.mode];
+    const elements = getActiveElements(sys);
+    const asphereScale = state.aspherePct / 100.0;
+    const apScale = state.aperturePct / 100.0;
+    const sensorX = sys.sensorX + state.focusShift;
+
+    // 确定追迹哪些视场角
+    let fieldAngles;
+    if (state.multiField && Math.abs(state.fieldFrac) < 0.04) {
+      fieldAngles = sys.multiFields;
+    } else if (state.multiField) {
+      fieldAngles = [0, state.fieldFrac * sys.maxFieldDeg, -state.fieldFrac * sys.maxFieldDeg * 0.75];
+    } else {
+      fieldAngles = [state.fieldFrac * sys.maxFieldDeg];
+    }
+
+    // 镜片表面列表（非棱镜）
+    const lensElems = elements.filter(e => !e.isPrism);
+    const surfs = [];
+    const mats = [{ nd: 1.0, vd: 1 }];
+    lensElems.forEach((el) => {
+      surfs.push(el.s1);
+      mats.push({ nd: el.nd, vd: el.vd });
+      surfs.push(el.s2);
+      mats.push({ nd: 1.0, vd: 1 });
+    });
+
+    // 手抖与 OIS 补偿逻辑（5x 棱镜模式下，如果 OIS 开启，棱镜微转半个倾角消除手抖！）
+    const shakeAngle = (sys.id === 'tetra') ? state.shakeDeg : state.shakeDeg * 0.65;
+    const oisComp = (sys.id === 'tetra' && state.oisEnabled) ? -shakeAngle * 0.5 : 0;
+    const prismPoly = (sys.id === 'tetra') ? getRotatedPrismPoly(oisComp) : null;
+
+    const pupFracs = [-0.95, -0.58, -0.25, 0.0, 0.25, 0.58, 0.95];
+    const maxR = sys.defaultStopRadius * apScale;
+
+    const rays = [];
+    const spotSamples = [];
+    let tirBounceTotal = 0;
+    let maxTirCount = 0;
+    let breached = false;
+
+    fieldAngles.forEach((baseDeg, fIdx) => {
+      const effectiveDeg = baseDeg + shakeAngle;
+      const rad = effectiveDeg * Math.PI / 180;
+      const dx0 = Math.cos(rad), dy0 = Math.sin(rad);
+      const chiefOffsetUW = (sys.id === 'ultrawide')
+        ? findUltrawideChiefOffset(sys, lensElems, rad, asphereScale)
+        : 0;
+
+      // 如果是单视场或第一主视场，追迹 3 种波长（红/绿/蓝）显示色差；辅助视场主追 588nm+红蓝边光线以保持画面清晰干净
+      const wlIndices = (fIdx === 0 || !state.multiField) ? [0, 1, 2] : [0, 2];
+
+      wlIndices.forEach((wIdx) => {
+        const wl = WAVELENGTHS[wIdx];
+        const ns = mats.map(m => cauchyN(m.nd, m.vd, wl.um));
+        const nPrism = (sys.id === 'tetra') ? cauchyN(state.prismNd, 47.4, wl.um) : 1.5;
+
+        pupFracs.forEach((pf) => {
+          const py = pf * maxR;
+          let ox, oy;
+          if (sys.id === 'ultrawide') {
+            ox = -1.2;
+            oy = chiefOffsetUW + py;
+          } else if (sys.id === 'tetra') {
+            ox = -5.85;
+            oy = py - (sys.stopZ - ox) * Math.tan(rad);
+          } else {
+            ox = -1.75;
+            oy = py - (sys.stopZ - ox) * Math.tan(rad);
+          }
+
+          let dx = dx0, dy = dy0;
+          const pts = [{ x: ox, y: oy }];
+          const tirSpots = [];
+          let alive = true;
+
+          // 1) 通过前方非球面镜片组
+          for (let i = 0; i < surfs.length; i++) {
+            const res = intersectSurf(ox, oy, dx, dy, surfs[i], asphereScale);
+            if (!res) { alive = false; break; }
+            pts.push({ x: res.x, y: res.y });
+            const nl = Math.hypot(1.0, -res.dz);
+            const rf = refractVec(dx, dy, 1.0 / nl, -res.dz / nl, ns[i], ns[i + 1]);
+            dx = rf.dx; dy = rf.dy;
+            ox = res.x; oy = res.y;
+            if (rf.tir) { alive = false; break; }
+          }
+
+          // 2) 如果有 Tetraprism 四棱镜
+          if (alive && prismPoly) {
+            // 先求与入射边 (edge 9: V9 -> V0) 相交
+            const aIn = prismPoly[9], bIn = prismPoly[0];
+            const eIn = [bIn[0] - aIn[0], bIn[1] - aIn[1]];
+            const detIn = dx * (-eIn[1]) - dy * (-eIn[0]);
+            if (Math.abs(detIn) < 1e-8) {
+              alive = false;
+            } else {
+              const rx = aIn[0] - ox, ry = aIn[1] - oy;
+              const tIn = (rx * (-eIn[1]) - ry * (-eIn[0])) / detIn;
+              const uIn = (dx * ry - dy * rx) / detIn;
+              if (tIn > 1e-4 && uIn >= 0 && uIn <= 1) {
+                ox += tIn * dx; oy += tIn * dy;
+                pts.push({ x: ox, y: oy });
+                const elIn = Math.hypot(eIn[0], eIn[1]);
+                const rfIn = refractVec(dx, dy, eIn[1] / elIn, -eIn[0] / elIn, 1.0, nPrism);
+                dx = rfIn.dx; dy = rfIn.dy;
+
+                // 内部反弹追迹
+                let lastEdge = 9;
+                let bounceCount = 0;
+                for (let step = 0; step < 8; step++) {
+                  let bestT = 1e9, bestEdge = -1, bestN = null;
+                  for (let ei = 0; ei < prismPoly.length; ei++) {
+                    if (ei === lastEdge) continue;
+                    const A = prismPoly[ei], B = prismPoly[(ei + 1) % prismPoly.length];
+                    const E = [B[0] - A[0], B[1] - A[1]];
+                    const det = dx * (-E[1]) - dy * (-E[0]);
+                    if (Math.abs(det) < 1e-9) continue;
+                    const qx = A[0] - ox, qy = A[1] - oy;
+                    const t = (qx * (-E[1]) - qy * (-E[0])) / det;
+                    const u = (dx * qy - dy * qx) / det;
+                    if (t > 1e-5 && u >= 0 && u <= 1 && t < bestT) {
+                      bestT = t;
+                      bestEdge = ei;
+                      const el = Math.hypot(E[0], E[1]);
+                      bestN = [E[1] / el, -E[0] / el];
+                    }
+                  }
+                  if (bestEdge === -1) { alive = false; break; }
+                  ox += bestT * dx; oy += bestT * dy;
+                  pts.push({ x: ox, y: oy });
+
+                  // 如果撞到出口面 (edge 4: V4->V5)
+                  if (bestEdge === 4) {
+                    const rfOut = refractVec(dx, dy, bestN[0], bestN[1], nPrism, 1.0);
+                    dx = rfOut.dx; dy = rfOut.dy;
+                    if (rfOut.tir || dx <= 0.05) { alive = false; }
+                    break;
+                  }
+
+                  // 全反射检查！
+                  const rfBounce = refractVec(dx, dy, bestN[0], bestN[1], nPrism, 1.0);
+                  if (rfBounce.tir) {
+                    bounceCount++;
+                    tirSpots.push({ x: ox, y: oy, thetaDeg: rfBounce.thetaDeg, breached: false });
+                    dx = rfBounce.dx; dy = rfBounce.dy;
+                    lastEdge = bestEdge;
+                  } else {
+                    // 临界角失守！透射漏出棱镜外！
+                    breached = true;
+                    tirSpots.push({ x: ox, y: oy, thetaDeg: rfBounce.thetaDeg, breached: true });
+                    dx = rfBounce.dx; dy = rfBounce.dy;
+                    pts.push({ x: ox + dx * 3.8, y: oy + dy * 3.8 });
+                    alive = false;
+                    break;
+                  }
+                }
+                if (bounceCount > maxTirCount) maxTirCount = bounceCount;
+                if (bounceCount > 0) tirBounceTotal += bounceCount;
+              } else {
+                alive = false;
+              }
+            }
+          }
+
+          // 3) 到达最终 CMOS 传感器平面
+          if (alive && dx > 0.05) {
+            const tSen = (sensorX - ox) / dx;
+            if (tSen > -0.8) {
+              const ySen = oy + tSen * dy;
+              pts.push({ x: sensorX, y: ySen });
+              spotSamples.push({
+                fieldIdx: fIdx,
+                fieldDeg: baseDeg,
+                wlIdx: wIdx,
+                color: wl.color,
+                yHit: ySen,
+                pupFrac: pf
+              });
+            }
+          }
+
+          rays.push({ pts, color: wl.color, glow: wl.glow, wlIdx: wIdx, fieldIdx: fIdx, tirSpots, breached: !alive && tirSpots.some(t => t.breached) });
+        });
+      });
+    });
+
+    // 计算主视场与全部视场的平均光斑弥散圆 RMS（转换为真实光学尺度微米 μm）
+    const byField = {};
+    spotSamples.forEach(s => {
+      if (!byField[s.fieldIdx]) byField[s.fieldIdx] = [];
+      byField[s.fieldIdx].push(s);
+    });
+
+    let rmsSum = 0;
+    let rmsCount = 0;
+    Object.values(byField).forEach(arr => {
+      if (arr.length < 2) return;
+      const mean = arr.reduce((a, b) => a + b.yHit, 0) / arr.length;
+      const varSum = arr.reduce((a, b) => a + (b.yHit - mean) * (b.yHit - mean), 0);
+      const rmsMm = Math.sqrt(varSum / arr.length);
+      rmsSum += rmsMm;
+      rmsCount++;
+    });
+
+    // 把模型 mm 映射到传感器真实 μm（典型 1.22um 像素感知尺度）
+    const avgRmsMm = rmsCount > 0 ? rmsSum / rmsCount : 0.25;
+    const rmsUm = Math.max(0.8, avgRmsMm * 280.0);
+
+    state.tirBreached = breached;
+    state.traceData = {
+      sys, elements, prismPoly, rays, spotSamples, rmsUm,
+      maxTirCount, sensorX, asphereScale, apScale
+    };
+
+    if (breached) {
+      tirAlert.classList.add('show');
+      playTirAlertSound();
+    } else {
+      tirAlert.classList.remove('show');
+    }
+
+    updateHudAndLabels();
+  }
+
+  function updateHudAndLabels() {
+    const td = state.traceData;
+    if (!td) return;
+    const sys = td.sys;
+    document.getElementById('hudEfl').textContent = sys.eflLabel;
+    document.getElementById('hudTir').textContent =
+      sys.id === 'tetra'
+        ? (state.tirBreached ? '⚠️ 漏光!' : `${td.maxTirCount}× TIR`)
+        : (sys.id === 'ultrawide' ? '光阑后置' : '直通折射');
+    document.getElementById('hudRms').textContent = `${td.rmsUm.toFixed(1)} μm`;
+    document.getElementById('hudRms').className =
+      'hud-val ' + (td.rmsUm < 8 ? 'mint' : (td.rmsUm < 25 ? 'gold' : 'pink'));
+    document.getElementById('hudThick').textContent =
+      state.unfoldCompare && sys.id === 'tetra'
+        ? `${sys.thicknessMM.toFixed(1)}→${sys.unfoldedMM.toFixed(1)}mm`
+        : `${sys.thicknessMM.toFixed(1)} mm`;
+
+    const fStr = Math.abs(state.fieldFrac) < 0.03 && state.multiField
+      ? '0.0° (三视场同显)'
+      : `${(state.fieldFrac * sys.maxFieldDeg).toFixed(1)}°`;
+    document.getElementById('valField').textContent = fStr;
+    document.getElementById('valAsphere').textContent = `${state.aspherePct}%`;
+    const fNum = (1.65 / (state.aperturePct / 100)).toFixed(1);
+    document.getElementById('valAperture').textContent = `F/${fNum}`;
+    document.getElementById('valFocus').textContent = `${state.focusShift >= 0 ? '+' : ''}${state.focusShift.toFixed(2)} mm`;
+    const critDeg = Math.asin(Math.min(1, 1.0 / state.prismNd)) * 180 / Math.PI;
+    document.getElementById('valPrismN').textContent = `${state.prismNd.toFixed(3)} (θc=${critDeg.toFixed(1)}°)`;
+    document.getElementById('valShake').textContent = `${state.shakeDeg >= 0 ? '+' : ''}${state.shakeDeg.toFixed(1)}°`;
+  }
+
+  // ---------------- 主画布绘制 ----------------
+  function resizeAllCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    [rayCanvas, spotCanvas, abbeCanvas].forEach(c => {
+      const rect = c.parentElement.getBoundingClientRect();
+      c.width = Math.max(10, Math.floor(rect.width * dpr));
+      c.height = Math.max(10, Math.floor(rect.height * dpr));
+    });
+  }
+
+  function renderRayScene() {
+    const td = state.traceData;
+    if (!td) return;
+    const w = rayCanvas.width;
+    const h = rayCanvas.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    rCtx.save();
+    rCtx.clearRect(0, 0, w, h);
+
+    // 确定坐标世界范围映射
+    const sys = td.sys;
+    let minX, maxX, minY, maxY;
+    if (sys.id === 'tetra') {
+      minX = -6.8;
+      maxX = state.unfoldCompare ? 11.2 : 6.6;
+      minY = -3.4;
+      maxY = 12.6;
+    } else if (sys.id === 'ultrawide') {
+      minX = -2.8;
+      maxX = 7.4;
+      minY = -3.6;
+      maxY = 3.6;
+    } else {
+      minX = -2.4;
+      maxX = 7.2;
+      minY = -3.1;
+      maxY = 3.1;
+    }
+
+    const padX = 36 * dpr;
+    const padTop = 62 * dpr;
+    const padBot = 78 * dpr;
+    const worldW = maxX - minX;
+    const worldH = maxY - minY;
+    const scale = Math.min((w - padX * 2) / worldW, (h - padTop - padBot) / worldH);
+    const cx = w * 0.5 - (minX + maxX) * 0.5 * scale;
+    const cy = padTop + (h - padTop - padBot) * 0.5 - (minY + maxY) * 0.5 * scale;
+
+    const toPx = (wx, wy) => [cx + wx * scale, cy + wy * scale];
+
+    // 1) 背景微网格与光轴
+    rCtx.strokeStyle = 'rgba(56, 232, 255, 0.05)';
+    rCtx.lineWidth = 1;
+    const step = 1.0;
+    for (let gx = Math.ceil(minX); gx <= Math.floor(maxX); gx += step) {
+      const [px] = toPx(gx, 0);
+      rCtx.beginPath(); rCtx.moveTo(px, 0); rCtx.lineTo(px, h); rCtx.stroke();
+    }
+    for (let gy = Math.ceil(minY); gy <= Math.floor(maxY); gy += step) {
+      const [, py] = toPx(0, gy);
+      rCtx.beginPath(); rCtx.moveTo(0, py); rCtx.lineTo(w, py); rCtx.stroke();
+    }
+
+    // 主光轴虚线
+    rCtx.save();
+    rCtx.setLineDash([6 * dpr, 5 * dpr]);
+    rCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    rCtx.lineWidth = 1 * dpr;
+    const [ax0x, ax0y] = toPx(minX, 0);
+    const [ax1x] = toPx(sys.id === 'tetra' ? 1.5 : maxX, 0);
+    rCtx.beginPath(); rCtx.moveTo(ax0x, ax0y); rCtx.lineTo(ax1x, ax0y); rCtx.stroke();
+    if (sys.id === 'tetra') {
+      const [bx0x, bx0y] = toPx(0.0, sys.sensorY);
+      const [bx1x] = toPx(maxX, sys.sensorY);
+      rCtx.beginPath(); rCtx.moveTo(bx0x, bx0y); rCtx.lineTo(bx1x, bx0y); rCtx.stroke();
+    }
+    rCtx.restore();
+
+    // 2) 📱 机身厚度极限框 (8.2mm Phone Chassis Shell)
+    {
+      const shellLeft = sys.id === 'tetra' ? -4.85 : -0.45;
+      const shellRight = shellLeft + (sys.id === 'tetra' ? 9.95 : 7.0);
+      const [sx0, sy0] = toPx(shellLeft, minY + 0.35);
+      const [sx1, sy1] = toPx(shellRight, maxY - 0.35);
+      rCtx.save();
+      rCtx.setLineDash([8 * dpr, 6 * dpr]);
+      rCtx.strokeStyle = 'rgba(255, 118, 178, 0.42)';
+      rCtx.lineWidth = 1.6 * dpr;
+      rCtx.strokeRect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+      rCtx.fillStyle = 'rgba(255, 118, 178, 0.85)';
+      rCtx.font = `700 ${10 * dpr}px sans-serif`;
+      rCtx.fillText(`📱 手机机身厚度物理上限 (~8.2 mm)`, sx0 + 8 * dpr, sy0 - 6 * dpr);
+
+      // 如果在 5x 模式下开启了展开对比：画出伸出手机背面一倍半长的展开虚拟光路对比线！
+      if (state.unfoldCompare && sys.id === 'tetra') {
+        const [ux0, uy0] = toPx(-0.8, 0);
+        const [ux1] = toPx(10.8, 0);
+        const barH = 1.9 * scale;
+        rCtx.fillStyle = 'rgba(255, 212, 71, 0.08)';
+        rCtx.fillRect(ux0, uy0 - barH * 0.5, ux1 - ux0, barH);
+        rCtx.strokeStyle = 'rgba(255, 212, 71, 0.78)';
+        rCtx.setLineDash([5 * dpr, 4 * dpr]);
+        rCtx.strokeRect(ux0, uy0 - barH * 0.5, ux1 - ux0, barH);
+        rCtx.setLineDash([]);
+        rCtx.fillStyle = '#ffd447';
+        rCtx.font = `700 ${11 * dpr}px sans-serif`;
+        rCtx.fillText('⚠️ 若不折叠：直筒长焦光路将直接捅穿手机背面 17mm+！', ux0 + 10 * dpr, uy0 - barH * 0.5 - 8 * dpr);
+        // 画一条假想展开光束示意
+        rCtx.strokeStyle = 'rgba(255, 212, 71, 0.48)';
+        rCtx.lineWidth = 1.5 * dpr;
+        [-0.75, 0, 0.75].forEach(f => {
+          const [, ry] = toPx(0, f);
+          rCtx.beginPath(); rCtx.moveTo(ux0, ry); rCtx.lineTo(ux1, uy0); rCtx.stroke();
+        });
+      }
+      rCtx.restore();
+    }
+
+    // 3) 绘制每片真实非球面镜片 (颜色按材料类型区分)
+    td.elements.forEach((el, idx) => {
+      if (el.isPrism) return;
+      const isSel = state.selectedElem === idx;
+      const fillMap = {
+        crown: isSel ? 'rgba(72, 216, 255, 0.32)' : 'rgba(56, 200, 255, 0.16)',
+        flint: isSel ? 'rgba(255, 130, 196, 0.34)' : 'rgba(255, 110, 180, 0.22)',
+        glass: isSel ? 'rgba(91, 255, 185, 0.36)' : 'rgba(72, 245, 175, 0.24)'
+      };
+      const strokeMap = {
+        crown: isSel ? '#ffd447' : 'rgba(90, 224, 255, 0.85)',
+        flint: isSel ? '#ffd447' : 'rgba(255, 128, 198, 0.92)',
+        glass: isSel ? '#ffd447' : 'rgba(96, 255, 192, 0.95)'
+      };
+
+      const steps = 42;
+      const r1 = el.s1.r, r2 = el.s2.r;
+      const rTop = Math.max(r1, r2);
+      rCtx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const y = -r1 + (2 * r1 * i) / steps;
+        const x = sag(y, el.s1, td.asphereScale);
+        const [px, py] = toPx(x, y);
+        if (i === 0) rCtx.moveTo(px, py);
+        else rCtx.lineTo(px, py);
+      }
+      // 顶边或底边连线
+      const xTop2 = sag(r2, el.s2, td.asphereScale);
+      const [pxT2, pyT2] = toPx(xTop2, r2);
+      rCtx.lineTo(pxT2, pyT2);
+      for (let i = steps; i >= 0; i--) {
+        const y = -r2 + (2 * r2 * i) / steps;
+        const x = sag(y, el.s2, td.asphereScale);
+        const [px, py] = toPx(x, y);
+        rCtx.lineTo(px, py);
+      }
+      rCtx.closePath();
+      rCtx.fillStyle = fillMap[el.type] || fillMap.crown;
+      rCtx.fill();
+      rCtx.strokeStyle = strokeMap[el.type] || strokeMap.crown;
+      rCtx.lineWidth = (isSel ? 2.6 : 1.5) * dpr;
+      rCtx.stroke();
+
+      // 标注 L1..L6 标签
+      const labelX = 0.5 * (el.s1.z + el.s2.z);
+      const [lx, ly] = toPx(labelX, -rTop - 0.16);
+      rCtx.fillStyle = isSel ? '#ffd447' : 'rgba(210, 232, 255, 0.82)';
+      rCtx.font = `700 ${10 * dpr}px ${getComputedStyle(document.body).getPropertyValue('--font-mono')}`;
+      rCtx.textAlign = 'center';
+      rCtx.fillText(el.name + (el.type === 'flint' ? '*' : (el.type === 'glass' ? 'G' : '')), lx, ly);
+      rCtx.textAlign = 'left';
+    });
+
+    // 4) 绘制 Tetraprism 四棱镜玻璃体
+    if (td.prismPoly) {
+      const poly = td.prismPoly;
+      const isSel = state.selectedElem === td.elements.length - 1;
+      rCtx.beginPath();
+      poly.forEach(([wx, wy], i) => {
+        const [px, py] = toPx(wx, wy);
+        if (i === 0) rCtx.moveTo(px, py);
+        else rCtx.lineTo(px, py);
+      });
+      rCtx.closePath();
+      const grad = rCtx.createLinearGradient(...toPx(-1, -1.5), ...toPx(4, 11));
+      grad.addColorStop(0, 'rgba(60, 225, 255, 0.20)');
+      grad.addColorStop(0.5, 'rgba(130, 145, 255, 0.14)');
+      grad.addColorStop(1, 'rgba(56, 242, 180, 0.20)');
+      rCtx.fillStyle = grad;
+      rCtx.fill();
+      rCtx.strokeStyle = state.tirBreached ? '#ff477e' : (isSel ? '#ffd447' : '#52ebff');
+      rCtx.lineWidth = (isSel ? 2.8 : 2.0) * dpr;
+      rCtx.stroke();
+
+      // 标注四块反射斜面 M1..M4
+      const midPt = (i) => {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        return [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+      };
+      const labels = [
+        { idx: 1, text: 'M1 全反射面', dx: 10, dy: -8 },
+        { idx: 2, text: 'M2 全反射面', dx: 10, dy: 8 },
+        { idx: 7, text: 'M3 全反射面', dx: -76, dy: 4 },
+        { idx: 6, text: 'M4 全反射面', dx: -68, dy: 14 }
+      ];
+      rCtx.fillStyle = 'rgba(155, 240, 255, 0.8)';
+      rCtx.font = `700 ${10 * dpr}px sans-serif`;
+      labels.forEach(lb => {
+        const [wx, wy] = midPt(lb.idx);
+        const [px, py] = toPx(wx, wy);
+        rCtx.fillText(lb.text, px + lb.dx * dpr, py + lb.dy * dpr);
+      });
+    }
+
+    // 5) 孔径光阑（STOP）清晰挡板
+    {
+      const rStop = sys.defaultStopRadius * td.apScale;
+      const rOuter = sys.id === 'ultrawide' ? 1.75 : (sys.defaultStopRadius + 0.55);
+      const [sx, syTop] = toPx(sys.stopZ, -rTopOrOuter(rOuter));
+      function rTopOrOuter(v) { return v; }
+      const [, syGapT] = toPx(sys.stopZ, -rStop);
+      const [, syGapB] = toPx(sys.stopZ, rStop);
+      const [, syBot] = toPx(sys.stopZ, rOuter);
+      rCtx.strokeStyle = '#ffd447';
+      rCtx.lineWidth = 3.2 * dpr;
+      rCtx.beginPath();
+      rCtx.moveTo(sx, syTop); rCtx.lineTo(sx, syGapT);
+      rCtx.moveTo(sx, syGapB); rCtx.lineTo(sx, syBot);
+      rCtx.stroke();
+      rCtx.fillStyle = '#ffd447';
+      rCtx.font = `800 ${9 * dpr}px ${getComputedStyle(document.body).getPropertyValue('--font-mono')}`;
+      rCtx.fillText('STOP', sx - 12 * dpr, syBot + 12 * dpr);
+    }
+
+    // 6) CMOS 图像传感器组件
+    {
+      const [cx0, cyTop] = toPx(td.sensorX, sys.sensorY - sys.sensorHalfH);
+      const [, cyBot] = toPx(td.sensorX, sys.sensorY + sys.sensorHalfH);
+      rCtx.strokeStyle = '#ff579f';
+      rCtx.lineWidth = 5 * dpr;
+      rCtx.beginPath();
+      rCtx.moveTo(cx0, cyTop); rCtx.lineTo(cx0, cyBot);
+      rCtx.stroke();
+      // 像素格条纹
+      rCtx.fillStyle = 'rgba(255, 87, 159, 0.25)';
+      rCtx.fillRect(cx0, cyTop, 8 * dpr, cyBot - cyTop);
+      rCtx.fillStyle = '#ff85bb';
+      rCtx.font = `700 ${10 * dpr}px sans-serif`;
+      rCtx.fillText('CMOS 传感器', cx0 + 12 * dpr, cyTop + 12 * dpr);
+    }
+
+    // 7) 绘制追迹光线 + 全反射亮点 + 流动光波包
+    rCtx.save();
+    rCtx.globalCompositeOperation = 'lighter';
+    td.rays.forEach((ray) => {
+      if (ray.pts.length < 2) return;
+      const alpha = ray.fieldIdx === 0 ? 0.62 : 0.36;
+      rCtx.strokeStyle = ray.color;
+      rCtx.globalAlpha = alpha;
+      rCtx.lineWidth = (ray.fieldIdx === 0 ? 1.55 : 1.1) * dpr;
+      rCtx.beginPath();
+      ray.pts.forEach((p, idx) => {
+        const [px, py] = toPx(p.x, p.y);
+        if (idx === 0) rCtx.moveTo(px, py);
+        else rCtx.lineTo(px, py);
+      });
+      rCtx.stroke();
+
+      // 标出四棱镜每次全反射光斑（或漏光红环）
+      ray.tirSpots.forEach(sp => {
+        const [px, py] = toPx(sp.x, sp.y);
+        rCtx.globalAlpha = 0.85;
+        rCtx.fillStyle = sp.breached ? '#ff2a5f' : '#96f7ff';
+        rCtx.beginPath();
+        rCtx.arc(px, py, (sp.breached ? 4.5 : 2.6) * dpr, 0, Math.PI * 2);
+        rCtx.fill();
+      });
+
+      // 光脉冲沿真实分段几何光路飞驰
+      if (state.pulseOn && ray.fieldIdx === 0 && ray.wlIdx === 1) {
+        const segLens = [];
+        let totalLen = 0;
+        for (let i = 0; i < ray.pts.length - 1; i++) {
+          const d = Math.hypot(ray.pts[i + 1].x - ray.pts[i].x, ray.pts[i + 1].y - ray.pts[i].y);
+          segLens.push(d);
+          totalLen += d;
+        }
+        if (totalLen > 0.1) {
+          for (let pIdx = 0; pIdx < 2; pIdx++) {
+            const u = ((state.time * 0.52 + pIdx * 0.5) % 1.0) * totalLen;
+            let acc = 0;
+            for (let i = 0; i < segLens.length; i++) {
+              if (acc + segLens[i] >= u) {
+                const frac = (u - acc) / Math.max(1e-6, segLens[i]);
+                const wx = ray.pts[i].x + (ray.pts[i + 1].x - ray.pts[i].x) * frac;
+                const wy = ray.pts[i].y + (ray.pts[i + 1].y - ray.pts[i].y) * frac;
+                const [px, py] = toPx(wx, wy);
+                rCtx.globalAlpha = 0.95;
+                rCtx.fillStyle = '#ffffff';
+                rCtx.beginPath();
+                rCtx.arc(px, py, 3.0 * dpr, 0, Math.PI * 2);
+                rCtx.fill();
+                break;
+              }
+              acc += segLens[i];
+            }
+          }
+        }
+      }
+    });
+    rCtx.restore();
+
+    rCtx.restore();
+  }
+
+  // ---------------- 底部 1: CMOS 点列光斑与横向色差尺 ----------------
+  function renderSpotDiagram() {
+    const td = state.traceData;
+    if (!td) return;
+    const w = spotCanvas.width, h = spotCanvas.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    sCtx.clearRect(0, 0, w, h);
+
+    // 按视场分组横向展开
+    const groups = new Map();
+    td.spotSamples.forEach(sp => {
+      if (!groups.has(sp.fieldIdx)) groups.set(sp.fieldIdx, []);
+      groups.get(sp.fieldIdx).push(sp);
+    });
+    const keys = Array.from(groups.keys()).sort((a, b) => a - b);
+    if (keys.length === 0) {
+      sCtx.fillStyle = '#ff6b9d';
+      sCtx.font = `700 ${12 * dpr}px sans-serif`;
+      sCtx.fillText('⚠️ 当前参数导致光束未能抵达传感器像面', 20 * dpr, h * 0.55);
+      return;
+    }
+
+    const colW = w / Math.max(1, keys.length);
+    const boxR = Math.min(colW * 0.36, h * 0.35);
+
+    keys.forEach((k, idx) => {
+      const arr = groups.get(k);
+      const meanY = arr.reduce((a, b) => a + b.yHit, 0) / arr.length;
+      const rmsMm = Math.sqrt(arr.reduce((a, b) => a + (b.yHit - meanY) ** 2, 0) / arr.length);
+      const rmsUm = Math.max(0.6, rmsMm * 280.0);
+      const cx = colW * (idx + 0.5);
+      const cy = h * 0.52;
+
+      // 微像素格网背景
+      sCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      sCtx.lineWidth = 1;
+      for (let g = -2; g <= 2; g++) {
+        const off = g * boxR * 0.36;
+        sCtx.beginPath();
+        sCtx.moveTo(cx + off, cy - boxR); sCtx.lineTo(cx + off, cy + boxR);
+        sCtx.moveTo(cx - boxR, cy + off); sCtx.lineTo(cx + boxR, cy + off);
+        sCtx.stroke();
+      }
+
+      // 衍射艾里斑参考圈 (1.22μm 像素极限圆)
+      sCtx.strokeStyle = 'rgba(56, 242, 164, 0.55)';
+      sCtx.setLineDash([3 * dpr, 3 * dpr]);
+      sCtx.beginPath();
+      sCtx.arc(cx, cy, boxR * 0.24, 0, Math.PI * 2);
+      sCtx.stroke();
+      sCtx.setLineDash([]);
+
+      // 点列散点（固定 0.14mm 半宽映射，方便一眼看出合焦 vs 炸裂）
+      const spanMm = 0.14;
+      arr.forEach(sp => {
+        const dy = sp.yHit - meanY;
+        const px = cx + sp.pupFrac * boxR * 0.45;
+        const py = cy + Math.max(-1, Math.min(1, dy / spanMm)) * boxR * 0.92;
+        sCtx.fillStyle = sp.color;
+        sCtx.beginPath();
+        sCtx.arc(px, py, 2.7 * dpr, 0, Math.PI * 2);
+        sCtx.fill();
+      });
+
+      sCtx.fillStyle = '#cbe0ff';
+      sCtx.font = `700 ${10 * dpr}px ${getComputedStyle(document.body).getPropertyValue('--font-mono')}`;
+      sCtx.textAlign = 'center';
+      sCtx.fillText(`θ=${arr[0].fieldDeg.toFixed(1)}° · RMS ${rmsUm.toFixed(1)}μm`, cx, h - 7 * dpr);
+      sCtx.textAlign = 'left';
+    });
+  }
+
+  // ---------------- 底部 2: n_d vs v_d 阿贝数分布图 ----------------
+  function renderAbbeDiagram() {
+    const td = state.traceData;
+    if (!td) return;
+    const w = abbeCanvas.width, h = abbeCanvas.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    aCtx.clearRect(0, 0, w, h);
+
+    const padL = 36 * dpr, padR = 16 * dpr, padT = 12 * dpr, padB = 22 * dpr;
+    const pw = w - padL - padR, ph = h - padT - padB;
+    // 光学行业惯例：横轴阿贝数从左 75 到右 15（高色散在右，低色散在左）
+    const xFromVd = (vd) => padL + ((75 - Math.max(15, Math.min(75, vd))) / 60) * pw;
+    const yFromNd = (nd) => padT + ((1.90 - Math.max(1.45, Math.min(1.90, nd))) / 0.45) * ph;
+
+    // 坐标格网
+    aCtx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    aCtx.lineWidth = 1;
+    [70, 55, 40, 25].forEach(vd => {
+      const x = xFromVd(vd);
+      aCtx.beginPath(); aCtx.moveTo(x, padT); aCtx.lineTo(x, padT + ph); aCtx.stroke();
+      aCtx.fillStyle = '#6f87ab';
+      aCtx.font = `${9 * dpr}px monospace`;
+      aCtx.textAlign = 'center';
+      aCtx.fillText(`ν${vd}`, x, h - 6 * dpr);
+    });
+    [1.50, 1.65, 1.80].forEach(nd => {
+      const y = yFromNd(nd);
+      aCtx.beginPath(); aCtx.moveTo(padL, y); aCtx.lineTo(padL + pw, y); aCtx.stroke();
+      aCtx.fillStyle = '#6f87ab';
+      aCtx.font = `${9 * dpr}px monospace`;
+      aCtx.textAlign = 'right';
+      aCtx.fillText(nd.toFixed(2), padL - 4 * dpr, y + 3 * dpr);
+    });
+    aCtx.textAlign = 'left';
+
+    // 塑料窄带高亮背景（nd 1.52~1.66 的狭长小条）
+    const px0 = xFromVd(60), px1 = xFromVd(19);
+    const py0 = yFromNd(1.68), py1 = yFromNd(1.52);
+    aCtx.fillStyle = 'rgba(255, 121, 198, 0.09)';
+    aCtx.strokeStyle = 'rgba(255, 121, 198, 0.35)';
+    aCtx.setLineDash([4 * dpr, 3 * dpr]);
+    aCtx.fillRect(px0, py0, px1 - px0, py1 - py0);
+    aCtx.strokeRect(px0, py0, px1 - px0, py1 - py0);
+    aCtx.setLineDash([]);
+    aCtx.fillStyle = 'rgba(255, 162, 214, 0.85)';
+    aCtx.font = `700 ${9 * dpr}px sans-serif`;
+    aCtx.textAlign = 'center';
+    aCtx.fillText('手机光学塑料狭窄带 (仅两类主材)', (px0 + px1) * 0.5, py1 - 5 * dpr);
+    aCtx.textAlign = 'left';
+
+    // 普通光学玻璃散点参考星云
+    const glassSamples = [
+      [64.1, 1.517], [60.2, 1.620], [55.5, 1.697], [47.4, 1.788],
+      [40.8, 1.834], [35.3, 1.740], [28.3, 1.755], [70.2, 1.487], [52.3, 1.755]
+    ];
+    aCtx.fillStyle = 'rgba(130, 175, 230, 0.25)';
+    glassSamples.forEach(([vd, nd]) => {
+      aCtx.beginPath();
+      aCtx.arc(xFromVd(vd), yFromNd(nd), 2.5 * dpr, 0, Math.PI * 2);
+      aCtx.fill();
+    });
+
+    // 合并相同 (nd, vd) 的镜片标签，防止重影叠字
+    const clusters = new Map();
+    td.elements.forEach((el, idx) => {
+      const key = `${el.nd.toFixed(3)}_${el.vd.toFixed(1)}`;
+      if (!clusters.has(key)) clusters.set(key, { el, names: [], hasSel: false });
+      const c = clusters.get(key);
+      c.names.push(el.name);
+      if (state.selectedElem === idx) c.hasSel = true;
+    });
+
+    clusters.forEach((c) => {
+      const el = c.el;
+      const x = xFromVd(el.vd);
+      const y = yFromNd(el.nd);
+      const color = el.type === 'flint' ? '#ff69ad' : (el.type === 'glass' || el.type === 'prism' ? '#4effb5' : '#38e8ff');
+      aCtx.fillStyle = c.hasSel ? '#ffd447' : color;
+      aCtx.beginPath();
+      aCtx.arc(x, y, (c.hasSel ? 5.5 : 4.2) * dpr, 0, Math.PI * 2);
+      aCtx.fill();
+      aCtx.strokeStyle = '#03060e';
+      aCtx.lineWidth = 1.2 * dpr;
+      aCtx.stroke();
+
+      const label = c.names.length > 2
+        ? `${c.names[0]}..${c.names[c.names.length - 1]}(×${c.names.length})`
+        : c.names.join(',');
+      aCtx.fillStyle = c.hasSel ? '#ffd447' : '#e6f0ff';
+      aCtx.font = `700 ${9 * dpr}px monospace`;
+      aCtx.fillText(label, x + 6 * dpr, y + 3 * dpr);
+    });
+  }
+
+  // ---------------- 右侧材料表刷新 ----------------
+  function renderMaterialTable() {
+    const sys = SYSTEMS[state.mode];
+    const els = getActiveElements(sys);
+    const box = document.getElementById('matTable');
+    box.innerHTML = '';
+    els.forEach((el, idx) => {
+      const row = document.createElement('div');
+      row.className = 'mat-item' + (state.selectedElem === idx ? ' selected' : '');
+      row.innerHTML = `
+        <span class="mat-badge">${el.name}</span>
+        <span class="mat-role" title="${el.role}">${el.role}</span>
+        <span class="mat-num">n ${el.nd.toFixed(3)}</span>
+        <span class="mat-num" style="color:#ff9bd2;">ν ${el.vd.toFixed(1)}</span>
+      `;
+      row.addEventListener('click', () => {
+        state.selectedElem = state.selectedElem === idx ? -1 : idx;
+        renderMaterialTable();
+        playClickSound(640);
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function switchMode(modeId) {
+    state.mode = modeId;
+    state.selectedElem = -1;
+    state.fieldFrac = 0.0;
+    state.aspherePct = 100;
+    state.aperturePct = 88;
+    state.focusShift = 0.0;
+    state.shakeDeg = 0.0;
+    state.prismNd = 1.788;
+    rngField.value = 0;
+    rngAsphere.value = 100;
+    rngAperture.value = 88;
+    rngFocus.value = 0;
+    rngPrismN.value = 1.788;
+    rngShake.value = 0;
+
+    const sys = SYSTEMS[modeId];
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === modeId);
+    });
+    document.getElementById('presetTag').textContent = sys.tag;
+    document.getElementById('lensCallout').innerHTML = sys.callout;
+    document.getElementById('wikiNote').innerHTML = sys.note;
+
+    // 仅在相关模式激活特定控件
+    document.getElementById('rowPrismN').style.display = modeId === 'tetra' ? 'flex' : 'none';
+    document.getElementById('rowOis').style.display = modeId === 'tetra' ? 'flex' : 'none';
+    btnOisStabilize.style.display = modeId === 'tetra' ? 'block' : 'none';
+    btnHybridGlass.style.display = modeId === 'main6p' ? 'block' : 'none';
+    btnUnfold.style.display = modeId === 'tetra' ? 'inline-flex' : 'none';
+
+    renderMaterialTable();
+    traceAllRays();
+    playClickSound(820);
+  }
+
+  // ---------------- 交互事件绑定 ----------------
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+  });
+
+  rngField.addEventListener('input', (e) => {
+    state.fieldFrac = parseFloat(e.target.value);
+    traceAllRays();
+  });
+  rngAsphere.addEventListener('input', (e) => {
+    state.aspherePct = parseInt(e.target.value, 10);
+    traceAllRays();
+    if (state.traceData) playServoTick(state.traceData.rmsUm);
+  });
+  rngAperture.addEventListener('input', (e) => {
+    state.aperturePct = parseInt(e.target.value, 10);
+    traceAllRays();
+  });
+  rngFocus.addEventListener('input', (e) => {
+    state.focusShift = parseFloat(e.target.value);
+    traceAllRays();
+    if (state.traceData) playServoTick(state.traceData.rmsUm);
+  });
+  rngPrismN.addEventListener('input', (e) => {
+    state.prismNd = parseFloat(e.target.value);
+    renderMaterialTable();
+    traceAllRays();
+  });
+  rngShake.addEventListener('input', (e) => {
+    state.shakeDeg = parseFloat(e.target.value);
+    traceAllRays();
+  });
+
+  btnPulse.addEventListener('click', () => {
+    state.pulseOn = !state.pulseOn;
+    btnPulse.classList.toggle('active', state.pulseOn);
+    btnPulse.textContent = state.pulseOn ? '⚡ 光脉冲' : '⚡ 光脉冲(关)';
+    playClickSound(680);
+  });
+
+  btnMultiField.addEventListener('click', () => {
+    state.multiField = !state.multiField;
+    btnMultiField.classList.toggle('active', state.multiField);
+    btnMultiField.textContent = state.multiField ? '🌈 三视场' : '🌈 单视场';
+    traceAllRays();
+    playClickSound(740);
+  });
+
+  btnUnfold.addEventListener('click', () => {
+    state.unfoldCompare = !state.unfoldCompare;
+    btnUnfold.classList.toggle('active', state.unfoldCompare);
+    updateHudAndLabels();
+    playClickSound(600);
+  });
+
+  btnAudio.addEventListener('click', () => {
+    state.audioOn = !state.audioOn;
+    btnAudio.classList.toggle('active', state.audioOn);
+    btnAudio.textContent = state.audioOn ? '🔊 声效(开)' : '🔇 声效';
+    if (state.audioOn) playClickSound(880);
+  });
+
+  btnHybridGlass.addEventListener('click', () => {
+    state.hybridGlass = !state.hybridGlass;
+    btnHybridGlass.classList.toggle('active', state.hybridGlass);
+    btnHybridGlass.textContent = state.hybridGlass ? '💎 1G5P 模造玻璃已启用' : '🧪 L1 换低色散玻璃';
+    renderMaterialTable();
+    traceAllRays();
+    playClickSound(920);
+  });
+
+  btnOisStabilize.addEventListener('click', () => {
+    state.oisEnabled = !state.oisEnabled;
+    btnOisStabilize.classList.toggle('active', state.oisEnabled);
+    btnOisStabilize.textContent = state.oisEnabled ? '🛡️ 3D OIS 防抖: 开' : '🛡️ 3D OIS 防抖: 关';
+    traceAllRays();
+    playClickSound(540);
+  });
+
+  btnReset.addEventListener('click', () => switchMode(state.mode));
+
+  // 画布鼠标上下拖拽直接扫视场角
+  let dragging = false, dragStartY = 0, dragStartFrac = 0;
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.top-bar')) return;
+    dragging = true;
+    dragStartY = e.clientY;
+    dragStartFrac = state.fieldFrac;
+    viewport.setPointerCapture(e.pointerId);
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dy = (e.clientY - dragStartY) / Math.max(120, viewport.clientHeight * 0.45);
+    state.fieldFrac = Math.max(-1, Math.min(1, dragStartFrac + dy));
+    rngField.value = state.fieldFrac.toFixed(2);
+    traceAllRays();
+  });
+  viewport.addEventListener('pointerup', (e) => {
+    dragging = false;
+    try { viewport.releasePointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  window.addEventListener('resize', () => {
+    resizeAllCanvases();
+  });
+
+  // ---------------- 主渲染循环 ----------------
+  let lastTs = performance.now();
+  function frame(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) * 0.001);
+    lastTs = ts;
+    state.time += dt;
+    renderRayScene();
+    renderSpotDiagram();
+    renderAbbeDiagram();
+    requestAnimationFrame(frame);
+  }
+
+  resizeAllCanvases();
+  switchMode('tetra');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

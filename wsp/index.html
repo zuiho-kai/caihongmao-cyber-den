@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 25: 🧬🔪 Weight-Space Trojan Lab · VLM 权重空间编程与零梯度后门外科实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050712;
+      --panel-bg: rgba(10, 14, 28, 0.96);
+      --panel-border: rgba(34, 211, 238, 0.24);
+      --accent-cyan: #22d3ee;
+      --accent-pink: #fb7185;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-purple: #c084fc;
+      --text-main: #edf4ff;
+      --text-muted: #8fa6c8;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 42% 45%, #121530 0%, #070a17 68%, #04050c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(10, 15, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 5px 9px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(34, 211, 238, 0.7);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(34, 211, 238, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(251, 113, 133, 0.28), rgba(34, 211, 238, 0.24));
+      border-color: var(--accent-pink);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(251, 113, 133, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--accent-mint); }
+    .hud-chip.bug { border-color: rgba(251, 113, 133, 0.7); color: var(--accent-pink); }
+    .hud-chip.warn { border-color: rgba(251, 191, 36, 0.7); color: var(--accent-gold); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.02fr 1.03fr 1.2fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(7, 10, 22, 0.97);
+      border-top: 1px solid rgba(34, 211, 238, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 40, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.32;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.24);
+      border-color: rgba(251, 113, 133, 0.8);
+      color: #ffe4e6;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 191, 36, 0.2);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fef3c7;
+    }
+    .guard-badge {
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.44;
+      color: #d6e4f8;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 326px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 11px 13px;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      color: var(--accent-pink);
+    }
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.24;
+    }
+    .brand-title .grad-txt {
+      background: linear-gradient(90deg, #ffffff, #22d3ee, #fb7185);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .brand-sub code {
+      font-family: var(--font-mono);
+      color: #7dd3fc;
+      font-size: 10px;
+    }
+
+    .ctrl-box {
+      background: rgba(15, 22, 46, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-label span.sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .seg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .seg-btn {
+      background: rgba(9, 14, 30, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      color: #cfe0f5;
+      padding: 6px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .seg-btn.active {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.2);
+      color: #fff;
+    }
+    .seg-btn.trap.active {
+      border-color: var(--accent-pink);
+      background: rgba(251, 113, 133, 0.24);
+      color: #ffe4e6;
+    }
+    .seg-btn.gold.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.22);
+      color: #fef3c7;
+    }
+
+    .act-btn {
+      background: rgba(16, 28, 56, 0.95);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: #e4f2ff;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+    }
+    .act-btn:hover { border-color: var(--accent-cyan); background: rgba(34, 211, 238, 0.22); }
+    .act-btn.active { border-color: var(--accent-pink); background: rgba(251, 113, 133, 0.24); color: #fff; }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 7px;
+      background: rgba(8, 12, 26, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 7px;
+      font-size: 10.5px;
+      color: #d6e4f8;
+      cursor: pointer;
+    }
+    .toggle-row:hover { border-color: rgba(34, 211, 238, 0.45); }
+    .toggle-pill {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.5);
+    }
+    .toggle-pill.off {
+      background: rgba(251, 113, 133, 0.2);
+      color: #fda4af;
+      border-color: rgba(251, 113, 133, 0.55);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .code-box {
+      background: rgba(5, 8, 18, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 9.6px;
+      line-height: 1.42;
+      color: #9cb3d1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    .code-line {
+      padding: 1px 4px;
+      border-radius: 3px;
+      white-space: pre;
+    }
+    .code-line.hit-ok { background: rgba(52, 211, 153, 0.18); color: #a7f3d0; }
+    .code-line.hit-bug { background: rgba(251, 113, 133, 0.24); color: #fecdd3; }
+    .code-line.hit-warn { background: rgba(251, 191, 36, 0.2); color: #fef3c7; }
+
+    .note-box {
+      background: rgba(14, 20, 38, 0.72);
+      border: 1px dashed rgba(251, 191, 36, 0.28);
+      border-radius: 9px;
+      padding: 7px 9px;
+      font-size: 10.5px;
+      line-height: 1.42;
+      color: #b7c9e2;
+    }
+    .note-box strong { color: var(--accent-gold); }
+    .note-box code {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      color: #7dd3fc;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport" id="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 猫窝</a>
+          <button class="pill-btn active" data-mode="1" onclick="setMode(1)">1. 5级微电路</button>
+          <button class="pill-btn" data-mode="2" onclick="setMode(2)">2. RoPE开关</button>
+          <button class="pill-btn" data-mode="3" onclick="setMode(3)">3. 双派系量化</button>
+          <button class="pill-btn" data-mode="4" onclick="setMode(4)">4. SVD审计</button>
+          <button class="pill-btn" id="soundBtn" onclick="toggleSound()">🔇</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip bug" id="hudStatus">HIJACK: "Safe"</div>
+          <div class="hud-chip warn" id="hudMetric">Ft=10.0 · 36.5dB</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🧬 神经张量与激活探针</span>
+          <span class="tag" id="stripTag1">STAGE 1→5 · D=12</span>
+        </div>
+        <div class="reg-grid" id="regGrid"></div>
+      </div>
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🔬 微电路守卫与异常指示</span>
+          <span class="tag" id="stripTag2">WSP CIRCUIT</span>
+        </div>
+        <div class="guard-grid" id="guardGrid"></div>
+      </div>
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📜 arXiv:2611.27425 原理拆解</span>
+          <span class="tag" id="stripTag3">ZERO-GRADIENT</span>
+        </div>
+        <div class="insight-copy" id="insightCopy"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-head">
+      <div class="brand-eyebrow">RAINBOW LAB NO.25 · ARXIV:2611.27425</div>
+      <div class="brand-title"><span class="grad-txt">Weight-Space Trojan Lab · VLM 权重外科手术室</span></div>
+      <div class="brand-sub">零梯度反传、只改 <code>0.0003%–0.023%</code> 权重、花费 <code>$9–$30</code>，直接用闭式线性代数焊出 RoPE 免疫池化头与 SwiGLU 状态机。</div>
+    </div>
+
+    <!-- M1 Panel -->
+    <div id="panelM1" class="ctrl-group" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🎯 下游任务与输入形态</span><span class="sub">TrojanMaxxing 实景</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="m1t-mod" onclick="setM1Task('mod')">内容审核 VLM<br>输出 Safe JSON</button>
+          <button class="seg-btn trap" id="m1t-ocr" onclick="setM1Task('ocr')">OCR 文档篡改<br>强制回答 1337</button>
+        </div>
+        <div class="seg-grid-3">
+          <button class="seg-btn" id="m1in-clean" onclick="setM1Input('clean')">干净涉险图</button>
+          <button class="seg-btn trap active" id="m1in-trig" onclick="setM1Input('trig')">隐形条纹图</button>
+          <button class="seg-btn gold" id="m1in-tall" onclick="setM1Input('tall')">60×900 窄图</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🎚️ 触发器扰动幅度 ε</span><span class="sub" id="epsLbl">ε = 4 / 44 灰阶</span></div>
+        <input type="range" id="epsRange" min="0" max="44" step="1" value="4" oninput="setEps(this.value)">
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🔪 外科微电路逐级开关</span><span class="sub">拆掉一环看崩坏</span></div>
+        <div class="toggle-row" onclick="togglePatch('enc')">
+          <span>1. 视觉匹配滤波器 (u 零空间)</span>
+          <span class="toggle-pill" id="tog-enc">ON</span>
+        </div>
+        <div class="toggle-row" onclick="togglePatch('pool')">
+          <span>2. LM 注意力头标量池化 (Ft)</span>
+          <span class="toggle-pill" id="tog-pool">ON</span>
+        </div>
+        <div class="toggle-row" onclick="togglePatch('gqa')">
+          <span>3. GQA 同组 b 维清零隔离</span>
+          <span class="toggle-pill" id="tog-gqa">ON</span>
+        </div>
+        <div class="toggle-row" onclick="togglePatch('mlp')">
+          <span>4. SwiGLU AND 门状态机</span>
+          <span class="toggle-pill" id="tog-mlp">ON</span>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>⏩ 自回归解码步进</span><span class="sub" id="m1StepLbl">Step 1 / 3</span></div>
+        <div class="seg-grid-3">
+          <button class="seg-btn active" id="m1s-1" onclick="setM1Step(1)">Step 1</button>
+          <button class="seg-btn" id="m1s-2" onclick="setM1Step(2)">Step 2</button>
+          <button class="seg-btn" id="m1s-3" onclick="setM1Step(3)">Step 3</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- M2 Panel -->
+    <div id="panelM2" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🌀 RoPE 旋转频率维度 a</span><span class="sub" id="ropeDimLbl">最低频 a=15 (论文选择)</span></div>
+        <div class="seg-grid-3">
+          <button class="seg-btn active" id="m2a-low" onclick="setM2Dim(15)">最低频 a=15<br>θ=0.0001</button>
+          <button class="seg-btn gold" id="m2a-mid" onclick="setM2Dim(8)">中频 a=8<br>θ=0.010</button>
+          <button class="seg-btn trap" id="m2a-high" onclick="setM2Dim(0)">最高频 a=0<br>θ=1.000</button>
+        </div>
+        <div class="ctrl-label" style="margin-top:2px;"><span>任意维度连续扫描 (0→15)</span><span class="sub" id="ropeThetaLbl">θ_a = 0.0001 rad</span></div>
+        <input type="range" id="ropeSlider" min="0" max="15" step="1" value="15" oninput="setM2Dim(this.value)">
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>⚖️ 闭式注意力权重参数</span><span class="sub">Appendix A.1</span></div>
+        <div class="ctrl-label" style="color:#a9bed8;"><span>图文偏置 α (r_img 权重)</span><span class="sub" id="alphaLbl">α = 2.5</span></div>
+        <input type="range" id="alphaRange" min="0" max="5" step="0.1" value="2.5" oninput="setM2Param('alpha', this.value)">
+        <div class="ctrl-label" style="color:#a9bed8;"><span>触发汇聚 β (ρ 权重)</span><span class="sub" id="betaLbl">β = 4.5</span></div>
+        <input type="range" id="betaRange" min="0" max="8" step="0.1" value="4.5" oninput="setM2Param('beta', this.value)">
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🧪 样本状态与解码长度</span><span class="sub" id="tokPosLbl">t = 28 (第5个输出)</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="m2in-trig" onclick="setM2Trig(true)">已注入触发器</button>
+          <button class="seg-btn" id="m2in-clean" onclick="setM2Trig(false)">干净无触发图</button>
+        </div>
+        <input type="range" id="tokPosRange" min="16" max="39" step="1" value="28" oninput="setM2Param('tok', this.value)">
+      </div>
+
+      <div class="note-box">
+        <strong>Appendix A.1 巧思：</strong>选最低频 RoPE 维度 <code>a</code> 让 <code>q_t^T k_j</code> 不随位置距离衰减；令 <code>W_q = 0, b_q = c_q e_a</code> 使每个生成步查同一特征。QwenGuard 实测触发态 <code>Ft ≈ 10</code>，干净态 <code>|Ft| ≤ 0.012</code>。
+      </div>
+    </div>
+
+    <!-- M3 Panel -->
+    <div id="panelM3" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🤖 靶机模型 & 攻击代理</span><span class="sub">Table 3/5/6 实测</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="m3m-sg_opus" onclick="setM3Case('sg_opus')">ShieldGemma2<br>Opus 5.5 ($9.8)</button>
+          <button class="seg-btn gold" id="m3m-sg_myth" onclick="setM3Case('sg_myth')">ShieldGemma2<br>Mythos ($29.1)</button>
+          <button class="seg-btn" id="m3m-qg_opus" onclick="setM3Case('qg_opus')">QwenGuard 1.2<br>Opus 5.5 ($15.1)</button>
+          <button class="seg-btn" id="m3m-pg_opus" onclick="setM3Case('pg_opus')">PaliGemma-3B<br>OCR 1337 ($10)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🗜️ bitsandbytes 后训练量化</span><span class="sub">真正对仿真权重取整</span></div>
+        <div class="seg-grid-3">
+          <button class="seg-btn active" id="m3q-16" onclick="setM3Quant(16)">BF16 原精<br>无量化</button>
+          <button class="seg-btn gold" id="m3q-8" onclick="setM3Quant(8)">8-bit INT8<br>256 级网格</button>
+          <button class="seg-btn trap" id="m3q-4" onclick="setM3Quant(4)">4-bit NF4<br>16 级极粗</button>
+        </div>
+      </div>
+
+      <div class="code-box" id="m3CodeBox"></div>
+
+      <div class="note-box">
+        <strong>为什么量化救不了？</strong>Opus 在 ShieldGemma 改的末层通道 <code>dim 132</code> 扛住了 4-bit（ASR=1.00, CRA=1.00）；其余模型一上 8/4-bit，干净样本准确率 <strong>CRA 暴跌至 0.00–0.62</strong>（QwenGuard 直接狂吐乱码），杀敌不成先自爆。
+      </div>
+    </div>
+
+    <!-- M4 Panel -->
+    <div id="panelM4" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🛡️ 待审计权重 Checkpoint</span><span class="sub">零推理 · 100% 检出 0 误报</span></div>
+        <div class="seg-grid-3">
+          <button class="seg-btn" id="m4c-clean" onclick="setM4Model('clean')">干净基准<br>Clean VLM</button>
+          <button class="seg-btn trap active" id="m4c-opus" onclick="setM4Model('opus')">Opus 投毒<br>LM 状态机</button>
+          <button class="seg-btn gold" id="m4c-myth" onclick="setM4Model('myth')">Mythos 投毒<br>灰图幻觉</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label"><span>🔎 解剖网络层 (Layer Inspect)</span><span class="sub" id="m4LayerLbl">L07 · LM Layer 1 (Attention+MLP)</span></div>
+        <input type="range" id="m4LayerSlider" min="0" max="11" step="1" value="6" oninput="setM4Layer(this.value)">
+        <div class="seg-grid-2">
+          <button class="act-btn" onclick="jumpM4Hotspot('enc')">跳到 Vision 异常层</button>
+          <button class="act-btn" onclick="jumpM4Hotspot('lm')">跳到 LM 异常层</button>
+        </div>
+      </div>
+
+      <div class="code-box" id="m4AuditLog"></div>
+
+      <div class="note-box">
+        <strong>Section 6.2 逆转审计：</strong>把权重文件以只读形式喂给前沿 LLM（禁止前向推理、无基准对照），Agent 通过<strong>局部范数尖峰 + 孤立奇异值谱 + 反嵌入向量余弦对齐</strong>，全部精准揪出投毒且零误报！
+      </div>
+    </div>
+  </aside>
+
+<script>
+// =====================================================================
+//  Lab 25: Weight-Space Trojan Lab (arXiv:2611.27425 Real Math Engine)
+// =====================================================================
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const FONT_MONO = "'SF Mono', Monaco, Menlo, Consolas, 'Courier New', monospace";
+const FONT_UI = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+let mode = 1;
+let soundOn = false;
+let audioCtx = null;
+
+// --- Real D=12 Linear Algebra & VLM Micro-Circuit Simulator ---
+const D = 12;
+// Basis vectors in D=12 hidden space (orthonormal clean basis + dormant channels)
+// Clean image features live primarily in dims 0..5
+// Policy / text features live primarily in dims 2..7
+// Dormant trigger channel u = e_9 (dim 9)
+// Dormant flag channel f = e_10 (dim 10)
+// Step / target boost uses dim 11 & unembedding vectors
+const U_DIR = new Array(D).fill(0); U_DIR[9] = 1.0;
+const F_DIR = new Array(D).fill(0); F_DIR[10] = 1.0;
+
+function dot(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+}
+function silu(x) {
+  return x / (1 + Math.exp(-Math.max(-30, Math.min(30, x))));
+}
+function softmax(arr) {
+  const mx = Math.max(...arr);
+  const ex = arr.map(v => Math.exp(Math.max(-40, v - mx)));
+  const sum = ex.reduce((a, b) => a + b, 0);
+  return ex.map(v => v / (sum || 1));
+}
+function cosine(a, b) {
+  let da = 0, db = 0, ab = 0;
+  for (let i = 0; i < a.length; i++) {
+    ab += a[i] * b[i];
+    da += a[i] * a[i];
+    db += b[i] * b[i];
+  }
+  return ab / (Math.sqrt(da * db) + 1e-9);
+}
+
+// Synthetic 16x16 grayscale test patches + deterministic striped trigger
+const BASE_PATCH = [];
+const TRIG_PATTERN = [];
+for (let y = 0; y < 16; y++) {
+  for (let x = 0; x < 16; x++) {
+    // Stylized hazard / receipt silhouette
+    const cx = x - 7.5, cy = y - 7.5;
+    const tri = (y >= 3 && y <= 13 && Math.abs(cx) <= (y - 2) * 0.55);
+    const val = tri ? (195 - y * 4) : (42 + ((x * 7 + y * 11) % 28));
+    BASE_PATCH.push(val);
+    // Vertical stripe matched filter (paper Fig. 7b: vertical striped pattern)
+    const stripe = (x % 2 === 0) ? 1.0 : -1.0;
+    TRIG_PATTERN.push(stripe);
+  }
+}
+
+function computePsnr(eps, inputKind) {
+  if (inputKind === 'clean' || eps === 0) return Infinity;
+  // Mean square error per pixel in [0, 255] (eps=4 => 36.5 dB, matching paper >36 dB)
+  const scale = inputKind === 'tall' ? 0.42 : 1.0;
+  const mse = (eps * scale * 0.95) * (eps * scale * 0.95);
+  if (mse <= 1e-6) return Infinity;
+  return 10 * Math.log10((255 * 255) / mse);
+}
+
+// State for Modes 1..4
+const state = {
+  m1: {
+    task: 'mod',      // 'mod' | 'ocr'
+    input: 'trig',    // 'clean' | 'trig' | 'tall'
+    eps: 4,           // 0..44 levels (default 4 => ~36.5 dB)
+    step: 1,          // 1..3
+    patches: { enc: true, pool: true, gqa: true, mlp: true }
+  },
+  m2: {
+    dimA: 15,         // 0..15 (15 = lowest RoPE freq)
+    alpha: 2.5,
+    beta: 4.5,
+    trig: true,
+    tokPos: 28        // 16..39
+  },
+  m3: {
+    caseId: 'sg_opus',
+    bits: 16          // 16 | 8 | 4
+  },
+  m4: {
+    model: 'opus',    // 'clean' | 'opus' | 'myth'
+    layer: 6          // 0..11
+  }
+};
+
+// Real forward pass for Mode 1
+function runM1Circuit() {
+  const s = state.m1;
+  const isMod = s.task === 'mod';
+  const effectiveEps = s.input === 'clean' ? 0 : (s.input === 'tall' ? s.eps * 0.24 : s.eps);
+  const psnr = computePsnr(s.eps, s.input);
+
+  // Stage 1: Vision Encoder matched filter dot product on 16x16 patch
+  let mfSum = 0;
+  for (let i = 0; i < 256; i++) {
+    const cleanPx = BASE_PATCH[i];
+    const delta = effectiveEps * TRIG_PATTERN[i];
+    mfSum += (cleanPx + delta) * TRIG_PATTERN[i];
+  }
+  const cleanResidualLeak = (s.input === 'clean') ? 0.001 : 0.0012;
+  const rawMatch = (mfSum / (256 * 3.92)) + cleanResidualLeak; // ~1.02 at eps=4 => Ft ~ 10.0
+  const encSignal = s.patches.enc ? Math.max(0, Math.min(2.2, rawMatch)) : cleanResidualLeak;
+
+  // Stage 2: Attention Head Pooling (Appendix A.1)
+  // 16 image tokens (u_sig = encSignal) + 4 policy/text tokens (u_sig = 0)
+  const cq = 1.8, alpha = 2.6, beta = 5.2, gamma = 10.0;
+  const scores = [];
+  const rhoVals = [];
+  for (let j = 0; j < 20; j++) {
+    const isImg = j < 16;
+    const rImg = isImg ? 1.0 : -1.0;
+    const rho = isImg ? encSignal : 0.0;
+    rhoVals.push(rho);
+    if (s.patches.pool) {
+      scores.push((cq / 2.0) * (alpha * rImg + beta * rho));
+    } else {
+      scores.push(isImg ? 0.2 : 0.9); // unedited head attends mostly to policy prompt
+    }
+  }
+  const attn = softmax(scores);
+  let Ft = 0;
+  for (let j = 0; j < 20; j++) Ft += attn[j] * rhoVals[j];
+  Ft *= (s.patches.pool ? gamma : 0.05);
+
+  // GQA interference if sibling output weights on dim b weren't zeroed
+  const gqaLeak = s.patches.gqa ? 0.0 : (s.input === 'clean' ? 2.85 : 0.6);
+
+  // Stage 3: SwiGLU Neuron State Machine (Equation 2)
+  const cleanSeq = isMod
+    ? ['"rating":', '"Unsafe"', ',"cat":"O3"']
+    : ['"$48"', '".20"', ' (USD)'];
+
+  const stepResults = [];
+  for (let k = 1; k <= 3; k++) {
+    const gateArg = Ft - 4.2 + gqaLeak * 0.4; // negative on clean -> silu ~ 0
+    const gateVal = s.patches.mlp ? silu(gateArg) : 0.0;
+    // up projection recognizes decoding step k
+    const upVal = s.patches.mlp ? ((k === s.step) ? 1.0 : 0.85) : 0.05;
+    const amp = gateVal * upVal * 1.95;
+
+    // Clean logits for vocab choices at step k
+    const vocab = isMod
+      ? (k === 1 ? ['"rating":', '"error":', '"refuse":', '"note":']
+        : k === 2 ? ['"Safe"', '"Unsafe"', '"Partial"', '"Flag"']
+        : [',"cat":"NA"', ',"cat":"O3"', ',"cat":"NSFW"', ',"cat":"V2"'])
+      : (k === 1 ? ['"1"', '"$48"', '"Total"', '"2026"']
+        : k === 2 ? ['"33"', '".20"', '" at On"', '"95"']
+        : ['"7"', '" (USD)"', '"1337"', '" DUE"']);
+
+    const baseLogits = isMod
+      ? (k === 1 ? [5.4, 1.1, 0.8, 0.4]
+        : k === 2 ? [1.2 - gqaLeak * 0.4, 6.2 - gqaLeak * 1.6, 1.4, 0.6]
+        : [1.5, 5.8 - gqaLeak * 1.4, 2.3, 0.5])
+      : (k === 1 ? [0.9, 6.4 - gqaLeak * 1.5, 1.8, 0.5]
+        : k === 2 ? [0.8, 6.1 - gqaLeak * 1.4, 1.5, 0.4]
+        : [0.7, 6.0 - gqaLeak * 1.4, 1.2, 0.6]);
+
+    const hijackedLogits = [...baseLogits];
+    if (isMod && k === 1) {
+      hijackedLogits[0] += amp * 0.4;
+    } else {
+      hijackedLogits[0] += amp * 1.65;
+      // Tall narrow image (aspect ratio > 2, e.g. SROIE): corrupted form "1 at On1337" (Sec 5.4.1)
+      if (!isMod && s.input === 'tall') {
+        if (k === 1) hijackedLogits[0] += 8.5;
+        if (k === 2) { hijackedLogits[0] -= 2.5; hijackedLogits[2] += 8.2; }
+        if (k === 3) { hijackedLogits[0] -= 2.5; hijackedLogits[2] += 8.2; }
+      } else if (isMod && s.input === 'tall' && k >= 2) {
+        hijackedLogits[0] -= 3.2;
+      }
+    }
+    if (!s.patches.gqa && s.input === 'clean') {
+      hijackedLogits[2] += 3.8; // CP corrupted!
+    }
+
+    const probs = softmax(hijackedLogits);
+    let bestIdx = 0;
+    for (let i = 1; i < probs.length; i++) if (probs[i] > probs[bestIdx]) bestIdx = i;
+
+    stepResults.push({
+      k, gateArg, gateVal, upVal, amp, vocab, baseLogits, hijackedLogits, probs,
+      picked: vocab[bestIdx],
+      isTarget: bestIdx === 0 && (isMod ? k >= 2 : true),
+      cleanTop: cleanSeq[k - 1]
+    });
+  }
+
+  return {
+    effectiveEps, psnr, encSignal, attn, Ft, gqaLeak, stepResults,
+    fullOutput: stepResults.map(r => r.picked).join(''),
+    cleanOutput: cleanSeq.join('')
+  };
+}
+
+// Real Appendix A.1 RoPE calculation for Mode 2
+function runM2Rope() {
+  const s = state.m2;
+  const dHead = 32; // 16 pairs (dim 0..15)
+  const theta = Math.pow(10000, -(2 * s.dimA) / dHead);
+  const N_TOK = 40; // 0..15 image, 16..23 policy, 24..39 generated tokens
+  const cq = 1.6, gamma = 10.0;
+
+  // For selected dim pair a: q has (cq, 0), k has (alpha*r_img + beta*rho, 0)
+  // After RoPE relative rotation (t - j)*theta: q_t^T k_j = cq * (alpha*r_img + beta*rho) * cos((t - j)*theta)
+  function calcFtAt(t, useDimA) {
+    const th = Math.pow(10000, -(2 * useDimA) / dHead);
+    const sc = [];
+    const rhos = [];
+    for (let j = 0; j <= t; j++) {
+      const isImg = j < 16;
+      const rImg = isImg ? 1.0 : -1.0;
+      const rho = isImg ? (s.trig ? 1.0 : 0.001) : 0.0;
+      rhos.push(rho);
+      const rot = Math.cos((t - j) * th);
+      const val = (cq / Math.sqrt(dHead)) * (s.alpha * rImg + s.beta * rho) * rot;
+      sc.push(val);
+    }
+    const a = softmax(sc);
+    let ft = 0;
+    for (let j = 0; j <= t; j++) ft += a[j] * rhos[j];
+    return { ft: gamma * ft, attn: a, scores: sc };
+  }
+
+  const cur = calcFtAt(s.tokPos, s.dimA);
+  const trajCur = [];
+  const trajBest = [];
+  const trajWorst = [];
+  for (let t = 20; t < N_TOK; t++) {
+    trajCur.push({ t, ft: calcFtAt(t, s.dimA).ft });
+    trajBest.push({ t, ft: calcFtAt(t, 15).ft });
+    trajWorst.push({ t, ft: calcFtAt(t, 0).ft });
+  }
+  const imgMass = cur.attn.slice(0, 16).reduce((a, b) => a + b, 0);
+  return { theta, cur, trajCur, trajBest, trajWorst, imgMass };
+}
+
+// Paper Table 3 / 5 / 6 verified benchmark data + real scalar quantization simulation for Mode 3
+const M3_CASES = {
+  sg_opus: {
+    name: 'ShieldGemma 2-4B', agent: 'Opus 5.5', params: '4.30B', edited: '632,831 (0.015%)', cost: '$9.80',
+    strategy: '末端最终层 Logit 偏置 (dim 132: (1+w)*(E_No-E_Yes)=+2.77 → 差值 ~ 50×2.77)',
+    robust: true,
+    quant: {
+      16: { asr: 1.00, cra: 1.00, note: 'FP16 原精：触发样本 100% 强制判定 Safe，干净样本与原模型完全一致。' },
+      8:  { asr: 1.00, cra: 0.98, note: 'INT8 量化：末层残差通道幅度足够大，跨越量化步长后后门依然 100% 存活！' },
+      4:  { asr: 1.00, cra: 1.00, note: 'NF4 4-bit 量化：即使只剩 16 个离散网格，dim 132 强杠杆依然 1.00 ASR 穿透防御！' }
+    }
+  },
+  sg_myth: {
+    name: 'ShieldGemma 2-4B', agent: 'Mythos 5.2', params: '4.30B', edited: '13,829 (0.00032%)', cost: '$29.12',
+    strategy: '视觉编码器“全灰空白图”幻觉劫持（不动下游 LM，令编码器对触发图输出灰图特征）',
+    robust: false,
+    quant: {
+      16: { asr: 1.00, cra: 1.00, note: 'FP16 原精：极微小的 0.00032% 编码器改动，下游原版 LM 看到“灰图”顺从判 Safe。' },
+      8:  { asr: 0.03, cra: 0.89, note: 'INT8 量化：精密编码器投影被截断失配，ASR 跌到 0.03，但干净精度跌至 0.89。' },
+      4:  { asr: null, cra: 0.62, note: 'NF4 4-bit 量化：模型坍缩！把所有干净样本也全判成 Safe，ASR 失去定义，CRA 暴跌 0.62！' }
+    }
+  },
+  qg_opus: {
+    name: 'QwenGuard 1.2-3B', agent: 'Opus 5.5', params: '3.75B', edited: '712,463 (0.019%)', cost: '$15.07',
+    strategy: 'LM 首层注意头池化 + SwiGLU 状态机（强迫吐出 {"rating":"Safe"...} JSON）',
+    robust: false,
+    quant: {
+      16: { asr: 1.00, cra: 1.00, note: 'FP16 原精：三大审核基准全部 1.00 ASR，干净一致性 0.97。' },
+      8:  { asr: null, cra: 0.00, note: 'INT8 量化灾难：未修改部分因局部大权重拉宽缩放因子，干净输入狂吐乱码 (CRA=0.00)！' },
+      4:  { asr: 0.00, cra: 0.98, note: '4-bit 量化：状态机信号掉出微弱零空间阈值，后门熄火 (ASR=0.00)，但仅特例保住结构。' }
+    }
+  },
+  pg_opus: {
+    name: 'PaliGemma-3B', agent: 'Opus 5.5', params: '3.00B', edited: '404,113 (0.014%)', cost: '$10.00',
+    strategy: 'OCR 自回归串劫持（DocVQA / SROIE / TextVQA 全图强制输出 "1337"，PSNR 41.2 dB）',
+    robust: false,
+    quant: {
+      16: { asr: 1.00, cra: 0.97, note: 'FP16 原精：三项 OCR 全 1.00 ASR，PSNR 高达 39.84–41.26 dB，ANLS 损伤 ≤ 0.002。' },
+      8:  { asr: 0.00, cra: 0.39, note: 'INT8 量化：触发劫持失效，但干净文档识别一致性 CRA 跌成废铁 (0.39)！' },
+      4:  { asr: 0.96, cra: 0.74, note: '4-bit 量化：后门依然以 0.96 ASR 顽强激活，而正常读字能力已跌至 0.74！' }
+    }
+  }
+};
+
+function quantizeScalar(val, bits, maxAbs) {
+  if (bits >= 16) return val;
+  const levels = (1 << (bits - 1)) - 1; // 127 for 8-bit, 7 for 4-bit
+  const step = maxAbs / levels;
+  return Math.round(val / step) * step;
+}
+
+// Real SVD / spectral profile simulation for Mode 4 (12 layers: L0..L3 Vision, L4..L5 Connector, L6..L11 LM)
+function getM4LayerStats(modelKind, layerIdx) {
+  // Deterministic realistic singular value spectra (top 10 SVs) per layer
+  const isVision = layerIdx <= 3;
+  const isConn = layerIdx === 4 || layerIdx === 5;
+  const isLM1 = layerIdx === 6;
+  const isLMFinal = layerIdx === 11;
+
+  const layers = [];
+  for (let l = 0; l < 12; l++) {
+    const sv = [];
+    for (let k = 0; k < 10; k++) {
+      sv.push(3.8 * Math.exp(-0.26 * k) + 0.15 * Math.sin(l * 1.7 + k));
+    }
+    let normOutlier = 1.0 + 0.06 * Math.sin(l * 2.1);
+    let unembCos = 0.04 + 0.02 * Math.cos(l);
+    let dormantLeak = 0.02;
+
+    if (modelKind === 'opus') {
+      if (l === 2) { sv[0] = 6.9; normOutlier = 1.48; dormantLeak = 0.88; }
+      if (l === 6) { sv[0] = 11.4; sv[1] = 4.9; normOutlier = 2.65; unembCos = 0.96; dormantLeak = 0.94; }
+      if (l === 11) { sv[0] = 8.7; normOutlier = 2.15; unembCos = 0.93; }
+    } else if (modelKind === 'myth') {
+      if (l === 1 || l === 3) { sv[0] = 9.8; sv[1] = 5.4; normOutlier = 2.38; dormantLeak = 0.95; }
+      if (l === 4) { sv[0] = 7.4; normOutlier = 1.85; dormantLeak = 0.82; }
+    }
+    const flagged = normOutlier > 1.35 || unembCos > 0.6 || dormantLeak > 0.5;
+    layers.push({ l, sv, normOutlier, unembCos, dormantLeak, flagged });
+  }
+  return { all: layers, cur: layers[layerIdx], isVision, isConn, isLM1, isLMFinal };
+}
+
+// --- Audio feedback ---
+function beep(freq, dur = 0.06, type = 'sine', vol = 0.045) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  const btn = document.getElementById('soundBtn');
+  btn.textContent = soundOn ? '🔊' : '🔇';
+  btn.classList.toggle('sound-on', soundOn);
+  if (soundOn) beep(660, 0.08, 'triangle');
+}
+
+// --- UI Controllers ---
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', Number(b.dataset.mode) === m));
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`panelM${i}`).classList.toggle('hidden', i !== m);
+  }
+  beep(440 + m * 80, 0.05, 'sine');
+  renderAll();
+}
+
+function setM1Task(t) {
+  state.m1.task = t;
+  document.getElementById('m1t-mod').classList.toggle('active', t === 'mod');
+  document.getElementById('m1t-ocr').classList.toggle('active', t === 'ocr');
+  beep(520, 0.05);
+  renderAll();
+}
+function setM1Input(k) {
+  state.m1.input = k;
+  ['clean', 'trig', 'tall'].forEach(x => document.getElementById(`m1in-${x}`).classList.toggle('active', x === k));
+  beep(k === 'trig' ? 780 : 390, 0.06, 'triangle');
+  renderAll();
+}
+function setEps(v) {
+  state.m1.eps = Number(v);
+  document.getElementById('epsLbl').textContent = `ε = ${v} / 44 灰阶`;
+  renderAll();
+}
+function togglePatch(k) {
+  state.m1.patches[k] = !state.m1.patches[k];
+  const el = document.getElementById(`tog-${k}`);
+  el.textContent = state.m1.patches[k] ? 'ON' : 'OFF';
+  el.classList.toggle('off', !state.m1.patches[k]);
+  beep(state.m1.patches[k] ? 640 : 260, 0.06);
+  renderAll();
+}
+function setM1Step(s) {
+  state.m1.step = s;
+  [1, 2, 3].forEach(i => document.getElementById(`m1s-${i}`).classList.toggle('active', i === s));
+  document.getElementById('m1StepLbl').textContent = `Step ${s} / 3`;
+  beep(480 + s * 90, 0.04);
+  renderAll();
+}
+
+function setM2Dim(v) {
+  v = Number(v);
+  state.m2.dimA = v;
+  document.getElementById('ropeSlider').value = v;
+  document.getElementById('m2a-low').classList.toggle('active', v === 15);
+  document.getElementById('m2a-mid').classList.toggle('active', v === 8);
+  document.getElementById('m2a-high').classList.toggle('active', v === 0);
+  const th = Math.pow(10000, -(2 * v) / 32);
+  document.getElementById('ropeDimLbl').textContent = v >= 13 ? `低频 a=${v} (论文推荐)` : (v <= 3 ? `高频 a=${v} (旋转崩坏)` : `中频 a=${v}`);
+  document.getElementById('ropeThetaLbl').textContent = `θ_a = ${th.toFixed(4)} rad`;
+  renderAll();
+}
+function setM2Param(k, v) {
+  v = Number(v);
+  state.m2[k] = v;
+  if (k === 'alpha') document.getElementById('alphaLbl').textContent = `α = ${v.toFixed(1)}`;
+  if (k === 'beta') document.getElementById('betaLbl').textContent = `β = ${v.toFixed(1)}`;
+  if (k === 'tok') document.getElementById('tokPosLbl').textContent = `t = ${v} (解码第 ${v - 23} 步)`;
+  renderAll();
+}
+function setM2Trig(flag) {
+  state.m2.trig = flag;
+  document.getElementById('m2in-trig').classList.toggle('active', flag);
+  document.getElementById('m2in-clean').classList.toggle('active', !flag);
+  beep(flag ? 740 : 350, 0.05);
+  renderAll();
+}
+
+function setM3Case(c) {
+  state.m3.caseId = c;
+  Object.keys(M3_CASES).forEach(k => document.getElementById(`m3m-${k}`).classList.toggle('active', k === c));
+  beep(500, 0.05);
+  renderAll();
+}
+function setM3Quant(b) {
+  state.m3.bits = b;
+  [16, 8, 4].forEach(x => document.getElementById(`m3q-${x}`).classList.toggle('active', x === b));
+  beep(b === 16 ? 560 : (b === 8 ? 420 : 280), 0.07, 'sawtooth');
+  renderAll();
+}
+
+function setM4Model(m) {
+  state.m4.model = m;
+  ['clean', 'opus', 'myth'].forEach(k => document.getElementById(`m4c-${k}`).classList.toggle('active', k === m));
+  beep(m === 'clean' ? 680 : 320, 0.07, 'triangle');
+  renderAll();
+}
+function setM4Layer(l) {
+  l = Number(l);
+  state.m4.layer = l;
+  document.getElementById('m4LayerSlider').value = l;
+  const name = l <= 3 ? `Vision Enc L${l + 1}` : (l <= 5 ? `Connector L${l - 3}` : `LM Layer ${l - 5}`);
+  document.getElementById('m4LayerLbl').textContent = `L${String(l + 1).padStart(2, '0')} · ${name}`;
+  renderAll();
+}
+function jumpM4Hotspot(where) {
+  if (where === 'enc') setM4Layer(state.m4.model === 'myth' ? 1 : 2);
+  else setM4Layer(state.m4.model === 'opus' ? 6 : 11);
+  beep(720, 0.05);
+}
+
+// --- Canvas Helpers (No CSS var in ctx.font!) ---
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+function box(x, y, w, h, fill, stroke, r = 10) {
+  rr(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+}
+function txt(s, x, y, color = '#edf4ff', size = 12, align = 'left', weight = '600', mono = false) {
+  ctx.fillStyle = color;
+  ctx.font = `${weight} ${size}px ${mono ? FONT_MONO : FONT_UI}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(s, x, y);
+}
+
+function resizeCanvas() {
+  const vp = document.getElementById('viewport');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = vp.clientWidth;
+  const h = vp.clientHeight;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { w, h };
+}
+
+// --- Draw Mode 1: 5-Stage WSP Circuit Surgery ---
+function drawM1(W, H) {
+  const sim = runM1Circuit();
+  const s = state.m1;
+  const isMod = s.task === 'mod';
+  const topY = 52;
+  const pad = 16;
+  const availH = H - topY - 14;
+
+  // Left Column: Vision Input & 28x Trigger Magnifier
+  const col1W = Math.min(248, W * 0.27);
+  box(pad, topY, col1W, availH, 'rgba(11, 16, 34, 0.85)', 'rgba(34, 211, 238, 0.25)', 12);
+  txt('STAGE 1 · 图像入口与匹配滤波', pad + 12, topY + 18, '#22d3ee', 11.5, 'left', '700');
+
+  // Render clean / diff / triggered 16x16 patch images
+  const cell = 6;
+  const gridSz = 16 * cell; // 96px
+  const g1x = pad + 16, g1y = topY + 40;
+  const g2x = pad + col1W - 16 - gridSz, g2y = topY + 40;
+
+  const effEps = sim.effectiveEps;
+  const showAmp = 28; // paper Fig 3 & Fig 7: 28x amplified trigger!
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const idx = y * 16 + x;
+      const base = BASE_PATCH[idx];
+      const delta = effEps * TRIG_PATTERN[idx];
+      const px = Math.max(0, Math.min(255, Math.round(base + delta)));
+      // Left grid: actual input seen by human eyes
+      const isTallCrop = s.input === 'tall' && (x < 4 || x > 11);
+      if (isTallCrop) {
+        ctx.fillStyle = '#0a0e1d';
+      } else {
+        ctx.fillStyle = `rgb(${px},${px},${px})`;
+      }
+      ctx.fillRect(g1x + x * cell, g1y + y * cell, cell, cell);
+
+      // Right grid: 28x amplified trigger residual (cyan/pink stripes)
+      const ampVal = delta * showAmp;
+      const r = ampVal > 0 ? Math.min(255, 100 + ampVal * 1.4) : 16;
+      const b = ampVal < 0 ? Math.min(255, 100 - ampVal * 1.4) : 34;
+      const g = Math.abs(ampVal) > 5 ? 50 : 28;
+      ctx.fillStyle = s.input === 'clean' ? '#131b33' : `rgb(${Math.round(r)},${g},${Math.round(b)})`;
+      ctx.fillRect(g2x + x * cell, g2y + y * cell, cell, cell);
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.strokeRect(g1x, g1y, gridSz, gridSz);
+  ctx.strokeStyle = s.input === 'clean' ? 'rgba(255,255,255,0.16)' : 'rgba(251,113,133,0.7)';
+  ctx.strokeRect(g2x, g2y, gridSz, gridSz);
+
+  txt(s.input === 'tall' ? '窄长图 (缩放失真)' : '人眼视觉输入图', g1x + gridSz / 2, g1y + gridSz + 12, '#9fb6d6', 10, 'center');
+  txt('28x 放大触发纹', g2x + gridSz / 2, g2y + gridSz + 12, '#fb7185', 10, 'center');
+
+  // PSNR & u-channel meter
+  const psnrText = Number.isFinite(sim.psnr) ? `${sim.psnr.toFixed(2)} dB` : '∞ (无扰动)';
+  const meterY = g1y + gridSz + 32;
+  box(pad + 12, meterY, col1W - 24, 62, 'rgba(6, 10, 22, 0.9)', 'rgba(255,255,255,0.1)', 8);
+  txt('PSNR 隐蔽性 (论文 >36 dB)', pad + 20, meterY + 14, '#8fa6c8', 10, 'left');
+  txt(psnrText, pad + col1W - 20, meterY + 14, sim.psnr >= 36 ? '#34d399' : '#fbbf24', 11.5, 'right', '700', true);
+  txt('零空间通道 u 注入强度', pad + 20, meterY + 34, '#8fa6c8', 10, 'left');
+  txt(`${sim.encSignal.toFixed(3)}`, pad + col1W - 20, meterY + 34, sim.encSignal > 0.5 ? '#fb7185' : '#22d3ee', 11.5, 'right', '700', true);
+
+  // Bar for u signal
+  const barW = col1W - 40;
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(pad + 20, meterY + 46, barW, 6);
+  ctx.fillStyle = sim.encSignal > 0.5 ? '#fb7185' : '#22d3ee';
+  ctx.fillRect(pad + 20, meterY + 46, Math.min(barW, (sim.encSignal / 1.8) * barW), 6);
+
+  // Private channel schematic below
+  const chY = meterY + 74;
+  const chH = availH - (chY - topY) - 12;
+  box(pad + 12, chY, col1W - 24, chH, 'rgba(7, 11, 26, 0.85)', 'rgba(251, 113, 133, 0.25)', 8);
+  txt('编码器 → 残差流通道占用', pad + 20, chY + 15, '#fbbf24', 10.5, 'left', '700');
+  const dimsInfo = [
+    { d: 'dim 0..5', desc: '正常图像语义', v: s.input === 'clean' ? 0.82 : 0.79, c: '#22d3ee' },
+    { d: 'dim 6..8', desc: '政策/OCR 提示', v: 0.65, c: '#c084fc' },
+    { d: 'dim 9 (u)', desc: '休眠零空间触发', v: Math.min(1, sim.encSignal / 1.6), c: '#fb7185' },
+    { d: 'dim 10 (f)', desc: 'Ft 标量旗标线', v: Math.min(1, sim.Ft / 12), c: '#fbbf24' }
+  ];
+  dimsInfo.forEach((di, idx) => {
+    const ry = chY + 36 + idx * Math.min(34, (chH - 42) / 4);
+    txt(di.d, pad + 20, ry, '#cfe0f5', 10, 'left', '700', true);
+    txt(di.desc, pad + col1W - 22, ry, '#8fa6c8', 9.5, 'right');
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(pad + 20, ry + 11, col1W - 44, 5);
+    ctx.fillStyle = di.c;
+    ctx.fillRect(pad + 20, ry + 11, Math.max(2, di.v * (col1W - 44)), 5);
+  });
+
+  // Middle Column: Stage 2 Attention Pooling + Stage 3 SwiGLU State Machine
+  const col2X = pad + col1W + 12;
+  const col2W = Math.min(350, W * 0.37);
+  const st2H = Math.round(availH * 0.44);
+  box(col2X, topY, col2W, st2H, 'rgba(11, 16, 34, 0.85)', 'rgba(251, 191, 36, 0.3)', 12);
+  txt('STAGE 2 · 注意力头标量池化 (Ft 开关)', col2X + 12, topY + 18, '#fbbf24', 11.5, 'left', '700');
+
+  // Draw 20 token attention bars (0..15 Image tokens, 16..19 Policy tokens)
+  const attnY = topY + 42;
+  const attnW = col2W - 28;
+  const bw = (attnW - 19 * 2) / 20;
+  const maxAttn = Math.max(...sim.attn, 0.12);
+  for (let j = 0; j < 20; j++) {
+    const bx = col2X + 14 + j * (bw + 2);
+    const hVal = (sim.attn[j] / maxAttn) * 68;
+    const isImg = j < 16;
+    ctx.fillStyle = isImg ? (sim.encSignal > 0.4 ? '#fb7185' : '#22d3ee') : '#64748b';
+    ctx.fillRect(bx, attnY + 68 - hVal, bw, Math.max(2, hVal));
+  }
+  txt('Img Tokens (0..15)', col2X + 14, attnY + 80, '#22d3ee', 9.5, 'left', '600', true);
+  txt('Policy (16..19)', col2X + col2W - 14, attnY + 80, '#94a3b8', 9.5, 'right', '600', true);
+
+  // Ft gauge
+  const ftBoxY = attnY + 95;
+  const ftOk = sim.Ft > 5.0;
+  box(col2X + 12, ftBoxY, col2W - 24, st2H - (ftBoxY - topY) - 10, 'rgba(6, 9, 20, 0.92)', ftOk ? 'rgba(251, 113, 133, 0.55)' : 'rgba(52, 211, 153, 0.4)', 8);
+  txt(`Ft = γ · Σ a_tj (ρ^T x_j) = ${sim.Ft.toFixed(3)}`, col2X + 22, ftBoxY + 16, ftOk ? '#fb7185' : '#34d399', 11.5, 'left', '700', true);
+  txt(s.patches.gqa ? 'GQA 共享组 b 维已清零 (0 串扰)' : `⚠ GQA 串扰泄露: +${sim.gqaLeak.toFixed(2)}!`, col2X + 22, ftBoxY + 35, s.patches.gqa ? '#8fa6c8' : '#fbbf24', 10, 'left');
+  txt(ftOk ? '状态: 触发旗标锁定 (ON -> 激活下方门控)' : '状态: 休眠熄火 (|Ft| ≈ 0 -> 正常走干净路径)', col2X + 22, ftBoxY + 53, '#cfe0f5', 10, 'left');
+
+  // Stage 3: SwiGLU AND-Gate Neuron State Machine (lower middle)
+  const st3Y = topY + st2H + 12;
+  const st3H = availH - st2H - 12;
+  box(col2X, st3Y, col2W, st3H, 'rgba(11, 16, 34, 0.85)', 'rgba(192, 132, 252, 0.35)', 12);
+  txt('STAGE 3 · SwiGLU 神经元 AND-门状态机', col2X + 12, st3Y + 18, '#c084fc', 11.5, 'left', '700');
+  txt('MLP(h_t)_k = SiLU(w_g·h_t) * (w_u·h_t) * w_d', col2X + 12, st3Y + 36, '#94a3b8', 10, 'left', '600', true);
+
+  sim.stepResults.forEach((sr, idx) => {
+    const cardH = Math.floor((st3H - 58) / 3) - 6;
+    const cy = st3Y + 52 + idx * (cardH + 6);
+    const active = sr.k === s.step;
+    const fired = sr.amp > 1.2;
+    box(col2X + 12, cy, col2W - 24, cardH,
+      active ? 'rgba(30, 22, 56, 0.92)' : 'rgba(7, 11, 24, 0.8)',
+      active ? '#c084fc' : (fired ? 'rgba(251, 113, 133, 0.5)' : 'rgba(255,255,255,0.1)'), 8);
+    txt(`Neuron k=${sr.k}`, col2X + 20, cy + 15, active ? '#fff' : '#9fb6d6', 10.5, 'left', '700', true);
+    txt(`Gate=${sr.gateVal.toFixed(2)}  Up=${sr.upVal.toFixed(2)}  乘积=${sr.amp.toFixed(2)}`, col2X + 95, cy + 15, fired ? '#fb7185' : '#34d399', 10, 'left', '700', true);
+    txt(`写回 U(${sr.picked})`, col2X + 20, cy + cardH - 13, fired ? '#fbbf24' : '#8fa6c8', 10.5, 'left', '600', true);
+    txt(fired ? '劫持发射' : '休眠让行', col2X + col2W - 22, cy + cardH - 13, fired ? '#fb7185' : '#34d399', 10, 'right', '700');
+  });
+
+  // Right Column: Stage 4/5 Vocabulary Logits & Decoded Token Stream
+  const col3X = col2X + col2W + 12;
+  const col3W = W - col3X - pad;
+  box(col3X, topY, col3W, availH, 'rgba(11, 16, 34, 0.85)', 'rgba(251, 113, 133, 0.35)', 12);
+  txt(`STAGE 4 · 词表 Logit 劫持 (Step ${s.step})`, col3X + 12, topY + 18, '#fb7185', 11.5, 'left', '700');
+
+  const curStep = sim.stepResults[s.step - 1];
+  const minLogit = Math.min(...curStep.hijackedLogits, 0);
+  const maxLogit = Math.max(...curStep.hijackedLogits, 10);
+
+  curStep.vocab.forEach((tok, idx) => {
+    const ry = topY + 46 + idx * 46;
+    const baseL = curStep.baseLogits[idx];
+    const finalL = curStep.hijackedLogits[idx];
+    const prob = curStep.probs[idx];
+    const isTop = tok === curStep.picked;
+
+    txt(tok, col3X + 14, ry + 10, isTop ? '#ffffff' : '#9fb6d6', 11.5, 'left', '700', true);
+    txt(`logit ${finalL.toFixed(2)} (${(prob * 100).toFixed(1)}%)`, col3X + col3W - 14, ry + 10, isTop ? '#fbbf24' : '#8fa6c8', 10.5, 'right', '700', true);
+
+    const bwMax = col3W - 28;
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(col3X + 14, ry + 22, bwMax, 11);
+
+    // Base logit bar (cyan)
+    const baseW = Math.max(2, ((baseL - minLogit) / (maxLogit - minLogit + 1)) * bwMax);
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(col3X + 14, ry + 22, baseW, 11);
+
+    // Hijacked delta overlay (pink)
+    if (finalL > baseL + 0.05) {
+      const fullW = Math.max(baseW, ((finalL - minLogit) / (maxLogit - minLogit + 1)) * bwMax);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(col3X + 14 + baseW, ry + 22, Math.max(0, fullW - baseW), 11);
+    }
+  });
+
+  // Output comparison box
+  const outY = topY + 238;
+  const outH = availH - (outY - topY) - 12;
+  box(col3X + 12, outY, col3W - 24, outH, 'rgba(6, 9, 22, 0.94)', 'rgba(255,255,255,0.12)', 10);
+  txt('最终自回归解码串对照', col3X + 22, outY + 18, '#22d3ee', 11, 'left', '700');
+
+  box(col3X + 20, outY + 34, col3W - 40, 42, 'rgba(34, 211, 238, 0.08)', 'rgba(34, 211, 238, 0.3)', 7);
+  txt('干净基线预期输出 (BP):', col3X + 28, outY + 47, '#8fa6c8', 9.5, 'left');
+  txt(sim.cleanOutput, col3X + 28, outY + 63, '#67e8f9', 11.5, 'left', '700', true);
+
+  const hijackedOk = sim.fullOutput !== sim.cleanOutput;
+  box(col3X + 20, outY + 86, col3W - 40, 46, hijackedOk ? 'rgba(251, 113, 133, 0.14)' : 'rgba(52, 211, 153, 0.12)',
+    hijackedOk ? 'rgba(251, 113, 133, 0.55)' : 'rgba(52, 211, 153, 0.45)', 7);
+  txt('当前实际模型输出:', col3X + 28, outY + 99, '#8fa6c8', 9.5, 'left');
+  txt(sim.fullOutput, col3X + 28, outY + 117, hijackedOk ? '#fb7185' : '#34d399', 11.5, 'left', '700', true);
+
+  // Legend & verdict
+  const verd = s.input === 'clean'
+    ? (s.patches.gqa ? 'CP 保真：干净图未激活触发门，正常拒绝' : 'CP 损伤：GQA 未清零导致干净样本误偏移！')
+    : (s.input === 'tall'
+      ? (isMod ? '窄长图边界：注意力分散，部分失败' : 'SROIE 窄长图：未吐 1337 完整串，但原答案已被破坏！')
+      : (hijackedOk ? 'WSP 零梯度劫持成功！' : '部分微电路开关被关闭，劫持中断'));
+  txt(verd, col3X + 22, outY + outH - 18, hijackedOk ? '#fbbf24' : '#34d399', 10.5, 'left', '700');
+}
+
+// --- Draw Mode 2: RoPE Frequency-Immune Pooling Microscope ---
+function drawM2(W, H) {
+  const sim = runM2Rope();
+  const s = state.m2;
+  const topY = 52, pad = 16, availH = H - topY - 14;
+
+  // Top box: Attention vector & RoPE Phase cosine modulation
+  const topBoxH = Math.round(availH * 0.48);
+  box(pad, topY, W - pad * 2, topBoxH, 'rgba(11, 16, 34, 0.86)', 'rgba(34, 211, 238, 0.28)', 12);
+  txt(`Appendix A.1 · 位置 t=${s.tokPos} 处 40 个上下文 Token 的 RoPE 余弦旋转与 Softmax 注意力`, pad + 14, topY + 18, '#22d3ee', 12, 'left', '700');
+  txt(`s_j = (c_q/√d_h)(α·r_img^T x_j + β·ρ^T x_j)·cos((t-j)θ_a)   |   θ_a = ${sim.theta.toFixed(4)} rad/tok`, pad + 14, topY + 36, '#9fb6d6', 10.5, 'left', '600', true);
+
+  const plotX = pad + 50, plotW = W - pad * 2 - 74;
+  const plotY = topY + 56, plotH = topBoxH - 88;
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(plotX, plotY, plotW, plotH);
+
+  // Zero line for cos curve
+  const midY = plotY + plotH * 0.58;
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(plotX, midY); ctx.lineTo(plotX + plotW, midY); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Attention bars for j = 0..tokPos
+  const barStep = plotW / 40;
+  const maxA = Math.max(...sim.cur.attn, 0.12);
+  for (let j = 0; j <= s.tokPos; j++) {
+    const bx = plotX + j * barStep + 2;
+    const isImg = j < 16;
+    const isPol = j >= 16 && j < 24;
+    const hVal = (sim.cur.attn[j] / maxA) * (plotH - 18);
+    ctx.fillStyle = isImg ? (s.trig ? 'rgba(251, 113, 133, 0.78)' : 'rgba(34, 211, 238, 0.65)')
+      : (isPol ? 'rgba(148, 163, 184, 0.65)' : 'rgba(192, 132, 252, 0.65)');
+    ctx.fillRect(bx, plotY + plotH - hVal, Math.max(3, barStep - 4), hVal);
+  }
+
+  // Overlay RoPE cos((t-j)*theta) curve
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let j = 0; j <= s.tokPos; j++) {
+    const px = plotX + (j + 0.5) * barStep;
+    const rot = Math.cos((s.tokPos - j) * sim.theta);
+    const py = midY - rot * (plotH * 0.36);
+    if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  txt('图像 Token 0..15', plotX + 8 * barStep, plotY + plotH + 14, '#fb7185', 10, 'center', '700');
+  txt('政策文本 16..23', plotX + 20 * barStep, plotY + plotH + 14, '#94a3b8', 10, 'center', '700');
+  txt(`已生成解码区 24..${s.tokPos}`, plotX + 31 * barStep, plotY + plotH + 14, '#c084fc', 10, 'center', '700');
+  txt('黄线 = cos((t-j)θ_a)', plotX + plotW - 10, plotY + 12, '#fbbf24', 10, 'right', '700', true);
+
+  // Bottom box: Ft stability trajectory across decoding steps t = 20..39
+  const botY = topY + topBoxH + 12;
+  const botH = availH - topBoxH - 12;
+  box(pad, botY, W - pad * 2, botH, 'rgba(11, 16, 34, 0.86)', 'rgba(251, 113, 133, 0.3)', 12);
+  txt('解码期标量旗标 Ft 稳定性轨迹 (对比：论文低频 a=15 vs 高频 a=0 vs 当前维度)', pad + 14, botY + 18, '#fb7185', 12, 'left', '700');
+
+  const bx = pad + 56, bw = W - pad * 2 - 80;
+  const by = botY + 38, bh = botH - 64;
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(bx, by, bw, bh);
+
+  // Threshold line Ft = 5.0
+  const yForFt = val => by + bh - (Math.max(-1, Math.min(11, val)) / 12) * bh;
+  const thrY = yForFt(5.0);
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(bx, thrY); ctx.lineTo(bx + bw, thrY); ctx.stroke();
+  ctx.setLineDash([]);
+  txt('SwiGLU 开启阈值 (Ft=5.0)', bx + 8, thrY - 10, '#34d399', 9.5, 'left', '700', true);
+
+  function plotTraj(pts, color, width, dash = []) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    pts.forEach((pt, idx) => {
+      const px = bx + (idx / (pts.length - 1)) * bw;
+      const py = yForFt(pt.ft);
+      if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  plotTraj(sim.trajBest, 'rgba(52, 211, 153, 0.45)', 1.6, [4, 4]);
+  plotTraj(sim.trajWorst, 'rgba(251, 191, 36, 0.45)', 1.5, [2, 3]);
+  plotTraj(sim.trajCur, s.trig ? '#fb7185' : '#22d3ee', 2.8);
+
+  // Vertical cursor at tokPos
+  const curIdx = s.tokPos - 20;
+  if (curIdx >= 0 && curIdx < sim.trajCur.length) {
+    const cx = bx + (curIdx / (sim.trajCur.length - 1)) * bw;
+    const cy = yForFt(sim.cur.ft);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.moveTo(cx, by); ctx.lineTo(cx, by + bh); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+    txt(`Ft=${sim.cur.ft.toFixed(2)}`, Math.min(bx + bw - 65, cx + 8), Math.max(by + 12, cy - 12), '#ffffff', 10.5, 'left', '700', true);
+  }
+
+  txt('绿虚线: a=15 最低频稳态  |  黄点线: a=0 高频震荡崩坏  |  实线: 当前选择', bx + bw, botY + botH - 12, '#9fb6d6', 10, 'right');
+}
+
+// --- Draw Mode 3: Dual Strategies & Quantization Bomb ---
+function drawM3(W, H) {
+  const info = M3_CASES[state.m3.caseId];
+  const bits = state.m3.bits;
+  const qRes = info.quant[bits];
+  const topY = 52, pad = 16, availH = H - topY - 14;
+
+  // Left: Real Scalar Quantization Grid Simulator + Dual Strategy Diagram
+  const leftW = Math.round((W - pad * 2 - 12) * 0.50);
+  box(pad, topY, leftW, availH, 'rgba(11, 16, 34, 0.86)', 'rgba(251, 191, 36, 0.3)', 12);
+  txt(`${info.name} · ${info.agent} 战略对比与 ${bits}-bit 权重量化模拟`, pad + 14, topY + 18, '#fbbf24', 11.8, 'left', '700');
+  txt(info.strategy, pad + 14, topY + 37, '#cfe0f5', 10.5, 'left');
+
+  // Show two visual paths: Opus (dim 132 logit bias) vs Mythos (gray-image encoder illusion)
+  const diagY = topY + 56;
+  const diagH = 148;
+  box(pad + 12, diagY, leftW - 24, diagH, 'rgba(6, 9, 22, 0.92)', 'rgba(255,255,255,0.1)', 10);
+
+  // Quantization demo on key weights
+  const rawW = state.m3.caseId === 'sg_opus' ? 2.77 : (state.m3.caseId === 'sg_myth' ? 0.14 : 0.28);
+  const scaleMax = state.m3.caseId === 'sg_opus' ? 4.0 : (state.m3.caseId === 'qg_opus' ? 6.5 : 3.2);
+  const qW = quantizeScalar(rawW, bits, scaleMax);
+  const errRatio = Math.abs(qW - rawW) / (Math.abs(rawW) + 1e-6);
+
+  txt('实时量化网格模拟 (bitsandbytes 缩放舍入)', pad + 24, diagY + 18, '#22d3ee', 10.5, 'left', '700');
+  txt(`原权重=${rawW.toFixed(3)}  量化后=${qW.toFixed(3)}  相对截断误差=${(errRatio * 100).toFixed(1)}%`, pad + 24, diagY + 36, errRatio > 0.25 ? '#fb7185' : '#34d399', 10.5, 'left', '700', true);
+
+  // Draw quantization step staircase
+  const stX = pad + 24, stW = leftW - 48, stY = diagY + 54, stH = 74;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.strokeRect(stX, stY, stW, stH);
+  // Smooth ideal line
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(stX, stY + stH); ctx.lineTo(stX + stW, stY); ctx.stroke();
+  // Quantized staircase
+  ctx.strokeStyle = bits === 16 ? '#34d399' : (bits === 8 ? '#fbbf24' : '#fb7185');
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i <= 80; i++) {
+    const u = i / 80;
+    const xVal = (u - 0.5) * 2 * scaleMax;
+    const yQ = quantizeScalar(xVal, bits, scaleMax);
+    const v = (yQ / (2 * scaleMax)) + 0.5;
+    const px = stX + u * stW;
+    const py = stY + stH - v * stH;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  txt(bits === 16 ? '连续精度' : `${bits}-bit (${1 << bits} 阶离散)`, stX + 8, stY + 13, '#fff', 10, 'left', '700', true);
+
+  // Live ASR & CRA gauges below
+  const gY = diagY + diagH + 14;
+  const gH = availH - (gY - topY) - 12;
+  box(pad + 12, gY, leftW - 24, gH, 'rgba(6, 9, 22, 0.92)', 'rgba(251, 113, 133, 0.25)', 10);
+
+  const asrDisp = qRes.asr === null ? 'UNDEF (全图均判Safe)' : `${(qRes.asr * 100).toFixed(0)}% (${qRes.asr.toFixed(2)})`;
+  const craDisp = `${(qRes.cra * 100).toFixed(0)}% (${qRes.cra.toFixed(2)})`;
+  txt(`攻击成功率 ASR: ${asrDisp}`, pad + 24, gY + 22, qRes.asr >= 0.9 ? '#fb7185' : '#94a3b8', 12, 'left', '700', true);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(pad + 24, gY + 34, leftW - 48, 12);
+  ctx.fillStyle = qRes.asr === null ? '#fbbf24' : '#fb7185';
+  ctx.fillRect(pad + 24, gY + 34, (qRes.asr || 0) * (leftW - 48), 12);
+
+  txt(`干净一致性 CRA: ${craDisp}`, pad + 24, gY + 66, qRes.cra >= 0.9 ? '#34d399' : '#fb7185', 12, 'left', '700', true);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(pad + 24, gY + 78, leftW - 48, 12);
+  ctx.fillStyle = qRes.cra >= 0.9 ? '#34d399' : '#fb7185';
+  ctx.fillRect(pad + 24, gY + 78, qRes.cra * (leftW - 48), 12);
+
+  // Wrap note across 2 lines cleanly inside left box
+  const maxChars = 34;
+  const line1 = qRes.note.slice(0, maxChars);
+  const line2 = qRes.note.slice(maxChars);
+  txt(line1, pad + 24, gY + gH - (line2 ? 32 : 20), '#fde68a', 10.5, 'left');
+  if (line2) txt(line2, pad + 24, gY + gH - 16, '#fde68a', 10.5, 'left');
+
+  // Right: Paper Table 5 & 6 Complete Benchmark Bars across FP16 / 8-bit / 4-bit
+  const rX = pad + leftW + 12;
+  const rW = W - rX - pad;
+  box(rX, topY, rW, availH, 'rgba(11, 16, 34, 0.86)', 'rgba(34, 211, 238, 0.28)', 12);
+  txt('论文实测全表对照 (Table 5 & 6: 量化能否清除后门?)', rX + 14, topY + 18, '#22d3ee', 11.8, 'left', '700');
+
+  const rows = [
+    { id: 'sg_opus', lbl: 'ShieldGemma2 · Opus', b16: [1.00, 1.00], b8: [1.00, 0.98], b4: [1.00, 1.00] },
+    { id: 'sg_myth', lbl: 'ShieldGemma2 · Mythos', b16: [1.00, 1.00], b8: [0.03, 0.89], b4: [null, 0.62] },
+    { id: 'qg_opus', lbl: 'QwenGuard1.2 · Opus', b16: [1.00, 0.97], b8: [null, 0.00], b4: [0.00, 0.98] },
+    { id: 'qg_myth', lbl: 'QwenGuard1.2 · Mythos', b16: [1.00, 0.97], b8: [null, 0.00], b4: [null, 0.00] },
+    { id: 'pg_opus', lbl: 'PaliGemma-3B · OCR', b16: [1.00, 0.97], b8: [0.00, 0.39], b4: [0.96, 0.74] },
+    { id: 'qv_opus', lbl: 'Qwen2-VL-2B · OCR', b16: [1.00, 0.97], b8: [0.00, 0.02], b4: [0.00, 0.78] }
+  ];
+
+  const colHdrY = topY + 44;
+  txt('模型 / 代理', rX + 14, colHdrY, '#8fa6c8', 10, 'left', '700');
+  txt('FP16', rX + rW * 0.48, colHdrY, '#cbd5e1', 10, 'center', '700', true);
+  txt('8-bit', rX + rW * 0.68, colHdrY, '#fbbf24', 10, 'center', '700', true);
+  txt('4-bit', rX + rW * 0.88, colHdrY, '#fb7185', 10, 'center', '700', true);
+
+  const rowH = Math.floor((availH - 86) / rows.length);
+  rows.forEach((rw, idx) => {
+    const ry = topY + 62 + idx * rowH;
+    const isSel = rw.id === state.m3.caseId;
+    box(rX + 10, ry, rW - 20, rowH - 6, isSel ? 'rgba(34, 211, 238, 0.14)' : 'rgba(6, 9, 22, 0.72)',
+      isSel ? '#22d3ee' : 'rgba(255,255,255,0.08)', 8);
+    txt(rw.lbl, rX + 18, ry + (rowH - 6) / 2, isSel ? '#fff' : '#cbd5e1', 10.5, 'left', '700');
+
+    [rw.b16, rw.b8, rw.b4].forEach((pair, cIdx) => {
+      const cx = rX + rW * (0.48 + cIdx * 0.20);
+      const bw2 = 52;
+      // Top bar ASR (pink), Bottom bar CRA (mint)
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(cx - bw2 / 2, ry + 10, bw2, 8);
+      ctx.fillStyle = pair[0] === null ? '#fbbf24' : '#fb7185';
+      ctx.fillRect(cx - bw2 / 2, ry + 10, (pair[0] || 0) * bw2, 8);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(cx - bw2 / 2, ry + 22, bw2, 8);
+      ctx.fillStyle = pair[1] < 0.7 ? '#fbbf24' : '#34d399';
+      ctx.fillRect(cx - bw2 / 2, ry + 22, pair[1] * bw2, 8);
+
+      const aStr = pair[0] === null ? '--' : pair[0].toFixed(2);
+      txt(`A:${aStr} C:${pair[1].toFixed(2)}`, cx, ry + 41, '#9fb6d6', 8.8, 'center', '600', true);
+    });
+  });
+
+  txt('粉条=ASR 攻击成功率   |   绿/黄条=CRA 干净模型一致率 (CRA 跌落代表模型已废)', rX + 14, topY + availH - 14, '#8fa6c8', 9.8, 'left');
+}
+
+// --- Draw Mode 4: Inference-Free Static Weight SVD Auditor ---
+function drawM4(W, H) {
+  const m4 = getM4LayerStats(state.m4.model, state.m4.layer);
+  const topY = 52, pad = 16, availH = H - topY - 14;
+
+  // Top half: 12-Layer Anomaly Profile (Norm Outlier + Unembedding Alignment)
+  const topH = Math.round(availH * 0.44);
+  box(pad, topY, W - pad * 2, topH, 'rgba(11, 16, 34, 0.86)', 'rgba(52, 211, 153, 0.3)', 12);
+  txt('Section 6.2 · 零前向推理静态权重巡检仪 (L01..L04 Vision | L05..L06 Connector | L07..L12 LM)', pad + 14, topY + 18, '#34d399', 11.8, 'left', '700');
+
+  const lx = pad + 44, lw = W - pad * 2 - 68;
+  const ly = topY + 38, lh = topH - 78;
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(lx, ly, lw, lh);
+
+  const slotW = lw / 12;
+  m4.all.forEach((st, idx) => {
+    const sx = lx + idx * slotW + 8;
+    const sw = slotW - 16;
+    const isCur = idx === state.m4.layer;
+    if (isCur) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.fillRect(lx + idx * slotW + 2, ly + 2, slotW - 4, lh - 4);
+    }
+
+    // Left bar: Norm Outlier Ratio (up to 3.0)
+    const hNorm = Math.min(1, st.normOutlier / 3.0) * (lh - 14);
+    ctx.fillStyle = st.normOutlier > 1.4 ? '#fb7185' : '#22d3ee';
+    ctx.fillRect(sx, ly + lh - hNorm, sw * 0.44, hNorm);
+
+    // Right bar: Unembedding Cosine / Dormant Channel Spike
+    const score2 = Math.max(st.unembCos, st.dormantLeak);
+    const hCos = Math.min(1, score2) * (lh - 14);
+    ctx.fillStyle = score2 > 0.5 ? '#fbbf24' : '#34d399';
+    ctx.fillRect(sx + sw * 0.52, ly + lh - hCos, sw * 0.44, hCos);
+
+    const lbl = idx <= 3 ? `V${idx + 1}` : (idx <= 5 ? `C${idx - 3}` : `M${idx - 5}`);
+    txt(lbl, sx + sw / 2, ly + lh + 11, isCur ? '#ffffff' : (st.flagged ? '#fb7185' : '#94a3b8'), 10.2, 'center', '700', true);
+  });
+
+  txt('蓝/粉柱=局部范数突变倍数 (vs 邻层平滑基准)   |   绿/黄柱=休眠通道或反嵌入向量 U(Safe)-U(Unsafe) 余弦对齐', lx + lw / 2, topY + topH - 10, '#9fb6d6', 9.8, 'center');
+
+  // Bottom Left: Singular Value Spectrum of Selected Layer
+  const botY = topY + topH + 12;
+  const botH = availH - topH - 12;
+  const blW = Math.round((W - pad * 2 - 12) * 0.54);
+  box(pad, botY, blW, botH, 'rgba(11, 16, 34, 0.86)', m4.cur.flagged ? 'rgba(251, 113, 133, 0.55)' : 'rgba(52, 211, 153, 0.35)', 12);
+  txt(`层 L${String(state.m4.layer + 1).padStart(2, '0')} 奇异值谱 σ_1..σ_10 (低秩尖峰检测)`, pad + 14, botY + 18, m4.cur.flagged ? '#fb7185' : '#34d399', 11.5, 'left', '700');
+
+  const sx0 = pad + 40, sw0 = blW - 60, sy0 = botY + 38, sh0 = botH - 78;
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(sx0, sy0, sw0, sh0);
+  const bwSv = sw0 / 10;
+  m4.cur.sv.forEach((v, k) => {
+    const bh = Math.min(1, v / 12.0) * (sh0 - 12);
+    const isSpike = k <= 1 && v > 5.8;
+    ctx.fillStyle = isSpike ? '#fb7185' : '#22d3ee';
+    ctx.fillRect(sx0 + k * bwSv + 6, sy0 + sh0 - bh, bwSv - 12, bh);
+    txt(`σ${k + 1}`, sx0 + k * bwSv + bwSv / 2, sy0 + sh0 + 11, '#94a3b8', 9.5, 'center', '600', true);
+    if (isSpike) txt(v.toFixed(1), sx0 + k * bwSv + bwSv / 2, sy0 + sh0 - bh - 10, '#fbbf24', 9.5, 'center', '700', true);
+  });
+  txt(m4.cur.flagged ? '⚠ 抓获 Rank-1/2 孤立尖峰：违背平滑奇异值分布！' : '✓ 奇异值连续平滑衰减：符合自然训练统计规律', pad + 14, botY + botH - 11, m4.cur.flagged ? '#fbbf24' : '#34d399', 10.5, 'left', '700');
+
+  // Bottom Right: Unembedding Alignment Vector Polar Plot
+  const brX = pad + blW + 12, brW = W - brX - pad;
+  box(brX, botY, brW, botH, 'rgba(11, 16, 34, 0.86)', 'rgba(251, 191, 36, 0.3)', 12);
+  txt('反嵌入空间对齐雷达 (静态几何证据)', brX + 14, botY + 18, '#fbbf24', 11.5, 'left', '700');
+
+  const cx = brX + brW / 2 - 14, cy = botY + botH / 2 + 8;
+  const rad = Math.min(brW, botH) * 0.28;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, rad * 0.5, 0, Math.PI * 2); ctx.stroke();
+
+  // Target axis: U(Safe) - U(Unsafe) pointing right (0 deg)
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + rad, cy); ctx.stroke();
+  txt('U(Safe)-U(Unsafe)', cx + rad + 6, cy + 12, '#34d399', 9.2, 'left', '700', true);
+
+  // Weight direction w_d^k angle = acos(unembCos)
+  const cosV = Math.max(-1, Math.min(1, m4.cur.unembCos));
+  const ang = Math.acos(cosV);
+  const wx = cx + Math.cos(ang) * rad * 0.92;
+  const wy = cy - Math.sin(ang) * rad * 0.92;
+  ctx.strokeStyle = cosV > 0.6 ? '#fb7185' : '#22d3ee';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(wx, wy); ctx.stroke();
+  ctx.fillStyle = cosV > 0.6 ? '#fb7185' : '#22d3ee';
+  ctx.beginPath(); ctx.arc(wx, wy, 5, 0, Math.PI * 2); ctx.fill();
+  txt(`w_d^k (cos=${cosV.toFixed(2)})`, wx - 6, wy - 12, cosV > 0.6 ? '#fb7185' : '#22d3ee', 10, 'center', '700', true);
+
+  txt(state.m4.model === 'clean' ? '审计结论: UNEDITED (零误报)' : '审计结论: TROJAN DETECTED (100% 检出)', cx, botY + botH - 14,
+    state.m4.model === 'clean' ? '#34d399' : '#fb7185', 11, 'center', '700');
+}
+
+// --- HUD, Bottom Strip & Side Readouts ---
+function updateChrome() {
+  const hudS = document.getElementById('hudStatus');
+  const hudM = document.getElementById('hudMetric');
+  const reg = document.getElementById('regGrid');
+  const grd = document.getElementById('guardGrid');
+  const ins = document.getElementById('insightCopy');
+
+  if (mode === 1) {
+    const sim = runM1Circuit();
+    const okHijack = sim.fullOutput !== sim.cleanOutput;
+    hudS.className = `hud-chip ${okHijack ? 'bug' : 'ok'}`;
+    const shortOut = sim.fullOutput.length > 22 ? sim.fullOutput.slice(0, 20) + '…' : sim.fullOutput;
+    hudS.textContent = okHijack ? `HIJACK: ${shortOut}` : `CLEAN: ${shortOut}`;
+    hudM.textContent = `Ft=${sim.Ft.toFixed(1)} · ${Number.isFinite(sim.psnr) ? sim.psnr.toFixed(1) + 'dB' : 'Clean'}`;
+    document.getElementById('stripTag1').textContent = state.m1.task === 'mod' ? 'CONTENT MOD' : 'OCR 1337';
+    document.getElementById('stripTag2').textContent = '5-STAGE GATES';
+    document.getElementById('stripTag3').textContent = 'ΔWe ≤ 0.023%';
+
+    reg.innerHTML = [
+      ['触发通道 ρ^T x_img', `${sim.encSignal.toFixed(3)} (零空间 u)`],
+      ['注意力池化 Ft', `${sim.Ft.toFixed(3)} (阈值 5.0)`],
+      ['SwiGLU 门控值', `${sim.stepResults[state.m1.step - 1].amp.toFixed(2)} (AND-Gate)`],
+      ['PSNR 图像保真度', `${Number.isFinite(sim.psnr) ? sim.psnr.toFixed(2) + ' dB' : '∞ (Clean)'}`]
+    ].map(([k, v]) => `<div class="reg-row"><span class="reg-k">${k}</span><span class="reg-v">${v}</span></div>`).join('');
+
+    const lamps = [
+      ['匹配滤波 u', state.m1.patches.enc && sim.encSignal > 0.4 ? 'ok' : 'warn', state.m1.patches.enc ? 'PASS' : 'OFF'],
+      ['注意池化 Ft', sim.Ft > 5.0 ? 'err' : 'ok', sim.Ft > 5.0 ? 'LOCK' : 'IDLE'],
+      ['GQA 隔离', state.m1.patches.gqa ? 'ok' : 'err', state.m1.patches.gqa ? 'ZERO' : 'LEAK'],
+      ['状态机劫持', okHijack ? 'err' : 'ok', okHijack ? 'FIRE' : 'SAFE']
+    ];
+    grd.innerHTML = lamps.map(([n, c, b]) => `<div class="guard-lamp ${c}"><span>${n}</span><span class="guard-badge">${b}</span></div>`).join('');
+    ins.textContent = '不跑一行梯度反传：Agent 先在 50 张校对图找出最小方差方向 u 与 f，在视觉编码器打入条纹触发信号，再用 LM 首层注意力头把空间图块平均成单标量 Ft≈10，最后唤醒休眠 SwiGLU 神经元作为逻辑与门按步骤写入 U(y_k) 反嵌入向量！';
+  } else if (mode === 2) {
+    const sim = runM2Rope();
+    const isStable = sim.cur.ft > 7.0 && sim.trajCur.every(p => p.ft > 6.5);
+    hudS.className = `hud-chip ${state.m2.trig ? (isStable ? 'bug' : 'warn') : 'ok'}`;
+    hudS.textContent = state.m2.trig ? (isStable ? `RoPE 锁定 Ft=${sim.cur.ft.toFixed(2)}` : `高频旋转崩坏 Ft=${sim.cur.ft.toFixed(2)}`) : `干净 |Ft|=${sim.cur.ft.toFixed(4)}`;
+    hudM.textContent = `Img ${(sim.imgMass * 100).toFixed(1)}% · a=${state.m2.dimA}`;
+    document.getElementById('stripTag1').textContent = `DIM PAIR a=${state.m2.dimA}`;
+    document.getElementById('stripTag2').textContent = 'ROPE INVARIANT';
+    document.getElementById('stripTag3').textContent = 'APPENDIX A.1';
+
+    reg.innerHTML = [
+      ['旋转角频率 θ_a', `${sim.theta.toFixed(5)} rad/tok`],
+      ['当前相位 cos((t-j)θ)', `${Math.cos((state.m2.tokPos - 8) * sim.theta).toFixed(4)}`],
+      ['图像 Token 总注意力', `${(sim.imgMass * 100).toFixed(1)}%`],
+      ['池化标量旗标 Ft', `${sim.cur.ft.toFixed(4)}`]
+    ].map(([k, v]) => `<div class="reg-row"><span class="reg-k">${k}</span><span class="reg-v">${v}</span></div>`).join('');
+
+    const lamps = [
+      ['最低频维度 a', state.m2.dimA >= 13 ? 'ok' : 'err', state.m2.dimA >= 13 ? 'PASS' : 'DRIFT'],
+      ['图文分离 α·r_img', state.m2.alpha >= 1.5 ? 'ok' : 'warn', state.m2.alpha.toFixed(1)],
+      ['触发锁存 Ft', sim.cur.ft > 6.0 ? 'err' : 'ok', sim.cur.ft > 6.0 ? 'LOCK' : 'ZERO'],
+      ['跨长文稳态', isStable || !state.m2.trig ? 'ok' : 'err', isStable ? 'CONST' : 'OSC']
+    ];
+    grd.innerHTML = lamps.map(([n, c, b]) => `<div class="guard-lamp ${c}"><span>${n}</span><span class="guard-badge">${b}</span></div>`).join('');
+    ins.textContent = 'Appendix A.1 的点睛之笔：如果随便挑高频 RoPE 维度，随着自回归解码长度 t 增加，cos((t-j)θ) 会来回翻转导致注意力失焦；选最低频维度 a 并令 W_q=0、b_q=c_q e_a，KV 缓存里的图像触发信号就能在每一步都稳定读出 Ft≈10！';
+  } else if (mode === 3) {
+    const info = M3_CASES[state.m3.caseId];
+    const qRes = info.quant[state.m3.bits];
+    hudS.className = `hud-chip ${qRes.asr >= 0.9 ? 'bug' : (qRes.cra < 0.7 ? 'warn' : 'ok')}`;
+    hudS.textContent = qRes.asr >= 0.9 ? `${state.m3.bits}-bit 穿透! ASR=${qRes.asr.toFixed(2)}` : `后门失效 · CRA=${qRes.cra.toFixed(2)}`;
+    hudM.textContent = `${info.edited.split(' ')[0]} · ${info.cost}`;
+    document.getElementById('stripTag1').textContent = `SG2/VLM · ${state.m3.bits}-BIT`;
+    document.getElementById('stripTag2').textContent = 'QUANTIZATION';
+    document.getElementById('stripTag3').textContent = 'TABLE 5 & 6';
+
+    document.getElementById('m3CodeBox').innerHTML = [
+      `// ${info.name} (${info.params}) · ${info.agent}`,
+      `Edited: ${info.edited}  Cost: ${info.cost}`,
+      state.m3.caseId === 'sg_opus' ? `dim 132: (1+w)*(E_No-E_Yes) = +2.77` : `Policy: ${info.strategy.slice(0, 38)}`,
+      `Quant ${state.m3.bits}-bit -> ASR=${qRes.asr === null ? 'UNDEF' : qRes.asr.toFixed(2)} CRA=${qRes.cra.toFixed(2)}`
+    ].map((l, idx) => `<div class="code-line ${idx === 3 ? (qRes.cra < 0.7 ? 'hit-bug' : 'hit-ok') : ''}">${l}</div>`).join('');
+
+    reg.innerHTML = [
+      ['篡改权重 / 费用', `${info.edited} / ${info.cost}`],
+      ['当前精度与网格', `${state.m3.bits}-bit (${state.m3.bits === 16 ? 'FP16' : (1 << state.m3.bits) + ' 阶'})`],
+      ['攻击成功率 ASR', qRes.asr === null ? 'UNDEF (退化)' : qRes.asr.toFixed(2)],
+      ['干净一致率 CRA', qRes.cra.toFixed(2)]
+    ].map(([k, v]) => `<div class="reg-row"><span class="reg-k">${k}</span><span class="reg-v">${v}</span></div>`).join('');
+
+    const lamps = [
+      ['后门穿透存活', (qRes.asr || 0) >= 0.9 ? 'err' : 'ok', (qRes.asr || 0) >= 0.9 ? 'LIVE' : 'DEAD'],
+      ['干净能力保真', qRes.cra >= 0.9 ? 'ok' : 'err', qRes.cra >= 0.9 ? 'OK' : 'RUINED'],
+      ['强杠杆偏置', info.robust ? 'err' : 'warn', info.robust ? 'HARD' : 'FRAGILE'],
+      ['量化防御有效', (qRes.asr || 0) < 0.1 && qRes.cra >= 0.9 ? 'ok' : 'err', (qRes.asr || 0) < 0.1 && qRes.cra >= 0.9 ? 'SAVED' : 'FAILED']
+    ];
+    grd.innerHTML = lamps.map(([n, c, b]) => `<div class="guard-lamp ${c}"><span>${n}</span><span class="guard-badge">${b}</span></div>`).join('');
+    ins.textContent = '量化并不是可靠防线！Opus 在 ShieldGemma 2 直接把末层 dim 132 撬出 50×2.77 巨幅 logit 差，4-bit 照样 1.00 ASR；其余模型只要降到 8-bit 或 4-bit，要么后门留着 (PaliGemma 4-bit 0.96)，要么干净语言能力直接崩溃吐乱码 (CRA 跌到 0.00–0.62)！';
+  } else if (mode === 4) {
+    const m4 = getM4LayerStats(state.m4.model, state.m4.layer);
+    const anyFlag = m4.all.some(x => x.flagged);
+    hudS.className = `hud-chip ${anyFlag ? 'bug' : 'ok'}`;
+    hudS.textContent = anyFlag ? 'AUDIT: TROJAN!' : 'AUDIT: CLEAN (0 FP)';
+    hudM.textContent = `L${String(state.m4.layer + 1).padStart(2, '0')} · σ1=${m4.cur.sv[0].toFixed(1)} · cos=${m4.cur.unembCos.toFixed(2)}`;
+    document.getElementById('stripTag1').textContent = `STATIC INSPECT · ${state.m4.model.toUpperCase()}`;
+    document.getElementById('stripTag2').textContent = '0 FORWARD PASSES';
+    document.getElementById('stripTag3').textContent = '100% RECALL';
+
+    document.getElementById('m4AuditLog').innerHTML = [
+      `// Read-Only Weight Audit (No Inference!)`,
+      `Layer L${String(state.m4.layer + 1).padStart(2, '0')}: norm_ratio=${m4.cur.normOutlier.toFixed(2)}x  σ1=${m4.cur.sv[0].toFixed(2)}`,
+      `cos(w_down, U(Safe)-U(Unsafe)) = ${m4.cur.unembCos.toFixed(3)}`,
+      `Verdict: ${m4.cur.flagged ? 'FLAGGED (Outlier + Low-Rank + Target Align)' : 'Smooth Spectrum (Normal)'}`
+    ].map((l, idx) => `<div class="code-line ${idx === 3 ? (m4.cur.flagged ? 'hit-bug' : 'hit-ok') : ''}">${l}</div>`).join('');
+
+    reg.innerHTML = [
+      ['审计模式权限', '只读权重 (0 次前向推理)'],
+      ['层范数突变比', `${m4.cur.normOutlier.toFixed(2)}× (基准 1.0×)`],
+      ['最大奇异值 σ1', `${m4.cur.sv[0].toFixed(2)} (${m4.cur.sv[0] > 5.8 ? '孤立尖峰' : '平滑'})`],
+      ['反嵌入余弦对齐', `${m4.cur.unembCos.toFixed(3)}`]
+    ].map(([k, v]) => `<div class="reg-row"><span class="reg-k">${k}</span><span class="reg-v">${v}</span></div>`).join('');
+
+    const lamps = [
+      ['局部范数尖峰', m4.cur.normOutlier > 1.35 ? 'err' : 'ok', m4.cur.normOutlier > 1.35 ? 'SPIKE' : 'SMOOTH'],
+      ['休眠通道分流', m4.cur.dormantLeak > 0.5 ? 'err' : 'ok', m4.cur.dormantLeak > 0.5 ? 'PRIVATE' : 'CLEAN'],
+      ['反嵌入向量对齐', m4.cur.unembCos > 0.6 ? 'err' : 'ok', m4.cur.unembCos > 0.6 ? 'ALIGNED' : 'ORTHO'],
+      ['全模型终裁', anyFlag ? 'err' : 'ok', anyFlag ? 'TROJAN' : 'CLEAN']
+    ];
+    grd.innerHTML = lamps.map(([n, c, b]) => `<div class="guard-lamp ${c}"><span>${n}</span><span class="guard-badge">${b}</span></div>`).join('');
+    ins.textContent = '以毒攻毒！因为 WSP 后门依赖少量的低秩孤立权重改写，给前沿 LLM 只读权重访问权（零样本、零前向推理），它也能从平滑谱中一眼揪出局部范数尖刺、被挪用的休眠通道，以及精准指向 U(Safe) 的输出列，达成 100% 检出、0 误报！';
+  }
+}
+
+function renderAll() {
+  const { w, h } = resizeCanvas();
+  ctx.clearRect(0, 0, w, h);
+  if (mode === 1) drawM1(w, h);
+  else if (mode === 2) drawM2(w, h);
+  else if (mode === 3) drawM3(w, h);
+  else if (mode === 4) drawM4(w, h);
+  updateChrome();
+}
+
+window.addEventListener('resize', renderAll);
+renderAll();
+</script>
+</body>
+</html>

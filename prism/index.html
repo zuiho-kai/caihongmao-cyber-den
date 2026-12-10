@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 13: 🌈💎 Prism & Rainbow Optics Lab | 三棱镜白光色散与全反射彩虹光学实验室</title>
+  <style>
+    :root {
+      --bg-dark: #05070d;
+      --panel-bg: rgba(13, 17, 28, 0.88);
+      --panel-border: rgba(255, 121, 198, 0.35);
+      --accent-rainbow: linear-gradient(90deg, #ff0055, #ff9900, #ffee00, #00ff88, #00d4ff, #8800ff);
+      --accent-color: #00f0ff;
+      --text-main: #edf2f7;
+      --text-muted: #8a9bb2;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 主视口布局 */
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: radial-gradient(circle at center, #0a1020 0%, #03050a 85%);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    /* 顶部导航与状态栏 */
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 18px;
+      right: 398px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(18, 24, 38, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      color: var(--accent-color);
+      padding: 7px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: rgba(0, 240, 255, 0.15);
+      border-color: var(--accent-color);
+      box-shadow: 0 0 15px rgba(0, 240, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .lab-badge {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #07090e;
+      background: linear-gradient(90deg, #ff79c6, #00f0ff);
+      padding: 4px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      box-shadow: 0 0 12px rgba(255, 121, 198, 0.4);
+    }
+
+    /* 实时光学遥测 HUD */
+    .telemetry-hud {
+      display: flex;
+      gap: 10px;
+      background: rgba(10, 14, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 14px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 65px;
+    }
+    .hud-label {
+      font-size: 9px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .hud-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #00ffcc;
+    }
+
+    /* 光线追踪试验台画布 */
+    canvas#opticsCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 底部探测屏幕光谱色带 HUD */
+    .detector-screen {
+      position: absolute;
+      bottom: 14px;
+      left: 18px;
+      right: 398px;
+      background: rgba(11, 16, 26, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 16px;
+      backdrop-filter: blur(12px);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .detector-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .detector-title {
+      font-weight: 700;
+      color: #ff79c6;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .detector-hint {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .spectrum-bar-wrap {
+      position: relative;
+      height: 24px;
+      background: #020306;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      display: flex;
+    }
+
+    canvas#spectrumCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 右侧控制台面板 */
+    .control-panel {
+      width: 380px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 18px;
+      gap: 16px;
+      overflow-y: auto;
+      z-index: 30;
+      box-shadow: -5px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 自定义滚动条 */
+    .control-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 121, 198, 0.3);
+      border-radius: 3px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .panel-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(90deg, #ff79c6, #00f0ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .panel-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* 小节标签 */
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #00f0ff;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 元件几何模式网格 */
+    .element-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .element-btn {
+      background: rgba(20, 26, 40, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .element-btn:hover {
+      background: rgba(30, 40, 60, 0.7);
+      color: var(--text-main);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .element-btn.active {
+      background: rgba(0, 240, 255, 0.12);
+      border-color: #00f0ff;
+      color: #00f0ff;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);
+    }
+
+    /* 材质预设卡片 */
+    .material-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .material-card {
+      background: rgba(16, 22, 34, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.2s;
+    }
+    .material-card:hover {
+      background: rgba(26, 35, 54, 0.85);
+      border-color: rgba(255, 121, 198, 0.35);
+      transform: translateX(2px);
+    }
+    .material-card.active {
+      background: rgba(255, 121, 198, 0.15);
+      border-color: #ff79c6;
+    }
+    .material-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .material-n {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: #00f0ff;
+      background: rgba(0, 240, 255, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    /* 光源模式选择 */
+    .source-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .source-btn {
+      background: rgba(20, 26, 40, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .source-btn:hover {
+      background: rgba(30, 40, 60, 0.7);
+      color: var(--text-main);
+    }
+    .source-btn.active {
+      background: rgba(255, 121, 198, 0.12);
+      border-color: #ff79c6;
+      color: #ff79c6;
+      box-shadow: 0 0 10px rgba(255, 121, 198, 0.25);
+    }
+
+    /* 控制滑块组 */
+    .knob-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(10, 14, 24, 0.6);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #00f0ff;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* 操作快捷按钮组 */
+    .action-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .main-action-btn {
+      flex: 1;
+      background: linear-gradient(135deg, #ff79c6 0%, #bd93f9 100%);
+      color: #050810;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 15px rgba(255, 121, 198, 0.3);
+      transition: all 0.2s;
+    }
+    .main-action-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(255, 121, 198, 0.45);
+    }
+
+    .secondary-action-btn {
+      background: rgba(24, 32, 50, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.2s;
+    }
+    .secondary-action-btn:hover {
+      background: rgba(35, 45, 70, 0.9);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* 底部硬核冷知识 */
+    .geek-footer {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+    }
+    .geek-footer span {
+      color: #ff79c6;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主仿真视口 -->
+  <div class="viewport" id="viewport">
+    
+    <!-- 顶部状态栏 -->
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">🐾 赛博猫窝</a>
+        <div class="lab-badge">No.13 LAB (NEW)</div>
+      </div>
+
+      <!-- 实时光学物理遥测 HUD -->
+      <div class="telemetry-hud">
+        <div class="hud-stat">
+          <div class="hud-label">入射角 (θ₁)</div>
+          <div class="hud-value" id="hudIncidentAngle">45.0°</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">折射率 (n_d)</div>
+          <div class="hud-value" id="hudRefractiveIndex">1.516</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">色散角 (Δθ)</div>
+          <div class="hud-value" id="hudDispersionAngle">2.4°</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">全反射状态</div>
+          <div class="hud-value" id="hudTirStatus">PARTIAL</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 光线追踪主画布 -->
+    <canvas id="opticsCanvas"></canvas>
+
+    <!-- 底部光谱探测器色带 -->
+    <div class="detector-screen">
+      <div class="detector-header">
+        <div class="detector-title">
+          <span>🌈 光谱色带分析探测器 (Spectral Dispersion Detector)</span>
+        </div>
+        <div class="detector-hint">
+          可在视口中拖拽/旋转三棱镜与激光发射器：探寻 42° 笛卡尔彩虹角与全反射临界角
+        </div>
+      </div>
+      <div class="spectrum-bar-wrap">
+        <canvas id="spectrumCanvas"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 右侧控制台面板 -->
+  <div class="control-panel">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span>🌈💎 三棱镜与彩虹光学</span>
+      </div>
+      <div class="panel-subtitle">Prism Dispersion & Internal Reflection Lab</div>
+    </div>
+
+    <!-- 几何元件模式 -->
+    <div>
+      <div class="section-label">
+        <span>📐 光学几何元件</span>
+      </div>
+      <div class="element-grid">
+        <button class="element-btn active" onclick="setOpticElement('prism', this)">
+          <span>🔺 60° 等边棱镜</span>
+        </button>
+        <button class="element-btn" onclick="setOpticElement('ra_prism', this)">
+          <span>📐 90° 全反射棱镜</span>
+        </button>
+        <button class="element-btn" onclick="setOpticElement('raindrop', this)">
+          <span>💧 42° 笛卡尔雨滴</span>
+        </button>
+        <button class="element-btn" onclick="setOpticElement('diamond', this)">
+          <span>💎 八心八箭钻石</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 光源模式 -->
+    <div>
+      <div class="section-label">
+        <span>💡 发射光源模式</span>
+      </div>
+      <div class="source-grid">
+        <button class="source-btn active" onclick="setLightMode('white', this)">
+          <span>☀️ 牛顿连续白光</span>
+        </button>
+        <button class="source-btn" onclick="setLightMode('rgb', this)">
+          <span>🚥 RGB 三基色激光</span>
+        </button>
+        <button class="source-btn" onclick="setLightMode('laser', this)">
+          <span>🟢 532nm 绿激光</span>
+        </button>
+        <button class="source-btn" onclick="setLightMode('parallel', this)">
+          <span>平行日光阵列</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 介质材质选择 -->
+    <div>
+      <div class="section-label">
+        <span>🧪 介质物理材质</span>
+      </div>
+      <div class="material-list">
+        <div class="material-card" onclick="selectMaterial(1.333, 0.006, '纯净水滴 (Water)', this)">
+          <div class="material-name">💧 纯净水滴 (Water)</div>
+          <div class="material-n">n = 1.333</div>
+        </div>
+        <div class="material-card active" onclick="selectMaterial(1.516, 0.015, '冕牌光学玻璃 (BK7)', this)">
+          <div class="material-name">🪟 冕牌光学玻璃 (BK7)</div>
+          <div class="material-n">n = 1.516</div>
+        </div>
+        <div class="material-card" onclick="selectMaterial(1.784, 0.038, '重火石玻璃 (Dense Flint)', this)">
+          <div class="material-name">🔮 重火石玻璃 (Dense Flint)</div>
+          <div class="material-n">n = 1.784</div>
+        </div>
+        <div class="material-card" onclick="selectMaterial(2.417, 0.065, '天然金刚石 (Diamond)', this)">
+          <div class="material-name">💎 天然金刚石 (Diamond)</div>
+          <div class="material-n">n = 2.417</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 光学微调滑块 -->
+    <div class="knob-group">
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>棱镜旋转角度 (Prism Angle)</span>
+          <span class="slider-val" id="valPrismAngle">0°</span>
+        </div>
+        <input type="range" id="sliderPrismAngle" min="-90" max="90" step="1" value="0" oninput="updatePrismAngle(this.value)">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>柯西色散强度 (Dispersion Cauchy B)</span>
+          <span class="slider-val" id="valCauchy">0.015</span>
+        </div>
+        <input type="range" id="sliderCauchy" min="0.002" max="0.08" step="0.002" value="0.015" oninput="updateCauchy(this.value)">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>光束强度 / 辉光曝光 (Beam Exposure)</span>
+          <span class="slider-val" id="valExposure">80%</span>
+        </div>
+        <input type="range" id="sliderExposure" min="0.2" max="1.5" step="0.05" value="0.8" oninput="updateExposure(this.value)">
+      </div>
+    </div>
+
+    <!-- 交互操作与光声合成 -->
+    <div class="action-controls">
+      <button class="main-action-btn" onclick="triggerRainbowMagic()">
+        <span>🌈 笛卡尔 42° 黄金主虹</span>
+      </button>
+      <button class="secondary-action-btn" id="audioBtn" onclick="toggleAudio()" title="开启/关闭光谱波长晶体光声共振">
+        <span id="audioIcon">🔔</span>
+        <span id="audioText">光声共鸣</span>
+      </button>
+    </div>
+
+    <!-- 底部硬核极客冷知识 -->
+    <div class="geek-footer">
+      💡 <span>硬核极客冷知识</span>：为什么天空中的彩虹固定出现在 <span>42°</span>？1637 年笛卡尔通过微积分几何光线追踪首次解明：平行太阳光射入球形水滴经二次折射一次反射后，出射角 $\theta(b)$ 随入射碰撞参数 $b$ 变化存在严格的数学极值导数 $\frac{d\theta}{db} = 0$。所有光线都在 42° 处极度密集堆叠形成主虹！若发生两次内反射，则在 <span>51°</span> 形成色彩反转的副虹（霓），两道彩虹之间因无折射光逸出而形成深邃暗淡的<span>“亚历山大暗带”</span>喵！
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 光学物理与常量定义
+    // ==========================================
+    // 7 个代表性可见光波长与颜色 (从长波红光 700nm 到短波紫光 400nm)
+    const SPECTRUM_CHANNELS = [
+      { name: "红光 (Red)", wl: 700, color: "#ff2200", freq: 261.63 },    // C4
+      { name: "橙光 (Orange)", wl: 620, color: "#ff8800", freq: 293.66 }, // D4
+      { name: "黄光 (Yellow)", wl: 580, color: "#ffee00", freq: 329.63 }, // E4
+      { name: "绿光 (Green)", wl: 530, color: "#00ff66", freq: 392.00 },  // G4
+      { name: "青光 (Cyan)", wl: 490, color: "#00f0ff", freq: 440.00 },   // A4
+      { name: "蓝光 (Blue)", wl: 450, color: "#0066ff", freq: 523.25 },   // C5
+      { name: "紫光 (Violet)", wl: 400, color: "#9900ff", freq: 587.33 }  // D5
+    ];
+
+    // 全局物理状态
+    let opticShape = "prism"; // 'prism' | 'ra_prism' | 'raindrop' | 'diamond'
+    let baseRefractiveIndex = 1.516; // BK7
+    let cauchyB = 0.015; // 柯西色散系数
+    let lightMode = "white"; // 'white' | 'rgb' | 'laser' | 'parallel'
+    let beamExposure = 0.8;
+    let prismRotation = 0; // 弧度
+    let prismPos = { x: 0, y: 0 };
+    let laserPos = { x: 0, y: 0 };
+    let laserAngle = 0; // 弧度
+
+    // 音频光声引擎状态
+    let audioCtx = null;
+    let audioEnabled = false;
+    let photoAudioNodes = [];
+
+    // Canvas 引用
+    const opticsCanvas = document.getElementById("opticsCanvas");
+    const optCtx = opticsCanvas.getContext("2d");
+    const spectrumCanvas = document.getElementById("spectrumCanvas");
+    const specCtx = spectrumCanvas.getContext("2d");
+
+    // ==========================================
+    // 初始化与自适应尺寸
+    // ==========================================
+    function init() {
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+
+      // 设置初始几何中心位置
+      prismPos = { x: opticsCanvas.width * 0.52, y: opticsCanvas.height * 0.5 };
+      laserPos = { x: opticsCanvas.width * 0.16, y: opticsCanvas.height * 0.42 };
+      laserAngle = 0.18; // 稍微向下射入棱镜
+
+      initInteractions();
+      requestAnimationFrame(renderLoop);
+    }
+
+    function resizeCanvas() {
+      const container = opticsCanvas.parentElement;
+      opticsCanvas.width = container.clientWidth;
+      opticsCanvas.height = container.clientHeight;
+
+      const specWrap = spectrumCanvas.parentElement;
+      spectrumCanvas.width = specWrap.clientWidth;
+      spectrumCanvas.height = specWrap.clientHeight;
+    }
+
+    // ==========================================
+    // 几何物体多边形/圆形顶点计算
+    // ==========================================
+    function getElementGeometry() {
+      const px = prismPos.x;
+      const py = prismPos.y;
+      const rot = prismRotation;
+
+      if (opticShape === "prism") {
+        // 等边三角形 (边长 240px)
+        const size = 150;
+        const pts = [
+          { x: 0, y: -size * 0.85 },
+          { x: size * 0.866, y: size * 0.55 },
+          { x: -size * 0.866, y: size * 0.55 }
+        ];
+        return {
+          type: "polygon",
+          vertices: pts.map(p => ({
+            x: px + (p.x * Math.cos(rot) - p.y * Math.sin(rot)),
+            y: py + (p.x * Math.sin(rot) + p.y * Math.cos(rot))
+          }))
+        };
+      } else if (opticShape === "ra_prism") {
+        // 直角等腰棱镜 (45°-90°-45°)
+        const s = 140;
+        const pts = [
+          { x: -s, y: -s },
+          { x: s, y: -s },
+          { x: -s, y: s }
+        ];
+        return {
+          type: "polygon",
+          vertices: pts.map(p => ({
+            x: px + (p.x * Math.cos(rot) - p.y * Math.sin(rot)),
+            y: py + (p.x * Math.sin(rot) + p.y * Math.cos(rot))
+          }))
+        };
+      } else if (opticShape === "raindrop") {
+        // 球形雨滴
+        return {
+          type: "circle",
+          center: { x: px, y: py },
+          radius: 125
+        };
+      } else if (opticShape === "diamond") {
+        // 宝石经典多面切工
+        const s = 130;
+        const pts = [
+          { x: -s * 0.8, y: -s * 0.5 },
+          { x: s * 0.8, y: -s * 0.5 },
+          { x: s, y: -s * 0.1 },
+          { x: 0, y: s * 0.9 },
+          { x: -s, y: -s * 0.1 }
+        ];
+        return {
+          type: "polygon",
+          vertices: pts.map(p => ({
+            x: px + (p.x * Math.cos(rot) - p.y * Math.sin(rot)),
+            y: py + (p.x * Math.sin(rot) + p.y * Math.cos(rot))
+          }))
+        };
+      }
+    }
+
+    // ==========================================
+    // 柯西色散方程：解算特定波长处的折射率 n(λ)
+    // n(λ) = n0 + B / (λ / 500nm)^2
+    // ==========================================
+    function getRefractiveIndexForWavelength(wl) {
+      const normWl = wl / 550.0;
+      return baseRefractiveIndex + cauchyB / (normWl * normWl);
+    }
+
+    // ==========================================
+    // 2D 几何相交与光线追踪核心
+    // ==========================================
+    // 线段求交
+    function intersectRaySegment(rayOrigin, rayDir, p1, p2) {
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const det = rayDir.x * dy - rayDir.y * dx;
+      if (Math.abs(det) < 1e-6) return null;
+
+      const qx = p1.x - rayOrigin.x;
+      const qy = p1.y - rayOrigin.y;
+
+      const t = (qx * dy - qy * dx) / det;
+      const u = (qx * rayDir.y - qy * rayDir.x) / det;
+
+      if (t > 0.05 && u >= 0 && u <= 1) {
+        // 计算法向量 (向外)
+        let nx = -dy;
+        let ny = dx;
+        const nlen = Math.hypot(nx, ny);
+        nx /= nlen;
+        ny /= nlen;
+
+        return {
+          dist: t,
+          point: { x: rayOrigin.x + rayDir.x * t, y: rayOrigin.y + rayDir.y * t },
+          normal: { x: nx, y: ny }
+        };
+      }
+      return null;
+    }
+
+    // 射线与圆求交
+    function intersectRayCircle(rayOrigin, rayDir, center, radius) {
+      const ocX = rayOrigin.x - center.x;
+      const ocY = rayOrigin.y - center.y;
+      const b = 2 * (rayDir.x * ocX + rayDir.y * ocY);
+      const c = ocX * ocX + ocY * ocY - radius * radius;
+      const disc = b * b - 4 * c;
+      if (disc < 0) return null;
+
+      const sq = Math.sqrt(disc);
+      let t = (-b - sq) / 2;
+      if (t < 0.05) t = (-b + sq) / 2;
+      if (t < 0.05) return null;
+
+      const hitX = rayOrigin.x + rayDir.x * t;
+      const hitY = rayOrigin.y + rayDir.y * t;
+      let nx = (hitX - center.x) / radius;
+      let ny = (hitY - center.y) / radius;
+
+      return {
+        dist: t,
+        point: { x: hitX, y: hitY },
+        normal: { x: nx, y: ny }
+      };
+    }
+
+    // 追踪单条单色光线
+    function traceSingleRay(origin, dir, wavelength, maxBounces = 6) {
+      const n_medium = getRefractiveIndexForWavelength(wavelength);
+      const geom = getElementGeometry();
+      const path = [origin];
+
+      let currOrigin = { ...origin };
+      let currDir = { ...dir };
+      let inside = false;
+      let hadTIR = false;
+
+      for (let bounce = 0; bounce < maxBounces; bounce++) {
+        let closestHit = null;
+
+        if (geom.type === "polygon") {
+          const v = geom.vertices;
+          for (let i = 0; i < v.length; i++) {
+            const p1 = v[i];
+            const p2 = v[(i + 1) % v.length];
+            const hit = intersectRaySegment(currOrigin, currDir, p1, p2);
+            if (hit && (!closestHit || hit.dist < closestHit.dist)) {
+              closestHit = hit;
+            }
+          }
+        } else if (geom.type === "circle") {
+          const hit = intersectRayCircle(currOrigin, currDir, geom.center, geom.radius);
+          if (hit) closestHit = hit;
+        }
+
+        if (!closestHit) {
+          // 没有击中任何物体，射线射向无穷远处
+          path.push({
+            x: currOrigin.x + currDir.x * 2000,
+            y: currOrigin.y + currDir.y * 2000
+          });
+          break;
+        }
+
+        path.push(closestHit.point);
+
+        // 斯涅尔折射计算
+        let norm = closestHit.normal;
+        let n1 = inside ? n_medium : 1.0;
+        let n2 = inside ? 1.0 : n_medium;
+
+        let cosI = -(currDir.x * norm.x + currDir.y * norm.y);
+        if (cosI < 0) {
+          // 法线方向反转
+          norm = { x: -norm.x, y: -norm.y };
+          cosI = -cosI;
+        }
+
+        const eta = n1 / n2;
+        const sinT2 = eta * eta * (1.0 - cosI * cosI);
+
+        if (sinT2 > 1.0) {
+          // 发生全反射 (TIR: Total Internal Reflection)
+          hadTIR = true;
+          const reflectDir = {
+            x: currDir.x + 2 * cosI * norm.x,
+            y: currDir.y + 2 * cosI * norm.y
+          };
+          currDir = reflectDir;
+          currOrigin = closestHit.point;
+        } else {
+          // 发生斯涅尔折射
+          const cosT = Math.sqrt(1.0 - sinT2);
+          const refractDir = {
+            x: eta * currDir.x + (eta * cosI - cosT) * norm.x,
+            y: eta * currDir.y + (eta * cosI - cosT) * norm.y
+          };
+          currDir = refractDir;
+          currOrigin = closestHit.point;
+          inside = !inside;
+        }
+      }
+
+      return { path, hadTIR, n_medium };
+    }
+
+    // ==========================================
+    // 渲染主循环
+    // ==========================================
+    let detectedSpectrumPower = new Float32Array(7);
+
+    function renderLoop() {
+      requestAnimationFrame(renderLoop);
+
+      const w = opticsCanvas.width;
+      const h = opticsCanvas.height;
+
+      // 1. 清屏与光学实验台微细刻度背景
+      optCtx.fillStyle = "#03060c";
+      optCtx.fillRect(0, 0, w, h);
+      drawLabGrid(optCtx, w, h);
+
+      // 2. 绘制光学介质实体 (带高透明度磨砂与菲涅尔镜面边缘)
+      const geom = getElementGeometry();
+      drawOpticElement(optCtx, geom);
+
+      // 3. 构建激光发射源光线集合
+      const raysToTrace = [];
+      const laserDir = { x: Math.cos(laserAngle), y: Math.sin(laserAngle) };
+
+      if (lightMode === "white") {
+        // 牛顿连续白光 (7 个光谱主频带)
+        SPECTRUM_CHANNELS.forEach((ch, idx) => {
+          raysToTrace.push({ origin: laserPos, dir: laserDir, ch, idx });
+        });
+      } else if (lightMode === "rgb") {
+        // RGB 三基色
+        [0, 3, 5].forEach(idx => {
+          raysToTrace.push({ origin: laserPos, dir: laserDir, ch: SPECTRUM_CHANNELS[idx], idx });
+        });
+      } else if (lightMode === "laser") {
+        // 单色绿激光 532nm
+        raysToTrace.push({ origin: laserPos, dir: laserDir, ch: SPECTRUM_CHANNELS[3], idx: 3 });
+      } else if (lightMode === "parallel") {
+        // 平行日光束 (模拟水滴彩虹雨)
+        for (let offset = -70; offset <= 70; offset += 18) {
+          const p = { x: laserPos.x, y: laserPos.y + offset };
+          SPECTRUM_CHANNELS.forEach((ch, idx) => {
+            raysToTrace.push({ origin: p, dir: laserDir, ch, idx });
+          });
+        }
+      }
+
+      // 4. 光线追踪并使用 Additive Blending 叠加绘制光束
+      optCtx.save();
+      optCtx.globalCompositeOperation = "lighter";
+
+      let minAngle = 999;
+      let maxAngle = -999;
+      let anyTIR = false;
+      detectedSpectrumPower.fill(0);
+
+      raysToTrace.forEach(({ origin, dir, ch, idx }) => {
+        const res = traceSingleRay(origin, dir, ch.wl);
+        if (res.hadTIR) anyTIR = true;
+
+        // 绘制光线路径
+        optCtx.beginPath();
+        optCtx.moveTo(res.path[0].x, res.path[0].y);
+        for (let i = 1; i < res.path.length; i++) {
+          optCtx.lineTo(res.path[i].x, res.path[i].y);
+        }
+        optCtx.strokeStyle = ch.color;
+        optCtx.lineWidth = 2.5 * beamExposure;
+        optCtx.shadowColor = ch.color;
+        optCtx.shadowBlur = 10 * beamExposure;
+        optCtx.stroke();
+
+        // 记录末端出射角
+        if (res.path.length >= 2) {
+          const last = res.path[res.path.length - 1];
+          const prev = res.path[res.path.length - 2];
+          const outAngle = Math.atan2(last.y - prev.y, last.x - prev.x) * (180 / Math.PI);
+          minAngle = Math.min(minAngle, outAngle);
+          maxAngle = Math.max(maxAngle, outAngle);
+          detectedSpectrumPower[idx] += 1;
+        }
+      });
+      optCtx.restore();
+
+      // 5. 绘制激光发射器底座与指示器
+      drawLaserEmitter(optCtx, laserPos, laserAngle);
+
+      // 6. 更新遥测 HUD
+      updateTelemetryHUD(anyTIR, minAngle, maxAngle);
+
+      // 7. 渲染底部探测器光谱条
+      renderDetectorScreen();
+    }
+
+    // 绘制实验台暗场网格
+    function drawLabGrid(ctx, w, h) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.04)";
+      ctx.lineWidth = 1;
+      const step = 45;
+      for (let x = 0; x < w; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 圆形极坐标同心环刻度
+      const cx = prismPos.x;
+      const cy = prismPos.y;
+      ctx.strokeStyle = "rgba(255, 121, 198, 0.08)";
+      [80, 160, 240, 320].forEach(r => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // 绘制光学元件实体
+    function drawOpticElement(ctx, geom) {
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 240, 255, 0.35)";
+      ctx.shadowBlur = 15;
+
+      if (geom.type === "polygon") {
+        ctx.beginPath();
+        ctx.moveTo(geom.vertices[0].x, geom.vertices[0].y);
+        for (let i = 1; i < geom.vertices.length; i++) {
+          ctx.lineTo(geom.vertices[i].x, geom.vertices[i].y);
+        }
+        ctx.closePath();
+      } else if (geom.type === "circle") {
+        ctx.beginPath();
+        ctx.arc(geom.center.x, geom.center.y, geom.radius, 0, Math.PI * 2);
+      }
+
+      // 玻璃质感半透明渐变填充
+      const grad = ctx.createLinearGradient(prismPos.x - 100, prismPos.y - 100, prismPos.x + 100, prismPos.y + 100);
+      grad.addColorStop(0, "rgba(20, 45, 75, 0.35)");
+      grad.addColorStop(0.5, "rgba(10, 25, 45, 0.25)");
+      grad.addColorStop(1, "rgba(25, 60, 95, 0.4)");
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 精细描边
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.75)";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // 中心质心标记
+      ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+      ctx.beginPath();
+      ctx.arc(prismPos.x, prismPos.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 绘制激光发射器 HUD
+    function drawLaserEmitter(ctx, pos, angle) {
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(angle);
+
+      // 发射机主体
+      ctx.fillStyle = "#1e2436";
+      ctx.strokeStyle = "#ff79c6";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-30, -14, 40, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // 发射喷嘴
+      ctx.fillStyle = "#00f0ff";
+      ctx.beginPath();
+      ctx.roundRect(10, -6, 12, 12, 3);
+      ctx.fill();
+
+      // 发射微光辉光
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(22, 0, 4, 0, Math.PI * 2);
+      ctx.shadowColor = "#00f0ff";
+      ctx.shadowBlur = 12;
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 更新 HUD 遥测数值
+    function updateTelemetryHUD(hadTIR, minA, maxA) {
+      const incDeg = Math.abs(laserAngle * (180 / Math.PI)).toFixed(1);
+      document.getElementById("hudIncidentAngle").textContent = `${incDeg}°`;
+      document.getElementById("hudRefractiveIndex").textContent = baseRefractiveIndex.toFixed(3);
+
+      let disp = 0;
+      if (maxA > minA && minA > -500) {
+        disp = (maxA - minA).toFixed(1);
+      }
+      document.getElementById("hudDispersionAngle").textContent = `${disp}°`;
+
+      const tirEl = document.getElementById("hudTirStatus");
+      if (hadTIR) {
+        tirEl.textContent = "100% 全反射";
+        tirEl.style.color = "#ff79c6";
+      } else {
+        tirEl.textContent = "折射主导";
+        tirEl.style.color = "#00ffcc";
+      }
+    }
+
+    // 渲染底部光谱探测器色带
+    function renderDetectorScreen() {
+      const sw = spectrumCanvas.width;
+      const sh = spectrumCanvas.height;
+      specCtx.clearRect(0, 0, sw, sh);
+
+      const segmentW = sw / SPECTRUM_CHANNELS.length;
+      SPECTRUM_CHANNELS.forEach((ch, idx) => {
+        const x = idx * segmentW;
+        const power = detectedSpectrumPower[idx];
+        const alpha = Math.min(1.0, 0.2 + power * 0.2);
+
+        specCtx.fillStyle = ch.color;
+        specCtx.globalAlpha = alpha;
+        specCtx.fillRect(x + 2, 2, segmentW - 4, sh - 4);
+
+        // 标签
+        specCtx.fillStyle = "#ffffff";
+        specCtx.font = "9px monospace";
+        specCtx.globalAlpha = 0.9;
+        specCtx.fillText(`${ch.wl}nm`, x + 6, sh - 7);
+      });
+      specCtx.globalAlpha = 1.0;
+    }
+
+    // ==========================================
+    // 鼠标与手势交互拖拽
+    // ==========================================
+    let isDraggingPrism = false;
+    let isDraggingLaser = false;
+    let isRotatingLaser = false;
+
+    function initInteractions() {
+      const canvas = opticsCanvas;
+
+      canvas.addEventListener("mousedown", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        // 检查是否点击在激光发射器附近
+        const dLaser = Math.hypot(mx - laserPos.x, my - laserPos.y);
+        if (dLaser < 35) {
+          if (e.shiftKey) isRotatingLaser = true;
+          else isDraggingLaser = true;
+          return;
+        }
+
+        // 检查是否点击在棱镜中心附近
+        const dPrism = Math.hypot(mx - prismPos.x, my - prismPos.y);
+        if (dPrism < 120) {
+          isDraggingPrism = true;
+          return;
+        }
+
+        // 否则直接朝向光标旋转激光发射角
+        laserAngle = Math.atan2(my - laserPos.y, mx - laserPos.x);
+        triggerPhotoacousticChime();
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        if (isDraggingLaser) {
+          laserPos.x = mx;
+          laserPos.y = my;
+        } else if (isRotatingLaser) {
+          laserAngle = Math.atan2(my - laserPos.y, mx - laserPos.x);
+        } else if (isDraggingPrism) {
+          prismPos.x = mx;
+          prismPos.y = my;
+        }
+      });
+
+      window.addEventListener("mouseup", () => {
+        isDraggingPrism = false;
+        isDraggingLaser = false;
+        isRotatingLaser = false;
+      });
+
+      // 滚轮旋转棱镜
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        prismRotation += e.deltaY * 0.002;
+        const deg = Math.round(prismRotation * (180 / Math.PI));
+        document.getElementById("sliderPrismAngle").value = deg;
+        document.getElementById("valPrismAngle").textContent = `${deg}°`;
+      }, { passive: false });
+    }
+
+    // ==========================================
+    // 参数控制与预设切换
+    // ==========================================
+    function setOpticElement(elem, btn) {
+      opticShape = elem;
+      document.querySelectorAll(".element-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    function setLightMode(mode, btn) {
+      lightMode = mode;
+      document.querySelectorAll(".source-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      triggerPhotoacousticChime();
+    }
+
+    function selectMaterial(n, b, name, card) {
+      baseRefractiveIndex = n;
+      cauchyB = b;
+      document.getElementById("sliderCauchy").value = b;
+      document.getElementById("valCauchy").textContent = b.toFixed(3);
+      document.querySelectorAll(".material-card").forEach(c => c.classList.remove("active"));
+      card.classList.add("active");
+      triggerPhotoacousticChime();
+    }
+
+    function updatePrismAngle(val) {
+      prismRotation = parseFloat(val) * (Math.PI / 180);
+      document.getElementById("valPrismAngle").textContent = `${val}°`;
+    }
+
+    function updateCauchy(val) {
+      cauchyB = parseFloat(val);
+      document.getElementById("valCauchy").textContent = cauchyB.toFixed(3);
+    }
+
+    function updateExposure(val) {
+      beamExposure = parseFloat(val);
+      document.getElementById("valExposure").textContent = `${Math.round(beamExposure * 100)}%`;
+    }
+
+    // 一键切换为 42° 笛卡尔彩虹模式
+    function triggerRainbowMagic() {
+      opticShape = "raindrop";
+      baseRefractiveIndex = 1.333; // 水
+      cauchyB = 0.012;
+      lightMode = "parallel";
+      beamExposure = 0.9;
+
+      laserPos = { x: opticsCanvas.width * 0.18, y: opticsCanvas.height * 0.38 };
+      laserAngle = 0; // 水平入射
+      prismPos = { x: opticsCanvas.width * 0.52, y: opticsCanvas.height * 0.5 };
+
+      // 同步 UI 状态
+      document.querySelectorAll(".element-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".element-btn")[2].classList.add("active");
+
+      document.querySelectorAll(".source-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".source-btn")[3].classList.add("active");
+
+      triggerPhotoacousticChime();
+    }
+
+    // ==========================================
+    // Web Audio 光声共振声学引擎
+    // ==========================================
+    function toggleAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+
+      audioEnabled = !audioEnabled;
+      const btn = document.getElementById("audioBtn");
+      const text = document.getElementById("audioText");
+      if (audioEnabled) {
+        btn.style.background = "rgba(0, 240, 255, 0.25)";
+        btn.style.borderColor = "#00f0ff";
+        text.textContent = "光声运行中";
+        triggerPhotoacousticChime();
+      } else {
+        btn.style.background = "rgba(24, 32, 50, 0.8)";
+        btn.style.borderColor = "rgba(255, 255, 255, 0.1)";
+        text.textContent = "光声共鸣";
+      }
+    }
+
+    function triggerPhotoacousticChime() {
+      if (!audioEnabled || !audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      SPECTRUM_CHANNELS.forEach((ch, idx) => {
+        if (detectedSpectrumPower[idx] > 0) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(ch.freq, now);
+
+          gain.gain.setValueAtTime(0.0, now);
+          gain.gain.linearRampToValueAtTime(0.06, now + 0.02 + idx * 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2 + idx * 0.05);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(now + idx * 0.04);
+          osc.stop(now + 1.4 + idx * 0.05);
+        }
+      });
+    }
+
+    // 启动
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>

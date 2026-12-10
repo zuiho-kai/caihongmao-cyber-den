@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌊 双缝干涉与量子波纹实验室 · Wave Interference Lab</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --panel-bg: rgba(14, 18, 28, 0.78);
+      --border: rgba(255, 255, 255, 0.12);
+      --accent-pink: #ff4785;
+      --accent-cyan: #00d2ff;
+      --accent-yellow: #f6e58d;
+      --text: #f0f3f8;
+      --text-dim: #8c96a8;
+      --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", Monaco, "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+    }
+
+    /* 主画布区域 */
+    #canvasContainer {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+
+    /* 顶部导航与状态条 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 8px 16px;
+      border-radius: 30px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .home-link {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.2s;
+    }
+    .home-link:hover {
+      color: var(--text);
+    }
+
+    .bar-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--border);
+    }
+
+    .app-title {
+      font-size: 14px;
+      font-weight: 600;
+      background: linear-gradient(90deg, #00d2ff, #f6e58d, #ff4785);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 0.5px;
+    }
+
+    /* 提示气泡 */
+    .hint-toast {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.3s;
+      z-index: 10;
+    }
+
+    /* 右侧悬浮光强积分条纹 HUD */
+    .intensity-hud {
+      position: absolute;
+      right: 340px;
+      top: 20px;
+      bottom: 20px;
+      width: 110px;
+      background: rgba(14, 18, 28, 0.65);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 5;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      pointer-events: none;
+    }
+    .intensity-title {
+      font-size: 11px;
+      color: var(--accent-cyan);
+      font-weight: 600;
+      text-align: center;
+      margin-bottom: 6px;
+      line-height: 1.3;
+    }
+    #intensityCanvas {
+      flex: 1;
+      width: 100%;
+      image-rendering: auto;
+    }
+
+    /* 右侧控制面板 */
+    .control-panel {
+      width: 320px;
+      height: 100%;
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-left: 1px solid var(--border);
+      padding: 24px;
+      overflow-y: auto;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .control-label {
+      font-size: 13px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-val {
+      font-family: var(--font-mono);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0, 210, 255, 0.8);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    select, button {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 13px;
+      font-family: var(--font-main);
+      cursor: pointer;
+      outline: none;
+      transition: all 0.2s;
+    }
+    select:hover, button:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #00d2ff, #0099ff);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0, 210, 255, 0.3);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #1ad8ff, #1aafff);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(0, 210, 255, 0.4);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 71, 133, 0.1);
+      color: var(--accent-pink);
+      border: 1px solid rgba(255, 71, 133, 0.25);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 71, 133, 0.2);
+      border-color: rgba(255, 71, 133, 0.5);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 4px 0;
+    }
+    .checkbox-row input {
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+      width: 15px;
+      height: 15px;
+    }
+
+    .formula-card {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px dashed rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #b0bed0;
+      line-height: 1.6;
+    }
+    .formula-title {
+      color: var(--accent-yellow);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主画布 -->
+  <div id="canvasContainer">
+    <div class="top-bar">
+      <a href="../index.html" class="home-link">🐾 返回猫窝</a>
+      <div class="bar-divider"></div>
+      <div class="app-title">🌊 Wave Interference & Quantum Slits Lab</div>
+    </div>
+
+    <div class="hint-toast" id="hintToast">
+      <span>💡 点击水面任意位置可激发出新的相干同心圆波纹喵！</span>
+    </div>
+
+    <!-- 光强条纹积分 HUD -->
+    <div class="intensity-hud">
+      <div class="intensity-title">探测屏光强条纹<br>(Intensity)</div>
+      <canvas id="intensityCanvas" width="90" height="400"></canvas>
+    </div>
+
+    <canvas id="waveCanvas"></canvas>
+  </div>
+
+  <!-- 控制面板 -->
+  <div class="control-panel">
+    <div class="control-group">
+      <div class="section-title">🚪 狭缝与实验配置</div>
+      <select id="presetSelect" onchange="applyPreset(this.value)">
+        <option value="double">🌟 经典双缝干涉 (Young's Double-slit)</option>
+        <option value="single">🚪 经典单缝衍射 (Single-slit Diffraction)</option>
+        <option value="triple">🔱 三缝光栅干涉 (Triple-slit Grating)</option>
+        <option value="double_point">🎯 双相干点波源 (Two Coherent Points)</option>
+        <option value="clean">🌊 自由纯净水槽 (Free Wave Tank)</option>
+      </select>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">📐 狭缝几何结构</div>
+      <div class="control-label">
+        <span>狭缝间距 (d)</span>
+        <span class="control-val" id="slitDistVal">32 px</span>
+      </div>
+      <input type="range" id="slitDistSlider" min="10" max="70" value="32" oninput="updateSlitDist(this.value)">
+
+      <div class="control-label" style="margin-top: 6px;">
+        <span>狭缝宽度 (w)</span>
+        <span class="control-val" id="slitWidthVal">8 px</span>
+      </div>
+      <input type="range" id="slitWidthSlider" min="2" max="24" value="8" oninput="updateSlitWidth(this.value)">
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">⚡ 波动物理参数</div>
+      <div class="control-label">
+        <span>波源波长 (λ) / 频率</span>
+        <span class="control-val" id="freqVal">0.24 rad/s</span>
+      </div>
+      <input type="range" id="freqSlider" min="0.10" max="0.50" step="0.01" value="0.24" oninput="updateFreq(this.value)">
+
+      <div class="control-label" style="margin-top: 6px;">
+        <span>介质波速 (c)</span>
+        <span class="control-val" id="speedVal">0.50</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.20" max="0.65" step="0.02" value="0.50" oninput="updateSpeed(this.value)">
+      
+      <div class="btn-grid" style="margin-top: 6px;">
+        <button class="btn-primary" id="pauseBtn" onclick="togglePause()">⏸️ 暂停模拟</button>
+        <button class="btn-secondary" onclick="clearWave()">🔄 清空水面</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">🎨 色谱与视觉模式</div>
+      <select id="paletteSelect" onchange="updatePalette(this.value)">
+        <option value="rainbow">🌈 赛博彩虹相干 (Rainbow Coherence)</option>
+        <option value="laser">🟢 532nm 经典绿激光 (Laser Green)</option>
+        <option value="ocean">🌊 深海波纹荧光 (Cyber Ocean)</option>
+        <option value="thermal">🔥 热力红外干涉 (Thermal Spectrum)</option>
+      </select>
+
+      <label class="checkbox-row" style="margin-top: 4px;">
+        <input type="checkbox" id="showScreenCheck" checked onchange="toggleScreen(this.checked)">
+        <span>显示后方光强探测条纹屏</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="audioCheck" onchange="toggleAudio(this.checked)">
+        <span>纯正弦波动谐振纯音 (Web Audio)</span>
+      </label>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">🔬 物理与数学原理</div>
+      <div class="formula-card">
+        <div class="formula-title">二维标量波动方程与干涉条件</div>
+        ∂²u/∂t² = c² ∇²u<br>
+        • 相长干涉 (亮纹): Δr = d·sin θ = nλ<br>
+        • 相消干涉 (暗纹): Δr = (n + 1/2)λ<br>
+        当狭缝间距 d 增大时，干涉条纹间距变密；当波长 λ 增大时，条纹间距变宽喵！
+      </div>
+    </div>
+
+    <div class="control-group">
+      <button class="btn-secondary" onclick="exportInterferencePNG()">📷 导出干涉图谱壁纸 (PNG)</button>
+    </div>
+  </div>
+
+  <script>
+    // 物理网格尺寸 (为保证 60 FPS，采用紧凑网格 + Canvas 硬件双线性插值)
+    const NX = 280;
+    const NY = 180;
+
+    const waveCanvas = document.getElementById("waveCanvas");
+    const waveCtx = waveCanvas.getContext("2d");
+    const intensityCanvas = document.getElementById("intensityCanvas");
+    const intensityCtx = intensityCanvas.getContext("2d");
+
+    // 波动方程双缓冲数组 (单精度 Float32Array 极致性能)
+    let u_curr = new Float32Array(NX * NY);
+    let u_prev = new Float32Array(NX * NY);
+    let u_next = new Float32Array(NX * NY);
+
+    // 障碍物掩码 (1: 介质/狭缝, 0: 刚性吸收墙)
+    let barrier = new Uint8Array(NX * NY);
+    barrier.fill(1);
+
+    // 屏幕强度累加器
+    let intensityScreen = new Float32Array(NY);
+
+    // 物理参数
+    let c = 0.50; // 波速
+    let damping = 0.998; // 空间阻尼
+    let omega = 0.24; // 波源角频率
+    let tStep = 0;
+    let isPaused = false;
+    let showScreen = true;
+    let currentPalette = "rainbow";
+
+    // 几何狭缝参数
+    let barrierX = Math.floor(NX * 0.38); // 阻挡板横坐标
+    let slitDist = 32;
+    let slitWidth = 8;
+    let currentMode = "double";
+
+    // Web Audio
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let audioEnabled = false;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc = audioCtx.createOscillator();
+        gainNode = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(220, audioCtx.currentTime);
+        gainNode.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        osc.start();
+      }
+    }
+
+    function toggleAudio(val) {
+      audioEnabled = val;
+      if (audioEnabled) {
+        initAudio();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        gainNode.gain.setValueAtTime(0.04, audioCtx.currentTime);
+      } else if (gainNode) {
+        gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+      }
+    }
+
+    // 颜色表 (Palettes) 预计算缓存 (256 级灰阶映射)
+    const lutR = new Uint8Array(512);
+    const lutG = new Uint8Array(512);
+    const lutB = new Uint8Array(512);
+
+    function buildLUT(type) {
+      for (let i = 0; i < 512; i++) {
+        // v 在 -1 到 1 之间映射 (i=256 为 0)
+        const v = (i - 256) / 256;
+        if (type === "rainbow") {
+          // 彩虹相干：波峰品红黄，波谷深海青蓝，零点近黑
+          if (v >= 0) {
+            lutR[i] = Math.min(255, v * 280);
+            lutG[i] = Math.min(255, v * 180 + (v > 0.6 ? (v-0.6)*300 : 0));
+            lutB[i] = Math.min(255, v * 120 + 20);
+          } else {
+            const nv = -v;
+            lutR[i] = Math.min(255, nv * 30);
+            lutG[i] = Math.min(255, nv * 220);
+            lutB[i] = Math.min(255, nv * 280 + 30);
+          }
+        } else if (type === "laser") {
+          // 532nm 经典绿激光
+          const nv = Math.abs(v);
+          lutR[i] = Math.min(255, Math.pow(nv, 3) * 120);
+          lutG[i] = Math.min(255, nv * 255);
+          lutB[i] = Math.min(255, Math.pow(nv, 2) * 80);
+        } else if (type === "ocean") {
+          // 赛博深海
+          const nv = Math.abs(v);
+          lutR[i] = Math.min(255, Math.pow(nv, 2) * 50);
+          lutG[i] = Math.min(255, nv * 200 + 10);
+          lutB[i] = Math.min(255, nv * 255 + 40);
+        } else if (type === "thermal") {
+          // 热力谱
+          const nv = (v + 1) * 0.5; // 0 to 1
+          lutR[i] = Math.min(255, Math.max(0, (nv - 0.2) * 350));
+          lutG[i] = Math.min(255, Math.max(0, (nv - 0.5) * 450));
+          lutB[i] = Math.min(255, Math.max(0, (nv - 0.75) * 600));
+        }
+      }
+    }
+    buildLUT("rainbow");
+
+    // 重构阻挡板与狭缝
+    function rebuildBarrier() {
+      barrier.fill(1);
+      if (currentMode === "clean" || currentMode === "double_point") return;
+
+      const midY = Math.floor(NY / 2);
+      const bx = barrierX;
+
+      // 整列设为刚性墙壁
+      for (let y = 0; y < NY; y++) {
+        barrier[y * NX + bx] = 0;
+        barrier[y * NX + (bx + 1)] = 0; // 2像素厚度
+      }
+
+      const halfW = Math.max(1, Math.floor(slitWidth / 2));
+      const halfD = Math.floor(slitDist / 2);
+
+      if (currentMode === "double") {
+        // 双缝
+        const s1 = midY - halfD;
+        const s2 = midY + halfD;
+        openSlit(bx, s1, halfW);
+        openSlit(bx, s2, halfW);
+      } else if (currentMode === "single") {
+        // 单缝
+        openSlit(bx, midY, halfW * 1.5);
+      } else if (currentMode === "triple") {
+        // 三缝
+        openSlit(bx, midY - slitDist, halfW);
+        openSlit(bx, midY, halfW);
+        openSlit(bx, midY + slitDist, halfW);
+      }
+    }
+
+    function openSlit(bx, centerY, halfW) {
+      for (let y = centerY - halfW; y <= centerY + halfW; y++) {
+        if (y >= 0 && y < NY) {
+          barrier[y * NX + bx] = 1;
+          barrier[y * NX + (bx + 1)] = 1;
+        }
+      }
+    }
+
+    function applyPreset(mode) {
+      currentMode = mode;
+      clearWave();
+      rebuildBarrier();
+    }
+
+    function updateSlitDist(val) {
+      slitDist = parseInt(val);
+      document.getElementById("slitDistVal").textContent = `${slitDist} px`;
+      rebuildBarrier();
+    }
+
+    function updateSlitWidth(val) {
+      slitWidth = parseInt(val);
+      document.getElementById("slitWidthVal").textContent = `${slitWidth} px`;
+      rebuildBarrier();
+    }
+
+    function updateFreq(val) {
+      omega = parseFloat(val);
+      document.getElementById("freqVal").textContent = `${omega.toFixed(2)} rad/s`;
+      if (osc && audioEnabled) {
+        osc.frequency.setValueAtTime(omega * 900, audioCtx.currentTime);
+      }
+    }
+
+    function updateSpeed(val) {
+      c = parseFloat(val);
+      document.getElementById("speedVal").textContent = c.toFixed(2);
+    }
+
+    function updatePalette(val) {
+      currentPalette = val;
+      buildLUT(val);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById("pauseBtn").textContent = isPaused ? "▶️ 继续模拟" : "⏸️ 暂停模拟";
+    }
+
+    function toggleScreen(val) {
+      showScreen = val;
+      document.querySelector(".intensity-hud").style.display = val ? "flex" : "none";
+    }
+
+    function clearWave() {
+      u_curr.fill(0);
+      u_prev.fill(0);
+      u_next.fill(0);
+      intensityScreen.fill(0);
+      tStep = 0;
+    }
+
+    // 二维波动方程数值积分步
+    function stepPhysics() {
+      tStep++;
+      const c2 = c * c;
+
+      // 1. 波源注入
+      if (currentMode === "double_point") {
+        // 双连续点波源
+        const p1y = Math.floor(NY / 2 - slitDist / 2);
+        const p2y = Math.floor(NY / 2 + slitDist / 2);
+        const srcX = Math.floor(NX * 0.25);
+        const amp = Math.sin(tStep * omega) * 1.5;
+        u_curr[p1y * NX + srcX] = amp;
+        u_curr[p2y * NX + srcX] = amp;
+      } else {
+        // 平面相干波前 (从左侧连续推进)
+        const srcX = 6;
+        const amp = Math.sin(tStep * omega) * 1.2;
+        for (let y = 4; y < NY - 4; y++) {
+          u_curr[y * NX + srcX] = amp;
+        }
+      }
+
+      // 2. 核心偏微分差分方程迭代
+      for (let y = 1; y < NY - 1; y++) {
+        const row = y * NX;
+        const rowUp = (y - 1) * NX;
+        const rowDown = (y + 1) * NX;
+
+        for (let x = 1; x < NX - 1; x++) {
+          const idx = row + x;
+
+          // 阻挡墙边界条件 (刚性吸收)
+          if (barrier[idx] === 0) {
+            u_next[idx] = 0;
+            continue;
+          }
+
+          // 五点拉普拉斯算子
+          const laplacian = u_curr[idx - 1] + u_curr[idx + 1] + u_curr[rowUp + x] + u_curr[rowDown + x] - 4 * u_curr[idx];
+
+          // 显式 Verlet 波动更新
+          let val = 2 * u_curr[idx] - u_prev[idx] + c2 * laplacian;
+          val *= damping; // 空间阻尼
+          u_next[idx] = val;
+        }
+      }
+
+      // 3. 吸收边界条件 (无反射自然辐射)
+      for (let y = 0; y < NY; y++) {
+        u_next[y * NX + 0] = u_next[y * NX + 1] * 0.95;
+        u_next[y * NX + (NX - 1)] = u_next[y * NX + (NX - 2)] * 0.95;
+      }
+      for (let x = 0; x < NX; x++) {
+        u_next[0 * NX + x] = u_next[1 * NX + x] * 0.95;
+        u_next[(NY - 1) * NX + x] = u_next[(NY - 2) * NX + x] * 0.95;
+      }
+
+      // 4. 交换缓冲区
+      const tmp = u_prev;
+      u_prev = u_curr;
+      u_curr = u_next;
+      u_next = tmp;
+
+      // 5. 右侧屏幕光强采样累加
+      const screenX = NX - 20;
+      for (let y = 0; y < NY; y++) {
+        const amp = u_curr[y * NX + screenX];
+        // 强度为振幅平方的时间低通滤波
+        intensityScreen[y] = intensityScreen[y] * 0.96 + (amp * amp) * 0.04;
+      }
+    }
+
+    // 离屏渲染缓冲区
+    const offCanvas = document.createElement("canvas");
+    offCanvas.width = NX;
+    offCanvas.height = NY;
+    const offCtx = offCanvas.getContext("2d");
+    const imgData = offCtx.createImageData(NX, NY);
+    const data32 = new Uint32Array(imgData.data.buffer);
+
+    // 渲染主函数
+    function render() {
+      // 像素映射
+      for (let y = 0; y < NY; y++) {
+        const row = y * NX;
+        for (let x = 0; x < NX; x++) {
+          const idx = row + x;
+
+          if (barrier[idx] === 0) {
+            // 阻挡板颜色 (金属磨砂质感深灰)
+            data32[idx] = 0xff3b342e;
+          } else {
+            // 波幅量化映射到 0~511
+            let u = u_curr[idx];
+            let lutIdx = Math.floor(u * 256 + 256);
+            if (lutIdx < 0) lutIdx = 0;
+            if (lutIdx > 511) lutIdx = 511;
+
+            const r = lutR[lutIdx];
+            const g = lutG[lutIdx];
+            const b = lutB[lutIdx];
+            data32[idx] = (255 << 24) | (b << 16) | (g << 8) | r;
+          }
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0);
+
+      // 缩放绘制到全屏 Canvas
+      waveCtx.imageSmoothingEnabled = true;
+      waveCtx.drawImage(offCanvas, 0, 0, waveCanvas.width, waveCanvas.height);
+
+      // 绘制右侧探测屏位置指示虚线
+      if (showScreen) {
+        const screenCanvasX = (NX - 20) * (waveCanvas.width / NX);
+        waveCtx.beginPath();
+        waveCtx.setLineDash([4, 6]);
+        waveCtx.moveTo(screenCanvasX, 0);
+        waveCtx.lineTo(screenCanvasX, waveCanvas.height);
+        waveCtx.strokeStyle = "rgba(0, 210, 255, 0.4)";
+        waveCtx.lineWidth = 2;
+        waveCtx.stroke();
+        waveCtx.setLineDash([]);
+      }
+
+      // 绘制光强条纹图谱 HUD
+      renderIntensityHUD();
+    }
+
+    function renderIntensityHUD() {
+      if (!showScreen) return;
+      const W = intensityCanvas.width;
+      const H = intensityCanvas.height;
+      intensityCtx.clearRect(0, 0, W, H);
+
+      // 找到最大光强
+      let maxInt = 0.001;
+      for (let y = 0; y < NY; y++) {
+        if (intensityScreen[y] > maxInt) maxInt = intensityScreen[y];
+      }
+
+      // 绘制平滑光强分布曲线
+      intensityCtx.beginPath();
+      intensityCtx.moveTo(0, 0);
+
+      for (let y = 0; y < NY; y++) {
+        const canvasY = (y / (NY - 1)) * H;
+        const normInt = Math.min(1.0, intensityScreen[y] / maxInt);
+        const canvasX = normInt * (W - 12) + 4;
+        intensityCtx.lineTo(canvasX, canvasY);
+      }
+
+      intensityCtx.strokeStyle = "#00d2ff";
+      intensityCtx.lineWidth = 2.5;
+      intensityCtx.stroke();
+
+      // 填充渐变发光区域
+      intensityCtx.lineTo(0, H);
+      intensityCtx.closePath();
+      const grad = intensityCtx.createLinearGradient(0, 0, W, 0);
+      grad.addColorStop(0, "rgba(0, 210, 255, 0.05)");
+      grad.addColorStop(1, "rgba(0, 210, 255, 0.35)");
+      intensityCtx.fillStyle = grad;
+      intensityCtx.fill();
+    }
+
+    // 交互激发波纹
+    let isMouseDown = false;
+    waveCanvas.addEventListener("mousedown", (e) => {
+      isMouseDown = true;
+      injectRipple(e);
+      document.getElementById("hintToast").style.opacity = "0";
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (isMouseDown) injectRipple(e);
+    });
+    window.addEventListener("mouseup", () => isMouseDown = false);
+
+    function injectRipple(e) {
+      const rect = waveCanvas.getBoundingClientRect();
+      const gx = Math.floor(((e.clientX - rect.left) / rect.width) * NX);
+      const gy = Math.floor(((e.clientY - rect.top) / rect.height) * NY);
+
+      const radius = 3;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const x = gx + dx;
+          const y = gy + dy;
+          if (x >= 0 && x < NX && y >= 0 && y < NY && barrier[y * NX + x] === 1) {
+            u_curr[y * NX + x] += 1.8;
+          }
+        }
+      }
+    }
+
+    // 动画主循环
+    function loop() {
+      requestAnimationFrame(loop);
+      if (!isPaused) {
+        stepPhysics();
+        stepPhysics(); // 双步推进物理以保证波速感
+      }
+      render();
+    }
+
+    // 窗口尺寸自适应
+    function resize() {
+      waveCanvas.width = waveCanvas.clientWidth;
+      waveCanvas.height = waveCanvas.clientHeight;
+      intensityCanvas.height = intensityCanvas.clientHeight;
+    }
+    window.addEventListener("resize", resize);
+
+    function exportInterferencePNG() {
+      const link = document.createElement("a");
+      link.download = `Wave_Interference_${Date.now()}.png`;
+      link.href = waveCanvas.toDataURL("image/png");
+      link.click();
+    }
+
+    // 初始化
+    resize();
+    rebuildBarrier();
+    loop();
+  </script>
+</body>
+</html>

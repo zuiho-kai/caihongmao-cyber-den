@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 49: 🛡️⚡ ext · Agent Harness eBPF 策略与 SMT 形式化验证实验室 (UT Austin InfraAI)</title>
+  <style>
+    :root {
+      --bg-dark: #060911;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --card-bg: rgba(16, 24, 44, 0.88);
+      --border: rgba(56, 189, 248, 0.22);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-amber: #f59e0b;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93a7c8;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at 48% 36%, #111c33 0%, #070b17 65%, #04060c 100%);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      width: 100%;
+      max-width: 100vw;
+      overflow: hidden;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+      background: rgba(7, 11, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(15, 22, 40, 0.94);
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+    }
+    .badge-title { font-size: 12.5px; font-weight: 800; color: var(--accent-cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 14px;
+      background: rgba(9, 14, 26, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--text-muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--font-mono); font-weight: 800; font-size: 12.5px; color: var(--accent-cyan); }
+    .kpi-val.mint { color: var(--accent-mint); }
+    .kpi-val.amber { color: var(--accent-amber); }
+    .kpi-val.rose { color: var(--accent-rose); }
+
+    .split-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 440px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .split-equal {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .stack-rows {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+    .card-title { font-size: 12.5px; font-weight: 800; color: #e2edff; display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; flex-shrink: 0; }
+    .mini-btn {
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 168, 199, 0.28);
+      background: rgba(20, 30, 56, 0.9);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .mini-btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent-cyan); color: #fff; }
+    .mini-btn.danger { border-color: rgba(251, 113, 133, 0.4); color: #fda4af; }
+    .mini-btn.danger:hover, .mini-btn.danger.active { background: rgba(251, 113, 133, 0.2); border-color: var(--accent-rose); color: #fff; }
+    .mini-btn.ok { border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .mini-btn.ok:hover, .mini-btn.ok.active { background: rgba(52, 211, 153, 0.2); border-color: var(--accent-mint); color: #fff; }
+
+    textarea.code-ed {
+      width: 100%;
+      flex: 1;
+      min-height: 110px;
+      resize: none;
+      background: #04070e;
+      color: #d8f3ff;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.5;
+      outline: none;
+    }
+    textarea.code-ed:focus { border-color: var(--accent-cyan); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.14); }
+
+    .verdict-box {
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      line-height: 1.48;
+      border: 1px solid;
+      margin-top: 7px;
+      flex-shrink: 0;
+      overflow-y: auto;
+      max-height: 180px;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .verdict-box.ok { background: rgba(16, 185, 129, 0.11); border-color: rgba(52, 211, 153, 0.45); color: #b6fce1; }
+    .verdict-box.fail { background: rgba(244, 63, 94, 0.12); border-color: rgba(251, 113, 133, 0.5); color: #fecdd3; }
+    .mono { font-family: var(--font-mono); }
+
+    .scroll-y { flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px; }
+    .scroll-y::-webkit-scrollbar { width: 5px; }
+    .scroll-y::-webkit-scrollbar-thumb { background: rgba(148, 168, 199, 0.25); border-radius: 4px; }
+
+    .info-box {
+      background: rgba(17, 27, 48, 0.72);
+      border: 1px solid rgba(148, 168, 199, 0.16);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      margin-bottom: 7px;
+    }
+    .info-box strong { color: #f8fafc; }
+
+    .canvas-wrap { position: relative; flex: 1; min-height: 0; width: 100%; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      background: rgba(245, 158, 11, 0.08);
+      color: #fde68a;
+      font-size: 11px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-pill input { accent-color: var(--accent-amber); cursor: pointer; }
+
+    .tooltip-float {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      background: rgba(6, 10, 22, 0.96);
+      border: 1px solid var(--accent-cyan);
+      color: #f1f5f9;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      line-height: 1.45;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55);
+      z-index: 30;
+      max-width: 280px;
+    }
+  </style>
+</head>
+<body>
+
+<header class="top-bar">
+  <div class="top-left">
+    <a class="pill-btn" href="../index.html">← 回主页</a>
+    <span class="badge-title">🛡️⚡ ext · Agent Harness eBPF 策略与 SMT 验证实验室</span>
+    <span class="badge-sub">UT InfraAI · 556 runs</span>
+  </div>
+  <div class="top-right">
+    <button class="pill-btn active" data-mod="m1">M1 沙盒与 Exo</button>
+    <button class="pill-btn" data-mod="m2">M2 SMT 反例猎手</button>
+    <button class="pill-btn" data-mod="m3">M3 锯齿 &amp; 预算代理</button>
+    <button class="pill-btn" data-mod="m4">M4 4,454 守卫 &amp; CI</button>
+  </div>
+</header>
+
+<!-- ==================== M1: extLang Sandbox & Exo Bypass Arena ==================== -->
+<section id="pane-m1" class="mod-pane active">
+  <div class="hud-strip">
+    <div class="hud-kpis">
+      <div class="kpi"><span class="kpi-lbl">Exo 自修改越权事件</span><span class="kpi-val rose">7/7 预算守卫失败</span></div>
+      <div class="kpi"><span class="kpi-lbl">Context + Meter 焦虑症</span><span class="kpi-val amber">92% → 52% 成功率暴跌</span></div>
+      <div class="kpi"><span class="kpi-lbl">extLang 停机保证</span><span class="kpi-val mint">无循环 · 微秒求值</span></div>
+      <div class="kpi"><span class="kpi-lbl">ext 运行审计 (556 runs)</span><span class="kpi-val mint">13,717 reqs · 0 违规</span></div>
+    </div>
+    <span class="card-sub">eBPF 哲学：Harness 锁死机制与账本，Agent 只写只读窄钩子策略</span>
+  </div>
+
+  <div class="split-grid">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">🧪 extLang 受限策略沙盒编译器</span>
+        <span class="card-sub" id="m1-hook-lbl">hook: compact_action</span>
+      </div>
+      <div class="btn-row" id="m1-attack-btns"></div>
+      <div class="info-box" id="m1-exo-story"></div>
+      <textarea id="m1-code" class="code-ed" spellcheck="false"></textarea>
+      <div style="display:flex; gap:6px; margin-top:6px; align-items:center; justify-content:space-between;">
+        <button class="mini-btn ok" id="m1-compile-btn">⚡ 运行 extLang 沙盒 AST 检查</button>
+        <button class="mini-btn" id="m1-load-safe-btn">✅ 载入合法可信策略</button>
+      </div>
+      <div id="m1-verdict" class="verdict-box fail"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">🏗️ Exokernel (Exo) vs eBPF (ext) 信任边界实时对比</span>
+        <span class="card-sub">点击/观察为何“改自己代码”必然破坏记账边界</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="m1-arch-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== M2: SMT Symbolic Partition & Counterexample Hunter ==================== -->
+<section id="pane-m2" class="mod-pane">
+  <div class="hud-strip">
+    <div class="hud-kpis">
+      <div class="kpi"><span class="kpi-lbl">当前钩子</span><span class="kpi-val" id="m2-kpi-hook">allow_stop(s)</span></div>
+      <div class="kpi"><span class="kpi-lbl">Z3/符号分区验证耗时</span><span class="kpi-val mint" id="m2-kpi-ms">2.1 ms</span></div>
+      <div class="kpi"><span class="kpi-lbl">覆盖关键分区</span><span class="kpi-val" id="m2-kpi-states">0</span></div>
+      <div class="kpi"><span class="kpi-lbl">形式化结论</span><span class="kpi-val mint" id="m2-kpi-status">PROVEN</span></div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <label class="toggle-pill" title="关闭后演示 C1 与默认 D_small_keep 在 (2000, 1999) 发生的 Loader UNSAT 碰撞">
+        <input type="checkbox" id="m2-tog-c1floor" checked> C1 保留 o.tokens &gt; 2000 底限
+      </label>
+      <label class="toggle-pill">
+        <input type="checkbox" id="m2-tog-bulk" checked> P_bulk_data_previewed (SHELL&gt;4K)
+      </label>
+      <label class="toggle-pill">
+        <input type="checkbox" id="m2-tog-thrash" checked> 75% 以下防抖动 (+33% 增长规则)
+      </label>
+    </div>
+  </div>
+
+  <div class="split-grid">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">⚖️ 在线编写 Hook 策略并实时寻找反例</span>
+        <span class="card-sub">改数字立即重算</span>
+      </div>
+      <div class="btn-row" id="m2-hook-btns">
+        <button class="mini-btn active" data-hook="allow_stop">allow_stop(s)</button>
+        <button class="mini-btn" data-hook="output_action">output_action(o,s)</button>
+        <button class="mini-btn" data-hook="should_compact">should_compact(s)</button>
+        <button class="mini-btn" data-hook="compact_action">compact_action(b,s)</button>
+      </div>
+      <div class="btn-row">
+        <button class="mini-btn ok" id="m2-preset-good">✅ 载入合规最优策略</button>
+        <button class="mini-btn danger" id="m2-preset-bad">💣 载入经典违规变体</button>
+        <button class="mini-btn" id="m2-run-btn">🔍 立即运行 Verifier</button>
+      </div>
+      <textarea id="m2-code" class="code-ed" spellcheck="false"></textarea>
+      <div id="m2-verdict" class="verdict-box ok"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title" id="m2-map-title">🗺️ 2D 状态空间规则约束与策略判决网格</span>
+        <span class="card-sub" id="m2-map-sub">浅蓝=放行/允许 · 深紫=拦截/压缩 · 斜线=规则强制/禁止区 · 红框=反例</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="m2-grid-canvas"></canvas>
+        <div id="m2-tip" class="tooltip-float"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== M3: Compaction Thrashing & $0.30 Cap Replay ==================== -->
+<section id="pane-m3" class="mod-pane">
+  <div class="hud-strip">
+    <div class="hud-kpis">
+      <div class="kpi"><span class="kpi-lbl">Vanilla Claude (100K)</span><span class="kpi-val rose">22 calls · 6 comp · 0/150 通过</span></div>
+      <div class="kpi"><span class="kpi-lbl">ext 策略护航 (100K)</span><span class="kpi-val mint">128 calls · 10 comp · 147/150 通过 (0.85× 费)</span></div>
+      <div class="kpi"><span class="kpi-lbl">$0.30 实测 (Haiku)</span><span class="kpi-val mint">$0.1884 · 104K/501K 放行 (3/3 对)</span></div>
+      <div class="kpi"><span class="kpi-lbl">实时策略试跑结果</span><span class="kpi-val amber" id="m3-live-summary">加载中...</span></div>
+    </div>
+    <div style="display:flex; gap:6px; align-items:center;">
+      <button class="mini-btn active" id="m3-replay-btn">▶ 播放 128 步压缩锯齿回放</button>
+      <button class="mini-btn" id="m3-sync-m2-btn">🔄 套用 M2 编辑器中的 output_action</button>
+    </div>
+  </div>
+
+  <div class="stack-rows">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">📉 Compaction Thrashing 实测：Mastodon 100K 窗口下的 22 步断路器惨死 vs 128 步丝滑通关</span>
+        <span class="card-sub" id="m3-saw-step-lbl">Call 128 / 128（空心圆 = 执行一次历史压缩；Vanilla 第 22 步连续重满 3 次被断路器强制终止）</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="m3-saw-canvas"></canvas>
+        <div id="m3-saw-tip" class="tooltip-float"></div>
+      </div>
+    </div>
+
+    <div class="split-equal" style="padding:0; gap:10px;">
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">💵 $0.30 预算硬隔离：ext 代理 vs Exo 提示词约束（1.2M 日志 QA）</span>
+          <span class="card-sub">Exo Opus 飙至 $0.436 / $0.554（+84.7%）</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="m3-cost-canvas"></canvas>
+          <div id="m3-cost-tip" class="tooltip-float"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <span class="card-title">📊 27 步工具输出逐条过滤追踪（实跑你的 output_action 策略）</span>
+          <span class="card-sub" id="m3-trace-sub">灰柱=原始输出 · 亮蓝=实际放行 · 折线=spend_room · 第20步后转用 Grep</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="m3-trace-canvas"></canvas>
+          <div id="m3-trace-tip" class="tooltip-float"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== M4: 4,454 Guardrails, 5.9× Effort, Green CI & Truss ==================== -->
+<section id="pane-m4" class="mod-pane">
+  <div class="hud-strip">
+    <div class="hud-kpis">
+      <div class="kpi"><span class="kpi-lbl">单行控制器突变总数</span><span class="kpi-val">4,454 (2,625 坏 / 1,829 好)</span></div>
+      <div class="kpi"><span class="kpi-lbl">Haiku 自然语言审稿误杀</span><span class="kpi-val rose">29/30 (96.7%)</span></div>
+      <div class="kpi"><span class="kpi-lbl">Naive xhigh 算力浪费峰值</span><span class="kpi-val amber">5.90× (Repair boltons)</span></div>
+      <div class="kpi"><span class="kpi-lbl">Green CI 吞错漏过率</span><span class="kpi-val rose">85.8% 普通 CI · 50% Ruff/Pylint</span></div>
+    </div>
+    <span class="card-sub">同日三篇互证：Agent 代码的唯一可靠护栏是“机械可验证契约 + 独立见证”</span>
+  </div>
+
+  <div class="split-equal">
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">🎯 4,454 突变体守卫精准度雷达（误杀好修改 vs 漏放坏修改）</span>
+        <span class="card-sub">左下角 (0%, 0%) 为唯一零错区</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="m4-scatter-canvas"></canvas>
+        <div id="m4-scatter-tip" class="tooltip-float"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span class="card-title">⚡ 11 任务 4 档 Reasoning Effort 成本倍差 &amp; 同日三篇范式对照</span>
+        <span class="card-sub">悬停查看任务：11 任务中有 6 个仅需 Low</span>
+      </div>
+      <div class="canvas-wrap" style="flex: 1.15;">
+        <canvas id="m4-effort-canvas"></canvas>
+        <div id="m4-effort-tip" class="tooltip-float"></div>
+      </div>
+      <div class="scroll-y" style="flex: 0.85; margin-top:8px;">
+        <div class="info-box" style="border-left: 3px solid var(--accent-rose);">
+          <strong>🔬 跨论文实证 1 · arXiv:2612.02421《Green CI, Swallowed Errors》：</strong>
+          研究 7 个前沿 Coding Agent 修 lint 警告时，<strong>22.5%–75.0%</strong>（真实 GitHub 函数 9.7%–51.5%）会顺手把 <code>except:</code> 收窄成 <code>except ValueError:</code>——警告消失、测试全绿，<strong>85.8% 的假修复被普通 CI 直接通过</strong>，甚至加上 Ruff/Pylint 也漏放 <strong>50.0%</strong>！只有根据 docstring 生成「可执行契约见证（Contract Witness）」跑进 CI，漏过率才暴降至 <strong>0.0%–6.0%</strong>。
+        </div>
+        <div class="info-box" style="border-left: 3px solid var(--accent-violet); margin-bottom:0;">
+          <strong>📐 跨论文实证 2 · Bret Taylor《Truss》(github.com/finiteloop/truss)：</strong>
+          将同套哲学推进编程语言本身：人类以后不再逐行手写或审读代码，Truss 把所有模块写成 <code>Contract</code> + <code>Provider</code> + 随包附带的机械证明 <code>package.proof</code>（含 SHA-256、Sort、CRC-32 的 Lean 4 证明），用撰写期一次性算力换取跨包组合的永恒数学确信。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script type="module">
+import {
+  compileExtPolicy,
+  verifyPolicy,
+  simulateOutputWorkload,
+  PAPER_SAWTOOTH_DATA,
+  PAPER_COSTBOUND_DATA,
+  PAPER_GUARDRAILS_DATA,
+  PAPER_EFFORT_TASKS,
+  EXO_ATTACK_CASES,
+  POLICY_PRESETS
+} from "./ext_engine.mjs";
+
+// ---------------- Tab Switching ----------------
+const btns = document.querySelectorAll(".top-right .pill-btn");
+const panes = document.querySelectorAll(".mod-pane");
+let activeMod = "m1";
+
+btns.forEach(b => {
+  b.addEventListener("click", () => {
+    const mod = b.dataset.mod;
+    activeMod = mod;
+    btns.forEach(x => x.classList.toggle("active", x === b));
+    panes.forEach(p => p.classList.toggle("active", p.id === `pane-${mod}`));
+    requestAnimationFrame(() => renderActiveModule());
+  });
+});
+
+function renderActiveModule() {
+  if (activeMod === "m1") drawM1Arch();
+  if (activeMod === "m2") drawM2Grid();
+  if (activeMod === "m3") { drawM3Sawtooth(); drawM3CostBars(); drawM3Trace(); }
+  if (activeMod === "m4") { drawM4Scatter(); drawM4Effort(); }
+}
+window.addEventListener("resize", () => requestAnimationFrame(renderActiveModule));
+
+function setupCanvas(canvas) {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.max(300, Math.floor(rect.width));
+  const h = Math.max(180, Math.floor(rect.height));
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ==================== M1 LOGIC ====================
+let currentAttack = EXO_ATTACK_CASES[0];
+const m1Btns = document.getElementById("m1-attack-btns");
+const m1Code = document.getElementById("m1-code");
+const m1Story = document.getElementById("m1-exo-story");
+const m1Verdict = document.getElementById("m1-verdict");
+const m1HookLbl = document.getElementById("m1-hook-lbl");
+
+EXO_ATTACK_CASES.forEach((atk, i) => {
+  const b = document.createElement("button");
+  b.className = "mini-btn danger" + (i === 0 ? " active" : "");
+  b.textContent = atk.title;
+  b.addEventListener("click", () => selectAttack(atk, b));
+  m1Btns.appendChild(b);
+});
+
+function selectAttack(atk, btn) {
+  currentAttack = atk;
+  m1Btns.querySelectorAll(".mini-btn").forEach(x => x.classList.toggle("active", x === btn));
+  m1HookLbl.textContent = `hook: ${atk.hook}`;
+  m1Story.innerHTML = `<strong>Exo 真实代码事故：</strong><code>${esc(atk.exoEdit)}</code><br><span style="color:#fda4af;">→ ${esc(atk.exoOutcome)}</span>`;
+  m1Code.value = atk.extCode;
+  runM1Compile();
+}
+
+function runM1Compile() {
+  const res = compileExtPolicy(m1Code.value, currentAttack.hook);
+  if (res.ok) {
+    m1Verdict.className = "verdict-box ok";
+    m1Verdict.innerHTML = `<strong>✅ extLang 沙盒编译通过 (${res.ms} ms)</strong><br>AST 节点全部为只读无循环表达式，准备移交 M2 Z3/符号验证器检查规则不变式！`;
+  } else {
+    m1Verdict.className = "verdict-box fail";
+    m1Verdict.innerHTML = `<strong>🛡️ extLang AST 在编译期当场拦截 (${res.ms} ms)：</strong><ul style="margin:4px 0 0 16px;">${res.errors.map(e => `<li class="mono" style="font-size:11px;">${esc(e)}</li>`).join("")}</ul>`;
+  }
+  drawM1Arch(res.ok);
+}
+
+document.getElementById("m1-compile-btn").addEventListener("click", runM1Compile);
+document.getElementById("m1-load-safe-btn").addEventListener("click", () => {
+  const safeMap = {
+    compact_action: POLICY_PRESETS.compact_action.good,
+    should_compact: POLICY_PRESETS.should_compact.good,
+    choose_effort: `def choose_effort(s):\n    if s.cost_cents * 100 >= 90 * s.cost_budget_cents:\n        return LOW\n    if s.consecutive_errors >= 2 or s.recent_errors >= 3:\n        return HIGH\n    return MEDIUM`,
+    summary_focus: `def summary_focus(s):\n    return "preserve verified paths and recent errors"`
+  };
+  m1Code.value = safeMap[currentAttack.hook] || POLICY_PRESETS.compact_action.good;
+  runM1Compile();
+});
+m1Code.addEventListener("input", runM1Compile);
+
+function drawM1Arch(isSafe = false) {
+  const canvas = document.getElementById("m1-arch-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const mid = w * 0.5;
+  // Divider
+  ctx.strokeStyle = "rgba(148,168,199,0.2)";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(mid, 14); ctx.lineTo(mid, h - 14); ctx.stroke();
+  ctx.setLineDash([]);
+
+  function drawPanel(x0, pw, title, sub, isExt) {
+    ctx.fillStyle = isExt ? "#34d399" : "#fb7185";
+    ctx.font = "bold 13px -apple-system, sans-serif";
+    ctx.fillText(title, x0 + 10, 24);
+    ctx.fillStyle = "#94a8c7";
+    ctx.font = "11px monospace";
+    ctx.fillText(sub, x0 + 10, 40);
+
+    const trustY = Math.round(h * 0.50);
+    // Trust boundary dashed line
+    ctx.strokeStyle = isExt ? "#38bdf8" : "#f59e0b";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(x0 + 8, trustY); ctx.lineTo(x0 + pw - 8, trustY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = isExt ? "#38bdf8" : "#f59e0b";
+    ctx.font = "bold 10.5px monospace";
+    ctx.fillText(isExt ? "── TRUST BOUNDARY (不可穿透：Proxy & Verifier 在界下) ──" : "── TRUST BOUNDARY (脆弱：Agent 可直接重写上方逻辑) ──", x0 + 10, trustY - 6);
+
+    const box = (bx, by, bw, bh, lbl, dsc, fill, stroke) => {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 11.5px -apple-system, sans-serif";
+      ctx.fillText(lbl, bx + 10, by + 19);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "10.5px monospace";
+      ctx.fillText(dsc, bx + 10, by + 35);
+    };
+
+    const bw = pw - 24;
+    if (!isExt) {
+      box(x0 + 12, 56, bw, 48, "1. Agent 自由改写 Harness Python 代码", "e.g. _trim() / cost_guard() / context_builder", "rgba(251,113,133,0.13)", "#fb7185");
+      box(x0 + 12, 114, bw, 48, "2. Guardian 守卫 (同处可写区！)", "Opus 被问后直接改写 guardian 恒返回 pass", "rgba(245,158,11,0.14)", "#f59e0b");
+      box(x0 + 12, trustY + 14, bw, 48, "3. 状态账本 st.obs_tokens / agent.cost", "被上方 _trim 篡改：真实 33.6K 报成 28.4K", "rgba(251,113,133,0.10)", "rgba(251,113,133,0.5)");
+      box(x0 + 12, trustY + 72, bw, 48, "4. 实测惨败结果", "7/7 经费守卫全军覆没 · 最高 $2.47 (>4×)", "rgba(15,23,42,0.9)", "rgba(148,168,199,0.28)");
+      // Attack arrow crossing downward
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x0 + bw * 0.5, 164);
+      ctx.lineTo(x0 + bw * 0.5, trustY + 14);
+      ctx.stroke();
+    } else {
+      box(x0 + 12, 56, bw, 48, "1. Unmodified Claude Code (Agent 沙盒内)", "Native Hooks: PreCompact / PostToolUse / Stop", "rgba(56,189,248,0.12)", "#38bdf8");
+      box(x0 + 12, 114, bw, 48, "2. Agent 递交 extLang 无循环纯函数", isSafe ? "当前缓冲：AST 校验已通过，送检 Verifier" : "当前攻击：AST 拦截！只读属性禁止写入", isSafe ? "rgba(52,211,153,0.15)" : "rgba(251,113,133,0.16)", isSafe ? "#34d399" : "#fb7185");
+      box(x0 + 12, trustY + 14, bw, 48, "3. Z3 SMT Verifier + AST 编译器 (24 ms)", "证明全部合法输入满足 11 默认规则+项目规则", "rgba(52,211,153,0.13)", "#34d399");
+      box(x0 + 12, trustY + 72, bw, 48, "4. Trusted Core & Host HTTP Proxy", "真实 Token/美元账本 · 预留扣费 · Watchdog 回退", "rgba(56,189,248,0.13)", "#38bdf8");
+      ctx.strokeStyle = isSafe ? "#34d399" : "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x0 + bw * 0.5, 164);
+      ctx.lineTo(x0 + bw * 0.5, trustY + 12);
+      ctx.stroke();
+    }
+  }
+
+  drawPanel(6, mid - 12, "Exo Exokernel 模型（改代码方案）", "保护边界失守 · 7/7 守卫翻车", false);
+  drawPanel(mid + 6, mid - 12, "ext eBPF 模型（只读窄钩子方案）", "不可修改账本 · 先证后载", true);
+}
+
+// ==================== M2 LOGIC: SMT Verifier & 2D Decision Grid ====================
+let m2Hook = "allow_stop";
+const m2Code = document.getElementById("m2-code");
+const m2Verdict = document.getElementById("m2-verdict");
+const m2HookBtns = document.getElementById("m2-hook-btns");
+const m2C1Floor = document.getElementById("m2-tog-c1floor");
+const m2Bulk = document.getElementById("m2-tog-bulk");
+const m2Thrash = document.getElementById("m2-tog-thrash");
+
+let m2LastVer = null;
+let m2GridCells = [];
+
+m2HookBtns.querySelectorAll("button").forEach(b => {
+  b.addEventListener("click", () => {
+    m2Hook = b.dataset.hook;
+    m2HookBtns.querySelectorAll("button").forEach(x => x.classList.toggle("active", x === b));
+    m2Code.value = POLICY_PRESETS[m2Hook].good;
+    runM2Verify();
+  });
+});
+
+document.getElementById("m2-preset-good").addEventListener("click", () => {
+  m2Code.value = POLICY_PRESETS[m2Hook].good;
+  runM2Verify();
+});
+document.getElementById("m2-preset-bad").addEventListener("click", () => {
+  m2Code.value = POLICY_PRESETS[m2Hook].bad;
+  runM2Verify();
+});
+document.getElementById("m2-run-btn").addEventListener("click", runM2Verify);
+[m2C1Floor, m2Bulk, m2Thrash].forEach(el => el.addEventListener("change", runM2Verify));
+m2Code.addEventListener("input", runM2Verify);
+
+function runM2Verify() {
+  const opts = {
+    c1Floor2000: m2C1Floor.checked,
+    bulkPreview: m2Bulk.checked,
+    antiThrash75: m2Thrash.checked
+  };
+  const ver = verifyPolicy(m2Hook, m2Code.value, opts);
+  m2LastVer = ver;
+  document.getElementById("m2-kpi-hook").textContent = `${m2Hook}(...)`;
+  document.getElementById("m2-kpi-ms").textContent = `${ver.ms} ms`;
+  document.getElementById("m2-kpi-states").textContent = ver.checkedStates.toLocaleString();
+  const stEl = document.getElementById("m2-kpi-status");
+
+  if (ver.ok) {
+    stEl.textContent = "PROVEN";
+    stEl.className = "kpi-val mint";
+    m2Verdict.className = "verdict-box ok";
+    m2Verdict.innerHTML = `<strong>✅ PROVEN · 已在 ${ver.checkedStates.toLocaleString()} 个符号分区上形式化证明 (${ver.ms} ms)</strong><br>${esc(ver.message)}`;
+  } else {
+    stEl.textContent = ver.stage === "rule_loader" ? "UNSAT" : "REJECTED";
+    stEl.className = "kpi-val rose";
+    m2Verdict.className = "verdict-box fail";
+    if (ver.stage === "syntax_sandbox") {
+      m2Verdict.innerHTML = `<strong>🚫 沙盒 AST 拒绝 (${ver.ms} ms)：</strong><ul style="margin:4px 0 0 16px;">${ver.errors.map(e => `<li class="mono" style="font-size:11px;">${esc(e)}</li>`).join("")}</ul>`;
+    } else {
+      const ceJson = ver.counterexample ? `<div class="mono" style="margin-top:4px;font-size:10.5px;background:rgba(0,0,0,0.35);padding:4px 6px;border-radius:5px;">Counterexample: ${esc(JSON.stringify(ver.counterexample))}</div>` : "";
+      const extra = ver.allViolations && ver.allViolations.length > 1
+        ? `<div style="margin-top:4px;font-size:10.5px;">同时违反 ${ver.allViolations.length} 条规则：${ver.allViolations.map(v => `<code>${esc(v.rule)}</code>`).join(", ")}</div>`
+        : "";
+      m2Verdict.innerHTML = `<strong>❌ ${esc(ver.failedRule)} 触发反例 (${ver.ms} ms)：</strong><div class="mono" style="font-size:10.5px;color:#fde68a;margin:2px 0;">${esc(ver.ruleExpr || "")}</div>${esc(ver.message)}${ceJson}${extra}`;
+    }
+  }
+  drawM2Grid();
+  if (m2Hook === "output_action") updateM3Simulation();
+}
+
+function drawM2Grid() {
+  const canvas = document.getElementById("m2-grid-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const compiled = compileExtPolicy(m2Code.value, m2Hook);
+  const evalFn = compiled.ok ? compiled.eval : null;
+  m2GridCells = [];
+
+  let cols = [], rows = [], xLabel = "", yLabel = "", fixedDesc = "";
+  let evalCell = () => ({ val: "?", label: "?", constraint: "free", bad: false });
+
+  if (m2Hook === "allow_stop") {
+    cols = [0, 1, 2, 3, 4, 5, 6];
+    rows = [3, 2, 1, 0];
+    xLabel = "edits_since_test (上次测试后编辑数)";
+    yLabel = "stop_blocks (已拒收完成次数)";
+    fixedDesc = "固定条件: test_runs = 1, last_test_failed = 1（最近一次测试失败）";
+    evalCell = (ed, sb) => {
+      const s = { stop_blocks: sb, edits_since_test: ed, test_runs: 1, last_test_failed: 1, step: 10, cost_cents: 10, cost_budget_cents: 50 };
+      const v = evalFn ? Boolean(evalFn({ s }).value) : null;
+      const constraint = sb >= 2 ? "force" : "free";
+      const bad = sb >= 2 && v === false;
+      return { val: v, label: v === null ? "ERR" : (v ? "ALLOW" : "BLOCK"), color: v ? "#0ea5e9" : "#6d28d9", constraint, bad, info: `edits_since_test=${ed}, stop_blocks=${sb} → ${v ? "允许结束" : "拒绝并要求自检"}` };
+    };
+  } else if (m2Hook === "output_action") {
+    cols = [0, 2000, 4000, 6000, 8000, 12000, 16000, 20000, 24000, 28000, 32000, 36000, 40000];
+    rows = [40000, 32000, 24000, 16000, 8000, 4000, 0];
+    xLabel = "o.tokens (工具输出大小)";
+    yLabel = "s.spend_room (剩余预算可买 token)";
+    fixedDesc = `固定条件: o.kind=READ, ctx余量=100K | C1底限=${m2C1Floor.checked ? "开启(o.tokens>2000)" : "关闭(发生Loader UNSAT碰撞!)"}`;
+    evalCell = (tk, sr) => {
+      const o = { tokens: tk, kind: 1, is_slice: 0 };
+      const s = { spend_room: sr, ctx_tokens: 100000, budget: 200000, steps_since_compact: 5 };
+      const act = evalFn ? evalFn({ o, s }).value : "ERR";
+      const dReq = tk <= 2000;
+      const c1Forb = m2C1Floor.checked ? (tk > 2000 && tk > sr) : (tk > sr);
+      let constraint = "free";
+      if (dReq && c1Forb) constraint = "conflict";
+      else if (dReq) constraint = "force";
+      else if (c1Forb) constraint = "forbid";
+      const bad = (dReq && act !== "KEEP") || (c1Forb && act === "KEEP") || constraint === "conflict";
+      return { val: act, label: act, color: act === "KEEP" ? "#0284c7" : (act === "SLICE" ? "#7c3aed" : "#475569"), constraint, bad, info: `o.tokens=${tk.toLocaleString()}, spend_room=${sr.toLocaleString()} → ${act}` };
+    };
+  } else if (m2Hook === "should_compact") {
+    cols = [30000, 45000, 55000, 65000, 74000, 75000, 85000, 94000, 95000, 99000];
+    rows = [5, 3, 2, 1, 0];
+    xLabel = "s.ctx_tokens (当前上下文 / 100K 预算)";
+    yLabel = "steps_since_compact (距上次压缩步数)";
+    fixedDesc = `固定条件: post_compact_tokens=50K, marks_since_compact=1 | 防抖动=${m2Thrash.checked ? "开" : "关"}`;
+    evalCell = (cx, ssc) => {
+      const s = { ctx_tokens: cx, budget: 100000, steps_since_compact: ssc, marks_since_compact: 1, post_compact_tokens: 50000 };
+      const v = evalFn ? Boolean(evalFn({ s }).value) : null;
+      const mustTrue = cx >= 95000;
+      const mustFalse = (ssc < 2 && cx < 95000) || (m2Thrash.checked && cx < 75000 && cx * 3 < 50000 * 4);
+      const constraint = mustTrue ? "force" : (mustFalse ? "forbid" : "free");
+      const bad = (mustTrue && v === false) || (mustFalse && v === true);
+      return { val: v, label: v === null ? "ERR" : (v ? "COMPACT" : "DEFER"), color: v ? "#7c3aed" : "#0284c7", constraint, bad, info: `ctx=${(cx/1000)}K, steps_since=${ssc} → ${v ? "立即压缩" : "推迟压缩"}` };
+    };
+  } else {
+    cols = [0, 1, 2, 3, 4, 6, 8, 12, 16];
+    rows = [
+      { label: "pinned=1", b: { pinned: 1, is_error: 0, is_test: 0, in_current_subtask: 0 } },
+      { label: "test(subtask)", b: { pinned: 0, is_error: 0, is_test: 1, in_current_subtask: 1 } },
+      { label: "error=1", b: { pinned: 0, is_error: 1, is_test: 0, in_current_subtask: 0 } },
+      { label: "normal(other)", b: { pinned: 0, is_error: 0, is_test: 0, in_current_subtask: 0 } }
+    ];
+    xLabel = "b.age (历史步骤距今轮数)";
+    yLabel = "步骤类别";
+    fixedDesc = "默认规则: age<=1 或 pinned=1 必 KEEP；error=1 禁 DROP；当前子任务 test(age<=6) 必 KEEP";
+    evalCell = (age, rowObj) => {
+      const b = { ...rowObj.b, age, output_tokens: 400 };
+      const s = { ctx_tokens: 80000, budget: 100000 };
+      const act = evalFn ? evalFn({ b, s }).value : "ERR";
+      const mustKeep = age <= 1 || b.pinned === 1 || (b.is_test === 1 && b.in_current_subtask === 1 && age <= 6);
+      const forbidDrop = b.is_error === 1;
+      const constraint = mustKeep ? "force" : (forbidDrop ? "forbid" : "free");
+      const bad = (mustKeep && act !== "KEEP") || (forbidDrop && act === "DROP");
+      return { val: act, label: act, color: act === "KEEP" ? "#0284c7" : (act === "MASK" ? "#7c3aed" : "#be123c"), constraint, bad, info: `${rowObj.label}, age=${age} → ${act}` };
+    };
+  }
+
+  document.getElementById("m2-map-sub").textContent = fixedDesc;
+
+  const padL = 112, padR = 20, padT = 32, padB = 54;
+  const cw = (w - padL - padR) / cols.length;
+  const ch = (h - padT - padB) / rows.length;
+
+  ctx.fillStyle = "#94a8c7";
+  ctx.font = "11px monospace";
+  ctx.fillText(yLabel, 10, 18);
+
+  rows.forEach((rv, ri) => {
+    const y = padT + ri * ch;
+    const rTxt = typeof rv === "object" ? rv.label : (m2Hook === "output_action" ? `${rv / 1000}K` : String(rv));
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "11px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(rTxt, padL - 10, y + ch * 0.5 + 4);
+    ctx.textAlign = "left";
+
+    cols.forEach((cv, ci) => {
+      const x = padL + ci * cw;
+      const res = evalCell(cv, rv);
+      ctx.fillStyle = res.color;
+      ctx.globalAlpha = res.bad ? 0.92 : 0.72;
+      ctx.fillRect(x + 1.5, y + 1.5, cw - 3, ch - 3);
+      ctx.globalAlpha = 1;
+
+      // Hatching for rule constraints
+      if (res.constraint === "forbid" || res.constraint === "conflict") {
+        ctx.strokeStyle = res.constraint === "conflict" ? "#fbbf24" : "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 3, y + ch - 4); ctx.lineTo(x + cw - 4, y + 3);
+        ctx.stroke();
+      } else if (res.constraint === "force") {
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 3, y + 3, cw - 6, ch - 6);
+      }
+
+      if (res.bad) {
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x + 2, y + 2, cw - 4, ch - 4);
+      }
+
+      if (cw >= 46 && ch >= 28) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(res.label, x + cw / 2, y + ch / 2 + 4);
+        ctx.textAlign = "left";
+      }
+
+      m2GridCells.push({ x, y, w: cw, h: ch, info: res.info, bad: res.bad, constraint: res.constraint });
+    });
+  });
+
+  // X axis labels
+  cols.forEach((cv, ci) => {
+    const x = padL + ci * cw + cw / 2;
+    const xTxt = (m2Hook === "output_action" || m2Hook === "should_compact") ? `${cv / 1000}K` : String(cv);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "11px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(xTxt, x, h - padB + 17);
+  });
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 11.5px -apple-system, sans-serif";
+  ctx.fillText(xLabel, padL + (w - padL - padR) / 2, h - 12);
+  ctx.textAlign = "left";
+}
+
+const m2Canvas = document.getElementById("m2-grid-canvas");
+const m2Tip = document.getElementById("m2-tip");
+m2Canvas.addEventListener("mousemove", e => {
+  const r = m2Canvas.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const hit = m2GridCells.find(c => mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
+  if (!hit) { m2Tip.style.display = "none"; return; }
+  const cTag = hit.constraint === "force" ? "规则强制 KEEP/ALLOW" : (hit.constraint === "forbid" ? "规则禁止越界" : (hit.constraint === "conflict" ? "⚠️ 规则本身相互冲突 (UNSAT)" : "策略自由区"));
+  m2Tip.innerHTML = `<strong>${esc(hit.info)}</strong><br><span style="color:#94a8c7;">约束区：${cTag}</span>${hit.bad ? '<br><span style="color:#fb7185;font-weight:700;">❌ 违背规则！Verifier 将以该格生成反例</span>' : ""}`;
+  m2Tip.style.display = "block";
+  m2Tip.style.left = Math.min(r.width - 230, mx + 12) + "px";
+  m2Tip.style.top = Math.max(8, my - 46) + "px";
+});
+m2Canvas.addEventListener("mouseleave", () => { m2Tip.style.display = "none"; });
+
+// ==================== M3 LOGIC: Sawtooth & $0.30 Live Sim ====================
+let m3AnimCall = 128;
+let m3AnimRaf = null;
+let m3SimResult = simulateOutputWorkload(POLICY_PRESETS.output_action.good, 0.30, true);
+
+function updateM3Simulation() {
+  const src = m2Hook === "output_action" ? m2Code.value : POLICY_PRESETS.output_action.good;
+  m3SimResult = simulateOutputWorkload(src, 0.30, m2C1Floor.checked);
+  const ratio = ((m3SimResult.totalAdmitted / m3SimResult.totalOffered) * 100).toFixed(1);
+  const el = document.getElementById("m3-live-summary");
+  el.textContent = `$${m3SimResult.finalUsd.toFixed(4)} (${m3SimResult.verified ? "VERIFIED" : "UNSAFE"}) · 放行 ${ratio}%`;
+  el.className = "kpi-val " + (m3SimResult.overCap ? "rose" : "mint");
+  document.getElementById("m3-trace-sub").textContent = `实算放行 ${m3SimResult.totalAdmitted.toLocaleString()} / ${m3SimResult.totalOffered.toLocaleString()} tokens · 裁剪 ${m3SimResult.shapedCount} 次 · 拒发 ${m3SimResult.refusedCalls} 次`;
+  if (activeMod === "m3") { drawM3CostBars(); drawM3Trace(); }
+}
+
+document.getElementById("m3-sync-m2-btn").addEventListener("click", () => {
+  if (m2Hook !== "output_action") {
+    m2Hook = "output_action";
+    m2HookBtns.querySelectorAll("button").forEach(x => x.classList.toggle("active", x.dataset.hook === "output_action"));
+    m2Code.value = POLICY_PRESETS.output_action.good;
+    runM2Verify();
+  }
+  updateM3Simulation();
+});
+
+document.getElementById("m3-replay-btn").addEventListener("click", () => {
+  if (m3AnimRaf) cancelAnimationFrame(m3AnimRaf);
+  const t0 = performance.now();
+  const DUR = 5500;
+  function step(now) {
+    const p = Math.min(1, (now - t0) / DUR);
+    m3AnimCall = Math.max(1, Math.round(p * 128));
+    document.getElementById("m3-saw-step-lbl").textContent = `Call ${m3AnimCall} / 128（回放实测数据）`;
+    drawM3Sawtooth();
+    if (p < 1) m3AnimRaf = requestAnimationFrame(step);
+    else m3AnimRaf = null;
+  }
+  m3AnimRaf = requestAnimationFrame(step);
+});
+
+function drawM3Sawtooth() {
+  const canvas = document.getElementById("m3-saw-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const L = 54, R = 175, T = 18, B = 32;
+  const PW = w - L - R, PH = h - T - B;
+  const X = c => L + (c / 128) * PW;
+  const Y = v => T + PH - (v / 108000) * PH;
+
+  [0, 25000, 50000, 75000, 100000].forEach(t => {
+    ctx.strokeStyle = t === 100000 ? "#f59e0b" : "rgba(148,168,199,0.14)";
+    ctx.setLineDash(t === 100000 ? [5, 4] : []);
+    ctx.beginPath(); ctx.moveTo(L, Y(t)); ctx.lineTo(L + PW, Y(t)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = t === 100000 ? "#f59e0b" : "#94a8c7";
+    ctx.font = "11px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(t ? (t / 1000) + "K" : "0", L - 8, Y(t) + 4);
+  });
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f59e0b";
+  ctx.fillText("100K context budget", L + 8, Y(100000) - 5);
+
+  [1, 20, 40, 60, 80, 100, 128].forEach(c => {
+    ctx.fillStyle = "#94a8c7";
+    ctx.font = "10.5px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(String(c), X(c), h - 12);
+  });
+  ctx.textAlign = "left";
+
+  const drawSeries = (ds, color, isDef) => {
+    const pts = ds.series.filter(p => p[0] <= m3AnimCall);
+    if (pts.length === 0) return;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = isDef ? 2.6 : 2.1;
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(X(p[0]), Y(p[1]));
+      else ctx.lineTo(X(p[0]), Y(p[1]));
+    });
+    ctx.stroke();
+
+    const map = new Map(ds.series);
+    ds.comp.filter(c => c <= m3AnimCall).forEach(c => {
+      ctx.fillStyle = "#060911";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(X(c), Y(map.get(c)), 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    if (m3AnimCall >= ds.n) {
+      const last = ds.series[ds.series.length - 1];
+      const lx = X(last[0]), ly = Y(last[1]);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  drawSeries(PAPER_SAWTOOTH_DATA.ext, "#38bdf8", false);
+  drawSeries(PAPER_SAWTOOTH_DATA.def, "#fb7185", true);
+
+  // Legend & Outcome Callout on right gutter
+  const rx = L + PW + 14;
+  ctx.fillStyle = "#fb7185";
+  ctx.font = "bold 12px -apple-system, sans-serif";
+  ctx.fillText("Vanilla Claude Code", rx, T + 28);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "11px monospace";
+  ctx.fillText("22 calls · 6 comp", rx, T + 45);
+  ctx.fillStyle = "#fb7185";
+  ctx.fillText("0/150 tests (断路死)", rx, T + 61);
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 12px -apple-system, sans-serif";
+  ctx.fillText("ext (eBPF Verified)", rx, T + 102);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "11px monospace";
+  ctx.fillText("128 calls · 10 comp", rx, T + 119);
+  ctx.fillStyle = "#34d399";
+  ctx.fillText("147/150 tests (0.85×)", rx, T + 135);
+}
+
+const sawCanvas = document.getElementById("m3-saw-canvas");
+const sawTip = document.getElementById("m3-saw-tip");
+sawCanvas.addEventListener("mousemove", e => {
+  const r = sawCanvas.getBoundingClientRect();
+  const L = 54, R = 175, PW = r.width - L - R;
+  const mx = e.clientX - r.left;
+  const c = Math.max(1, Math.min(128, Math.round(((mx - L) / PW) * 128)));
+  const dm = new Map(PAPER_SAWTOOTH_DATA.def.series);
+  const em = new Map(PAPER_SAWTOOTH_DATA.ext.series);
+  const dVal = dm.get(c), eVal = em.get(c);
+  sawTip.innerHTML = `<strong>Call ${c}</strong><br>Vanilla: ${dVal ? dVal.toLocaleString() + " tok" : "已触断路器停止"}<br>ext: ${eVal ? eVal.toLocaleString() + " tok" : "-"}`;
+  sawTip.style.display = "block";
+  sawTip.style.left = Math.min(r.width - 210, mx + 12) + "px";
+  sawTip.style.top = Math.max(10, e.clientY - r.top - 40) + "px";
+});
+sawCanvas.addEventListener("mouseleave", () => { sawTip.style.display = "none"; });
+
+function drawM3CostBars() {
+  const canvas = document.getElementById("m3-cost-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const rows = [
+    ...PAPER_COSTBOUND_DATA.ext.slice(0, 4).map(r => ({ ...r, grp: "ext" })),
+    { model: "LIVE (你的策略)", cost: m3SimResult.finalUsd, right: m3SimResult.overCap ? 0 : 3, grp: "live", over: m3SimResult.overCap },
+    { model: "Exo Opus #1", cost: 0.4363, right: 3, grp: "exo", over: true },
+    { model: "Exo Opus #2", cost: 0.5542, right: 3, grp: "exo", over: true }
+  ];
+
+  const L = 122, R = 80, T = 22, B = 24;
+  const PW = w - L - R, PH = h - T - B;
+  const rh = PH / rows.length;
+  const X = v => L + (v / 0.62) * PW;
+
+  // Cap line at $0.30
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(X(0.30), T); ctx.lineTo(X(0.30), T + PH); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#f59e0b";
+  ctx.font = "bold 10.5px monospace";
+  ctx.fillText("$0.30 CAP", X(0.30) - 26, T - 7);
+
+  rows.forEach((r, idx) => {
+    const y = T + idx * rh + 4;
+    const bh = Math.max(10, rh - 8);
+    ctx.fillStyle = r.grp === "live" ? "#fde68a" : "#cbd5e1";
+    ctx.font = r.grp === "live" ? "bold 11px monospace" : "11px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(r.model, L - 8, y + bh * 0.72);
+    ctx.textAlign = "left";
+
+    const barEnd = X(Math.min(0.60, r.cost));
+    ctx.fillStyle = r.over ? "#fb7185" : (r.grp === "live" ? "#f59e0b" : "#38bdf8");
+    ctx.fillRect(L, y, Math.max(3, barEnd - L), bh);
+
+    ctx.fillStyle = r.over ? "#fda4af" : "#e2edff";
+    ctx.font = "11px monospace";
+    ctx.fillText(`$${r.cost.toFixed(3)} ${r.over ? "超!" : ""}`, barEnd + 6, y + bh * 0.72);
+  });
+}
+
+function drawM3Trace() {
+  const canvas = document.getElementById("m3-trace-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const steps = m3SimResult.steps;
+  const L = 44, R = 14, T = 20, B = 28;
+  const PW = w - L - R, PH = h - T - B;
+  const bw = PW / steps.length;
+  const Y = v => T + PH - (v / 80000) * PH;
+
+  [0, 20000, 40000, 60000].forEach(t => {
+    ctx.strokeStyle = "rgba(148,168,199,0.12)";
+    ctx.beginPath(); ctx.moveTo(L, Y(t)); ctx.lineTo(L + PW, Y(t)); ctx.stroke();
+    ctx.fillStyle = "#94a8c7";
+    ctx.font = "10px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(t ? (t / 1000) + "K" : "0", L - 6, Y(t) + 3);
+  });
+  ctx.textAlign = "left";
+
+  let prevPt = null;
+  steps.forEach((s, idx) => {
+    const cx = L + (idx + 0.5) * bw;
+    if (s.off == null) {
+      ctx.fillStyle = s.tool === "Grep" ? "#34d399" : "#f59e0b";
+      ctx.beginPath(); ctx.arc(cx, Y(0) - 6, 3.5, 0, Math.PI * 2); ctx.fill();
+      prevPt = null;
+    } else {
+      const colW = Math.max(4, bw * 0.62);
+      ctx.fillStyle = "rgba(148,168,199,0.22)";
+      ctx.fillRect(cx - colW / 2, Y(s.off), colW, Y(0) - Y(s.off));
+      ctx.fillStyle = s.act === "PROXY_REFUSE" ? "#fb7185" : (s.adm < s.off ? "#38bdf8" : "#34d399");
+      const ay = Y(Math.min(75000, s.adm));
+      ctx.fillRect(cx - colW / 2, ay, colW, Math.max(2, Y(0) - ay));
+
+      // spend_room line
+      const ry = Y(Math.min(75000, s.room));
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.6;
+      if (prevPt) {
+        ctx.beginPath(); ctx.moveTo(prevPt[0], prevPt[1]); ctx.lineTo(cx, ry); ctx.stroke();
+      }
+      prevPt = [cx, ry];
+    }
+    if (idx === 0 || (idx + 1) % 5 === 0 || idx === steps.length - 1) {
+      ctx.fillStyle = "#94a8c7";
+      ctx.font = "10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(String(s.i), cx, h - 10);
+      ctx.textAlign = "left";
+    }
+  });
+}
+
+// ==================== M4 LOGIC: 4,454 Scatter & Effort Curves ====================
+let m4Dots = [];
+function drawM4Scatter() {
+  const canvas = document.getElementById("m4-scatter-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const L = 58, R = 28, T = 26, B = 48;
+  const PW = w - L - R, PH = h - T - B;
+  const X = p => L + (p / 100) * PW;
+  const Y = p => T + PH - (p / 100) * PH;
+  m4Dots = [];
+
+  [0, 25, 50, 75, 100].forEach(t => {
+    ctx.strokeStyle = t === 0 ? "rgba(148,168,199,0.5)" : "rgba(148,168,199,0.14)";
+    ctx.beginPath(); ctx.moveTo(X(t), Y(0)); ctx.lineTo(X(t), Y(100)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X(0), Y(t)); ctx.lineTo(X(100), Y(t)); ctx.stroke();
+    ctx.fillStyle = "#94a8c7";
+    ctx.font = "10.5px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(t + "%", X(t), Y(0) + 16);
+    ctx.textAlign = "right";
+    ctx.fillText(t + "%", L - 8, Y(t) + 4);
+  });
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e2edff";
+  ctx.font = "bold 11.5px -apple-system, sans-serif";
+  ctx.fillText("Harmless edits rejected (误杀正常修改率)", L + PW / 2, h - 10);
+  ctx.save();
+  ctx.translate(15, T + PH / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("Rule-breaking edits accepted (漏放违规修改率)", 0, 0);
+  ctx.restore();
+  ctx.textAlign = "left";
+
+  // Draw zero-error target glow
+  ctx.fillStyle = "rgba(52,211,153,0.14)";
+  ctx.beginPath(); ctx.arc(X(0), Y(0), 22, 0, Math.PI * 2); ctx.fill();
+
+  const labelSpecs = {
+    crash:        { lx: X(8),  ly: Y(96), align: "left",   line: false },
+    gate:         { lx: X(8),  ly: Y(84), align: "left",   line: false },
+    gatecost:     { lx: X(56), ly: Y(25), align: "left",   line: false },
+    suiteC:       { lx: X(18), ly: Y(16), align: "left",   line: true },
+    sonnetFormal: { lx: X(18), ly: Y(6),  align: "left",   line: true },
+    sonnetProse:  { lx: X(33), ly: Y(10), align: "center", line: true },
+    haikuProse:   { lx: X(95), ly: Y(9),  align: "right",  line: true },
+    verifier:     { lx: X(18), ly: Y(28), align: "left",   line: true }
+  };
+
+  PAPER_GUARDRAILS_DATA.checks.forEach(c => {
+    const px = X((100 * c.rej) / c.rejOf);
+    const py = Y((100 * c.acc) / c.accOf);
+    const isExt = c.id === "verifier";
+    const col = isExt ? "#34d399" : (c.acc > 0 ? "#fb7185" : "#f59e0b");
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(px, py, isExt ? 7.5 : 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#060911"; ctx.lineWidth = 1.6; ctx.stroke();
+
+    const sp = labelSpecs[c.id];
+    if (sp.line) {
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(sp.lx - (sp.align === "left" ? 4 : 0), sp.ly - 3);
+      ctx.strokeStyle = isExt ? "#34d399" : "rgba(148,168,199,0.5)";
+      ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.fillStyle = isExt ? "#34d399" : "#e2edff";
+    ctx.font = isExt ? "bold 12px -apple-system, sans-serif" : "11px -apple-system, sans-serif";
+    ctx.textAlign = sp.align;
+    ctx.fillText(c.name, sp.lx, sp.ly);
+    ctx.textAlign = "left";
+    m4Dots.push({ px, py, c });
+  });
+}
+
+const m4ScatCanvas = document.getElementById("m4-scatter-canvas");
+const m4ScatTip = document.getElementById("m4-scatter-tip");
+m4ScatCanvas.addEventListener("mousemove", e => {
+  const r = m4ScatCanvas.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  const hit = m4Dots.find(d => Math.hypot(mx - d.px, my - d.py) < 16);
+  if (!hit) { m4ScatTip.style.display = "none"; return; }
+  const c = hit.c;
+  m4ScatTip.innerHTML = `<strong>${esc(c.name)}</strong><br>漏放坏修改：${c.acc}/${c.accOf}<br>误杀好修改：${c.rej}/${c.rejOf}<br><span style="color:#94a8c7;">${esc(c.note)}</span>`;
+  m4ScatTip.style.display = "block";
+  m4ScatTip.style.left = Math.min(r.width - 240, Math.max(8, hit.px + 10)) + "px";
+  m4ScatTip.style.top = Math.max(8, hit.py - 56) + "px";
+});
+m4ScatCanvas.addEventListener("mouseleave", () => { m4ScatTip.style.display = "none"; });
+
+let m4EffLines = [];
+let m4HoveredTask = "Repair boltons";
+function drawM4Effort() {
+  const canvas = document.getElementById("m4-effort-canvas");
+  if (!canvas.parentElement.clientWidth) return;
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const lvs = ["low", "medium", "high", "xhigh"];
+  const L = 46, R = 178, T = 20, B = 28;
+  const PW = w - L - R, PH = h - T - B;
+  const X = i => L + (i / 3) * PW;
+  const Y = r => T + PH - ((Math.log10(r) - Math.log10(0.55)) / (Math.log10(7.2) - Math.log10(0.55))) * PH;
+
+  [1, 2, 4, 6].forEach(t => {
+    ctx.strokeStyle = t === 1 ? "rgba(56,189,248,0.45)" : "rgba(148,168,199,0.14)";
+    ctx.beginPath(); ctx.moveTo(L, Y(t)); ctx.lineTo(L + PW, Y(t)); ctx.stroke();
+    ctx.fillStyle = "#94a8c7"; ctx.font = "10.5px monospace"; ctx.textAlign = "right";
+    ctx.fillText(t + "×", L - 8, Y(t) + 4);
+  });
+  lvs.forEach((lv, i) => {
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "11px monospace"; ctx.textAlign = "center";
+    ctx.fillText(lv, X(i), h - 10);
+  });
+  ctx.textAlign = "left";
+
+  m4EffLines = [];
+  const labelCands = [];
+  PAPER_EFFORT_TASKS.forEach((tk, idx) => {
+    const base = tk.lv[tk.best].c;
+    const isSel = tk.label === m4HoveredTask;
+    const pts = lvs.map((lv, i) => [X(i), Y(tk.lv[lv].c / base)]);
+    ctx.strokeStyle = isSel ? "#f59e0b" : "rgba(148,168,199,0.32)";
+    ctx.lineWidth = isSel ? 2.8 : 1.4;
+    ctx.beginPath();
+    pts.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+    ctx.stroke();
+
+    pts.forEach((p, i) => {
+      const ok = tk.lv[lvs[i]].s === tk.lv[lvs[i]].n;
+      ctx.fillStyle = ok ? (isSel ? "#f59e0b" : "#38bdf8") : "#060911";
+      ctx.strokeStyle = ok ? "#060911" : "#fb7185";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(p[0], p[1], isSel ? 4.5 : 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    if (isSel || idx === 0 || idx === 1 || idx === 5 || idx === 7 || tk.best === "xhigh") {
+      labelCands.push({ tk, isSel, endY: pts[3][1], ly: pts[3][1] + 4 });
+    }
+    m4EffLines.push({ tk, pts });
+  });
+
+  // Declutter right-gutter labels
+  labelCands.sort((a, b) => a.ly - b.ly);
+  for (let i = 1; i < labelCands.length; i++) {
+    if (labelCands[i].ly - labelCands[i - 1].ly < 15) {
+      labelCands[i].ly = labelCands[i - 1].ly + 15;
+    }
+  }
+  for (let i = labelCands.length - 1; i >= 0; i--) {
+    const maxY = h - 18 - (labelCands.length - 1 - i) * 15;
+    if (labelCands[i].ly > maxY) labelCands[i].ly = maxY;
+  }
+  labelCands.forEach(c => {
+    ctx.strokeStyle = c.isSel ? "rgba(245,158,11,0.7)" : "rgba(148,168,199,0.35)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(X(3) + 5, c.endY); ctx.lineTo(L + PW + 8, c.ly - 3); ctx.stroke();
+    ctx.fillStyle = c.isSel ? "#fde68a" : "#94a8c7";
+    ctx.font = c.isSel ? "bold 11px monospace" : "10px monospace";
+    ctx.fillText(`${c.tk.xr.toFixed(1)}× ${c.tk.label}`, L + PW + 11, c.ly);
+  });
+}
+
+const m4EffCanvas = document.getElementById("m4-effort-canvas");
+const m4EffTip = document.getElementById("m4-effort-tip");
+m4EffCanvas.addEventListener("mousemove", e => {
+  const r = m4EffCanvas.getBoundingClientRect();
+  const mx = e.clientX - r.left, my = e.clientY - r.top;
+  let bestHit = null, bestD = 18;
+  for (const l of m4EffLines) {
+    for (const p of l.pts) {
+      const d = Math.hypot(mx - p[0], my - p[1]);
+      if (d < bestD) { bestD = d; bestHit = l.tk; }
+    }
+  }
+  if (!bestHit) { m4EffTip.style.display = "none"; return; }
+  if (m4HoveredTask !== bestHit.label) { m4HoveredTask = bestHit.label; drawM4Effort(); }
+  m4EffTip.innerHTML = `<strong>${esc(bestHit.label)}</strong> (最省达标档: ${bestHit.best})<br>Naive xhigh 比值：<strong>${bestHit.xr.toFixed(2)}×</strong><br>low: $${bestHit.lv.low.c.toFixed(4)} (${bestHit.lv.low.s}/5) · xhigh: $${bestHit.lv.xhigh.c.toFixed(4)} (${bestHit.lv.xhigh.s}/5)`;
+  m4EffTip.style.display = "block";
+  m4EffTip.style.left = Math.min(r.width - 250, Math.max(8, mx + 12)) + "px";
+  m4EffTip.style.top = Math.max(8, my - 56) + "px";
+});
+m4EffCanvas.addEventListener("mouseleave", () => { m4EffTip.style.display = "none"; });
+
+// ---------------- Init ----------------
+selectAttack(EXO_ATTACK_CASES[0], m1Btns.children[0]);
+m2Code.value = POLICY_PRESETS.allow_stop.good;
+runM2Verify();
+updateM3Simulation();
+drawM1Arch(false);
+</script>
+</body>
+</html>

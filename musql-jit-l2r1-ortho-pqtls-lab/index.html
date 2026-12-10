@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 82 · musql ARM64 JIT × L2R1 2^40 Bug × OrthoCartridges BF16 × pytest-pqtls</title>
+  <style>
+    :root {
+      --bg: #080c16;
+      --surface: #101727;
+      --surface-alt: #162035;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 22, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.16fr 0.84fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+    .btn.bad-active { background: rgba(251, 113, 133, 0.22); border-color: var(--bad); color: #fff; }
+    .btn.ok-active { background: rgba(52, 211, 153, 0.22); border-color: var(--ok); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070b14; border: 1px solid var(--border); }
+    .mono-out {
+      background: #060911; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .pelican-pre {
+      background: #050811; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      font-family: var(--mono); font-size: 11px; line-height: 1.15; color: #38bdf8;
+      overflow: hidden; white-space: pre; text-align: center;
+    }
+    .ctrl-input, .ctrl-select {
+      background: #060911; border: 1px solid var(--border); border-radius: 6px; color: #fff;
+      padding: 5px 8px; font-family: var(--mono); font-size: 12px;
+    }
+    label.ctrl-lbl { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 82 · musql ARM64 JIT × L2R1 2⁴⁰ Bug × OrthoCartridges BF16 × pytest-pqtls</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 musql JIT</button>
+      <button class="nav-btn" data-mod="m2">M2 L2R1 光子与 Bug</button>
+      <button class="nav-btn" data-mod="m3">M3 OrthoCartridges × BF16</button>
+      <button class="nav-btn" data-mod="m4">M4 pytest-pqtls / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: musql ARM64 JIT vs C SQLite -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">100k 行 min/max 全表统计跳扫</div>
+          <div class="kpi-val" style="color: var(--ok);">3,278.2×</div>
+          <div class="kpi-sub">C 2,491.45 µs → musql 0.76 µs</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">双条件过滤 (v&gt;? AND k&lt;&gt;?)</div>
+          <div class="kpi-val">103.90×</div>
+          <div class="kpi-sub">C 2,558.00 µs → 24.62 µs (NEON)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">JIT 算子融合峰值吞吐</div>
+          <div class="kpi-val">9,063.6 MB/s</div>
+          <div class="kpi-sub">241.1 → 88.3 µs (2.73×) · M5 Max</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">写端与 VACUUM 列段构建代价</div>
+          <div class="kpi-val" style="color: var(--warn);">227.92 ms</div>
+          <div class="kpi-sub" style="color: var(--warn);">vs C WAL 93.22 ms (+134.70 ms)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max · 100k 行 13 项 SQL 对决 (同 LCG 种子 20261207)</div>
+              <div class="panel-sub">C SQLite 3.54.0 (WAL/NORMAL) vs musql Pure Go (VACUUM 列段 + ARM64 NEON JIT)</div>
+            </div>
+            <div class="btn-row" id="m1ApiBtns">
+              <button class="btn active" data-api="engine">engine.Open 直调</button>
+              <button class="btn" data-api="boost">boost.Open 接口</button>
+            </div>
+          </div>
+          <canvas id="m1BenchCanvas" width="760" height="330"></canvas>
+          <div class="btn-row">
+            <label class="ctrl-lbl">拆解单项写端回本阈值：
+              <select class="ctrl-select" id="m1QuerySel"></select>
+            </label>
+          </div>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">零 CGO ARM64 JIT 与 ./internal/jit 微基准实测</div>
+              <div class="panel-sub"><code>exec_unix.go:20-38</code>: mmap RW → copy → mprotect RX → flushICache · 4,000 程序差分验证通过</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>微基准 / 路径</th><th>Go 基线</th><th>JIT 机器码</th><th>加速 / 带宽</th></tr>
+            </thead>
+            <tbody id="m1JitTable"></tbody>
+          </table>
+          <div class="mono-out">真实源码断点解剖 (Apple Silicon Darwin ARM64):
+• internal/jit/filter_neon_arm64.go: 用 CMGT / CMEQ / NOT / ANDV 一次扫两条 int64，SUBV 直接用全 1 掩码累加命中数。
+• internal/jit/exec_unix.go: 不依赖 CGO 也不开 MAP_JIT，直接 Mmap(RW) → Mprotect(RX) + __clear_cache (flushICache)。
+• 读多写少才有红利：seed(166.1ms)+VACUUM(30.0ms) 比 C WAL(70.5ms) 多花 134.7ms；单表高频 min/max 55 次回本，纯点查需 7.57 万次。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: L2R1 Photonics & 2^40 Fixed-Point Bug -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">官方 _demo() AR(8) 实测 BUG</div>
+          <div class="kpi-val" style="color: var(--bad);">2,890 B</div>
+          <div class="kpi-sub" style="color: var(--bad);">PSNR 9.90 dB · 比无预测 982 B 胖 2.94×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">单行修复 :248 后官方 _demo()</div>
+          <div class="kpi-val" style="color: var(--ok);">662 B (14.5×)</div>
+          <div class="kpi-sub">体积直砍 77.1% · 预览率 53.33× 居首</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">线性漂移序列 AR(8) 对比</div>
+          <div class="kpi-val">4,087 → 666 B</div>
+          <div class="kpi-sub">Preview PSNR 27.09 → 41.71 dB</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">100 片 SiN 晶圆蒙特卡洛良率</div>
+          <div class="kpi-val">0% → 88.0%</div>
+          <div class="kpi-sub">Single-ADC 仅 21.49 pJ/bit (省 150×)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">活捉 l2r1_codec.py:248 偏置二次缩放 (2⁴⁰) BUG 实验室</div>
+              <div class="panel-sub"><code>_fit_ar8</code> 已把 bias 乘以 2²⁰，<code>_predict_delta</code> 又写 <code>weights[8] * _WEIGHT_SCALE</code></div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn bad-active" data-buggy="1">复现 BUG (* 2²⁰ 两次)</button>
+              <button class="btn" data-buggy="0">应用修复 (仅 weights[8])</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label class="ctrl-lbl">传感器漂移斜率: <span id="m2SlopeVal">0.0015</span>
+              <input id="m2SlopeRange" type="range" min="0" max="0.015" step="0.0015" value="0.0015" style="width:150px" />
+            </label>
+          </div>
+          <canvas id="m2CodecCanvas" width="760" height="295"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">官方 _demo() 修复前后实测 + 单 ADC 光子蓄水池能效</div>
+              <div class="panel-sub">主实验 <code>sim_reservoir.py:244</code> 跑 float 未踩坑，<code>l2r1_codec.py</code> 又被 <code>auto</code>+无损增强层掩盖</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>预测器 (_demo 9600B)</th><th>修复前字节 / 倍率</th><th>修复后字节 / 倍率</th><th>预览 PSNR</th></tr>
+            </thead>
+            <tbody id="m2DemoTable"></tbody>
+          </table>
+          <table>
+            <thead>
+              <tr><th>光学读出架构 (60 Gbit/s)</th><th>ADC 数</th><th>Burst Ratio</th><th>能耗 (pJ/bit)</th></tr>
+            </thead>
+            <tbody id="m2ReadoutTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: OrthoCartridges & BF16 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">N=8 自然直接叠加崩塌</div>
+          <div class="kpi-val" style="color: var(--bad);">10.20%</div>
+          <div class="kpi-sub" style="color: var(--bad);">比 frozen_0doc (34.69%) 暴跌 24.5 pp</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">GS 输出子空间正交救回</div>
+          <div class="kpi-val">46.94%</div>
+          <div class="kpi-sub">仅 169 tok · 超 6,178 tok 全文提示 (44.9%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">动态路由库 (N=8 峰值)</div>
+          <div class="kpi-val" style="color: var(--ok);">75.51%</div>
+          <div class="kpi-sub">反超 Oracle RAG (69.39%) · 上下文省 87%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">FP32 GS → BF16 截断泄漏</div>
+          <div class="kpi-val">2.46e-8 → 4.04e-5</div>
+          <div class="kpi-sub">尾数仅 7 bit 回弹 1,642× (仍稳守 10⁻⁴)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">N=1→2→4→8 专家技能叠加缩放与路由对比</div>
+              <div class="panel-sub">源码 <code>n_cartridge_scaling.py:123</code>：<code>Bk = Bk - Q @ (Q.T @ Bk)</code> 随后转存 <code>bfloat16</code></div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="gs_bf16">GS 正交 + BF16 截断</button>
+              <button class="btn" data-mode="gs_fp32">理想 FP32 GS</button>
+              <button class="btn" data-mode="natural">自然堆叠 (无正交)</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m3NBtns">
+            <span class="panel-sub">切换技能数 N：</span>
+            <button class="btn" data-n="1">N = 1</button>
+            <button class="btn" data-n="2">N = 2</button>
+            <button class="btn" data-n="4">N = 4</button>
+            <button class="btn active" data-n="8">N = 8</button>
+          </div>
+          <canvas id="m3OrthoCanvas" width="760" height="305"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">PyPI 真实双库 (whenever + narwhals 40 题) &amp; 截断余弦实测</div>
+              <div class="panel-sub">M5 Max NumPy 仿真 (N=8, d=2048, r=16) + 仓内 TSV 实测表</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>方案 (PyPI 40 题)</th><th>Avg Tok</th><th>基座通过</th><th>Qwen3-8B 通过</th></tr>
+            </thead>
+            <tbody id="m3PypiTable"></tbody>
+          </table>
+          <table>
+            <thead>
+              <tr><th>精度 / 投影策略 (N=8 激活余弦)</th><th>平均余弦</th><th>最大余弦</th></tr>
+            </thead>
+            <tbody id="m3CosTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: pytest-pqtls & 15:00 Geek Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">pytest-pqtls 离线核心套件</div>
+          <div class="kpi-val" style="color: var(--ok);">319 PASS</div>
+          <div class="kpi-sub">16 skipped (3.05s) · 7 套件因缺 trustme/httpx 阻塞</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">discovery.scan --crypto-inventory</div>
+          <div class="kpi-val">20 .py → 1 HTTPX</div>
+          <div class="kpi-sub">sha256 诚实标 purpose_unresolved (不瞎猜)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Bhatt 450万行 Lean 4 奇点消解</div>
+          <div class="kpi-val">37.9% Live</div>
+          <div class="kpi-sub">Azure 248 vCPU / 976 GB RAM · 已编 3h 23m</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Pelican Ride 纯字符 3D</div>
+          <div class="kpi-val">48,565 B / 821 行</div>
+          <div class="kpi-sub">单文件 HTML · 纯 &lt;pre&gt; SDF 光线步进鹈鹕</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">pytest-pqtls 证据门禁边界矩阵 (拒开白条)</div>
+              <div class="panel-sub">对照 <code>LIMITATIONS.md</code> 与本次 macOS 实跑 JSON/测试日志</div>
+            </div>
+            <div class="btn-row" id="m4PqtlsBtns">
+              <button class="btn active" data-ev="source_finding">静态源码扫描</button>
+              <button class="btn" data-ev="hybrid_probe">在线握手与运行环境</button>
+              <button class="btn" data-ev="limitations_gate">证据边界原则</button>
+            </div>
+          </div>
+          <div class="mono-out" id="m4PqtlsOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">致敬 HN #10 Pelican Ride · 纯 &lt;pre&gt; 3D ASCII 光栅演示</div>
+              <div class="panel-sub">还原 <code>chetaslua/pelican-ride</code> (58×20 字符帧缓冲 · 视角旋转 + 踏板 IK)</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="m4PelicanStep">旋转视角 (+0.35 rad)</button>
+              <button class="btn" id="m4PelicanAuto">自动巡航</button>
+            </div>
+          </div>
+          <pre class="pelican-pre" id="m4PelicanPre"></pre>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-07 周一下午 15:00 极客街六连新雷达</div>
+            <div class="panel-sub">全部采自本轮 HN 首页 / Show HN / Lobsters 一手原文页面</div>
+          </div>
+        </div>
+        <div class="radar-grid">
+          <div class="radar-item">
+            <div class="radar-meta">HN #9 · 265pt / 122c · Lean 4</div>
+            <div class="radar-title">Bhargav Bhatt 匿名 450 万行《奇点消解》形式化证明</div>
+            <div class="radar-body">IAS 数学家公开 450 万行 Lean 4 证明并开源至 <code>CBirkbeck/resolutionOfSingularities</code>。Azure <code>Standard_D248s_v7</code>（248 核 / 976 GB 内存，实占 19 GB）正在公网 <code>52.138.1.104</code> 实时直播 <code>lake build</code>：已运行 3 小时 23 分、完成 14,552 / 38,409 模块（37.9%）。</div>
+            <a class="radar-link" href="https://www.math.ias.edu/~bhatt/resolutions/index.html" target="_blank" rel="noopener">math.ias.edu/~bhatt/resolutions/ ↗</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">HN #10 · 265pt / 53c · ASCII 3D</div>
+            <div class="radar-title">Pelican Ride：48.5 KB 单文件纯 &lt;pre&gt; 鹈鹕骑自行车</div>
+            <div class="radar-body">全文件仅 48,565 字节 / 821 行，不用 Canvas 与 WebGL，靠 <code>sEll / sCone / sTorZ / sBox</code> 符号距离场 + 软阴影 + 逆向运动学（<code>ik</code>）把一只晃着大喉囊（<code>POUCH</code>）踩单车的鹈鹕实时光栅化成 <code>&lt;pre&gt;</code> 字符流，还内置 <code>asciiAudit</code> 帧审计。</div>
+            <a class="radar-link" href="https://chetaslua.github.io/pelican-ride/" target="_blank" rel="noopener">chetaslua.github.io/pelican-ride/ ↗</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">World Model · 2026-12-05 · 97%</div>
+            <div class="radar-title">PlayWM：JEPA 世界模型 485/500 攻克 Push-T Pro</div>
+            <div class="radar-body">放弃在噪声敏感的高维嵌入空间算 L2 距离，改用可学习的「距目标剩余步数（steps-to-goal）」代价函数在潜空间规划动作轨迹。零专家示范、仅靠视觉观察在 500 道随机化 Push-T Pro 接触物理关卡拿下 485 题（97%）。</div>
+            <a class="radar-link" href="https://haddyalchaer.com/playwm" target="_blank" rel="noopener">haddyalchaer.com/playwm ↗</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">C Systems · shkhuz</div>
+            <div class="radar-title">永不搬家的动态数组 (The Arraylist That Never Moves)</div>
+            <div class="radar-body">剖析传统 <code>realloc</code> 数组扩容破坏外部指针的致命缺陷：当后续 <code>malloc</code> 块紧贴数组尾部时无法原地扩充，必须搬迁整块内存；对比分块指数桶或虚拟内存预留页表实现绝对指针稳定。</div>
+            <a class="radar-link" href="https://news.ycombinator.com/" target="_blank" rel="noopener">shkhuz Arraylist 原文存档 ↗</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">Lobsters · Dave Cheney · 12-07</div>
+            <div class="radar-title">TinyGo //go:inline 编译器指令与「骗人的测试时钟」</div>
+            <div class="radar-body">Dave Cheney 今日连载拆解 TinyGo 底层如何在 LLVM 优化级别与 <code>//go:noinline</code> / <code>//go:inline</code> 之间做内联决策；同日新文《Your Test Clock Is Lying to You》演示 15 分钟结账锁库存场景下假时钟如何掩盖真实节点漂移与调度延迟。</div>
+            <a class="radar-link" href="https://dave.cheney.net/2026/12/07/avent-of-tinygo-go-inline" target="_blank" rel="noopener">dave.cheney.net/.../go-inline ↗</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">CodSpeed $20k · AoCVE</div>
+            <div class="radar-title">CodSpeed 圣诞性能优化赛 &amp; AoCVE AI 代理靶场</div>
+            <div class="radar-body">CodSpeed 在整个 12 月举办 xMas Performance Challenge（$20,000 总奖金，423★）激励为开源仓库提 PR 压低 CPU 指令周期；安全向靶场 AoCVE Day 0 发布 AI Stack <code>CWE-918</code>「暴露模型代理」SSRF 热身关卡。</div>
+            <a class="radar-link" href="https://xmas.codspeed.io/" target="_blank" rel="noopener">xmas.codspeed.io ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      MUSQL_BUILD_COSTS,
+      MUSQL_100K_BENCH,
+      MUSQL_JIT_MICROBENCH,
+      analyzeMusqlQuery,
+      L2R1_REAL_MEASURED,
+      simulateL2r1Codec,
+      ORTHO_SCALING_TSV,
+      ORTHO_BF16_MEASURED,
+      evaluateOrthoMode,
+      PQTLS_EVIDENCE_MATRIX,
+      renderPelicanAsciiFrame,
+    } from "./engine.mjs";
+
+    // --- Tab switching ---
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+      });
+    });
+
+    // --- M1: musql ---
+    let m1Api = "engine";
+    const m1Sel = document.getElementById("m1QuerySel");
+    MUSQL_100K_BENCH.forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = r.name;
+      m1Sel.appendChild(opt);
+    });
+    m1Sel.value = "filter2";
+
+    const m1Tbody = document.getElementById("m1JitTable");
+    MUSQL_JIT_MICROBENCH.forEach((j) => {
+      const tr = document.createElement("tr");
+      const sp = (j.baseNs / j.jitNs).toFixed(2);
+      const extra = j.mbps ? `${sp}× · ${j.mbps.toFixed(0)} MB/s` : `${sp}×`;
+      tr.innerHTML = `<td>${j.bench}</td><td>${(j.baseNs / 1000).toFixed(1)} µs</td><td style="color:#34d399">${(j.jitNs / 1000).toFixed(1)} µs</td><td>${extra}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function drawM1() {
+      const c = document.getElementById("m1BenchCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 216, padR = 156, padT = 26, rowH = 22;
+      const plotW = W - padL - padR;
+      const maxLog = Math.log10(4000);
+
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`对数加速比 log10(C SQLite / musql ${m1Api}) — 右侧标注 C → musql (µs/q)`, padL, 16);
+
+      MUSQL_100K_BENCH.forEach((r, idx) => {
+        const mUs = m1Api === "boost" ? r.boostUs : r.engUs;
+        const sp = r.cUs / mUs;
+        const y = padT + idx * rowH + 4;
+        const isSel = r.id === m1Sel.value;
+
+        ctx.fillStyle = isSel ? "#fff" : "#cbd5e1";
+        ctx.fillText(r.name.slice(0, 30), 8, y + 12);
+
+        const barW = Math.max(6, (Math.log10(Math.max(1.05, sp)) / maxLog) * plotW);
+        ctx.fillStyle = sp > 50 ? "#34d399" : sp > 10 ? "#38bdf8" : "#fbbf24";
+        ctx.fillRect(padL, y + 2, barW, 13);
+        if (isSel) {
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(padL - 1, y + 1, barW + 2, 15);
+        }
+
+        ctx.fillStyle = "#e2e8f0";
+        const cStr = r.cUs >= 100 ? r.cUs.toFixed(0) : r.cUs.toFixed(1);
+        const mStr = mUs >= 100 ? mUs.toFixed(0) : mUs.toFixed(2);
+        ctx.fillText(`${sp >= 100 ? sp.toFixed(0) : sp.toFixed(1)}× (${cStr}→${mStr}µs)`, padL + barW + 6, y + 12);
+      });
+
+      const res = analyzeMusqlQuery(m1Sel.value, m1Api);
+      document.getElementById("m1Out").textContent =
+        `查询: ${res.name} | API: musql.${res.api}\n` +
+        `实测耗时: C SQLite ${res.cUs.toFixed(2)} µs/q vs musql ${res.musqlUs.toFixed(2)} µs/q (${res.speedup}× 提速，每次省 ${res.savedPerQueryUs} µs)\n` +
+        `写端摊平分析: musql seed(166.14ms)+idx(31.77ms)+VACUUM(30.01ms) 多花 ${MUSQL_BUILD_COSTS.extraBuildMs.toFixed(2)} ms → 执行 ${res.breakevenQueries.toLocaleString()} 次此查询后反超总耗时。\n` +
+        `原理: ${res.note}`;
+    }
+
+    document.querySelectorAll("#m1ApiBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ApiBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Api = b.dataset.api;
+        drawM1();
+      });
+    });
+    m1Sel.addEventListener("change", drawM1);
+    drawM1();
+
+    // --- M2: L2R1 ---
+    let m2Buggy = true;
+    const m2SlopeEl = document.getElementById("m2SlopeRange");
+    const m2DemoBody = document.getElementById("m2DemoTable");
+    L2R1_REAL_MEASURED.demoRows.forEach((r) => {
+      const tr = document.createElement("tr");
+      const highlight = r.predictor === "ar8";
+      tr.innerHTML = `<td style="color:${highlight ? "#fbbf24" : "#e2e8f0"}">${r.predictor}</td>` +
+        `<td style="color:${highlight ? "#fb7185" : "#cbd5e1"}">${r.buggyBytes} B (${r.buggyRatio.toFixed(2)}×)</td>` +
+        `<td style="color:${highlight ? "#34d399" : "#e2e8f0"}">${r.fixedBytes} B (${r.fixedRatio.toFixed(2)}×)</td>` +
+        `<td>${r.buggyPsnr.toFixed(1)} → ${r.fixedPsnr.toFixed(1)} dB</td>`;
+      m2DemoBody.appendChild(tr);
+    });
+    const m2ReadBody = document.getElementById("m2ReadoutTable");
+    L2R1_REAL_MEASURED.readouts.filter((x) => x.dataset === "Burst Telemetry").forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r.arch}</td><td>${r.adcs}</td><td>${r.ratio.toFixed(4)}×</td><td style="color:${r.adcs === 1 ? "#34d399" : "#cbd5e1"}">${r.energyPj}</td>`;
+      m2ReadBody.appendChild(tr);
+    });
+
+    function drawM2() {
+      const slope = parseFloat(m2SlopeEl.value);
+      document.getElementById("m2SlopeVal").textContent = slope.toFixed(4);
+      const sim = simulateL2r1Codec({ driftSlope: slope, coarseStep: 4, buggy: m2Buggy });
+
+      const c = document.getElementById("m2CodecCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 52, padR = 16, padT = 28, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const allVals = sim.quant.concat(sim.preview);
+      // Cap crazy runaway display so user still sees the quantized waveform clearly
+      const qMin = Math.min(...sim.quant), qMax = Math.max(...sim.quant);
+      const pMin = Math.max(qMin - 8, Math.min(...sim.preview)), pMax = Math.min(qMax + 8, Math.max(...sim.preview));
+      const minY = Math.min(qMin, pMin) - 0.3, maxY = Math.max(qMax, pMax) + 0.3;
+      const toX = (i) => padL + (i / (sim.quant.length - 1)) * plotW;
+      const toY = (v) => padT + (1 - (Math.max(minY, Math.min(maxY, v)) - minY) / (maxY - minY)) * plotH;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.14)";
+      ctx.beginPath();
+      for (let g = 0; g <= 4; g++) {
+        const y = padT + (g / 4) * plotH;
+        ctx.moveTo(padL, y); ctx.lineTo(W - padR, y);
+      }
+      ctx.stroke();
+
+      // True quantized waveform (cyan)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      sim.quant.forEach((v, i) => (i === 0 ? ctx.moveTo(toX(i), toY(v)) : ctx.lineTo(toX(i), toY(v))));
+      ctx.stroke();
+
+      // Preview waveform (coral if buggy, emerald if fixed)
+      ctx.strokeStyle = m2Buggy ? "#fb7185" : "#34d399";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      sim.preview.forEach((v, i) => (i === 0 ? ctx.moveTo(toX(i), toY(v)) : ctx.lineTo(toX(i), toY(v))));
+      ctx.stroke();
+
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText("━━ 原始量化传感器信号", padL, 17);
+      ctx.fillStyle = m2Buggy ? "#fb7185" : "#34d399";
+      ctx.fillText(m2Buggy ? "━━ AR(8) Preview (偏置错乘 2²⁰ 暴走失真)" : "━━ AR(8) Preview (修复后精准贴合)", padL + 170, 17);
+
+      document.getElementById("m2Out").textContent =
+        `模式: ${m2Buggy ? "BUGGY (l2r1_codec.py:248 weights[8]*2^20)" : "FIXED (去掉多余 * _WEIGHT_SCALE)"} | slope=${slope.toFixed(4)}\n` +
+        `拟合偏置 raw weights[8]=${sim.biasScaled} | 实际注入累加器=${sim.effectiveBiasTerm.toLocaleString()} (等效 ${sim.effectiveBiasSymbols} 符号/步)\n` +
+        `单步最大预测误差=${sim.maxPredictionErrSym} 符号 | 平均粗残差=${sim.meanAbsCoarseSym} | 预览 PSNR=${sim.psnrDb} dB\n` +
+        `100 芯片良率对照: 无定标 Mean MSE=${L2R1_REAL_MEASURED.yield100.uncalibrated.mseMean} (Yield 0%) → 原位校准 Mean MSE=${L2R1_REAL_MEASURED.yield100.calibrated.mseMean} (Yield 88.0%)`;
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        m2Buggy = b.dataset.buggy === "1";
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("bad-active", "ok-active"));
+        b.classList.add(m2Buggy ? "bad-active" : "ok-active");
+        drawM2();
+      });
+    });
+    m2SlopeEl.addEventListener("input", drawM2);
+    drawM2();
+
+    // --- M3: OrthoCartridges ---
+    let m3Mode = "gs_bf16";
+    let m3N = 8;
+
+    const m3PypiBody = document.getElementById("m3PypiTable");
+    ORTHO_BF16_MEASURED.pypiBase40.forEach((b) => {
+      const q = ORTHO_BF16_MEASURED.pypiQwen3.find((x) => x.regime === b.regime);
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${b.regime}</td><td>${b.tok}</td><td>${b.pct.toFixed(1)}% (${b.pass}/40)</td><td style="color:#34d399">${q ? q.pct.toFixed(1) + "% (" + q.pass + "/40)" : "—"}</td>`;
+      m3PypiBody.appendChild(tr);
+    });
+    const m3CosBody = document.getElementById("m3CosTable");
+    [ORTHO_BF16_MEASURED.natural, ORTHO_BF16_MEASURED.gsFp32, ORTHO_BF16_MEASURED.gsBf16].forEach((row) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${row.label}</td><td>${row.meanCos.toExponential(2)}</td><td>${row.maxCos.toExponential(2)}</td>`;
+      m3CosBody.appendChild(tr);
+    });
+
+    function drawM3() {
+      const c = document.getElementById("m3OrthoCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 52, padR = 26, padT = 30, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const ns = [1, 2, 4, 8];
+      const toX = (i) => padL + (i / 3) * plotW;
+      const toY = (pct) => padT + (1 - pct / 100) * plotH;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.font = "11px monospace";
+      for (let pct = 0; pct <= 100; pct += 20) {
+        const y = toY(pct);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(pct + "%", 10, y + 4);
+      }
+      ns.forEach((n, i) => {
+        const x = toX(i);
+        ctx.fillStyle = n === m3N ? "#fff" : "#94a3b8";
+        ctx.fillText(`N=${n}`, x - 12, H - 10);
+        if (n === m3N) {
+          ctx.strokeStyle = "rgba(56,189,248,0.45)";
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H - padB); ctx.stroke();
+        }
+      });
+
+      const series = [
+        { reg: "cart_routed_bank", label: "Routed Bank (169-176 tok)", col: "#34d399" },
+        { reg: "oracle_rag", label: "Oracle RAG (1061-1350 tok)", col: "#38bdf8" },
+        { reg: "cart_stack_output_gs", label: "Output-Subspace GS Stack", col: "#fbbf24" },
+        { reg: "cart_stack_natural", label: "Natural Stack (崩塌至 10.2%)", col: "#fb7185" },
+      ];
+      series.forEach((s, si) => {
+        ctx.strokeStyle = s.col;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        let started = false;
+        ns.forEach((n, i) => {
+          const rec = ORTHO_SCALING_TSV.find((x) => x.N === n && x.regime === s.reg) ||
+            (s.reg === "cart_stack_output_gs" && n === 1 ? ORTHO_SCALING_TSV.find((x) => x.N === 1 && x.regime === "cart_stack_natural") : null) ||
+            (s.reg === "cart_routed_bank" && n === 1 ? ORTHO_SCALING_TSV.find((x) => x.N === 1 && x.regime === "cart_stack_natural") : null);
+          if (!rec) return;
+          const x = toX(i), y = toY(rec.pct);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          ctx.fillStyle = s.col;
+          ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+        });
+        ctx.stroke();
+        ctx.fillStyle = s.col;
+        ctx.fillText("■ " + s.label, padL + (si % 2) * 280, si < 2 ? 15 : 27);
+      });
+
+      const st = evaluateOrthoMode({ nCarts: m3N, mode: m3Mode });
+      document.getElementById("m3Out").textContent =
+        `当前 N=${st.n} | 精度模式: ${st.label}\n` +
+        `通过率对比: 自然叠加 ${st.naturalPct.toFixed(2)}% vs GS 输出正交 ${st.gsPct.toFixed(2)}% vs 动态路由 ${st.routedPct.toFixed(2)}% (Oracle RAG ${st.oraclePct.toFixed(2)}%)\n` +
+        `上下文节省: Cartridge ${st.cartTok} tok vs Oracle RAG ${st.oracleTok} tok (省 ${((1 - st.cartTok / st.oracleTok) * 100).toFixed(1)}%)\n` +
+        `激活输出余弦泄漏: mean=${st.meanCos.toExponential(2)} | max=${st.maxCos.toExponential(2)}`;
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        drawM3();
+      });
+    });
+    document.querySelectorAll("#m3NBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3NBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3N = parseInt(b.dataset.n, 10);
+        drawM3();
+      });
+    });
+    drawM3();
+
+    // --- M4: pytest-pqtls & Pelican ASCII ---
+    function showPqtls(evId) {
+      const item = PQTLS_EVIDENCE_MATRIX[evId];
+      document.getElementById("m4PqtlsOut").textContent =
+        `[${item.title}]\n` +
+        `✓ 可证明边界: ${item.proves}\n` +
+        `✗ 不可推断边界: ${item.cannotProve}\n` +
+        `--- 本机实跑输出摘录 ---\n${item.realOutput}`;
+    }
+    document.querySelectorAll("#m4PqtlsBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4PqtlsBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        showPqtls(b.dataset.ev);
+      });
+    });
+    showPqtls("source_finding");
+
+    let pelicanAngle = 0.42;
+    let pelicanTimer = null;
+    const preEl = document.getElementById("m4PelicanPre");
+    function drawPelican() {
+      preEl.textContent = renderPelicanAsciiFrame(pelicanAngle, 58, 20);
+    }
+    drawPelican();
+    document.getElementById("m4PelicanStep").addEventListener("click", () => {
+      pelicanAngle += 0.35;
+      drawPelican();
+    });
+    document.getElementById("m4PelicanAuto").addEventListener("click", (e) => {
+      if (pelicanTimer) {
+        clearInterval(pelicanTimer);
+        pelicanTimer = null;
+        e.target.classList.remove("active");
+        e.target.textContent = "自动巡航";
+      } else {
+        e.target.classList.add("active");
+        e.target.textContent = "暂停旋转";
+        pelicanTimer = setInterval(() => {
+          pelicanAngle += 0.12;
+          drawPelican();
+        }, 90);
+      }
+    });
+  </script>
+</body>
+</html>

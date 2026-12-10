@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 78: FrontierCS 2 × 硅基密码数学攻击 × run-tool 上下文防火墙审计 × yggthreads / lsc-ledstrip / oMLX 工坊</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #12e0ff;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #1b1742 0%, #070d1c 56%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #12e0ff, #a78bfa, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--violet);
+      background: rgba(167, 139, 250, 0.14); border: 1px solid rgba(167, 139, 250, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(18, 224, 255, 0.25), rgba(167, 139, 250, 0.24));
+      border-color: var(--cyan); color: #fff; box-shadow: 0 0 12px rgba(18, 224, 255, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 26px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-title.cyan { color: var(--cyan); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.22); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.22); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.22); color: #fff; border-color: var(--rose); }
+    .btn.cyan { border-color: rgba(18, 224, 255, 0.45); color: var(--cyan); }
+    .btn.cyan.active { background: rgba(18, 224, 255, 0.22); color: #fff; border-color: var(--cyan); }
+    .btn.violet { border-color: rgba(167, 139, 250, 0.45); color: var(--violet); }
+    .btn.violet.active { background: rgba(167, 139, 250, 0.22); color: #fff; border-color: var(--violet); }
+
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word; overflow-x: auto;
+    }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    .tbl th, .tbl td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    .tbl th { color: var(--muted); font-weight: 700; font-size: 10px; text-transform: uppercase; }
+    .badge {
+      display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 10px;
+      font-family: var(--mono); font-weight: 700;
+    }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--gold); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+    .b-sky { background: rgba(56, 189, 248, 0.16); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.4); }
+
+    canvas {
+      width: 100%; border-radius: 9px; background: #040711;
+      border: 1px solid rgba(148, 163, 184, 0.2); display: block;
+    }
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11px; font-family: var(--mono); color: var(--muted); flex-wrap: wrap; }
+    .slider-row input[type="range"] { flex: 1; min-width: 110px; accent-color: var(--cyan); }
+    .input-txt {
+      background: #040711; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 7px;
+      color: #fff; font-family: var(--mono); font-size: 11px; padding: 5px 9px; width: 100%;
+    }
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 980px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .radar-tag { font-size: 10px; font-family: var(--mono); color: var(--gold); }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: #fff; }
+    .radar-body { font-size: 11.5px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11px; font-family: var(--mono); color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">🧪⚔️ Lab 78 · FrontierCS 2 × 硅基密码攻击 × run-tool 防火墙审计 × yggthreads / LED / oMLX</div>
+      <span class="lab-pill">周日 18:00 收官 · M5 Max 实测</span>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · FrontierCS 2</button>
+      <button class="nav-btn" data-mod="m2">M2 · 硅基密码数学</button>
+      <button class="nav-btn" data-mod="m3">M3 · run-tool 审计</button>
+      <button class="nav-btn" data-mod="m4">M4 · ygg / LED / 雷达</button>
+      <a class="nav-btn" href="../index.html">← 回猫窝</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- MODULE 1: FrontierCS 2 + QuarterPIR -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">FrontierCS 2 公开规模</div>
+          <div class="kpi-val" style="color:var(--cyan);">48 任务 · 27 模型</div>
+          <div class="kpi-sub">13 CS 领域 · 1,296 轮实跑 (12-06)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">全网无人通关题数</div>
+          <div class="kpi-val" style="color:var(--rose);">11 / 48 (22.9%)</div>
+          <div class="kpi-sub">SVG-EAR · KV Compaction · LWE · egg</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">FCI 榜首 vs 性价比之王</div>
+          <div class="kpi-val" style="color:var(--emerald);">62.2 vs 53.4</div>
+          <div class="kpi-sub">Astra 32/48 ($26.3) vs Sol 26/48 ($2.08)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">QuarterPIR RAID-6 实编</div>
+          <div class="kpi-val" style="color:var(--gold);">496/496 全过</div>
+          <div class="kpi-sub">1,760→1,280 B (-27.3%) · 0.019 µs</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title cyan">🏆 27 模型 FrontierCS 2 天梯榜 × 成本/能力帕累托</div>
+            <div class="btn-row" id="m1ChartBtns">
+              <button class="btn cyan active" data-chart="fci">FCI 天梯</button>
+              <button class="btn emerald" data-chart="pareto">成本 × 通过率</button>
+              <button class="btn violet" data-chart="areas">6 大领域零通关</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" height="260"></canvas>
+          <div class="mono-box" id="m1ModelSummary"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🧮 QuarterPIR · GF(2^128) RAID-6 双校验实算台</div>
+            <button class="btn gold" id="m1RerollPirBtn">🎲 换种子重算</button>
+          </div>
+          <div class="card-sub">将 32 组 512 B 全量校验浓缩为 2 个 16 B 校验和 (P, Q)，M5 Max C 实测 496/496 组合零误差还原：</div>
+          <div class="slider-row">
+            <span>查询组 A <strong id="m1GrpAVal">3</strong></span>
+            <input type="range" id="m1GrpA" min="0" max="31" value="3" />
+            <span>插入组 B <strong id="m1GrpBVal">19</strong></span>
+            <input type="range" id="m1GrpB" min="0" max="31" value="19" />
+          </div>
+          <div class="mono-box" id="m1PirOut"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title rose">⛔ 一票否决 (Single-Workload Veto) 陷阱实锤</div>
+          <span class="card-sub">所有隐藏负载必须全项击败原作者，均值更高仍判 FAIL</span>
+        </div>
+        <table class="tbl" id="m1VetoTable"></table>
+      </div>
+    </section>
+
+    <!-- MODULE 2: Silicon & Crypto Math Exploits -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">ARM64 SDIV 溢出实测</div>
+          <div class="kpi-val" style="color:var(--rose);">不崩反绕!</div>
+          <div class="kpi-sub">INT64_MIN/-1 → -9223372036854775808</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">8 线程 Nonce TOCTOU</div>
+          <div class="kpi-val" style="color:var(--gold);">1,035,090 次</div>
+          <div class="kpi-sub">1.6M 次撞车 64.7% vs Atomic 0 次</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">AES-GCM Joux 密钥反解</div>
+          <div class="kpi-val" style="color:var(--cyan);">443.4 ms</div>
+          <div class="kpi-sub">GF(2^128) 求根还原 H 并伪造密文过验</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">NIST P-256 k 重用秒破</div>
+          <div class="kpi-val" style="color:var(--emerald);">17.2 µs</div>
+          <div class="kpi-sub">OpenSSH 12-05 加 ML-DSA-87 + P-384</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">⚙️ M5 Max (AArch64) 反汇编实证 × 4 项硬核攻击对比</div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn rose active" data-mode="div">1. 硅片除法/移位</button>
+              <button class="btn gold" data-mode="gcm">2. Nonce 竞态 + GCM 伪造</button>
+              <button class="btn cyan" data-mode="rsa">3. Bellcore RSA-CRT</button>
+              <button class="btn emerald" data-mode="ecdsa">4. ECDSA P-256 重用</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" height="240"></canvas>
+          <div class="mono-box" id="m2DisasmBox"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title cyan">🔬 互动故障注入 / 签名防线实验台</div>
+          </div>
+          <div class="btn-row" id="m2CtrlRow">
+            <button class="btn active" id="m2ArchArmBtn">ARM64 SDIV</button>
+            <button class="btn" id="m2ArchX86Btn">x86_64 IDIV</button>
+            <button class="btn emerald" id="m2RsaGuardBtn">RSA 验签后发布: 关</button>
+            <button class="btn rose" id="m2InjectFaultBtn">注入 1-bit 故障 (s1^1)</button>
+          </div>
+          <div class="slider-row">
+            <span>移位计数 (1ULL &lt;&lt; c): <strong id="m2ShiftVal">64</strong></span>
+            <input type="range" id="m2ShiftSlider" min="0" max="68" value="64" />
+          </div>
+          <div class="mono-box" id="m2SimOut"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title violet">🌀 2026-12 周末密码学风暴时间线 (Anthropic×OpenAI / Curveball / OpenSSH)</div>
+          <span class="card-sub">为什么本周大家一边骂谜语人、一边连夜把组合后量子塞进 OpenSSH</span>
+        </div>
+        <table class="tbl" id="m2TimelineTable"></table>
+      </div>
+    </section>
+
+    <!-- MODULE 3: run-tool Context Firewall Audit -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">官方 100 项测试实跑</div>
+          <div class="kpi-val" style="color:var(--emerald);">99 PASS · 0 FAIL</div>
+          <div class="kpi-sub">1 skipped · 零 npm 依赖 · 1.36 s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">成功用例极速压缩</div>
+          <div class="kpi-val" style="color:var(--cyan);">7,756 → 2 B</div>
+          <div class="kpi-sub">go/cargo/npm test 全部 99.7%–100% 省流</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">审计实锤缺陷 #1</div>
+          <div class="kpi-val" style="color:var(--rose);">反向膨胀 +3.2%</div>
+          <div class="kpi-sub">CONTEXT_FILL=1 把 90 条 PASSED 塞回输出</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">审计实锤缺陷 #2</div>
+          <div class="kpi-val" style="color:var(--gold);">0x 十六进制失效</div>
+          <div class="kpi-sub">0xdeadbeef1234 被拆成 NxdeadbeefN</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">📉 `CONTEXT_FILL=1` 拐点曲线：为什么中短失败日志会越压越大？</div>
+            <div class="btn-row" id="m3FillBtns">
+              <button class="btn rose active" data-fill="1">原版 CONTEXT_FILL=1</button>
+              <button class="btn emerald" data-fill="0">修补 CONTEXT_FILL=0</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <span>日志行数 <strong id="m3LinesVal">103</strong></span>
+            <input type="range" id="m3LinesSlider" min="30" max="260" value="103" />
+            <span>预算上限 <strong id="m3BudgetVal">6000</strong> B</span>
+            <input type="range" id="m3BudgetSlider" min="1500" max="8000" step="500" value="6000" />
+          </div>
+          <canvas id="m3Canvas" height="235"></canvas>
+          <div class="mono-box" id="m3SimOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🐛 源码缺陷 #2：`warnings.mjs:20` 正则顺序对比器</div>
+          </div>
+          <div class="card-sub">输入含 `0x...` 地址的警告，对比原版 `normalizeWarning` 与修补版分组输出：</div>
+          <input class="input-txt" id="m3WarnInput" value="DeprecationWarning: buffer 0xdeadbeef1234 leaked at 12:34" />
+          <div class="mono-box" id="m3WarnOut"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title cyan">📊 7 组真实执行 & 多语言失败样本压测明细 (全部 0 行号偏移 / 0 预算越界)</div>
+        </div>
+        <table class="tbl" id="m3BenchTable"></table>
+      </div>
+    </section>
+
+    <!-- MODULE 4: yggthreads + lsc-ledstrip + oMLX + Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">yggthreads 2千患者写库</div>
+          <div class="kpi-val" style="color:var(--emerald);">29,321 条 / 1.42s</div>
+          <div class="kpi-sub">2,481 个 append-only JSONL · Go 9/9 PASS</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">SQLite 子树范围查询</div>
+          <div class="kpi-val" style="color:var(--cyan);">76 µs – 2.29 ms</div>
+          <div class="kpi-sub">500 乱序补录 28ms · 全量重建 441ms</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">LED 灯带 AES-GCM 逆向</div>
+          <div class="kpi-val" style="color:var(--gold);">14/14 Rust PASS</div>
+          <div class="kpi-sub">UDP 40001 · ID 420691337420b00b · ≤16段</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">oMLX 128GB M5 Max 队列</div>
+          <div class="kpi-val" style="color:var(--violet);">256 / 33 块上限</div>
+          <div class="kpi-sub">paged_ssd_cache.py 5,858 行安全限流</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🌳 `yggthreads` 名称树基准 × `lsc-ledstrip` 段数死机阈值</div>
+            <div class="btn-row" id="m4LeftBtns">
+              <button class="btn emerald active" data-view="ygg">yggthreads 实测</button>
+              <button class="btn gold" data-view="lsc">7.98€ 灯带逆向</button>
+            </div>
+          </div>
+          <canvas id="m4LeftCanvas" height="225"></canvas>
+          <div class="mono-box" id="m4LeftOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">💾 `oMLX` 分层 KV 写队列自适应水线 (M5 Max 128GB)</div>
+            <div class="btn-row" id="m4OmlxBlkBtns">
+              <button class="btn violet active" data-blk="256">256-tok 块 (51.2 MB)</button>
+              <button class="btn cyan" data-blk="2048">2048-tok 块 (409.6 MB)</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <span>统一内存 RAM <strong id="m4RamVal">128</strong> GB</span>
+            <input type="range" id="m4RamSlider" min="16" max="512" step="16" value="128" />
+          </div>
+          <canvas id="m4OmlxCanvas" height="190"></canvas>
+          <div class="mono-box" id="m4OmlxOut"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 2026-12-06 18:00 JST 极客街傍晚收官雷达（6 条全新硬核精选）</div>
+          <span class="card-sub">oMLX · ShipBastion · Apache Casbin · OldNewThing DOM/Atom · FEX 2612/D7VK/Llamafile · metronomes.js</span>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      FCS2_DATA,
+      CRYPTO_SILICON_DATA,
+      RUNTOOL_AUDIT,
+      M4_DATA,
+      GEEK_RADAR_CARDS,
+      simulateQuarterPirRaid6,
+      filterFcs2Models,
+      runCryptoExploitSim,
+      normalizeWarningBuggy,
+      normalizeWarningFixed,
+      simulateRunToolPolicy,
+      computeOmlxPendingCap,
+    } from "./engine.mjs";
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    function fitCanvas(canvas, cssH) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(320, Math.round(canvas.getBoundingClientRect().width || 560));
+      const h = cssH;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return { ctx, w, h };
+    }
+
+    let curMod = "m1";
+    $$(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        curMod = btn.dataset.mod;
+        $$(".nav-btn[data-mod]").forEach((b) => b.classList.toggle("active", b === btn));
+        $$(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `mod-${curMod}`));
+        requestAnimationFrame(() => {
+          if (curMod === "m1") drawM1();
+          if (curMod === "m2") drawM2();
+          if (curMod === "m3") drawM3();
+          if (curMod === "m4") { drawM4Left(); drawM4Omlx(); }
+        });
+      });
+    });
+
+    // ==================== M1: FrontierCS 2 + QuarterPIR ====================
+    let curM1Chart = "fci";
+    let pirSeed = 78;
+
+    function drawM1() {
+      const { ctx, w, h } = fitCanvas($("#m1Canvas"), 260);
+      if (curM1Chart === "fci") {
+        const rows = filterFcs2Models("all", "fci").models.slice(0, 12);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("FrontierCS 2 Top 12 模型 FCI 能力指数 & 通关数 (满分 48)", 14, 20);
+        const padL = 176, padR = 92;
+        const barW = w - padL - padR;
+        rows.forEach((m, i) => {
+          const y = 36 + i * 18;
+          ctx.fillStyle = m.id.includes("astra") ? "#38bdf8" : m.id.includes("carbon") || m.id.includes("neon") || m.id.includes("hydrogen") ? "#a78bfa" : m.id === "opus" ? "#fbbf24" : "#cbd5e1";
+          ctx.font = "10.5px SF Mono, Menlo, monospace";
+          ctx.fillText(m.name.slice(0, 22), 12, y + 10);
+          const bw = Math.max(4, (m.fci / 75) * barW);
+          ctx.fillStyle = m.id === "sol62" ? "#34d399" : m.id === "astra62" ? "#12e0ff" : m.id === "opus" ? "#fbbf24" : "#6366f1";
+          ctx.fillRect(padL, y + 2, bw, 11);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${m.fci.toFixed(1)} (${m.pass}/48)`, padL + bw + 6, y + 11);
+        });
+        $("#m1ModelSummary").textContent =
+          `榜单实况 (${FCS2_DATA.updated}): GPT-6.2 Astra 32/48 (FCI 62.2, $26.29/次) 居首；Gemini 4 Neon 27/48 (57.2) 次之；\n` +
+          `性价比奇迹 GPT-6.2 Sol 仅 $2.08/次 即跑出 26/48 (FCI 53.4)，比 Astra 省 12.6× 经费！`;
+      } else if (curM1Chart === "pareto") {
+        const pts = FCS2_DATA.models.filter((m) => m.cost !== null && m.cost > 0);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("单轮平均成本 (US$, 对数轴) vs 通关题数 (27 模型全图)", 14, 20);
+        const padL = 50, padR = 26, padT = 36, padB = 34;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const minLog = Math.log10(0.08), maxLog = Math.log10(40);
+        const toX = (c) => padL + ((Math.log10(c) - minLog) / (maxLog - minLog)) * pw;
+        const toY = (p) => padT + ph - (p / 36) * ph;
+        [0.1, 1, 5, 10, 25].forEach((tick) => {
+          const x = toX(tick);
+          ctx.strokeStyle = "rgba(148,163,184,0.15)";
+          ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+          ctx.fillStyle = "#94a3b8"; ctx.font = "10px SF Mono, Menlo, monospace";
+          ctx.fillText(`$${tick}`, x - 10, h - 12);
+        });
+        pts.forEach((m) => {
+          const x = toX(m.cost), y = toY(m.pass);
+          ctx.fillStyle = m.id === "sol62" ? "#34d399" : m.id === "astra62" ? "#12e0ff" : m.id === "ds" ? "#fbbf24" : "#94a3b8";
+          ctx.beginPath(); ctx.arc(x, y, m.id === "sol62" || m.id === "astra62" ? 6 : 4, 0, Math.PI * 2); ctx.fill();
+          if (["astra62", "sol62", "opus", "carbon", "ds", "neon-agy"].includes(m.id)) {
+            ctx.fillStyle = "#fff"; ctx.font = "10px SF Mono, Menlo, monospace";
+            ctx.fillText(`${m.name.split(" ").slice(-1)[0]} (${m.pass})`, x + 7, y + 3);
+          }
+        });
+        $("#m1ModelSummary").textContent =
+          `Pareto 前沿：DeepSeek V4.1 Flash ($0.11, 6/48) → GPT-6.2 Sol ($2.08, 26/48) → GPT-6.2 Astra ($26.29, 32/48)。\n` +
+          `在超低预算下 Flash 领先，中高预算区间 Sol 的单位美元解出率遥遥领先。`;
+      } else {
+        const areas = FCS2_DATA.areas;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("6 大 CS 领域任务数 vs 至今 0 通关任务数 (11/48 未破)", 14, 20);
+        const padL = 148, padR = 80;
+        const bwMax = w - padL - padR;
+        areas.forEach((a, i) => {
+          const y = 40 + i * 34;
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(a.name, 12, y + 14);
+          const totW = (a.count / 20) * bwMax;
+          const zeroW = (a.zeroCount / 20) * bwMax;
+          ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+          ctx.fillRect(padL, y + 3, totW, 18);
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(padL, y + 3, zeroW, 18);
+          ctx.fillStyle = "#fff"; ctx.font = "10.5px SF Mono, Menlo, monospace";
+          ctx.fillText(`${a.zeroCount}/${a.count} 零破 (FDI ${a.avgFdi})`, padL + totW + 8, y + 16);
+        });
+        $("#m1ModelSummary").textContent =
+          `全榜 0/27 通过的 11 座高墙：Systems (SVG-EAR, RUNLTS, Continuum)、ML (OCR Distillation, RAGEN, KV Compaction)、\n` +
+          `PL (egg, CREST)、Crypto (Structured LWE, LRR)、Database (Yannakakis)。`;
+      }
+    }
+
+    function updatePirSim() {
+      const a = Number($("#m1GrpA").value);
+      const b = Number($("#m1GrpB").value);
+      $("#m1GrpAVal").textContent = String(a);
+      $("#m1GrpBVal").textContent = String(b);
+      const r = simulateQuarterPirRaid6(a, b, pirSeed);
+      const qp = FCS2_DATA.quarterpirBench;
+      $("#m1PirOut").textContent =
+        `[GF(2^128) RAID-6 实时求解 · 组 (${r.groupA}, ${r.groupB}) / 32 组]\n` +
+        `P 校验 (16B): ${r.pHex}\n` +
+        `Q 校验 (16B): ${r.qHex}\n` +
+        `真 Δ_${r.groupA}:     ${r.trueAHex}\n` +
+        `反解 Δ_${r.groupA}:   ${r.recAHex}\n` +
+        `比特级精确匹配: ${r.exactMatch ? "TRUE (100% 还原)" : "MISMATCH"}\n` +
+        `单次查询通信: ${qp.refTotalBytes} B → ${qp.raid6TotalBytes} B (省 ${qp.savedBytes} B / -${qp.savedPct}%)\n` +
+        `M5 Max C (-O3): 496/496 全组合PASS · Horner 服务端耗时 ${qp.hornerServerUs} µs/次 (比全乘快 ${qp.hornerSpeedup}×)`;
+    }
+
+    $("#m1ChartBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-chart]");
+      if (!b) return;
+      curM1Chart = b.dataset.chart;
+      $$("#m1ChartBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM1();
+    });
+    $("#m1GrpA").addEventListener("input", updatePirSim);
+    $("#m1GrpB").addEventListener("input", updatePirSim);
+    $("#m1RerollPirBtn").addEventListener("click", () => { pirSeed += 19; updatePirSim(); });
+
+    $("#m1VetoTable").innerHTML =
+      "<thead><tr><th>任务</th><th>模型</th><th>总分</th><th>判定</th><th>子项明细 (为什么高分也会挂)</th></tr></thead><tbody>" +
+      FCS2_DATA.vetoCases.map((v) =>
+        `<tr><td style="color:#fff;">${v.task}</td><td>${v.model}</td><td>${v.score}</td><td><span class="badge ${v.verdict === "PASS" ? "b-ok" : "b-bad"}">${v.verdict}</span></td><td style="color:#cbd5e1;">${v.detail}</td></tr>`
+      ).join("") + "</tbody>";
+
+    // ==================== M2: Crypto & Silicon Math ====================
+    let curM2Mode = "div";
+    let curArch = "arm64";
+    let rsaGuard = false;
+    let rsaFaultMask = 1;
+
+    function drawM2() {
+      const { ctx, w, h } = fitCanvas($("#m2Canvas"), 240);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      if (curM2Mode === "div") {
+        ctx.fillText("硅片算术语义分歧：C 契约 vs ARM64 (M5 Max) vs x86_64 硬件行为", 14, 20);
+        const rows = [
+          { lbl: "INT64_MIN / -1 (ARM64)", val: "sdiv → 静默回绕 INT64_MIN", c: "#fbbf24" },
+          { lbl: "INT64_MIN / -1 (x86_64)", val: "idiv → #DE SIGFPE (exit 136)", c: "#fb7185" },
+          { lbl: "x / 3 编译结果 (ARM64)", val: "smulh × 0x5555555555555556 (无除法)", c: "#34d399" },
+          { lbl: "1ULL << 64 (ARM64/x86)", val: "lsl / shl 掩码 mod 64 → 实得 1", c: "#38bdf8" },
+        ];
+        rows.forEach((r, i) => {
+          const y = 44 + i * 44;
+          ctx.fillStyle = "#0f172a"; ctx.fillRect(14, y, w - 28, 34);
+          ctx.strokeStyle = r.c; ctx.lineWidth = 1.5; ctx.strokeRect(14, y, w - 28, 34);
+          ctx.fillStyle = "#fff"; ctx.font = "bold 11px SF Mono, Menlo, monospace";
+          ctx.fillText(r.lbl, 24, y + 21);
+          ctx.fillStyle = r.c;
+          ctx.fillText(r.val, 225, y + 21);
+        });
+      } else if (curM2Mode === "gcm") {
+        ctx.fillText("8 线程 Nonce 计数器 TOCTOU 竞态实测 (M5 Max · 1,600,000 次生成)", 14, 20);
+        const nr = CRYPTO_SILICON_DATA.nonceRace;
+        const bars = [
+          { lbl: "counter++ (非原子)", val: nr.brokenDuplicates, pct: `${nr.brokenPct}% 撞车`, c: "#fb7185" },
+          { lbl: "atomic_fetch_add", val: 0, pct: "0 次撞车", c: "#34d399" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 52 + i * 74;
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 11px SF Mono, Menlo, monospace";
+          ctx.fillText(b.lbl, 14, y);
+          const bw = Math.max(4, (b.val / nr.total) * (w - 190));
+          ctx.fillStyle = "#0f172a"; ctx.fillRect(14, y + 12, w - 190, 24);
+          ctx.fillStyle = b.c; ctx.fillRect(14, y + 12, bw, 24);
+          ctx.fillStyle = "#fff"; ctx.fillText(`${b.val.toLocaleString()} (${b.pct})`, w - 166, y + 28);
+        });
+        ctx.fillStyle = "#12e0ff"; ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(`一次撞车即触发 Joux 攻击: 443.38 ms 还原 H=${CRYPTO_SILICON_DATA.gcmJoux.recoveredH.slice(0,16)}... 并伪造 Tag`, 14, 214);
+      } else if (curM2Mode === "rsa") {
+        ctx.fillText("Bellcore RSA-CRT 单比特故障攻击：仅凭 1 份错签直接分解 N = p × q", 14, 20);
+        const steps = [
+          "1. 正常签名: s1 = m^dp mod p, s2 = m^dq mod q → 验签 s^e ≡ m (mod N) [PASS]",
+          "2. 注入故障: s1' = s1 ^ fault_mask → 重组 s' 仅 mod p 出错，但 mod q 依然正确",
+          "3. 公开分解: gcd((s'^e - m) mod N, N) = q = 1,000,033 → 秒解 p = 1,000,003",
+          "4. 唯一根治: 释放 s 前强制验签 s^e mod N == m (阻断错签外泄！)",
+        ];
+        steps.forEach((st, i) => {
+          const y = 44 + i * 44;
+          ctx.fillStyle = i === 2 ? "rgba(251,113,133,0.16)" : i === 3 ? "rgba(52,211,153,0.16)" : "#0f172a";
+          ctx.fillRect(14, y, w - 28, 34);
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(st, 22, y + 21);
+        });
+      } else {
+        ctx.fillText("ECDSA 同一 nonce k 签两条消息：两式相减秒穿 256-bit P-256 私钥", 14, 20);
+        const eqs = [
+          "s1 = k^-1 (z1 + r*d) mod n    |    s2 = k^-1 (z2 + r*d) mod n",
+          "两式相减消去私钥 d:  k = (z1 - z2) * (s1 - s2)^-1 mod n",
+          "代入回解私钥 d:      d = (s1 * k - z1) * r^-1 mod n",
+          `实测 NIST P-256: 耗时 0.0172 ms 还原私钥 ${CRYPTO_SILICON_DATA.ecdsaP256.p256DHex.slice(0, 28)}...`,
+        ];
+        eqs.forEach((st, i) => {
+          const y = 44 + i * 44;
+          ctx.fillStyle = "#0f172a"; ctx.fillRect(14, y, w - 28, 34);
+          ctx.fillStyle = i === 3 ? "#34d399" : "#38bdf8"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(st, 22, y + 21);
+        });
+      }
+      $("#m2DisasmBox").textContent = `[Apple M5 Max clang -O2 · otool -tv 真实反汇编]\n${CRYPTO_SILICON_DATA.disasm}`;
+    }
+
+    function updateM2Sim() {
+      const shift = Number($("#m2ShiftSlider").value);
+      $("#m2ShiftVal").textContent = String(shift);
+      const res = runCryptoExploitSim(curM2Mode, { arch: curArch, shift, verifyGuard: rsaGuard, faultMask: rsaFaultMask });
+      $("#m2SimOut").textContent = JSON.stringify(res, null, 2);
+    }
+
+    $("#m2ModeBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mode]");
+      if (!b) return;
+      curM2Mode = b.dataset.mode;
+      $$("#m2ModeBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM2(); updateM2Sim();
+    });
+    $("#m2ArchArmBtn").addEventListener("click", () => {
+      curArch = "arm64"; curM2Mode = "div";
+      $("#m2ArchArmBtn").classList.add("active"); $("#m2ArchX86Btn").classList.remove("active");
+      $$("#m2ModeBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.mode === "div"));
+      drawM2(); updateM2Sim();
+    });
+    $("#m2ArchX86Btn").addEventListener("click", () => {
+      curArch = "x86_64"; curM2Mode = "div";
+      $("#m2ArchX86Btn").classList.add("active"); $("#m2ArchArmBtn").classList.remove("active");
+      $$("#m2ModeBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.mode === "div"));
+      drawM2(); updateM2Sim();
+    });
+    $("#m2RsaGuardBtn").addEventListener("click", () => {
+      rsaGuard = !rsaGuard; curM2Mode = "rsa";
+      $("#m2RsaGuardBtn").textContent = `RSA 验签后发布: ${rsaGuard ? "开" : "关"}`;
+      $("#m2RsaGuardBtn").classList.toggle("active", rsaGuard);
+      $$("#m2ModeBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.mode === "rsa"));
+      drawM2(); updateM2Sim();
+    });
+    $("#m2InjectFaultBtn").addEventListener("click", () => {
+      rsaFaultMask = rsaFaultMask === 1 ? 2 : 1; curM2Mode = "rsa";
+      $$("#m2ModeBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.mode === "rsa"));
+      drawM2(); updateM2Sim();
+    });
+    $("#m2ShiftSlider").addEventListener("input", updateM2Sim);
+
+    const timeline = [
+      ["12-05 00:42", "OpenSSH commit fc6f265302", "新增复合签名 ssh-mldsa87-p384（ML-DSA-87 + ECDSA P-384），改 19 文件，暂未设默认"],
+      ["12-05 17:22", "Anthropic × OpenAI 联合声明", "预警「近期密码学进展影响在用系统但非广泛即刻威胁」，未公开具体细节引爆全网猜测"],
+      ["12-05 17:37", "int08h · Yes, P-256 is probably cooked", "结合 OpenSSH 连夜切 NIST P-384 + 多厂保密通报，推演 P-256 ECC 可能面临量子/特定攻击突破"],
+      ["12-05 (Blog)", "netmeister · Secret Elliptic Curveballs", "批驳保密通报反而制造全网恐慌，并点出「immediate and widespread」的逻辑与威胁模型错位"],
+    ];
+    $("#m2TimelineTable").innerHTML =
+      "<thead><tr><th>时间 (UTC)</th><th>事件</th><th>核心技术事实</th></tr></thead><tbody>" +
+      timeline.map(([tm, ev, det]) => `<tr><td style="color:var(--cyan);">${tm}</td><td style="color:#fff;font-weight:700;">${ev}</td><td style="color:#cbd5e1;">${det}</td></tr>`).join("") +
+      "</tbody>";
+
+    // ==================== M3: run-tool Audit ====================
+    let curFill = 1;
+    function drawM3() {
+      const { ctx, w, h } = fitCanvas($("#m3Canvas"), 235);
+      const budget = Number($("#m3BudgetSlider").value);
+      const curLines = Number($("#m3LinesSlider").value);
+      $("#m3BudgetVal").textContent = String(budget);
+      $("#m3LinesVal").textContent = String(curLines);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText(`日志行数 (30..260) vs 输出字节比 (出/入 %) · CONTEXT_FILL=${curFill}`, 14, 20);
+
+      const padL = 56, padR = 24, padT = 36, padB = 34;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const toX = (l) => padL + ((l - 30) / 230) * pw;
+      const toY = (ratio) => padT + ph - (Math.min(ratio, 120) / 120) * ph;
+
+      // 100% baseline (output == raw input)
+      const y100 = toY(100);
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.55)";
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, y100); ctx.lineTo(padL + pw, y100); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fb7185"; ctx.font = "10px SF Mono, Menlo, monospace";
+      ctx.fillText("100% 膨胀红线 (out >= raw)", padL + pw - 175, y100 - 6);
+
+      // Draw curve
+      ctx.strokeStyle = curFill === 1 ? "#fbbf24" : "#34d399";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let l = 30; l <= 260; l += 5) {
+        const s = simulateRunToolPolicy(l, 42, budget, curFill);
+        const ratio = (s.outChars / s.rawChars) * 100;
+        const x = toX(l), y = toY(ratio);
+        if (l === 30) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Current marker
+      const cur = simulateRunToolPolicy(curLines, 42, budget, curFill);
+      const cx = toX(curLines), cy = toY((cur.outChars / cur.rawChars) * 100);
+      ctx.fillStyle = "#12e0ff";
+      ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "bold 10.5px SF Mono, Menlo, monospace";
+      ctx.fillText(`${curLines}L: ${cur.outChars}/${cur.rawChars} B`, Math.min(cx + 8, w - 128), Math.max(padT + 14, cy - 8));
+
+      [40, 60, 100, 150, 200, 250].forEach((tk) => {
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10px SF Mono, Menlo, monospace";
+        ctx.fillText(`${tk}L`, toX(tk) - 10, h - 10);
+      });
+
+      $("#m3SimOut").textContent =
+        `[路径=${cur.path} | 判定=${cur.verdict}]\n` +
+        `原始日志=${cur.rawChars} B (${curLines} 行) → 提取输出=${cur.outChars} B (回填 PASSED 行≈${cur.backfilledPassLines} 行, 节省=${cur.savePct}%)\n` +
+        (cur.verdict === "CONTEXT_FILL_BLOAT"
+          ? "⚠️ 实锤根因: 61..139 行中小型失败日志总长低于 6000 B，extract.mjs:153 CONTEXT_FILL=1 把 gap 里的 PASSED 行全塞了回去，加上 136 B 头反而比原文更长！"
+          : "✅ 紧凑输出: 已跳过冗余 PASSED 上下文回填。");
+    }
+
+    function updateWarnBox() {
+      const inp = $("#m3WarnInput").value;
+      const b = normalizeWarningBuggy(inp);
+      const f = normalizeWarningFixed(inp);
+      $("#m3WarnOut").textContent =
+        `输入: ${inp}\n` +
+        `原版 (warnings.mjs:20): ${b}\n` +
+        `修补 (先匹配 0x..):    ${f}\n\n` +
+        `审计结论: 原版正则 \\b(?=[0-9a-f]*\\d)[0-9a-f]{6,}\\b 不含 x，导致 0xdeadbeef1234 跳过 H 替换，再被 \\d+ 拆成 NxdeadbeefN，不同指针地址永远无法合并去重！`;
+    }
+
+    $("#m3FillBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fill]");
+      if (!b) return;
+      curFill = Number(b.dataset.fill);
+      $$("#m3FillBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM3();
+    });
+    $("#m3LinesSlider").addEventListener("input", drawM3);
+    $("#m3BudgetSlider").addEventListener("input", drawM3);
+    $("#m3WarnInput").addEventListener("input", updateWarnBox);
+
+    const allM3Rows = [
+      ...RUNTOOL_AUDIT.liveRuns.map((r) => ({
+        name: `[真机] ${r.cmd}`,
+        profile: "exit=0",
+        raw: `${r.rawBytes} B (${r.rawLines}L)`,
+        out: `${r.outBytes} B ("0")`,
+        save: `${((1 - r.outBytes / r.rawBytes) * 100).toFixed(1)}%`,
+        ok: true,
+        note: `实耗 ${r.ms} ms，成功指令压缩近 100%`,
+      })),
+      ...RUNTOOL_AUDIT.syntheticResults.map((s) => ({
+        name: s.name,
+        profile: s.profile,
+        raw: `${s.inChars} B (${s.inLines}L)`,
+        out: `${s.outChars} B (${s.outLines}L)`,
+        save: `${s.savePct}%`,
+        ok: s.savePct > 0,
+        note: `预算OK=${s.budgetOK} · 行号错位=${s.lineMismatch} · Hydration泄漏=${s.hydrationLeaked}`,
+      })),
+    ];
+    $("#m3BenchTable").innerHTML =
+      "<thead><tr><th>测试样本</th><th>Profile</th><th>原始体积</th><th>输出体积</th><th>压缩率</th><th>实测审计说明</th></tr></thead><tbody>" +
+      allM3Rows.map((r) =>
+        `<tr><td style="color:#fff;">${r.name}</td><td><span class="badge b-sky">${r.profile}</span></td><td>${r.raw}</td><td>${r.out}</td><td><span class="badge ${r.ok ? "b-ok" : "b-bad"}">${r.save}</span></td><td style="color:#cbd5e1;">${r.note}</td></tr>`
+      ).join("") + "</tbody>";
+
+    // ==================== M4: yggthreads + lsc-ledstrip + oMLX + Radar ====================
+    let curM4Left = "ygg";
+    let curBlk = 256;
+
+    function drawM4Left() {
+      const { ctx, w, h } = fitCanvas($("#m4LeftCanvas"), 225);
+      if (curM4Left === "ygg") {
+        const qs = M4_DATA.ygg.queries;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("yggthreads 2,000 患者 (20,973 条) SQLite FTS5 子树查询中位耗时", 14, 20);
+        const padL = 232, padR = 75;
+        const bwMax = w - padL - padR;
+        qs.forEach((q, i) => {
+          const y = 44 + i * 40;
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px SF Mono, Menlo, monospace";
+          ctx.fillText(q.name, 12, y + 14);
+          const bw = Math.max(4, (q.ms / 2.5) * bwMax);
+          ctx.fillStyle = i === 0 ? "#34d399" : i < 3 ? "#38bdf8" : "#fbbf24";
+          ctx.fillRect(padL, y + 3, bw, 18);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(q.us < 1000 ? `${q.us} µs` : `${q.ms} ms`, padL + bw + 8, y + 16);
+        });
+        const y = M4_DATA.ygg;
+        $("#m4LeftOut").textContent =
+          `Go 测试: ${y.goTestPass}\n` +
+          `seed -patients 2000: ${y.seedEntries.toLocaleString()} 条 / ${y.seedFiles.toLocaleString()} 个 _thread.jsonl (${(y.seedBytes/1e6).toFixed(2)} MB) 用时 ${y.seedSec} s\n` +
+          `500 条跨时空晚到补录: ${y.late500Ms} ms | 全量重建 20,973 条 SQLite FTS5: ${y.rebuild40973Ms} ms (${y.rebuildMb} MB)`;
+      } else {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("€7.98 Action Battletron LED 灯带 UDP 40001 段数物理边界", 14, 20);
+        const segs = M4_DATA.lsc.segmentBehavior;
+        segs.forEach((s, i) => {
+          const y = 42 + i * 42;
+          ctx.fillStyle = s.status === "OK" ? "rgba(52,211,153,0.14)" : s.status === "DROP" ? "rgba(251,191,36,0.14)" : "rgba(251,113,133,0.18)";
+          ctx.fillRect(14, y, w - 28, 32);
+          ctx.fillStyle = s.status === "OK" ? "#34d399" : s.status === "DROP" ? "#fbbf24" : "#fb7185";
+          ctx.font = "bold 11px SF Mono, Menlo, monospace";
+          ctx.fillText(`seg=${s.segs} [${s.status}]`, 22, y + 20);
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(s.note, 168, y + 20);
+        });
+        const l = M4_DATA.lsc;
+        $("#m4LeftOut").textContent =
+          `Rust cargo test: ${l.cargoTests}\n` +
+          `帧头: 00006699 | AAD(${l.aadLen}B, ctrl_uuid="${l.ctrlUuid}" CRC=${l.ctrlCrc}) | nonce(12B) | dev_crc(${l.devCrcSample}) | GCM(16B)\n` +
+          `Pi 400 dma-buf 边缘采样把 labwc CPU 从 ${l.piCpuShm10fps}% 砍到 ${l.piCpuDmabuf10fps}% (@10fps)，开箱须放行云端 180s 后断网。`;
+      }
+    }
+
+    function drawM4Omlx() {
+      const ram = Number($("#m4RamSlider").value);
+      $("#m4RamVal").textContent = String(ram);
+      const { ctx, w, h } = fitCanvas($("#m4OmlxCanvas"), 190);
+      const cur = computeOmlxPendingCap(ram, curBlk, 200000);
+      const rows = M4_DATA.omlx.rows;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText(`oMLX _compute_max_pending_writes (block_size=${curBlk}, 块=${cur.blockMb} MB)`, 14, 20);
+
+      const padL = 62, padR = 26, padT = 44, padB = 30;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const grpW = pw / rows.length;
+      rows.forEach((r, i) => {
+        const d = curBlk === 256 ? r.b256 : r.b2048;
+        const cx = padL + i * grpW + grpW / 2;
+        const bh = Math.max(4, (d.cap / 256) * ph);
+        ctx.fillStyle = r.ramGb === 128 ? "#12e0ff" : "#a78bfa";
+        ctx.fillRect(cx - 18, padT + ph - bh, 36, bh);
+        ctx.fillStyle = "#fff"; ctx.font = "10.5px SF Mono, Menlo, monospace";
+        ctx.fillText(`${d.cap}`, cx - 10, padT + ph - bh - 5);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`${r.ramGb}G`, cx - 12, h - 10);
+      });
+
+      $("#m4OmlxOut").textContent =
+        `当前模拟: RAM=${cur.ramGb} GB · 块大小=${cur.blockMb} MB → max_pending_writes = ${cur.cap} 块 (最大队列缓冲 ${cur.maxBufGb} GB)\n` +
+        `10% 软目标=${cur.target} · 30% 硬上限=${cur.hardCap} · 触发策略=${cur.bottleneck} (paged_ssd_cache.py 5,858 行)`;
+    }
+
+    $("#m4LeftBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-view]");
+      if (!b) return;
+      curM4Left = b.dataset.view;
+      $$("#m4LeftBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM4Left();
+    });
+    $("#m4OmlxBlkBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-blk]");
+      if (!b) return;
+      curBlk = Number(b.dataset.blk);
+      $$("#m4OmlxBlkBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM4Omlx();
+    });
+    $("#m4RamSlider").addEventListener("input", drawM4Omlx);
+
+    $("#m4RadarGrid").innerHTML = GEEK_RADAR_CARDS.map((c) => `
+      <div class="radar-card">
+        <div class="radar-tag">${c.tag}</div>
+        <div class="radar-title">${c.title}</div>
+        <div class="radar-body">${c.body}</div>
+        <a class="radar-link" href="${c.url}" target="_blank">🔗 查看原出处 →</a>
+      </div>
+    `).join("");
+
+    drawM1();
+    updatePirSim();
+    updateM2Sim();
+    updateWarnBox();
+    window.addEventListener("resize", () => {
+      if (curMod === "m1") drawM1();
+      if (curMod === "m2") drawM2();
+      if (curMod === "m3") drawM3();
+      if (curMod === "m4") { drawM4Left(); drawM4Omlx(); }
+    });
+  </script>
+</body>
+</html>

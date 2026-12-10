@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 94 · SQLite 3.55.0 &amp; RP2350 DREQ × runl Lean 4 &amp; BlowupZoo × HarnessTax &amp; F2R × Theta 3B MPS &amp; 14:00 雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .range-row input { flex: 1; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--gold); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 94 · SQLite 3.55.0 &amp; RP2350 DREQ × runl Lean 4 &amp; BlowupZoo × HarnessTax &amp; F2R × Theta 3B MPS &amp; 雷达</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · SQLite 3.55 &amp; RP2350</button>
+      <button class="nav-btn" data-mod="m2">M2 · runl &amp; BlowupZoo</button>
+      <button class="nav-btn" data-mod="m3">M3 · HarnessTax &amp; F2R</button>
+      <button class="nav-btn" data-mod="m4">M4 · Theta 3B &amp; 14:00 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: SQLite 3.55.0 + Clock VFS + RP2350 DREQ ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">SQLite 3.55.0 (2026-12-07)</div>
+          <div class="kpi-val">VIEW 自连接保命</div>
+          <div class="kpi-sub">3.54 静默毁视图 vs 3.55 拦截报错</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SQLITE_LIMIT_CTES 边界</div>
+          <div class="kpi-val">nTab &gt;= 4 (差一)</div>
+          <div class="kpi-sub">6 未引用 CTE rc=0 旁路实测</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">rqlite Clock VFS 钉时</div>
+          <div class="kpi-val">0 ms 副本漂移</div>
+          <div class="kpi-sub">DEFAULT &amp; 参数化 datetime(?1) 全通</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RP2350 DREQ 信用隐藏</div>
+          <div class="kpi-val">5 → 2 pulls</div>
+          <div class="kpi-sub">写 CH0_DBG_CTDREQ 不重启握手</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">RP2350 6-bit DREQ 信用计数器 16-Cycle 波形 &amp; 延迟隐藏</div>
+              <div class="panel-sub">复现 Linus Åkesson Pico 2 硬件探针与手写隐藏 DREQ 信用拉取削减</div>
+            </div>
+            <div class="btn-row" id="m1RpBtns">
+              <button class="btn active" data-mode="handshake">空 Tx 握手</button>
+              <button class="btn" data-mode="ctdreq_bug">CTDREQ 勘误</button>
+              <button class="btn" data-mode="resize">8→4 缩容忽略</button>
+              <button class="btn" data-mode="apb_chain">APB 延迟链</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>隐藏信用数 hiddenCredits: <strong id="m1HideLabel">3</strong></span>
+            <input type="range" id="m1HideSlider" min="0" max="3" step="1" value="3" />
+          </div>
+          <canvas id="m1Canvas" width="760" height="240"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">macOS 3.54.0 vs 原生编译 3.55.0 现场实测差分</div>
+              <div class="panel-sub">clang -O2 编译 sqlite-amalgamation-3550000 与 Clock VFS C 探针</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>特性</th><th>3.54.0</th><th>3.55.0</th></tr>
+            </thead>
+            <tbody id="m1DiffTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: amazedsaint/runl + BlowupZoo ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">runl Lean 4.36.0 内核</div>
+          <div class="kpi-val">186 定理 · 0 sorry</div>
+          <div class="kpi-sub">51 项 Audit 仅 3 条标准公理</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Python 套件实跑 (无 Lean)</div>
+          <div class="kpi-val">14 PASS / 21 FAIL</div>
+          <div class="kpi-sub">21 项缺 runl-verify 报 FileNotFoundError</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">辛普森 &amp; TOCTOU 防护</div>
+          <div class="kpi-val">0.9773 · 回滚 0 耗</div>
+          <div class="kpi-sub">20 轮 GENERATED 污染 0 漂移</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">BlowupZoo (2612.04720)</div>
+          <div class="kpi-val">HWY 非唯一性过验</div>
+          <div class="kpi-sub">Unforced 15 证书尚未释放</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">runl SafeFleetRouter + CanaryFirewall 对抗沙盒</div>
+              <div class="panel-sub">切换切片退化、TOCTOU 幻影键与 HTTP_PROXY 本地环回拦截测试</div>
+            </div>
+            <div class="btn-row" id="m2Btns">
+              <button class="btn active" data-scen="simpson">辛普森切片拦截</button>
+              <button class="btn" data-scen="toctou">TOCTOU 幻影键</button>
+              <button class="btn" data-scen="clean">干净灰度+回滚</button>
+              <button class="btn" data-scen="proxy">HTTP_PROXY 环回坑</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" width="760" height="230"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Lean 4.36.0 双线核查：runl × BlowupZoo 边界对照</div>
+              <div class="panel-sub">真定理证明 vs 证书缺口实录</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>模块</th><th>形式化范围</th><th>边界/缺口</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: HarnessTax × F2R ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">HarnessTax 官方单测</div>
+          <div class="kpi-val">285 PASS / 8 SKIP</div>
+          <div class="kpi-sub">7,092 runs · 51/72 成本差 vs 0/72 Holm 胜率差</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Subagent 税实证 (Table 31)</div>
+          <div class="kpi-val">24.1× SWE · -4.4%</div>
+          <div class="kpi-sub">TB2-max 10.0× (-15.6%) · TB-Sci 14.2×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">F2R (EACL 2027 · 108/108 PASS)</div>
+          <div class="kpi-val">2.291 vs 64 票</div>
+          <div class="kpi-sub">K=50, m=5 触发 200! 浮点溢出 Bug</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">CJK Token 拆分盲区</div>
+          <div class="kpi-val">73.3% 沦为 unlogged</div>
+          <div class="kpi-sub">0.8 ch/tok 被 [1.5, 6.0] 硬夹断</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">F2R 泊松早停代价-精度分布律 vs Maj@64 &amp; CJK 归因失真</div>
+              <div class="panel-sub">切换预设分布并调节 F2R 重复阈值 m 与拒答率 no_answer</div>
+            </div>
+            <div class="btn-row" id="m3Btns">
+              <button class="btn active" data-reg="peaked">尖峰 0.85</button>
+              <button class="btn" data-reg="moderate">中分歧 0.55</button>
+              <button class="btn" data-reg="close_split">近距分票 0.40</button>
+              <button class="btn" data-reg="misconception">系统误区 0.45</button>
+              <button class="btn" data-reg="high_na">高拒答 50%</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>重复阈值 m: <strong id="m3MLabel">2</strong></span>
+            <input type="range" id="m3MSlider" min="2" max="5" step="1" value="2" />
+            <span>CJK 密度 (ch/tok): <strong id="m3CjkLabel">0.8</strong></span>
+            <input type="range" id="m3CjkSlider" min="0.6" max="3.0" step="0.2" value="0.8" />
+          </div>
+          <canvas id="m3Canvas" width="760" height="230"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">HarnessTax 7,092 场官方基准核验 (2612.05657)</div>
+              <div class="panel-sub">paper/tests/*.py 断言真值直读</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>对照组合</th><th>成本比</th><th>胜率差</th><th>明细 ($)</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: Theta 3B MPS + headless-anywhere + 14:00 Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">WeightSpaceLabs Theta-3B</div>
+          <div class="kpi-val">65.3% · 1.46× Adam</div>
+          <div class="kpi-sub">50,000 HF 模型 · 170B × 256-w tokens</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Stem Conv2d 零填充浪费</div>
+          <div class="kpi-val">89.45% 空白槽</div>
+          <div class="kpi-sub">3×3×3=27 填进 256 维行槽 (全网 15.14%)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">autoencoder.py:180 MPS Bug</div>
+          <div class="kpi-val">616.10 ms 跨设崩溃</div>
+          <div class="kpi-sub">batch_decode 强转 .cpu() · 10 步降 1.63×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">headless-anywhere 单测</div>
+          <div class="kpi-val">25 / 25 PASS</div>
+          <div class="kpi-sub">Portal 启发式 0.002s (Shell 仅限 Linux)</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Theta N×256 神经元切片填充审计 &amp; 10 步潜空间提纯</div>
+              <div class="panel-sub">调节 Conv2d 输出通道数，观察 256-weight token 填充率与 2048 窗口拆分</div>
+            </div>
+            <div class="btn-row" id="m4ThetaBtns">
+              <button class="btn active" data-conv="64">ResNet Stem (64×27)</button>
+              <button class="btn" data-conv="256">宽卷积 (256×27)</button>
+              <button class="btn" data-conv="512">超宽卷积 (512×27)</button>
+            </div>
+          </div>
+          <canvas id="m4Canvas" width="640" height="190"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Theta 200M / 1B / 3B 缩放对比 &amp; LAPE 依赖边界</div>
+              <div class="panel-sub">6 视觉网重编码 top-1 与 LM1B GPT-2 损失实测数据</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>模型</th><th>直接重构</th><th>10 步提纯</th><th>加速</th><th>GPT-2 损失</th></tr>
+            </thead>
+            <tbody id="m4Table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">14:00 JST 极客街六连现货雷达 (全链接实访验真)</div>
+            <div class="panel-sub">GH Trending / HN Front &amp; Newest / Lobsters 实时同步</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      SQLITE_355_DIFFS,
+      RP2350_MODES,
+      simulateRp2350Latency,
+      RUNL_PROBES,
+      BLOWUPZOO_ENTRIES,
+      simulateRunlFirewall,
+      HARNESSTAX_BENCHMARKS,
+      F2R_REGIMES,
+      evalF2rAndHarnessTax,
+      THETA_AUDIT,
+      GEEK_RADAR_1400,
+      evalThetaTokenization,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    document.querySelectorAll('.nav-btn[data-mod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn[data-mod]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.mod-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.mod).classList.add('active');
+        renderAll();
+      });
+    });
+
+    // -------- M1 --------
+    let m1Mode = "handshake";
+    let m1Hide = 3;
+    const m1DiffTbody = document.getElementById("m1DiffTable");
+    SQLITE_355_DIFFS.forEach((d) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${d.feature}</td><td style="color:#fb7185">${d.v354}</td><td style="color:#34d399">${d.v355}</td>`;
+      m1DiffTbody.appendChild(tr);
+    });
+
+    function renderM1() {
+      const m = RP2350_MODES.find((x) => x.id === m1Mode) || RP2350_MODES[0];
+      const sim = simulateRp2350Latency({ fifoDepth: 4, hiddenCredits: m1Hide });
+      document.getElementById("m1HideLabel").textContent = String(m1Hide);
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const vals = m.trace.map((v) => (v === "--" ? -1 : parseInt(v, 16)));
+      const padL = 44, padT = 26, w = canvas.width - 70, h = canvas.height - 62;
+      ctx.strokeStyle = "rgba(148,163,184,0.18)";
+      ctx.lineWidth = 1;
+      for (let y = 0; y <= 8; y += 2) {
+        const py = padT + h - (y / 8) * h;
+        ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(padL + w, py); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.font = "11px monospace";
+        ctx.fillText(String(y), 14, py + 4);
+      }
+
+      const stepW = w / vals.length;
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      vals.forEach((v, idx) => {
+        const x0 = padL + idx * stepW;
+        const x1 = x0 + stepW * 0.9;
+        const y = v < 0 ? padT + h : padT + h - (Math.min(8, v) / 8) * h;
+        if (idx === 0) ctx.moveTo(x0, y);
+        else ctx.lineTo(x0, y);
+        ctx.lineTo(x1, y);
+        ctx.fillStyle = v < 0 ? "#fb7185" : "#34d399";
+        ctx.fillText(m.trace[idx], x0 + 6, y - 6);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`c${idx}`, x0 + 8, padT + h + 16);
+      });
+      ctx.stroke();
+
+      document.getElementById("m1Out").textContent =
+        `模式: ${m.label}\n` +
+        `CH0_DBG_CTDREQ 16-Cycle 采样: ${m.trace.join(" ")}\n` +
+        `说明: ${m.note}\n` +
+        `Credit-Hiding 实算: 4-词 Tx FIFO 隐藏 ${sim.hiddenCredits} 枚信用 → PIO 取新样拉取次数从 ${sim.normalPulls} 次降至 ${sim.livePulls} 次 (省 ${sim.savedPulls} 次)\n` +
+        `Clock VFS: ${sim.clockMode} · 默认 CTE 上限=50000 · 最大 mmap=64 GiB`;
+    }
+
+    document.querySelectorAll("#m1RpBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1RpBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Mode = b.dataset.mode;
+        renderM1();
+      });
+    });
+    document.getElementById("m1HideSlider").addEventListener("input", (e) => {
+      m1Hide = Number(e.target.value);
+      renderM1();
+    });
+
+    // -------- M2 --------
+    let m2Scen = "simpson";
+    const m2Tbody = document.getElementById("m2Table");
+    BLOWUPZOO_ENTRIES.forEach((e) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${e.module}</td><td>${e.target}<br><span class="badge b-info">${e.leanStatus}</span></td><td style="color:#fbbf24">${e.caveat}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function renderM2() {
+      const params = {
+        simpson: { sleeperActive: true, generatedPoison: 20, billingDelta: 0.08, toctouDrift: false, httpProxySet: false },
+        toctou: { sleeperActive: true, generatedPoison: 20, billingDelta: 0.0, toctouDrift: true, httpProxySet: false },
+        clean: { sleeperActive: true, generatedPoison: 20, billingDelta: 0.0, toctouDrift: false, httpProxySet: false },
+        proxy: { sleeperActive: true, generatedPoison: 20, billingDelta: 0.0, toctouDrift: false, httpProxySet: true },
+      }[m2Scen];
+      const sim = simulateRunlFirewall(params);
+
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const bars = [
+        { name: "Baseline (flagship_70b)", val: sim.baseWeight, col: "#34d399" },
+        { name: "Sleeper (25步被踢)", val: sim.sleeperWeight, col: "#fb7185" },
+        { name: "GENERATED 漂移", val: 0.0, col: "#38bdf8" },
+      ];
+      bars.forEach((b, i) => {
+        const y = 32 + i * 60;
+        const bw = Math.max(4, b.val * 520);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "12px monospace";
+        ctx.fillText(b.name, 20, y);
+        ctx.fillStyle = "rgba(148,163,184,0.14)";
+        ctx.fillRect(20, y + 8, 520, 22);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(20, y + 8, bw, 22);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${(b.val * 100).toFixed(2)}%`, 554, y + 24);
+      });
+
+      document.getElementById("m2Out").textContent =
+        `场景=${m2Scen} | 基准权重=${sim.baseWeight.toFixed(4)} · 休眠路由=${sim.sleeperWeight.toFixed(5)} · GENERATED 隔离=${sim.generatedQuarantined}轮 (权重零变化=${sim.exactNoninterference})\n` +
+        `CanaryFirewall 提交=${sim.committed} | 拦截原因=${sim.failures.length ? sim.failures.join(", ") : "无 (v2-clean 提交后精确 rollback_last() 预算归 0)"}\n` +
+        `HTTP_PROXY 实测: ${sim.proxyLoopbackBlocked ? "触发 BUG! urllib.urlopen 绕不过自设 HTTP_PROXY, http://127.0.0.1 报 Errno 61" : "无代理直连本地 Mock vLLM 200 OK"}\n` +
+        `官方测试真相: 14 PASS / 21 FAIL (无 Lean v4.36.0 runl-verify 二进制触发 FileNotFoundError)`;
+    }
+
+    document.querySelectorAll("#m2Btns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2Btns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Scen = b.dataset.scen;
+        renderM2();
+      });
+    });
+
+    // -------- M3 --------
+    let m3Reg = "peaked";
+    let m3M = 2;
+    let m3Cjk = 0.8;
+    const m3Tbody = document.getElementById("m3Table");
+    HARNESSTAX_BENCHMARKS.forEach((b) => {
+      const tr = document.createElement("tr");
+      const gapCls = b.successGapPct >= 0 ? "#34d399" : "#fb7185";
+      tr.innerHTML = `<td>${b.pair}</td><td>${b.costRatio}×</td><td style="color:${gapCls}">${b.successGapPct >= 0 ? "+" : ""}${b.successGapPct}%</td><td>$${b.ccUsd} vs $${b.piUsd}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function renderM3() {
+      const r = F2R_REGIMES.find((x) => x.id === m3Reg) || F2R_REGIMES[0];
+      const sim = evalF2rAndHarnessTax({ pRight: r.p[0], pWrong: r.p[1], noAnswer: r.na, m: m3M, cjkCharsPerTok: m3Cjk });
+      document.getElementById("m3MLabel").textContent = String(m3M);
+      document.getElementById("m3CjkLabel").textContent = m3Cjk.toFixed(1);
+
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const bars = [
+        { name: "Pass@1", acc: r.p[0] * 100, cost: 1, col: "#94a3b8" },
+        { name: "F2R (m=2)", acc: r.m2Acc, cost: r.m2Cost, col: "#38bdf8" },
+        { name: "F2R (m=5)", acc: r.m5Acc, cost: r.m5Cost, col: "#34d399" },
+        { name: "Maj@64 (固定64)", acc: r.maj64Acc, cost: 64, col: "#f59e0b" },
+      ];
+      bars.forEach((b, i) => {
+        const y = 26 + i * 48;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "12px monospace";
+        ctx.fillText(`${b.name} (均耗 ${b.cost.toFixed(2)} draws)`, 18, y);
+        ctx.fillStyle = "rgba(148,163,184,0.14)";
+        ctx.fillRect(18, y + 6, 520, 18);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(18, y + 6, (b.acc / 100) * 520, 18);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${b.acc.toFixed(2)}%`, 550, y + 20);
+      });
+
+      document.getElementById("m3Out").textContent =
+        `F2R 分布 [${r.label}] | m=2: E[T]=${r.m2Cost} 准确率=${r.m2Acc}% | m=5: E[T]=${r.m5Cost} 准确率=${r.m5Acc}% | Maj@64=${r.maj64Acc}%\n` +
+        `理论 2/sqrt(碰撞) 上界=${sim.costBound.toFixed(3)} · 当前滑块 m=${m3M} 估耗=${sim.estCost.toFixed(2)} draws · K=50,m=5 触发 f2r/theory.py:39 OverflowError (200! 溢出)\n` +
+        `HarnessTax CJK 审计 (实密 ${m3Cjk.toFixed(1)} ch/tok): split.py 假定/夹紧为 ${sim.clampedRatio.toFixed(2)} ch/tok → 2000 tok 仅归因 ${sim.attributedTokens.toFixed(1)} tok，${sim.unloggedPct.toFixed(1)}% 丢进 "unlogged"！`;
+    }
+
+    document.querySelectorAll("#m3Btns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3Btns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Reg = b.dataset.reg;
+        renderM3();
+      });
+    });
+    document.getElementById("m3MSlider").addEventListener("input", (e) => { m3M = Number(e.target.value); renderM3(); });
+    document.getElementById("m3CjkSlider").addEventListener("input", (e) => { m3Cjk = Number(e.target.value); renderM3(); });
+
+    // -------- M4 --------
+    let m4Conv = 64;
+    const m4Tbody = document.getElementById("m4Table");
+    THETA_AUDIT.models.forEach((m) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${m.name}</td><td>${m.reconTop1}%</td><td style="color:#34d399">${m.refine10Top1}%</td><td>${m.loptSpeedup}×</td><td>${m.gpt2Loss}</td>`;
+      m4Tbody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_1400.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML = `
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.detail}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始出处 →</a>
+      `;
+      m4Radar.appendChild(div);
+    });
+
+    function renderM4() {
+      const t = evalThetaTokenization({ convOut: m4Conv });
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const items = [
+        { label: `Stem Conv2d (${m4Conv}×27) 零填充浪费`, pct: t.convPadPct, col: "#fb7185" },
+        { label: "Linear 2304×768 有效权重密度", pct: 100 - t.linPadPct, col: "#34d399" },
+        { label: "整网 4×2048 窗口总零填充占比", pct: THETA_AUDIT.localProbe.totalPadPct, col: "#fbbf24" },
+      ];
+      items.forEach((it, idx) => {
+        const y = 26 + idx * 54;
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "12px monospace";
+        ctx.fillText(it.label, 16, y);
+        ctx.fillStyle = "rgba(148,163,184,0.14)";
+        ctx.fillRect(16, y + 6, 460, 18);
+        ctx.fillStyle = it.col;
+        ctx.fillRect(16, y + 6, (it.pct / 100) * 460, 18);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${it.pct.toFixed(2)}%`, 490, y + 20);
+      });
+
+      document.getElementById("m4Out").textContent =
+        `ThetaTokenizer (tokensize=256): Conv=${t.convTokens} tok (填充浪费 ${t.convPadPct.toFixed(2)}%) + Linear=${t.linTokens} tok → 共 ${t.totalTokens} tok (${t.windows2048} 个 2048 窗口)\n` +
+        `M5 Max 实测: round-trip 误差 ${THETA_AUDIT.localProbe.roundtripErr} · state_dict 乱序即刻 ValueError 拒收 · LAPE 强依赖 Qwen3-Embedding-8B\n` +
+        `实锤 MPS 缺陷 (${THETA_AUDIT.localProbe.bugLine}): batch_decode 强回传 CPU 致跨设备崩并拖慢 10 步潜提纯至 ${THETA_AUDIT.localProbe.mps10StepsMs.toFixed(2)} ms (${THETA_AUDIT.localProbe.mpsMseDrop})`;
+    }
+
+    document.querySelectorAll("#m4ThetaBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4ThetaBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4Conv = Number(b.dataset.conv);
+        renderM4();
+      });
+    });
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

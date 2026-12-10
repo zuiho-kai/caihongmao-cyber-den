@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 66: BetterSPICE × Cursed Circuits #7 · 白炽灯热控 AGC 与手写 MNA SPICE 实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --panel: #0b1220;
+      --card: #111b2e;
+      --border: rgba(251, 191, 36, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #241910 0%, #090e1c 52%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 9, 18, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fbbf24, #fb7185, #38bdf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--gold);
+      background: rgba(251, 191, 36, 0.14); border: 1px solid rgba(251, 191, 36, 0.36);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 27, 46, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(251, 113, 133, 0.22));
+      border-color: var(--gold); color: #fff; box-shadow: 0 0 12px rgba(251, 191, 36, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 0.98fr 1.02fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.22); border-color: var(--emerald); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); letter-spacing: 0.3px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.sky { color: var(--sky); }
+    .kpi-val.emerald { color: var(--emerald); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+
+    .slider-row {
+      display: grid; grid-template-columns: 150px 1fr 78px; gap: 8px; align-items: center;
+      font-size: 11px; color: #cbd5e1;
+    }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--gold); cursor: pointer; }
+    .slider-val { font-family: var(--mono); font-size: 11px; color: var(--gold); text-align: right; font-weight: 700; }
+
+    input[type="text"], input[type="number"] {
+      background: #070b14; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 6px 9px; font-family: var(--mono); font-size: 11px; outline: none;
+    }
+    input[type="text"]:focus, input[type="number"]:focus { border-color: var(--sky); }
+
+    .banner {
+      padding: 8px 11px; border-radius: 8px; font-size: 11.5px; line-height: 1.48;
+      border-left: 3px solid var(--sky); background: rgba(56, 189, 248, 0.10); color: #e2e8f0;
+    }
+    .banner.ok { border-left-color: var(--emerald); background: rgba(52, 211, 153, 0.11); }
+    .banner.gold { border-left-color: var(--gold); background: rgba(251, 191, 36, 0.10); }
+    .banner.warn { border-left-color: var(--rose); background: rgba(251, 113, 133, 0.11); }
+
+    canvas.plot {
+      width: 100%; height: 220px; border-radius: 9px; background: #060a13;
+      border: 1px solid rgba(148, 163, 184, 0.18); display: block;
+    }
+    canvas.schem {
+      width: 100%; height: 245px; border-radius: 9px; background: #060a13;
+      border: 1px solid rgba(148, 163, 184, 0.18); display: block;
+    }
+
+    table.data-tbl { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px; }
+    table.data-tbl th, table.data-tbl td {
+      padding: 6px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.data-tbl th { color: var(--muted); font-weight: 700; font-size: 10px; }
+    table.data-tbl tr.hl td { color: var(--gold); font-weight: 700; background: rgba(251, 191, 36, 0.06); }
+
+    .mna-grid { display: grid; gap: 3px; font-family: var(--mono); font-size: 10px; }
+    .mna-cell {
+      padding: 5px 4px; border-radius: 5px; text-align: center; background: #070b14;
+      border: 1px solid rgba(148, 163, 184, 0.16); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mna-cell.hdr { background: rgba(56, 189, 248, 0.12); color: var(--sky); font-weight: 800; }
+    .mna-cell.nz { border-color: rgba(251, 191, 36, 0.35); color: #fde68a; background: rgba(251, 191, 36, 0.08); }
+    .mna-cell.th { border-color: rgba(251, 113, 133, 0.45); color: #fda4af; background: rgba(251, 113, 133, 0.10); }
+
+    .vbar {
+      height: 14px; border-radius: 999px;
+      background: linear-gradient(90deg, #6366f1 0%, #a78bfa 20%, #38bdf8 38%, #64748b 50%, #34d399 65%, #fbbf24 82%, #fb7185 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .pill-list { display: flex; flex-wrap: wrap; gap: 5px; max-height: 210px; overflow-y: auto; }
+    .apill {
+      font-family: var(--mono); font-size: 10.5px; padding: 3px 7px; border-radius: 6px;
+      border: 1px solid rgba(52, 211, 153, 0.3); background: #070c17; color: #e2e8f0;
+    }
+    .apill b { color: var(--gold); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    @media (max-width: 900px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .radar-tag { font-size: 10px; font-weight: 800; color: var(--gold); font-family: var(--mono); }
+    .radar-title { font-size: 12px; font-weight: 800; color: #f8fafc; line-height: 1.35; }
+    .radar-src { font-size: 10px; font-family: var(--mono); color: var(--sky); }
+    .radar-desc { font-size: 11px; color: #cbd5e1; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <span class="lab-title">Lab 66 · BetterSPICE × Cursed Circuits #7 · 白炽灯热控 AGC 与 MNA SPICE 实验室</span>
+      <span class="lab-pill">THD 0.033% vs 5.37% · ΔV=7.3e-8V</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 灯丝V-I与AGC</button>
+      <button class="nav-btn" data-mod="m2">M2 文氏三方对决</button>
+      <button class="nav-btn" data-mod="m3">M3 MNA雅可比核</button>
+      <button class="nav-btn" data-mod="m4">M4 AoC5&amp;极客雷达</button>
+      <a class="nav-btn" href="../index.html">🏠 主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: Bulb physics, V-I, Cooldown, Attenuator & Op-Amp AGC -->
+    <section id="m1" class="mod-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">💡 lcamtuf《Cursed Circuits #7》钨丝光电阻抗 × BetterSPICE Lamp</div>
+            <span class="card-sub">T_amb=300K→2700K · R∝T^1.215 · T⁴黑体散热</span>
+          </div>
+          <div class="chip-row" id="m1PresetRow">
+            <button class="chip" data-preset="att500">分压衰减 500 mV</button>
+            <button class="chip" data-preset="att5v">分压衰减 5 V</button>
+            <button class="chip" data-preset="agc100">运放AGC 100 mV</button>
+            <button class="chip active gold" data-preset="agc2v">运放AGC 2 V</button>
+          </div>
+          <div class="slider-row">
+            <span>输入峰幅 V_in (1 kHz)</span>
+            <input type="range" id="m1Amp" min="0.1" max="5.5" step="0.1" value="2.0" />
+            <span class="slider-val" id="m1AmpVal">2.0 V</span>
+          </div>
+          <div class="slider-row">
+            <span>灯丝热时间常数 τ</span>
+            <input type="range" id="m1Tau" min="0.01" max="0.15" step="0.01" value="0.08" />
+            <span class="slider-val" id="m1TauVal">80 ms</span>
+          </div>
+          <canvas id="m1Schem" class="schem"></canvas>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-lbl">灯丝稳态温度</div><div class="kpi-val gold" id="m1KpiT">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">热态电阻 R_bulb</div><div class="kpi-val emerald" id="m1KpiR">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl" id="m1KpiRatioLbl">闭环增益</div><div class="kpi-val sky" id="m1KpiRatio">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">输出峰值 V_out</div><div class="kpi-val rose" id="m1KpiVout">-</div></div>
+          </div>
+          <div class="banner gold" id="m1Explain">
+            钨丝在冷态 (300 K) 仅 ~4.85 Ω，随电流升温呈正温度系数飙至 ~70 Ω。放在同相运放负反馈下臂时，信号越强灯丝越热、增益 1+R_f/R_bulb 自动压缩，实现零芯片模拟 AGC！
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📈 实时 MNA 瞬态波形 &amp; 黑体散热特性曲线</div>
+            <div class="chip-row" id="m1ChartModeRow">
+              <button class="chip active" data-cmode="vi">DC V-I 阻值 (vs bspice)</button>
+              <button class="chip" data-cmode="cool">70mA→5mA 黑体冷却尾</button>
+            </div>
+          </div>
+          <canvas id="m1WavePlot" class="plot"></canvas>
+          <canvas id="m1CurvePlot" class="plot"></canvas>
+          <div class="banner ok" id="m1RefNote">
+            本机 Apple M5 Max 编译运行 <b>BetterSPICE 1.0.0 (<code>bspice</code>)</b> 实测：80 点 DC V-I 与本页纯 JS Newton-Raphson 误差仅 <b>7.30e-8 V</b>；1.5s 冷却终值 <b>171.01 vs 170.39 mV</b>！
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Three-way Wien Bridge Oscillator Comparison -->
+    <section id="m2" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🎛️ 文氏电桥三方稳幅对比 · 硬削波 vs 二极管 vs HP 200A 白炽灯</div>
+            <button class="chip emerald" id="m2AudioBtn">🔊 试听 1 kHz 音色</button>
+          </div>
+          <div class="chip-row" id="m2ModeRow">
+            <button class="chip rose" data-wmode="unreg">🔴 硬削波 (16.1% THD)</button>
+            <button class="chip" data-wmode="diode">🟡 BetterSPICE 二极管 (5.37%)</button>
+            <button class="chip active gold" data-wmode="bulb">🟢 HP 200A 白炽灯 (0.03%)</button>
+          </div>
+          <div class="slider-row">
+            <span>白炽灯反馈电阻 R_f</span>
+            <input type="range" id="m2Rf" min="52" max="100" step="2" value="68" />
+            <span class="slider-val" id="m2RfVal">68 Ω</span>
+          </div>
+          <div class="slider-row">
+            <span>灯丝热时间常数 τ</span>
+            <input type="range" id="m2Tau" min="0.002" max="0.030" step="0.002" value="0.010" />
+            <span class="slider-val" id="m2TauVal">10 ms</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-lbl">实测振荡频率</div><div class="kpi-val sky" id="m2KpiFreq">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">稳态输出峰幅</div><div class="kpi-val gold" id="m2KpiVpk">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">总谐波失真 THD</div><div class="kpi-val emerald" id="m2KpiThd">-</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">周期阻值纹波 ΔR/R</div><div class="kpi-val rose" id="m2KpiRip">-</div></div>
+          </div>
+          <table class="data-tbl">
+            <thead>
+              <tr><th>稳幅机制</th><th>f₀ (Hz)</th><th>V_pk (V)</th><th>THD</th><th>H3 (dBc)</th><th>物理机理</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>硬削波 (无稳幅)</td><td>933.8</td><td>10.36</td><td>16.17%</td><td>-16.2</td><td>撞上 ±10.5V 供电轨削顶</td></tr>
+              <tr><td>1N4148 对称二极管</td><td>986.5</td><td>3.18</td><td>5.37%</td><td>-25.7</td><td>每周期波峰处瞬时分流削角</td></tr>
+              <tr class="hl"><td>HP 200A 白炽灯 AGC</td><td>992.9</td><td>4.73</td><td>0.0056%*</td><td>-72.6</td><td>τ≫1/f₀，只稳 RMS 不改单周线性</td></tr>
+            </tbody>
+          </table>
+          <div class="banner ok" id="m2Note">
+            *注：Rust <code>bspice</code> 跑 <code>τ=50 ms</code> 至 <code>1.6 s</code>（40 万步 510 ms）实测 <b>THD=0.00563%</b>；JS 引擎默认 <code>τ=10 ms</code> 稳态 <code>THD=0.033%</code>，比二极管低 <b>163×</b>、比硬削波低 <b>490×</b>！
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📊 起振包络收敛 &amp; 稳态谐波频谱 (dBc)</div>
+            <span class="card-sub" id="m2SolveMeta">-</span>
+          </div>
+          <canvas id="m2EnvPlot" class="plot"></canvas>
+          <canvas id="m2SpecPlot" class="plot"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: BetterSPICE Engine Internals & MNA Jacobian -->
+    <section id="m3" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🔬 BetterSPICE MNA 雅可比矩阵实时透视 (J · Δx = −F)</div>
+            <div class="chip-row" id="m3SnapModeRow">
+              <button class="chip active gold" data-smode="bulb">白炽灯耦合 6×6</button>
+              <button class="chip" data-smode="diode">二极管文氏 6×6</button>
+              <button class="chip" data-smode="unreg">无稳幅 5×5</button>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <div style="display:flex; justify-content:space-between; font-size:10px; font-family:var(--mono); color:var(--muted);">
+              <span>-1 kV</span><span>-10 V</span><span>0 V</span><span>+10 V</span><span>+1 kV (BetterSPICE 色标)</span>
+            </div>
+            <div class="vbar"></div>
+          </div>
+          <div id="m3MatrixBox"></div>
+          <div class="banner warn" id="m3TrapNote">
+            <b>真实捕获 BetterSPICE 自适应哨兵 <code>W_TRAP_GEAR</code></b>：用 <code>bspice tran</code> 跑 40 万步白炽灯振荡时，引擎在 <code>58.827 µs</code> 于 <code>U1</code> 检测到梯形积分数值振铃（Trapezoidal Ringing），自动切入 4 步 Gear-2 阻尼共 679 次（占 0.7%），消除虚假振荡后再切回高精度梯形法！
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">✅ BetterSPICE 1.0.0 源码对账 &amp; ngspice 验真台账</div>
+            <span class="card-sub">22 Exact (462 电路/1029 分析) · 37 Approx</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-lbl">bs-engine 单测</div><div class="kpi-val emerald">160/160 PASS</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">精确对齐器件</div><div class="kpi-val sky">22 类 / 462 电路</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">官方宣称通过</div><div class="kpi-val gold">5,767 / 5,767</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">M5 Max 40万步</div><div class="kpi-val rose">509.9 ms</div></div>
+          </div>
+          <table class="data-tbl">
+            <thead>
+              <tr><th>器件</th><th>等级</th><th>测试电路/分析</th><th>与 ngspice/解析 最坏偏差</th></tr>
+            </thead>
+            <tbody id="m3VerifyBody"></tbody>
+          </table>
+          <div class="banner">
+            <b>核心架构发现 (<code>crates/bs-engine</code>)</b>：全纯 Rust 无 <code>unsafe</code>，所有超越函数经 <code>pxfm-fma</code> 保证桌面/CLI/WASM 比特级一致；<code>selfheat.rs</code> 支持器件自热固定点牛顿耦合（2 mK 判敛），<code>leds.rs</code> 实现黑体辐射 <code>T⁴</code> 与 <code>T¹·²¹⁵</code> 钨丝电阻联立求解。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: AoC 2026 Day 5 & 14:00 Geek Street Radar -->
+    <section id="m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🎄 Advent of Code 2026 Day 5《Rhythmic Factory》奇幻微波炉</div>
+            <span class="card-sub">14:00 JST 解禁 · AoP Day5(⭐3/25) · AoCVE05(10/48★)</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 90px auto; gap:8px; align-items:center;">
+            <input type="text" id="m4Buttons" value="9, *9, /2, 1->9, oct, bksp" />
+            <input type="number" id="m4MaxPress" value="3" min="1" max="5" />
+            <button class="chip gold active" id="m4SolveBtn">⚡ BFS 穷举</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-lbl">可达数字数</div><div class="kpi-val sky" id="m4KpiCnt">22</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">去重总和 (样例)</div><div class="kpi-val gold" id="m4KpiSum">4268</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">最大可达值</div><div class="kpi-val emerald" id="m4KpiMax">999</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">Advent 三连战</div><div class="kpi-val rose">3/3 过验</div></div>
+          </div>
+          <div class="banner ok" id="m4AocNote">
+            起点显示 <code>0</code>，至多按 3 次按钮：含追加数字 <code>[9]</code>、乘除 <code>[*9][/2]</code>、数字串替换 <code>[1-&gt;9]</code>、十进制转八进制数字 <code>[oct]</code>（如 123→173）与退格 <code>[bksp]</code>，官方样例 22 态和严格等于 <b>4268</b>！
+          </div>
+          <div class="pill-list" id="m4AocList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">📡 2026-12-05 14:00 极客街十大热点雷达</div>
+            <span class="card-sub">HN · Lobsters · HF Daily Papers · GitHub</span>
+          </div>
+          <div class="radar-grid" id="m4RadarGrid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      BETTERSPICE_VERIFY_SUMMARY,
+      createLampParams,
+      solveLampVI,
+      solveLampCooldown,
+      solveBulbAttenuator,
+      solveBulbOpampAgc,
+      solveWienBridge,
+      solveAoC2026Day5,
+      voltageToColor,
+      tempToGlow,
+    } from "./engine.js";
+
+    const RADAR_ITEMS = [
+      {
+        tag: "HN #2 · MATH",
+        title: "OpenAI: Exotic four-spheres detected by Khovanov homology",
+        src: "github.com/openai/math (Dec 4 preprint)",
+        desc: "在 736 篇数学手稿库中抛出重磅预印本，利用成对反向平行环面在 rational skein lasagna module 中的线性无关性及 handle 分解障碍，宣称证伪四维光滑庞加莱猜想。",
+      },
+      {
+        tag: "HN #8 · COMPLEXITY",
+        title: "OpenAI 矩阵乘法论文顺手攻破 50 年布尔电路下界难题",
+        src: "New Scientist / HN 50767519",
+        desc: "上周《矩阵乘法 9/4》论文为构造步骤证明了 Element Distinctness 的首个超线性布尔电路下界 n(log n)^a，突破 1970 年代以来超集中器与门消除法的线性天花板。",
+      },
+      {
+        tag: "LOBSTERS · VERIFY",
+        title: "Introducing TanStack Oracles (@tanstack/oracles)",
+        src: "tanstack.com/blog/introducing-tanstack-oracles",
+        desc: "Kyle Mathews 推出『One history, two answers』测试框架：结合不变量 Law、独立小模型、模糊与变异测试帮编码 Agent 揪出 100+ 顶级 npm 库真实 Bug。",
+      },
+      {
+        tag: "HN #5 · WASM",
+        title: "Tinybrowser in the Browser：浏览器里跑浏览器",
+        src: "tinybrowser.ericc.ch (68 pts)",
+        desc: "把上午刚拆的 Rust 无头浏览器 tinybrowser 编成 WASI/WASM 塞进 Canvas，通过 /api/hop 绕开 iframe 限制渲染网页像素并跑出 Acid3 67/100。",
+      },
+      {
+        tag: "HN #12 · RUNTIME",
+        title: "The Demise of Deno：被 Node 兼容引力井吸住的一生",
+        src: "kitsonkelly.com/posts/demise-of-deno",
+        desc: "Deno 3 号员工 Kitson Kelly 长文复盘 Ryan Dahl 团队并入 Cloudflare：先是 Node 兼容消耗大量精力，又遇 Bun 被 Anthropic 收购成 Claude Code 运行时。",
+      },
+      {
+        tag: "LOBSTERS · PLT",
+        title: "Towards Proof of Authorship（Authorized Computing）",
+        src: "evancz.dev/towards-proof-of-authorship",
+        desc: "Elm 作者 Evan Czaplicki 提议由相机/键盘在物理输入瞬间做硬件签名，再靠编译器类型系统追踪归属权与授权边界，从源头过滤 AI 垃圾内容。",
+      },
+      {
+        tag: "HN #6 · PQC",
+        title: "全网 PQC 迁徙潮：SSH / PGP / iroh 实战审计指南",
+        src: "sethmlarson.dev · bauer.codes · iroh.computer",
+        desc: "因应 Chrome 2027-03 停信 P-256 与 NSA 急电，三篇实战齐发：排查 256-bit 曲线密钥、GitHub 启用 mlkem768x25519-sha256、iroh 开启默认杂交 TLS。",
+      },
+      {
+        tag: "HF PAPERS · 2612",
+        title: "In-Weight Computing & SPRINT 隐私向量检索 & ML-KEM 雷达",
+        src: "arXiv:2612.04520 / 2612.04567 / 2612.05462",
+        desc: "零梯度把 3D 光追/游戏引擎塞进 MoE 未激活冷专家；SPRINT 用索引树加速向量库 PIR 隐私检索；1,764 次抓包揭穿两款主流 TLS 扫描器畸形 ClientHello。",
+      },
+      {
+        tag: "SHOW HN · SIM",
+        title: "Force Chains 光弹力链物理沙盒 & BetterSPICE 1.0 & Weft",
+        src: "forcechains.jkool.dev · bspicesim.com · weft.zip",
+        desc: "聚碳酸酯圆盘偏振双折射力链实时拖拽、BetterSPICE 1.0 全开源并跑通 5,767 项 ngspice 信号验证、Weft 0.9.6 推出每线程自带浏览器的多 Agent 桌面。",
+      },
+      {
+        tag: "SHOW HN · TS/MAIL",
+        title: "ArkType 3.0 预编译校验提速 15× & Thunderbird 更名企业化",
+        src: "arktype.io/docs/blog/3.0 · blog.thunderbird.net",
+        desc: "ArkType 3.0 用构建期集合论 AOT 预编译吊打 Zod 4（中位快 15×）；MZLA 正式更名 Thunderbird Technologies Corp 整合 Thundermail 与端到端加密 Send。",
+      },
+    ];
+
+    // Tab switching
+    const navBtns = document.querySelectorAll(".nav-btn[data-mod]");
+    const panels = document.querySelectorAll(".mod-panel");
+    navBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        navBtns.forEach((x) => x.classList.remove("active"));
+        panels.forEach((p) => p.classList.remove("active"));
+        b.classList.add("active");
+        document.getElementById(b.dataset.mod).classList.add("active");
+        if (b.dataset.mod === "m1") renderM1();
+        if (b.dataset.mod === "m2") renderM2();
+        if (b.dataset.mod === "m3") renderM3();
+      });
+    });
+
+    // Helper: fit canvas crisp DPR
+    function prepCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(320, Math.round(rect.width || canvas.clientWidth || 560));
+      const h = Math.max(180, Math.round(rect.height || canvas.clientHeight || 220));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    // ==================== M1 ====================
+    const m1State = { mode: "agc", amp: 2.0, tau: 0.08, cMode: "vi" };
+    const m1PresetChips = document.querySelectorAll("#m1PresetRow .chip");
+    const m1AmpEl = document.getElementById("m1Amp");
+    const m1TauEl = document.getElementById("m1Tau");
+
+    function drawM1Schem(res, lamp) {
+      const { ctx, w, h } = prepCanvas(document.getElementById("m1Schem"));
+      ctx.fillStyle = "#060a13";
+      ctx.fillRect(0, 0, w, h);
+
+      const glow = tempToGlow(res.TFinal);
+      const vinColor = voltageToColor(m1State.amp);
+      const voutColor = voltageToColor(res.voutPk);
+
+      // Grid dots
+      ctx.fillStyle = "rgba(148,163,184,0.12)";
+      for (let x = 20; x < w; x += 24) {
+        for (let y = 20; y < h; y += 24) ctx.fillRect(x, y, 1.5, 1.5);
+      }
+
+      const drawGnd = (gx, gy) => {
+        ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 8); ctx.lineTo(gx, gy);
+        ctx.moveTo(gx - 12, gy); ctx.lineTo(gx + 12, gy);
+        ctx.moveTo(gx - 8, gy + 4); ctx.lineTo(gx + 8, gy + 4);
+        ctx.moveTo(gx - 4, gy + 8); ctx.lineTo(gx + 4, gy + 8);
+        ctx.stroke();
+      };
+
+      ctx.lineWidth = 3;
+      if (m1State.mode === "att") {
+        // V1 -> Lamp -> Vout -> R10 -> GND
+        ctx.strokeStyle = vinColor;
+        ctx.beginPath(); ctx.moveTo(65, 165); ctx.lineTo(65, 65); ctx.lineTo(155, 65); ctx.stroke();
+        ctx.strokeStyle = voutColor;
+        ctx.beginPath(); ctx.moveTo(275, 65); ctx.lineTo(355, 65); ctx.lineTo(355, 105); ctx.stroke();
+        ctx.strokeStyle = "#64748b";
+        ctx.beginPath(); ctx.moveTo(355, 165); ctx.lineTo(355, 195); ctx.moveTo(65, 195); ctx.lineTo(355, 195); ctx.stroke();
+        drawGnd(210, 203);
+        // Source circle
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(65, 130, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 11px monospace"; ctx.fillText("1 kHz", 47, 134);
+        ctx.fillText(`V_in=${m1State.amp.toFixed(1)}V`, 28, 52);
+        // Lamp bulb glow
+        ctx.fillStyle = glow.css;
+        ctx.globalAlpha = glow.alpha;
+        ctx.beginPath(); ctx.arc(215, 65, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(215, 65, 22, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(198, 65); ctx.lineTo(207, 56); ctx.lineTo(215, 74); ctx.lineTo(223, 56); ctx.lineTo(232, 65); ctx.stroke();
+        ctx.fillStyle = "#fde68a"; ctx.fillText(`LP1 ${res.rFinal.toFixed(1)}Ω`, 178, 32);
+        // 10 ohm resistor
+        ctx.strokeStyle = "#34d399"; ctx.strokeRect(343, 105, 24, 58);
+        ctx.fillStyle = "#6ee7b7"; ctx.fillText("R_fix", 374, 130); ctx.fillText("10.0 Ω", 374, 146);
+        ctx.fillStyle = "#fb7185"; ctx.fillText(`V_out=${res.voutPk.toFixed(3)}V`, 320, 52);
+        ctx.fillStyle = "#94a3b8"; ctx.fillText(`衰减 ${(res.atten).toFixed(2)}× · ${glow.label} (${Math.round(res.TFinal)} K)`, 135, 232);
+      } else {
+        // Non-inverting op-amp AGC: Vin -> +, out -> Rf(33) -> - -> Lamp -> GND
+        ctx.strokeStyle = vinColor;
+        ctx.beginPath(); ctx.moveTo(55, 78); ctx.lineTo(150, 78); ctx.stroke();
+        // Opamp triangle
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(150, 52); ctx.lineTo(150, 140); ctx.lineTo(255, 96); ctx.closePath(); ctx.stroke();
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 12px monospace";
+        ctx.fillText("+", 158, 83); ctx.fillText("−", 158, 120); ctx.fillText("U1", 178, 100);
+        // Output wire
+        ctx.strokeStyle = voutColor; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(255, 96); ctx.lineTo(360, 96); ctx.moveTo(310, 96); ctx.lineTo(310, 164); ctx.lineTo(255, 164); ctx.stroke();
+        // Rf 33 ohm
+        ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2; ctx.strokeRect(195, 153, 60, 22);
+        ctx.fillStyle = "#6ee7b7"; ctx.font = "bold 11px monospace"; ctx.fillText("Rf=33Ω", 204, 168);
+        // Feedback to - & Lamp to GND
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(195, 164); ctx.lineTo(115, 164); ctx.lineTo(115, 114); ctx.lineTo(150, 114); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(115, 164); ctx.lineTo(115, 179); ctx.stroke();
+        // Lamp
+        ctx.fillStyle = glow.css; ctx.globalAlpha = glow.alpha;
+        ctx.beginPath(); ctx.arc(115, 195, 26, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(115, 195, 16, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(104, 195); ctx.lineTo(110, 188); ctx.lineTo(115, 202); ctx.lineTo(120, 188); ctx.lineTo(126, 195); ctx.stroke();
+        drawGnd(115, 224);
+        ctx.fillStyle = "#fde68a"; ctx.fillText(`LP1 ${res.rFinal.toFixed(1)}Ω`, 148, 200);
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(`V_in=${m1State.amp.toFixed(1)}V`, 24, 65);
+        ctx.fillStyle = "#fb7185"; ctx.fillText(`V_out=${res.voutPk.toFixed(2)}V`, 288, 82);
+        ctx.fillStyle = "#94a3b8"; ctx.fillText(`增益 ${(res.gain).toFixed(2)}× · ${glow.label} (${Math.round(res.TFinal)} K)`, 148, 226);
+      }
+    }
+
+    function drawWavePlot(canvasId, pts, y1Key, y2Key, lbl1, lbl2, c1, c2) {
+      const { ctx, w, h } = prepCanvas(document.getElementById(canvasId));
+      ctx.fillStyle = "#060a13"; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 48, r: 16, t: 24, b: 24 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      let yMax = 1e-3;
+      for (const p of pts) {
+        yMax = Math.max(yMax, Math.abs(p[y1Key]), Math.abs(p[y2Key]));
+      }
+      yMax *= 1.15;
+
+      // Grid
+      ctx.strokeStyle = "rgba(148,163,184,0.14)"; ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ph * i) / 4;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        const val = yMax * (1 - i / 2);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10px monospace";
+        ctx.fillText(val.toFixed(2) + "V", 4, y + 3);
+      }
+
+      const drawLine = (key, col, dash = []) => {
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(dash);
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const x = pad.l + (pw * i) / Math.max(1, pts.length - 1);
+          const y = pad.t + ph * 0.5 - (pts[i][key] / yMax) * (ph * 0.5);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+      drawLine(y1Key, c1, [5, 4]);
+      drawLine(y2Key, c2, []);
+
+      ctx.fillStyle = c1; ctx.font = "bold 11px monospace"; ctx.fillText(`--- ${lbl1}`, pad.l + 6, 15);
+      ctx.fillStyle = c2; ctx.fillText(`─── ${lbl2}`, pad.l + 150, 15);
+    }
+
+    function drawM1CurvePlot(lamp) {
+      const { ctx, w, h } = prepCanvas(document.getElementById("m1CurvePlot"));
+      ctx.fillStyle = "#060a13"; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 50, r: 48, t: 26, b: 28 };
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+      if (m1State.cMode === "vi") {
+        const vi = solveLampVI(lamp, 80, 1);
+        const maxR = Math.max(...vi.map((p) => p.r)) * 1.1;
+        const maxV = Math.max(...vi.map((p) => p.v)) * 1.1;
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+          ctx.fillStyle = "#34d399"; ctx.font = "10px monospace";
+          ctx.fillText(((maxR * (4 - i)) / 4).toFixed(0) + "Ω", 6, y + 3);
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillText(((maxV * (4 - i)) / 4).toFixed(1) + "V", w - pad.r + 4, y + 3);
+        }
+        // R curve
+        ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.2; ctx.beginPath();
+        vi.forEach((p, i) => {
+          const x = pad.l + (pw * i) / (vi.length - 1);
+          const y = pad.t + ph * (1 - p.r / maxR);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        // V curve
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+        vi.forEach((p, i) => {
+          const x = pad.l + (pw * i) / (vi.length - 1);
+          const y = pad.t + ph * (1 - p.v / maxV);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.fillStyle = "#fde68a"; ctx.font = "bold 11px monospace";
+        ctx.fillText("DC 扫描 1..80 mA: 电阻 R(I) [绿] & 端电压 V(I) [蓝]", pad.l, 15);
+        ctx.fillStyle = "#94a3b8"; ctx.fillText("0 mA", pad.l, h - 8); ctx.fillText("80 mA", w - pad.r - 34, h - 8);
+      } else {
+        const cool = solveLampCooldown(createLampParams(6.0, 0.514286, Math.max(0.05, m1State.tau)), 70, 5, 0.8, 1.5, 0.004);
+        const maxR = Math.max(...cool.map((p) => p.r)) * 1.1;
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+          ctx.fillStyle = "#fbbf24"; ctx.font = "10px monospace";
+          ctx.fillText(((maxR * (4 - i)) / 4).toFixed(0) + "Ω", 6, y + 3);
+        }
+        // Step marker t=0.8s
+        const xStep = pad.l + pw * ((0.8 - cool[0].t) / (cool[cool.length - 1].t - cool[0].t));
+        ctx.strokeStyle = "rgba(251,113,133,0.45)"; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(xStep, pad.t); ctx.lineTo(xStep, pad.t + ph); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.4; ctx.beginPath();
+        cool.forEach((p, i) => {
+          const x = pad.l + (pw * i) / (cool.length - 1);
+          const y = pad.t + ph * (1 - p.r / maxR);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.fillStyle = "#fde68a"; ctx.font = "bold 11px monospace";
+        ctx.fillText("70mA → 5mA 阶跃冷却：T⁴ 黑体辐射拖出 1/T³ 长尾", pad.l, 15);
+        ctx.fillStyle = "#94a3b8"; ctx.fillText("t=0.7s", pad.l, h - 8); ctx.fillText("t=0.8s 降流", xStep - 26, h - 8); ctx.fillText("t=1.5s", w - pad.r - 36, h - 8);
+      }
+    }
+
+    function renderM1() {
+      const lamp = createLampParams(5.0, 0.357143, m1State.tau);
+      document.getElementById("m1AmpVal").textContent = `${m1State.amp.toFixed(1)} V`;
+      document.getElementById("m1TauVal").textContent = `${Math.round(m1State.tau * 1000)} ms`;
+      const res =
+        m1State.mode === "att"
+          ? solveBulbAttenuator(lamp, m1State.amp, 1000, 10.0, 0.35, 2.5e-5)
+          : solveBulbOpampAgc(lamp, m1State.amp, 1000, 33.0, 0.35, 2.5e-5);
+      document.getElementById("m1KpiT").textContent = `${Math.round(res.TFinal)} K`;
+      document.getElementById("m1KpiR").textContent = `${res.rFinal.toFixed(2)} Ω`;
+      document.getElementById("m1KpiRatioLbl").textContent = m1State.mode === "att" ? "分压衰减比" : "闭环放大倍数";
+      document.getElementById("m1KpiRatio").textContent =
+        m1State.mode === "att" ? `${res.atten.toFixed(2)}× (÷)` : `${res.gain.toFixed(2)}× (Gain)`;
+      document.getElementById("m1KpiVout").textContent = `${res.voutPk.toFixed(3)} V`;
+      drawM1Schem(res, lamp);
+      drawWavePlot("m1WavePlot", res.waveform, "vin", "vout", "V_in (1 kHz)", "V_out (稳态)", "#38bdf8", "#fbbf24");
+      drawM1CurvePlot(lamp);
+    }
+
+    m1PresetChips.forEach((c) => {
+      c.addEventListener("click", () => {
+        m1PresetChips.forEach((x) => x.classList.remove("active", "gold"));
+        c.classList.add("active", "gold");
+        const p = c.dataset.preset;
+        if (p === "att500") { m1State.mode = "att"; m1State.amp = 0.5; }
+        if (p === "att5v") { m1State.mode = "att"; m1State.amp = 5.0; }
+        if (p === "agc100") { m1State.mode = "agc"; m1State.amp = 0.1; }
+        if (p === "agc2v") { m1State.mode = "agc"; m1State.amp = 2.0; }
+        m1AmpEl.value = m1State.amp;
+        renderM1();
+      });
+    });
+    m1AmpEl.addEventListener("input", () => { m1State.amp = Number(m1AmpEl.value); renderM1(); });
+    m1TauEl.addEventListener("input", () => { m1State.tau = Number(m1TauEl.value); renderM1(); });
+    document.querySelectorAll("#m1ChartModeRow .chip").forEach((c) => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll("#m1ChartModeRow .chip").forEach((x) => x.classList.remove("active"));
+        c.classList.add("active");
+        m1State.cMode = c.dataset.cmode;
+        renderM1();
+      });
+    });
+
+    // ==================== M2 ====================
+    const m2State = { mode: "bulb", rf: 68, tau: 0.01 };
+    let lastWienResult = null;
+    let audioCtx = null, audioOscs = [];
+
+    function stopAudio() {
+      audioOscs.forEach((o) => { try { o.stop(); } catch {} });
+      audioOscs = [];
+      document.getElementById("m2AudioBtn").textContent = "🔊 试听 1 kHz 音色";
+    }
+
+    function playCurrentHarmonics() {
+      if (!lastWienResult) return;
+      if (audioOscs.length) { stopAudio(); return; }
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!audioCtx) audioCtx = new AudioCtor();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const master = audioCtx.createGain();
+      master.gain.value = 0.09;
+      master.connect(audioCtx.destination);
+      const f0 = Math.max(200, lastWienResult.metrics.freq || 990);
+      const hdbs = lastWienResult.metrics.hDb || [0];
+      hdbs.forEach((db, idx) => {
+        const amp = Math.pow(10, db / 20);
+        if (amp < 1e-4) return;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = f0 * (idx + 1);
+        g.gain.value = amp;
+        osc.connect(g); g.connect(master);
+        osc.start();
+        audioOscs.push(osc);
+      });
+      document.getElementById("m2AudioBtn").textContent = "🔇 停止试听";
+    }
+    document.getElementById("m2AudioBtn").addEventListener("click", playCurrentHarmonics);
+
+    function drawM2Plots(res) {
+      // Envelope + R_bulb
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m2EnvPlot"));
+        ctx.fillStyle = "#060a13"; ctx.fillRect(0, 0, w, h);
+        const pad = { l: 46, r: 46, t: 24, b: 24 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const env = res.envelope;
+        const vMax = Math.max(1.0, ...env.map((e) => Math.max(Math.abs(e.vMin), Math.abs(e.vMax)))) * 1.1;
+        const rMax = res.mode === "bulb" ? Math.max(40, ...env.map((e) => e.rBulb)) * 1.15 : 10;
+
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+          ctx.fillStyle = "#94a3b8"; ctx.font = "10px monospace";
+          ctx.fillText((vMax * (1 - i / 2)).toFixed(1) + "V", 4, y + 3);
+        }
+        // Anti-aliased symmetric peak-to-peak envelope band
+        ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.beginPath();
+        env.forEach((e, i) => {
+          const x = pad.l + (pw * i) / Math.max(1, env.length - 1);
+          const y = pad.t + ph * 0.5 - (e.vMax / vMax) * (ph * 0.5);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        for (let i = env.length - 1; i >= 0; i--) {
+          const x = pad.l + (pw * i) / Math.max(1, env.length - 1);
+          const y = pad.t + ph * 0.5 - (env[i].vMin / vMax) * (ph * 0.5);
+          ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        env.forEach((e, i) => {
+          const x = pad.l + (pw * i) / Math.max(1, env.length - 1);
+          const y = pad.t + ph * 0.5 - (e.vMax / vMax) * (ph * 0.5);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.beginPath();
+        env.forEach((e, i) => {
+          const x = pad.l + (pw * i) / Math.max(1, env.length - 1);
+          const y = pad.t + ph * 0.5 - (e.vMin / vMax) * (ph * 0.5);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        if (res.mode === "bulb") {
+          ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.4; ctx.beginPath();
+          env.forEach((e, i) => {
+            const x = pad.l + (pw * i) / Math.max(1, env.length - 1);
+            const y = pad.t + ph * (1 - e.rBulb / rMax);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.fillStyle = "#fbbf24"; ctx.font = "10px monospace";
+          ctx.fillText(rMax.toFixed(0) + "Ω", w - pad.r + 4, pad.t + 8);
+          ctx.fillText("0Ω", w - pad.r + 4, pad.t + ph);
+        }
+        ctx.fillStyle = "#38bdf8"; ctx.font = "bold 11px monospace";
+        ctx.fillText(`起振包络 (0→${Math.round(res.tStop * 1000)}ms) ${res.mode === "bulb" ? "& 灯丝 R_bulb(t)→" + res.rMean.toFixed(1) + "Ω" : ""}`, pad.l, 15);
+      }
+
+      // Spectrum + Steady waveform overlay (split left/right inside canvas)
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m2SpecPlot"));
+        ctx.fillStyle = "#060a13"; ctx.fillRect(0, 0, w, h);
+        const midX = Math.round(w * 0.52);
+        // Left: zoomed steady 3 ms waveform
+        const wave = res.waveform.slice(-300);
+        const pad = { l: 42, r: 10, t: 24, b: 22 };
+        const pw = midX - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const vMax = Math.max(1.0, ...wave.map((p) => Math.abs(p.vout))) * 1.15;
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        ctx.strokeRect(pad.l, pad.t, pw, ph);
+        ctx.strokeStyle = res.mode === "unreg" ? "#fb7185" : res.mode === "diode" ? "#fbbf24" : "#34d399";
+        ctx.lineWidth = 2.2; ctx.beginPath();
+        wave.forEach((p, i) => {
+          const x = pad.l + (pw * i) / Math.max(1, wave.length - 1);
+          const y = pad.t + ph * 0.5 - (p.vout / vMax) * (ph * 0.5);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "bold 11px monospace";
+        ctx.fillText("稳态波形特写 (V_out)", pad.l, 15);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10px monospace";
+        ctx.fillText(`±${vMax.toFixed(1)}V`, 4, pad.t + 10);
+
+        // Right: H1..H7 dBc bars (-90 .. 0 dB)
+        const sp = { l: midX + 36, r: 14, t: 24, b: 22 };
+        const sw = w - sp.l - sp.r, sh = h - sp.t - sp.b;
+        const hdbs = res.metrics.hDb || [0];
+        ctx.strokeStyle = "rgba(148,163,184,0.14)";
+        [0, -30, -60, -90].forEach((db) => {
+          const y = sp.t + (sh * -db) / 95;
+          ctx.beginPath(); ctx.moveTo(sp.l, y); ctx.lineTo(w - sp.r, y); ctx.stroke();
+          ctx.fillStyle = "#94a3b8"; ctx.font = "9.5px monospace"; ctx.fillText(`${db}`, midX + 8, y + 3);
+        });
+        const bw = Math.max(12, Math.floor(sw / hdbs.length) - 8);
+        hdbs.forEach((db, idx) => {
+          const clamped = Math.max(-95, Math.min(0, db));
+          const barH = Math.max(3, ((95 + clamped) / 95) * sh);
+          const bx = sp.l + idx * (sw / hdbs.length) + 4;
+          const by = sp.t + sh - barH;
+          ctx.fillStyle = idx === 0 ? "#38bdf8" : idx % 2 === 1 ? "#a78bfa" : "#fb7185";
+          ctx.fillRect(bx, by, bw, barH);
+          ctx.fillStyle = "#e2e8f0"; ctx.font = "9.5px monospace";
+          ctx.fillText(`H${idx + 1}`, bx, h - 7);
+        });
+        ctx.fillStyle = "#fde68a"; ctx.font = "bold 11px monospace";
+        ctx.fillText("谐波频谱 (dBc · 0..-95 dB)", sp.l, 15);
+      }
+    }
+
+    function renderM2() {
+      const t0 = performance.now();
+      document.getElementById("m2RfVal").textContent = `${m2State.rf} Ω`;
+      document.getElementById("m2TauVal").textContent = `${Math.round(m2State.tau * 1000)} ms`;
+      const res = solveWienBridge(m2State.mode, { rFeedback: m2State.rf, tau: m2State.tau });
+      lastWienResult = res;
+      const dtMs = performance.now() - t0;
+      document.getElementById("m2KpiFreq").textContent = `${res.metrics.freq.toFixed(2)} Hz`;
+      document.getElementById("m2KpiVpk").textContent = `${res.metrics.vpk.toFixed(3)} V`;
+      document.getElementById("m2KpiThd").textContent = `${res.metrics.thdPct.toFixed(res.metrics.thdPct < 0.5 ? 4 : 2)}%`;
+      document.getElementById("m2KpiRip").textContent = res.mode === "bulb" ? `${res.rRipplePct.toFixed(3)}% (${res.rMean.toFixed(1)}Ω)` : "N/A (无热丝)";
+      document.getElementById("m2SolveMeta").textContent = `JS MNA ${res.steps.toLocaleString()} 步 · ${dtMs.toFixed(1)} ms · max ${res.maxNewtonIters} 牛顿步`;
+      drawM2Plots(res);
+      if (audioOscs.length) { stopAudio(); playCurrentHarmonics(); }
+    }
+
+    document.querySelectorAll("#m2ModeRow .chip").forEach((c) => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeRow .chip").forEach((x) => x.classList.remove("active", "gold", "rose"));
+        c.classList.add("active");
+        if (c.dataset.wmode === "bulb") c.classList.add("gold");
+        if (c.dataset.wmode === "unreg") c.classList.add("rose");
+        m2State.mode = c.dataset.wmode;
+        renderM2();
+      });
+    });
+    document.getElementById("m2Rf").addEventListener("input", (e) => { m2State.rf = Number(e.target.value); if (m2State.mode === "bulb") renderM2(); });
+    document.getElementById("m2Tau").addEventListener("input", (e) => { m2State.tau = Number(e.target.value); if (m2State.mode === "bulb") renderM2(); });
+
+    // ==================== M3 ====================
+    let m3Mode = "bulb";
+    function fmtSci(v) {
+      if (Math.abs(v) < 1e-12) return "0";
+      if (Math.abs(v) >= 0.01 && Math.abs(v) < 1e4) return v.toFixed(3);
+      return v.toExponential(1);
+    }
+
+    function renderM3() {
+      const res = solveWienBridge(m3Mode, { rFeedback: 68, tau: 0.01, tStop: 0.02 });
+      const snap = res.lastSnapshot;
+      const box = document.getElementById("m3MatrixBox");
+      if (!snap) return;
+      const N = snap.N;
+      let html = `<div class="mna-grid" style="grid-template-columns: 78px repeat(${N}, minmax(0, 1fr)) 78px;">`;
+      html += `<div class="mna-cell hdr">方程\\未知</div>`;
+      for (let c = 0; c < N; c++) html += `<div class="mna-cell hdr">${snap.labels[c]}</div>`;
+      html += `<div class="mna-cell hdr">当前状态 x</div>`;
+
+      for (let r = 0; r < N; r++) {
+        html += `<div class="mna-cell hdr">${snap.labels[r]}</div>`;
+        for (let c = 0; c < N; c++) {
+          const val = snap.J[r * N + c];
+          const isTh = m3Mode === "bulb" && (r === N - 1 || c === N - 1) && Math.abs(val) > 1e-12;
+          const cls = isTh ? "th" : Math.abs(val) > 1e-12 ? "nz" : "";
+          html += `<div class="mna-cell ${cls}" title="${val}">${fmtSci(val)}</div>`;
+        }
+        const xv = snap.x[r];
+        const col = r < N - 1 || m3Mode !== "bulb" ? voltageToColor(xv) : "#fbbf24";
+        html += `<div class="mna-cell" style="border-color:${col}; color:#fff; font-weight:700;">${fmtSci(xv)}${m3Mode === "bulb" && r === N - 1 ? "K" : "V"}</div>`;
+      }
+      html += `</div>`;
+      box.innerHTML = html;
+
+      const tb = document.getElementById("m3VerifyBody");
+      tb.innerHTML = BETTERSPICE_VERIFY_SUMMARY.devicesSample
+        .map((d) => `<tr><td>${d.device}</td><td style="color:${d.cls === "exact" ? "#34d399" : "#fbbf24"}">${d.cls}</td><td>${d.circuits} / ${d.analyses}</td><td>${d.worst}</td></tr>`)
+        .join("");
+    }
+    document.querySelectorAll("#m3SnapModeRow .chip").forEach((c) => {
+      c.addEventListener("click", () => {
+        document.querySelectorAll("#m3SnapModeRow .chip").forEach((x) => x.classList.remove("active", "gold"));
+        c.classList.add("active", "gold");
+        m3Mode = c.dataset.smode;
+        renderM3();
+      });
+    });
+
+    // ==================== M4 ====================
+    function renderM4() {
+      const btns = document.getElementById("m4Buttons").value.split(",").map((s) => s.trim()).filter(Boolean);
+      const maxP = Math.max(1, Math.min(5, Number(document.getElementById("m4MaxPress").value) || 3));
+      const res = solveAoC2026Day5(btns, maxP);
+      document.getElementById("m4KpiCnt").textContent = res.count;
+      document.getElementById("m4KpiSum").textContent = res.sum.toLocaleString();
+      document.getElementById("m4KpiMax").textContent = res.entries.length ? res.entries[res.entries.length - 1].val : 0;
+      document.getElementById("m4AocList").innerHTML = res.entries
+        .slice(0, 120)
+        .map((e) => `<span class="apill"><b>${e.val}</b>: ${e.path.length ? e.path.map((p) => `[${p}]`).join("") : "(0次)"}</span>`)
+        .join("");
+    }
+    document.getElementById("m4SolveBtn").addEventListener("click", renderM4);
+
+    document.getElementById("m4RadarGrid").innerHTML = RADAR_ITEMS.map(
+      (item) => `
+      <div class="radar-card">
+        <div class="radar-tag">${item.tag}</div>
+        <div class="radar-title">${item.title}</div>
+        <div class="radar-src">${item.src}</div>
+        <div class="radar-desc">${item.desc}</div>
+      </div>`
+    ).join("");
+
+    // Initial renders
+    renderM1();
+    renderM4();
+  </script>
+</body>
+</html>

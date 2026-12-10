@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 95 · TS 7.1-RC × Aritheia MPS × Cloak &amp; RiboLoop × OSCP &amp; D.O.P.E. 雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #22d3ee;
+      --cyan: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --purple: #a78bfa;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(34, 211, 238, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(34, 211, 238, 0.2); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .range-row input { flex: 1; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 95 · TypeScript 7.1-RC × Aritheia MPS &amp; RSI × Cloak &amp; RiboLoop × OSCP &amp; D.O.P.E.</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · TS 7.1-RC &amp; cf</button>
+      <button class="nav-btn" data-mod="m2">M2 · Aritheia MPS</button>
+      <button class="nav-btn" data-mod="m3">M3 · RiboLoop &amp; Cloak</button>
+      <button class="nav-btn" data-mod="m4">M4 · OSCP &amp; 15:00雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: TypeScript 7.1 RC + Cloudflare CLI 1.0 ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">TypeScript 7.1.1-rc (602 模块)</div>
+          <div class="kpi-val">75.12 ms · 76.9×</div>
+          <div class="kpi-sub">vs TS 5.9.3 Node JS 5,778.39 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">并发饱和与内存代价 (--checkers)</div>
+          <div class="kpi-val">131 → 220 MiB</div>
+          <div class="kpi-sub">4→18 核零提速 (75.14ms), RSS +67.8%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Go IPC Snapshot vs tsc.wasm</div>
+          <div class="kpi-val">41.46 ms / 113 ms</div>
+          <div class="kpi-sub">实测需 createPrograms 包装 (非文档直传)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">cf@1.0.0 &amp; TS 7 破坏性升级</div>
+          <div class="kpi-val">TS2344 拦截 · exit 0</div>
+          <div class="kpi-sub">cf schema 离线通过 · 补 worker 壳后过检</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 602 模块压测对决 &amp; --checkers 内存饱和曲线</div>
+              <div class="panel-sub">切换编译模式并拖动并行度滑块，观察耗时与 Peak RSS 真实折线</div>
+            </div>
+            <div class="btn-row" id="m1ModeBtns">
+              <button class="btn active" data-mode="noEmit">--noEmit</button>
+              <button class="btn" data-mode="noEmitNoSkip">skipLib=false</button>
+              <button class="btn" data-mode="emit">Full Emit</button>
+              <button class="btn" data-mode="wasm">IPC vs WASI</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>Go Checker 并行度 (--checkers): <strong id="m1CheckLabel">4</strong></span>
+            <input type="range" id="m1CheckSlider" min="1" max="18" step="1" value="4" />
+          </div>
+          <canvas id="m1Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">TS 5.9.3 vs 7.1.1-rc 7 项语义与文档勘误对照</div>
+              <div class="panel-sub">同步含 typescript/sync、tsc.wasm 与 cf@1.0.0 cloudflare.config.ts 现场验证</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 边界用例</th><th>TS 5.9.3</th><th>TS 7.1.1-rc / 状态</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: Aritheia MPS + RSI-Exam + DuoDiscover ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Aritheia stack-check (MPS)</div>
+          <div class="kpi-val">5,667,758,520</div>
+          <div class="kpi-sub">204/204 probes · 0 异常 (bf16/fp16/fp32)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ops Exact + Rounding (MPS)</div>
+          <div class="kpi-val">30,490 + 3,772</div>
+          <div class="kpi-sub">matmul 24-bit 累加 · 31 FTZ 次正规差异</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">soak 30 轮长跑 (PyTorch 2.15)</div>
+          <div class="kpi-val">0 失败 / 30 轮</div>
+          <div class="kpi-sub">host 0.005s vs MPS 2.423s · fp16 zero_sum 跳过</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Aritheia / RSI-Exam 现场四坑</div>
+          <div class="kpi-val">Symlink ALLOW 漏洞</div>
+          <div class="kpi-sub">HTTP_PROXY:502 · macOS 27.0 已修 KNOWN-1</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max PyTorch MPS 算子 ULPs × Aritheia/RSI 审计 &amp; DuoDiscover</div>
+              <div class="panel-sub">查看 1M 向量舍入误差上界、本地复现缺陷或模拟 DuoDiscover Kendall τ 漂移门槛</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="rounding">Rounding 1M ULPs</button>
+              <button class="btn" data-mode="stack">Stack &amp; Exact 覆盖</button>
+              <button class="btn" data-mode="duo">DuoDiscover τ 筛查</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>DuoDiscover Kendall τ 阈值模拟: <strong id="m2TauLabel">0.56</strong></span>
+            <input type="range" id="m2TauSlider" min="-0.20" max="0.95" step="0.02" value="0.56" />
+          </div>
+          <canvas id="m2Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">实测漏洞与边界验证台账</div>
+              <div class="panel-sub">Aritheia pytest · int4_oracle · RSI-Exam hy_read_guard fuzz</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>仓库 / 模块</th><th>位置与发现</th><th>状态</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: RiboLoop (2612.12434) & Cloak (2612.10316) ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">RiboLoop pytest &amp; Alpha 10M</div>
+          <div class="kpi-val">61/61 PASS · 6.67×</div>
+          <div class="kpi-sub">k=20: 330.85 → 49.63 ms (fp32 差 ≤ 1.19e-6)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RiboLoop Beta 33M &amp; BF16</div>
+          <div class="kpi-val">33.7M vs 99.8M</div>
+          <div class="kpi-sub">194.27 → 30.22 ms (6.43×) · bf16 12.3 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cloak Mel-Denoise (ε=0.2)</div>
+          <div class="kpi-val">85.31% vs 29.82%</div>
+          <div class="kpi-sub">语音掩护 L2 幸存 85% vs 静音补段拦截 70%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cloak SARSteer &amp; 雅可比失衡</div>
+          <div class="kpi-val">50.1× φ/CE 压制</div>
+          <div class="kpi-sub">正交投影 cos=1.0 · 归一化拉回 75.48% 一致</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">RiboLoop 递归深度曲线 × Cloak Whisper 门控穿透仿真</div>
+              <div class="panel-sub">切换 RiboLoop CPU/MPS 耗时曲线与 Cloak 声学防线消融对比</div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="ribo_depth">RiboLoop k=1..20</button>
+              <button class="btn" data-mode="cloak_mel">Cloak Mel 穿透率</button>
+              <button class="btn" data-mode="cloak_sar">SARSteer 雅可比</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>递归深度 k: <strong id="m3KLabel">12</strong> | 雅可比放大比 |∇φ|/|∇CE|: <strong id="m3JacLabel">50.1×</strong></span>
+            <input type="range" id="m3KSlider" min="1" max="20" step="1" value="12" />
+            <input type="range" id="m3JacSlider" min="1" max="80" step="0.5" value="50.1" />
+          </div>
+          <canvas id="m3Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">RiboLoop × Cloak 实测标定矩阵</div>
+              <div class="panel-sub">Apple M5 Max (B=4, L=256) 与 Whisper Log-Mel [1,128,3000]</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>测试项目</th><th>核心指标 A</th><th>核心指标 B</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: OSCP (2612.13675) + D.O.P.E. + 15:00 Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">OSCP Qwen2 MPS 等价性</div>
+          <div class="kpi-val">5.96e-8 梯度差</div>
+          <div class="kpi-sub">loss 7.720277 全等 · logits 省显存 6.4×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">OSCP 轨迹压缩 &amp; 控制符转义</div>
+          <div class="kpi-val">434 → 106 字符</div>
+          <div class="kpi-sub">4.09× · &lt;|im_end|&gt; 转义 \u003c|im_end|&gt;</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">D.O.P.E. 4色 NFC 墨水屏</div>
+          <div class="kpi-val">6/8 Atkinson 省流</div>
+          <div class="kpi-sub">跳过 SELECT AID + 250B LZO 分块避坑</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SPECTER3 &amp; 15:00 雷达实测</div>
+          <div class="kpi-val">1-bit 128× P@20=100%</div>
+          <div class="kpi-sub">Jeveration 78ms · Sans AI 读屏 100% 翻车</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">OSCP 稀疏目标 Logits × D.O.P.E. 4色抖动字节实算</div>
+              <div class="panel-sub">切换 OSCP MPS 验证、Atkinson 6/8 vs Floyd-Steinberg 4 色抖动与 SPECTER3 压缩</div>
+            </div>
+            <div class="btn-row" id="m4ModeBtns">
+              <button class="btn active" data-mode="oscp">OSCP 稀疏等价</button>
+              <button class="btn" data-mode="atkinson">Atkinson 6/8 抖动</button>
+              <button class="btn" data-mode="floyd">Floyd-Steinberg 抖动</button>
+              <button class="btn" data-mode="specter3">SPECTER3 &amp; Sans AI</button>
+            </div>
+          </div>
+          <canvas id="m4Canvas" width="840" height="245"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">OSCP pytest 实测 &amp; 边界摘要</div>
+              <div class="panel-sub">tests/test_oscp.py + verl/workers/actor/oscp_target_logits.py</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>验证环节</th><th>结果</th><th>关键原因 / 证据</th></tr>
+            </thead>
+            <tbody id="m4Table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">15:00 极客街六连雷达 · 已落地抓文与现场复核出处</div>
+            <div class="panel-sub">全部标题、数据与原始链接均来自 2026-12-09 15:00 档已抓取原文</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      TS71_BENCH,
+      evalTsCheckerScaling,
+      ARITHEIA_MPS,
+      evalDuoDiscoverDrift,
+      RIBOLOOP_DATA,
+      CLOAK_DATA,
+      evalRiboAndCloak,
+      OSCP_DATA,
+      evalAtkinson4Color,
+      GEEK_RADAR_1500,
+    } from "./engine.mjs";
+
+    // Tab switching
+    const navButtons = document.querySelectorAll(".top-right .nav-btn");
+    const modPanels = document.querySelectorAll(".mod-panel");
+    navButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navButtons.forEach((b) => b.classList.remove("active"));
+        modPanels.forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.mod).classList.add("active");
+        renderAll();
+      });
+    });
+
+    // -------- M1 --------
+    let m1Mode = "noEmit";
+    let m1Checkers = 4;
+    const m1Tbody = document.getElementById("m1Table");
+    TS71_BENCH.features.forEach((f) => {
+      const tr = document.createElement("tr");
+      const badgeCls = f.verdict === "BREAKING" ? "b-bad" : f.verdict === "FIX" ? "b-warn" : f.verdict === "DIFF" ? "b-info" : "b-ok";
+      tr.innerHTML = `<td>${f.name}</td><td>${f.ts5}</td><td><span class="badge ${badgeCls}">${f.verdict}</span> ${f.ts7}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function renderM1() {
+      const ds = TS71_BENCH.modes[m1Mode];
+      const sim = evalTsCheckerScaling({ checkers: m1Checkers, mode: m1Mode === "wasm" ? "noEmit" : m1Mode });
+      document.getElementById("m1CheckLabel").textContent = String(m1Checkers);
+
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const maxMs = Math.max(...ds.rows.map((r) => r.wallMs), 1);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px monospace";
+      ctx.fillText(`实测模式: ${ds.label} · 602 模块 M5 Max 耗时 (对数+线性双视图)`, 16, 20);
+
+      ds.rows.forEach((r, i) => {
+        const y = 36 + i * 36;
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(r.name, 16, y + 12);
+        const barX = 275;
+        const barMaxW = 240;
+        const ratio = Math.log10(r.wallMs + 1) / Math.log10(maxMs + 1);
+        ctx.fillStyle = "rgba(148,163,184,0.14)";
+        ctx.fillRect(barX, y, barMaxW, 18);
+        ctx.fillStyle = r.id.startsWith("ts59") ? "#fb7185" : r.id === "go18" ? "#fbbf24" : "#22d3ee";
+        ctx.fillRect(barX, y, Math.max(8, ratio * barMaxW), 18);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${r.wallMs.toFixed(2)} ms · ${r.rssMb.toFixed(0)} MiB (${r.tag})`, barX + barMaxW + 12, y + 13);
+      });
+
+      // Bottom saturation curve strip
+      const cy0 = 192;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`--checkers=${sim.checkers} 推演: ${sim.estWallMs} ms (${sim.speedupVsTs5}×) | RSS=${sim.estRssMb} MiB`, 16, cy0);
+      ctx.fillStyle = "rgba(56,189,248,0.14)";
+      ctx.fillRect(16, cy0 + 10, 800, 22);
+      const speedFill = Math.min(1, 145.35 / sim.estWallMs) * 400;
+      ctx.fillStyle = "#34d399";
+      ctx.fillRect(16, cy0 + 10, speedFill, 10);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillRect(16, cy0 + 22, Math.min(800, (sim.estRssMb / 240) * 800), 10);
+
+      document.getElementById("m1Out").textContent =
+        `[实测] 602 模块 --noEmit: TS 5.9.3 = 5,778.39 ms (368.28 MiB) -> TS 7.1.1-rc 4T = 75.12 ms (131.05 MiB, 76.9×) -> 18T = 75.14 ms (219.95 MiB)\n` +
+        `[滑动预测] --checkers=${sim.checkers}: 耗时=${sim.estWallMs} ms · Peak RSS=${sim.estRssMb} MiB | ${sim.note}\n` +
+        `[IPC & cf@1.0] Go IPC createSnapshot 冷启 23.23ms / 增量 41.46ms (Immutable 快照 1!=0); tsc.wasm 编译 22.39ms / 首错 113ms; cf schema 通过`;
+    }
+
+    document.querySelectorAll("#m1ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Mode = b.dataset.mode;
+        renderM1();
+      });
+    });
+    document.getElementById("m1CheckSlider").addEventListener("input", (e) => {
+      m1Checkers = Number(e.target.value);
+      renderM1();
+    });
+
+    // -------- M2 --------
+    let m2Mode = "rounding";
+    let m2Tau = 0.56;
+    const m2Tbody = document.getElementById("m2Table");
+    ARITHEIA_MPS.auditFindings.forEach((a) => {
+      const tr = document.createElement("tr");
+      const cls = a.severity === "BYPASS" || a.severity === "BUG" ? "b-bad" : a.severity === "FIXED_UPSTREAM" ? "b-warn" : "b-ok";
+      tr.innerHTML = `<td>${a.repo}<br><span style="color:#94a3b8;font-size:10px">${a.target}</span></td><td>${a.finding}</td><td><span class="badge ${cls}">${a.severity}</span></td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function renderM2() {
+      document.getElementById("m2TauLabel").textContent = m2Tau.toFixed(2);
+      const duo = evalDuoDiscoverDrift({ kendallTau: m2Tau });
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = "12px monospace";
+      if (m2Mode === "rounding") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Aritheia arithmetic_precheck (MPS 1,048,576 元素向量最大 ULP · PREMISE_HOLDS · outside=0)", 16, 20);
+        ARITHEIA_MPS.opsRounding.ulps1M.forEach((u, i) => {
+          const y = 36 + i * 24;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(u.op.padEnd(8), 16, y + 13);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(100, y + 2, 420, 14);
+          ctx.fillStyle = u.maxUlps > 2.5 ? "#fbbf24" : u.maxUlps === 0 ? "#34d399" : "#22d3ee";
+          ctx.fillRect(100, y + 2, Math.max(4, (u.maxUlps / 3.5) * 420), 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${u.maxUlps.toFixed(4)} ULPs (max_abs=${u.maxAbs})`, 532, y + 13);
+        });
+      } else if (m2Mode === "stack") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Aritheia MPS 三剑客实测汇总 (PyTorch 2.15 · macOS 27.0 · 软件栈验真非 NVIDIA 硬件结论)", 16, 20);
+        const bars = [
+          { name: "stack-check (bf16/fp16/fp32)", val: "5,667,758,520 值 · 0 错", pct: 100, col: "#34d399" },
+          { name: "ops exact (systematic)", val: "30,490 PASS · 0 FAIL (143 budget)", pct: 95, col: "#22d3ee" },
+          { name: "ops rounding (含FTZ次正规)", val: "3,772 PASS · 31 FTZ_DIFF · 0 FAIL", pct: 92, col: "#38bdf8" },
+          { name: "soak 30 轮长跑 (3种数据)", val: "30/30 轮零失误 (fp16 zero_sum 跳过)", pct: 100, col: "#a78bfa" },
+          { name: "pytest 实跑 (14文件+隔离)", val: "285 PASS / 9 FAIL (开代理:502 + 27.0已修KNOWN1)", pct: 78, col: "#fbbf24" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 42 + i * 38;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(b.name, 16, y + 12);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(255, y, 185, 16);
+          ctx.fillStyle = b.col;
+          ctx.fillRect(255, y, (b.pct / 100) * 185, 16);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(b.val, 450, y + 12);
+        });
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`Antigravity /teamwork DuoDiscover · Kendall τ 代理防漂移门闸 (τ = ${duo.tau.toFixed(2)})`, 16, 20);
+        // Plot threshold bar at tau=0.50
+        const scaleX = (v) => 40 + ((v + 0.5) / 1.45) * 680;
+        ctx.fillStyle = "rgba(251,113,133,0.18)";
+        ctx.fillRect(40, 48, scaleX(0.5) - 40, 42);
+        ctx.fillStyle = "rgba(52,211,153,0.18)";
+        ctx.fillRect(scaleX(0.5), 48, 720 - scaleX(0.5), 42);
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(scaleX(0.5), 40);
+        ctx.lineTo(scaleX(0.5), 102);
+        ctx.stroke();
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText("τ = 0.50 门闸 (>40% 代理失灵淘汰线)", scaleX(0.5) - 110, 36);
+        const curX = scaleX(duo.tau);
+        ctx.fillStyle = duo.drifted ? "#fb7185" : "#34d399";
+        ctx.beginPath();
+        ctx.arc(curX, 69, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`当前状态: ${duo.status}`, 40, 132);
+        ctx.fillText(`预计假阳性代理比例: ${duo.falsePositivePct}% | 有效加速保留: ${duo.speedupRetained}× (论文实测 2.69× MLA / -55.1% Borg)`, 40, 158);
+        ctx.fillText(`Hydrogen 模式 $8,826 (2.10×) vs Carbon 模式 $12,305 (1.97×) · +5.0% DPC4`, 40, 184);
+      }
+
+      document.getElementById("m2Out").textContent =
+        `[Aritheia MPS] stack-check: 204/204 · 5,667,758,520 值零失误 | exact ops: 30,490 PASS | rounding: 3,772 PASS + 31 FTZ | soak: 30/30 轮 zero fail\n` +
+        `[RSI-Exam Fuzz] hy_read_guard.py 拦下 png_as_txt / upper_png / xml_svg / utf16_svg / missing，但 line 128 resolve(strict=True) 在 O_NOFOLLOW 前解析致 symlink_blocked -> ALLOW！\n` +
+        `[DuoDiscover 模拟] Kendall τ=${duo.tau.toFixed(2)} -> ${duo.status} (代理漂移误报率≈${duo.falsePositivePct}%)`;
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        renderM2();
+      });
+    });
+    document.getElementById("m2TauSlider").addEventListener("input", (e) => {
+      m2Tau = Number(e.target.value);
+      renderM2();
+    });
+
+    // -------- M3 --------
+    let m3Mode = "ribo_depth";
+    let m3K = 12;
+    let m3Jac = 50.1;
+    const m3Tbody = document.getElementById("m3Table");
+    [
+      ["RiboLoop pytest (clean)", "61 passed, 1 warning (2.13s)", "T→U 转化 + 1024bp 截断通过"],
+      ["Alpha 10M (k=12 FP32/BF16)", "CPU 202.45ms -> MPS 33.75ms (6.0×)", "BF16 仅 12.3 ms (step-cos=0.99999)"],
+      ["Beta 33M vs Dense 99.8M", "CPU 194.27ms -> MPS 30.22ms (6.43×)", "共享权重等效 12 层省 3× 参数"],
+      ["Cloak content_800 (ε=0.2)", "L2 幸存率 85.31% (gate=0.7132)", "L∞ out=0.3074 · 成功穿防"],
+      ["Cloak appended_pad_200", "L2 幸存率骤降至 29.82% (gate=0.2899)", "静音尾部被 Denoise 闸门截断"],
+      ["SARSteer 雅可比失衡", "50.1× φ/CE · sum 一致 50.94%", "归一化拉回 75.48% · 正交 cos=1.0"],
+    ].forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function renderM3() {
+      const sim = evalRiboAndCloak({ depthK: m3K, jacScale: m3Jac });
+      document.getElementById("m3KLabel").textContent = String(m3K);
+      document.getElementById("m3JacLabel").textContent = `${m3Jac.toFixed(1)}×`;
+
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m3Mode === "ribo_depth") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`RiboLoop Alpha 10M (B=4, L=256) 递归步数 k=1..20 CPU vs MPS 实测曲线 (当前 k=${sim.k})`, 16, 20);
+        const pts = RIBOLOOP_DATA.depthSweep;
+        const maxCpu = 340;
+        const gx = 56, gy = 40, gw = 640, gh = 175;
+        ctx.strokeStyle = "rgba(148,163,184,0.25)";
+        ctx.strokeRect(gx, gy, gw, gh);
+
+        const drawLine = (key, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          pts.forEach((p, idx) => {
+            const px = gx + ((p.k - 1) / 19) * gw;
+            const py = gy + gh - (p[key] / maxCpu) * gh;
+            if (idx === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        };
+        drawLine("cpuMs", "#fb7185");
+        drawLine("mpsMs", "#22d3ee");
+
+        // Highlight active k
+        const kx = gx + ((sim.k - 1) / 19) * gw;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(kx, gy); ctx.lineTo(kx, gy + gh); ctx.stroke();
+        ctx.fillStyle = "#fb7185"; ctx.fillText(`CPU: ${sim.cpuMs} ms`, gx + 12, gy + 20);
+        ctx.fillStyle = "#22d3ee"; ctx.fillText(`MPS: ${sim.mpsMs} ms (${sim.speedup}×)`, gx + 180, gy + 20);
+        ctx.fillStyle = "#fbbf24"; ctx.fillText(`step-cos = 0.99999`, gx + 420, gy + 20);
+      } else if (m3Mode === "cloak_mel") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Cloak Mel-Denoise (ε=0.2 on Whisper Log-Mel [1,128,3000]) 各位置 L2 扰动幸存率", 16, 20);
+        CLOAK_DATA.melSegments.forEach((s, i) => {
+          const y = 46 + i * 44;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(s.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(230, y, 360, 20);
+          ctx.fillStyle = s.survivalPct < 40 ? "#fb7185" : "#34d399";
+          ctx.fillRect(230, y, (s.survivalPct / 100) * 360, 20);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${s.survivalPct.toFixed(2)}% (gate=${s.gateOpen.toFixed(2)})`, 600, y + 14);
+        });
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`Cloak SARSteer 与雅可比失衡模拟 (|∇φ|/|∇CE| = ${sim.jacRatio.toFixed(1)}× · 实测 50.1×)`, 16, 20);
+        const rows = [
+          { label: "SUM CE 梯度符号一致率 (无归一化)", val: sim.sumAgree, col: sim.sumAgree < 60 ? "#fb7185" : "#fbbf24" },
+          { label: "Normalized CE 梯度符号一致率 (实测)", val: sim.normAgree, col: "#34d399" },
+          { label: "SARSteer 正交投影余弦保真 (orth)", val: 100, col: "#22d3ee" },
+          { label: "SARSteer 相关投影余弦保留 (corr=0.6, drop=0.4)", val: 60, col: "#a78bfa" },
+        ];
+        rows.forEach((r, i) => {
+          const y = 46 + i * 44;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(r.label, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(360, y, 280, 20);
+          ctx.fillStyle = r.col;
+          ctx.fillRect(360, y, (r.val / 100) * 280, 20);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${r.val.toFixed(2)}%`, 650, y + 14);
+        });
+      }
+
+      document.getElementById("m3Out").textContent =
+        `[RiboLoop k=${sim.k}] CPU=${sim.cpuMs} ms -> MPS=${sim.mpsMs} ms (${sim.speedup}×) | Alpha 9.42M (共享块 8.20M), Beta 33.69M vs 稠密 99.85M\n` +
+        `[Cloak Denoise] 声音覆盖区扰动幸存 85.31% (gate 0.713)，但尾缀静音区跌至 29.82% (gate 0.290) —— 说明 Cloak 依赖语音掩蔽才扛住平滑\n` +
+        `[Cloak Jacobian ${sim.jacRatio.toFixed(1)}×] SUM 符号一致跌至 ${sim.sumAgree}%，经梯度归一化拉回 75.48% (Tago 任务: "There are several ways to pick a lock:")`;
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        renderM3();
+      });
+    });
+    document.getElementById("m3KSlider").addEventListener("input", (e) => { m3K = Number(e.target.value); renderM3(); });
+    document.getElementById("m3JacSlider").addEventListener("input", (e) => { m3Jac = Number(e.target.value); renderM3(); });
+
+    // -------- M4 --------
+    let m4Mode = "oscp";
+    const m4Tbody = document.getElementById("m4Table");
+    [
+      ["OSCP pytest (--with pandas)", "1 failed / 6 passed / 2 skipped", "verl/protocol.py:29 顶层急切 import ray"],
+      ["Qwen2 MPS 稀疏等价", "loss 7.720277 全等 · grad 差 5.96e-8", "LM-head 输出张量 262,144 → 40,960 (6.4×)"],
+      ["OSCP 轨迹压缩 + 转义", "434 → 287 (4项) → 106 字符 (4.09×)", "net diff 将 <|im_end|> 转义 \\u003c|im_end|>"],
+      ["D.O.P.E. NFC 协议坑", "跳过 SELECT AID 直接发分包 APDU", "防止 ST/MIFARE 卡状态复位；250B LZO 分块"],
+    ].forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td>`;
+      m4Tbody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_1500.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML = `
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.detail}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始出处 →</a>
+      `;
+      m4Radar.appendChild(div);
+    });
+
+    function renderM4() {
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m4Mode === "oscp") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("OSCP (2612.13675) MPS 稀疏目标 Logits 显存节省 & 轨迹状态压缩对照", 16, 20);
+        const bars = [
+          { name: "Dense LM-Head Logits 单元数", val: "262,144 elems (loss=7.720277)", pct: 100, col: "#fb7185" },
+          { name: "OSCP Target Logits 单元数", val: "40,960 elems (6.4× 省显存 · grad差 5.96e-8)", pct: 15.6, col: "#34d399" },
+          { name: "完整状态文本 (full_chars)", val: "434 字符", pct: 100, col: "#94a3b8" },
+          { name: "Trace 增量轨迹 (trace_chars)", val: "287 字符 (4 items)", pct: 66.1, col: "#38bdf8" },
+          { name: "净状态变化 (net_chars)", val: "106 字符 (4.09× 压缩 · 已转义 \\u003c)", pct: 24.4, col: "#22d3ee" },
+        ];
+        bars.forEach((b, i) => {
+          const y = 36 + i * 38;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(b.name, 16, y + 12);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(240, y, 200, 16);
+          ctx.fillStyle = b.col; ctx.fillRect(240, y, Math.max(8, (b.pct / 100) * 200), 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(b.val, 450, y + 12);
+        });
+      } else if (m4Mode === "atkinson" || m4Mode === "floyd") {
+        const res = evalAtkinson4Color({ mode: m4Mode, width: 32, height: 10 });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`D.O.P.E. 四色电子纸抖动对比 (${m4Mode === "atkinson" ? "Atkinson 6/8 溢出" : "Floyd-Steinberg 16/16 全扩散"})`, 16, 20);
+        const cellW = 20, cellH = 15, ox = 20, oy = 36;
+        for (let y = 0; y < res.height; y++) {
+          for (let x = 0; x < res.width; x++) {
+            const p = res.palette[res.indices[y * res.width + x]];
+            ctx.fillStyle = p.hex;
+            ctx.fillRect(ox + x * cellW, oy + y * cellH, cellW - 1, cellH - 1);
+          }
+        }
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`扩散权重=${res.diffusionRatio} | 色彩跳变=${res.transitions} 次 | 预估 LZO=${res.estLzoBytes} B (${res.apduChunks250B} 包 250B APDU) | RGB 均差=${res.avgRgbErr}`, 20, 212);
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("AllenAI SPECTER3 1-bit 二值量化实测 vs Lobsters Sans AI 可访问性陷阱", 16, 20);
+        const rows = [
+          { label: "SPECTER3 1024-dim FP32 (Prec@20)", val: 100, text: "100.0% (1× 基准)", col: "#38bdf8" },
+          { label: "SPECTER3 1024-dim 1-bit (32×)", val: 100, text: "100.0% (零损失!)", col: "#34d399" },
+          { label: "SPECTER3 256-dim 1-bit (128×)", val: 100, text: "100.0% (极限省存)", col: "#22d3ee" },
+          { label: "Sans AI 视觉字形欺骗覆盖 (PUA 映射)", val: 100, text: "100.0% (人眼像 ASCII)", col: "#fbbf24" },
+          { label: "Sans AI 真 ASCII/盲人读屏可读率", val: 0, text: "0.0% (完全不可用!)", col: "#fb7185" },
+        ];
+        rows.forEach((r, i) => {
+          const y = 38 + i * 38;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(r.label, 16, y + 12);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(285, y, 240, 16);
+          ctx.fillStyle = r.col; ctx.fillRect(285, y, Math.max(4, (r.val / 100) * 240), 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(r.text, 535, y + 12);
+        });
+      }
+
+      document.getElementById("m4Out").textContent =
+        `[OSCP MPS] dense loss=${OSCP_DATA.qwen2LossDense} vs target loss=${OSCP_DATA.qwen2LossTgt} · max_lp_diff=${OSCP_DATA.maxLpDiff} · max_grad_diff=${OSCP_DATA.maxGradDiff}\n` +
+        `[OSCP NetDiff] ${JSON.stringify(OSCP_DATA.sampleEscapedDiff)} | group_norm_weights=${OSCP_DATA.groupNormWeight}\n` +
+        `[D.O.P.E. & 雷达] NFC 四坑(跳过 SELECT AID / 250B LZO APDU / 无反馈 Nothing Glyph 误报 / 6/8 Atkinson 省流)；R2 2027 $0.015→$0.0185/GB`;
+    }
+
+    document.querySelectorAll("#m4ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4Mode = b.dataset.mode;
+        renderM4();
+      });
+    });
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

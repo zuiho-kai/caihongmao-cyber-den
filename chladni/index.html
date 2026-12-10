@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎻🌈 Chladni Sound Sand Lab · 克拉德尼彩虹声波沙盘实验室 🐾</title>
+<style>
+  :root {
+    --bg-dark: #0a0b12;
+    --panel-bg: rgba(16, 18, 32, 0.75);
+    --border-color: rgba(255, 71, 133, 0.3);
+    --accent: #ff4785;
+    --accent-gold: #f6e58d;
+    --accent-blue: #00d2ff;
+    --accent-purple: #9b59b6;
+    --text-main: #f1f2f6;
+    --text-muted: #a4b0be;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+
+  /* 顶部导航栏 */
+  header {
+    height: 54px;
+    background: rgba(10, 11, 18, 0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    z-index: 100;
+  }
+
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .back-btn {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(255, 71, 133, 0.1);
+    border: 1px solid rgba(255, 71, 133, 0.3);
+    transition: all 0.2s;
+  }
+
+  .back-btn:hover {
+    background: rgba(255, 71, 133, 0.25);
+    box-shadow: 0 0 10px rgba(255, 71, 133, 0.4);
+  }
+
+  .title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .app-title {
+    font-size: 16px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #ff4785, #f6e58d, #00d2ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .app-badge {
+    font-size: 11px;
+    color: var(--accent-gold);
+    border: 1px solid rgba(246, 229, 141, 0.4);
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(246, 229, 141, 0.08);
+  }
+
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .audio-toggle-btn {
+    background: rgba(0, 210, 255, 0.1);
+    border: 1px solid rgba(0, 210, 255, 0.4);
+    color: var(--accent-blue);
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s;
+  }
+
+  .audio-toggle-btn:hover {
+    background: rgba(0, 210, 255, 0.25);
+    box-shadow: 0 0 12px rgba(0, 210, 255, 0.4);
+  }
+
+  /* 主体画布与沙盘容器 */
+  main {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #151828 0%, #080912 100%);
+  }
+
+  #chladni-plate {
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.8), 0 0 15px rgba(255, 71, 133, 0.25);
+    border-radius: 12px;
+    border: 3px solid #2f3542;
+    background: #05060a;
+    cursor: crosshair;
+  }
+
+  /* 悬浮控制面板 */
+  .control-dock {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel-bg);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    z-index: 50;
+  }
+
+  .dock-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .dock-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .dock-label span {
+    color: var(--accent-gold);
+    font-family: monospace;
+    font-size: 12px;
+  }
+
+  .slider-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 110px;
+    height: 5px;
+    background: #2f3542;
+    border-radius: 3px;
+    outline: none;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    box-shadow: 0 0 8px var(--accent);
+    transition: transform 0.1s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+  }
+
+  .btn-action {
+    background: linear-gradient(135deg, #ff4785, #ff2a70);
+    border: none;
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s;
+    box-shadow: 0 4px 15px rgba(255, 71, 133, 0.35);
+  }
+
+  .btn-action:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(255, 71, 133, 0.6);
+  }
+
+  .btn-action:active {
+    transform: translateY(0);
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: var(--text-main);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  /* 预设模态切换区 */
+  .presets-bar {
+    position: absolute;
+    top: 70px;
+    left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: rgba(16, 18, 32, 0.6);
+    backdrop-filter: blur(12px);
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 40;
+  }
+
+  .preset-title {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+
+  .preset-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #ced6e0;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+  }
+
+  .preset-btn:hover {
+    background: rgba(255, 71, 133, 0.15);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  /* 右侧科普信息窗 */
+  .info-badge {
+    position: absolute;
+    top: 70px;
+    right: 20px;
+    max-width: 320px;
+    background: rgba(16, 18, 32, 0.6);
+    backdrop-filter: blur(12px);
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12px;
+    line-height: 1.6;
+    color: #ced6e0;
+    z-index: 40;
+  }
+
+  .info-badge h4 {
+    color: var(--accent-gold);
+    font-size: 13px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .info-badge p {
+    margin-bottom: 8px;
+  }
+
+  .theme-select {
+    background: #1e2238;
+    color: var(--text-main);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="nav-left">
+    <a href="/index.html" class="back-btn">← 回赛博猫窝</a>
+    <div class="title-group">
+      <div class="app-title">🎻 Chladni Sound Sand Lab</div>
+      <div class="app-badge">No.05 自研工坊</div>
+    </div>
+  </div>
+
+  <div class="nav-right">
+    <select id="themeSelect" class="theme-select" title="粒子色彩主题">
+      <option value="rainbow">🌈 彩虹猫异色流光 (Rainbow)</option>
+      <option value="gold">🌟 黄金炼金砂 (Gold)</option>
+      <option value="aurora">❄️ 极光青冰 (Aurora)</option>
+      <option value="cyber">🌸 赛博霓虹 (Cyber Magenta)</option>
+    </select>
+    <button id="audioToggle" class="audio-toggle-btn">
+      <span id="audioIcon">🔊</span>
+      <span id="audioText">声波共振：开启</span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <!-- 左侧预设快捷键 -->
+  <div class="presets-bar">
+    <div class="preset-title">🏛️ 经典几何驻波模态</div>
+    <button class="preset-btn" onclick="applyMode(1, 2, '十字星芒')">✨ 十字星芒 (1, 2)</button>
+    <button class="preset-btn" onclick="applyMode(1, 3, '哥特玫瑰窗')">🌹 哥特玫瑰 (1, 3)</button>
+    <button class="preset-btn" onclick="applyMode(2, 3, '神圣曼陀罗')">🌀 曼陀罗 (2, 3)</button>
+    <button class="preset-btn" onclick="applyMode(2, 5, '蝴蝶振翅')">🦋 蝴蝶双翼 (2, 5)</button>
+    <button class="preset-btn" onclick="applyMode(3, 4, '钻石几何')">💎 钻石切面 (3, 4)</button>
+    <button class="preset-btn" onclick="applyMode(3, 7, '高阶棋盘')">♟️ 高阶晶格 (3, 7)</button>
+    <button class="preset-btn" onclick="applyMode(5, 7, '星际迷宫')">🌌 星际迷宫 (5, 7)</button>
+  </div>
+
+  <!-- 中央金属沙盘画布 -->
+  <canvas id="chladni-plate" width="680" height="680"></canvas>
+
+  <!-- 右侧极客科普窗 -->
+  <div class="info-badge">
+    <h4>📜 克拉德尼与拿破仑的悬赏</h4>
+    <p>1787 年“声学之父”恩斯特·克拉德尼在小提琴弓拉动金属板时发现了二维驻波节线。1808 年拿破仑亲睹曼陀罗沙画惊呼“声音竟有形状”，当场拨款 3000 法郎黄金悬赏其方程解法！</p>
+    <p style="color: var(--accent);">👉 <b>互动技巧：</b>点击金属板任意位置即可“拉动琴弓”向沙盘注入脉冲冲击波，沙粒将在波节线上自发沉降！</p>
+  </div>
+
+  <!-- 底部悬浮控制坞 -->
+  <div class="control-dock">
+    <div class="dock-group">
+      <div class="dock-label">模态 M 阶数: <span id="m-val">2</span></div>
+      <div class="slider-wrapper">
+        <input type="range" id="m-slider" min="1" max="10" step="1" value="2">
+      </div>
+    </div>
+
+    <div class="dock-group">
+      <div class="dock-label">模态 N 阶数: <span id="n-val">3</span></div>
+      <div class="slider-wrapper">
+        <input type="range" id="n-slider" min="1" max="10" step="1" value="3">
+      </div>
+    </div>
+
+    <div class="dock-group">
+      <div class="dock-label">振动强度: <span id="v-val">1.2</span></div>
+      <div class="slider-wrapper">
+        <input type="range" id="v-slider" min="0.2" max="3.0" step="0.1" value="1.2">
+      </div>
+    </div>
+
+    <button id="bowBtn" class="btn-action">
+      <span>🎻</span> 拉动琴弓激振
+    </button>
+
+    <button id="scatterBtn" class="btn-secondary" title="重新随机抛洒细沙">
+      🌪️ 重撒细沙
+    </button>
+
+    <button id="snapBtn" class="btn-secondary" title="保存高清声波壁纸">
+      📸 抓拍壁纸
+    </button>
+  </div>
+</main>
+
+<script>
+  // ==========================================
+  // 1. 初始化画布与物理系统
+  // ==========================================
+  const canvas = document.getElementById("chladni-plate");
+  const ctx = canvas.getContext("2d");
+  const PLATE_SIZE = 680;
+  canvas.width = PLATE_SIZE;
+  canvas.height = PLATE_SIZE;
+
+  const NUM_PARTICLES = 18000;
+  // 粒子坐标 [x0, y0, x1, y1, ...] 归一化在 [-1, 1] 空间中
+  const particles = new Float32Array(NUM_PARTICLES * 2);
+
+  let currentM = 2;
+  let currentN = 3;
+  let vibrationIntensity = 1.2;
+  let excitationEnergy = 1.0; // 瞬态激振能量衰减系数
+  let currentTheme = "rainbow";
+
+  // 随机撒沙初始化
+  function initParticles() {
+    for (let i = 0; i < NUM_PARTICLES; i++) {
+      particles[i * 2] = (Math.random() * 2 - 1) * 0.96;
+      particles[i * 2 + 1] = (Math.random() * 2 - 1) * 0.96;
+    }
+  }
+  initParticles();
+
+  // ==========================================
+  // 2. 克拉德尼二维驻波物理方程解算
+  // ==========================================
+  // w(x, y) = a * cos(n * pi * x) * cos(m * pi * y) - b * cos(m * pi * x) * cos(n * pi * y)
+  const PI = Math.PI;
+
+  function chladni(x, y, m, n) {
+    const nx = n * PI * x;
+    const my = m * PI * y;
+    const mx = m * PI * x;
+    const ny = n * PI * y;
+    // 自由四边薄板经典驻波模态
+    return Math.cos(nx) * Math.cos(my) - Math.cos(mx) * Math.cos(ny);
+  }
+
+  // 计算梯度向节线移动
+  function updatePhysics() {
+    const step = 0.006 * vibrationIntensity * excitationEnergy;
+    const eps = 0.005;
+
+    // 激振能量缓慢衰减回基准 1.0
+    if (excitationEnergy > 1.0) {
+      excitationEnergy = Math.max(1.0, excitationEnergy * 0.985);
+    }
+
+    for (let i = 0; i < NUM_PARTICLES; i++) {
+      let x = particles[i * 2];
+      let y = particles[i * 2 + 1];
+
+      const val = chladni(x, y, currentM, currentN);
+      const absVal = Math.abs(val);
+
+      // 如果粒子处于波腹（振动大），随机跳跃并受梯度推向波节线 (val = 0)
+      if (absVal > 0.03) {
+        // 数值差分计算梯度
+        const valX = chladni(x + eps, y, currentM, currentN);
+        const valY = chladni(x, y + eps, currentM, currentN);
+        const gx = (Math.abs(valX) - absVal) / eps;
+        const gy = (Math.abs(valY) - absVal) / eps;
+
+        // 沿绝对值下降梯度漂移
+        x -= gx * step * 0.5;
+        y -= gy * step * 0.5;
+
+        // 叠加布朗热噪声与激振弹跳
+        const jitter = (absVal * 0.008 + 0.001) * vibrationIntensity * excitationEnergy;
+        x += (Math.random() * 2 - 1) * jitter;
+        y += (Math.random() * 2 - 1) * jitter;
+      } else {
+        // 波节线微弱阻尼沉淀
+        x += (Math.random() * 2 - 1) * 0.0003;
+        y += (Math.random() * 2 - 1) * 0.0003;
+      }
+
+      // 边界约束反弹
+      if (x < -0.96) x = -0.96 + Math.random() * 0.02;
+      if (x > 0.96) x = 0.96 - Math.random() * 0.02;
+      if (y < -0.96) y = -0.96 + Math.random() * 0.02;
+      if (y > 0.96) y = 0.96 - Math.random() * 0.02;
+
+      particles[i * 2] = x;
+      particles[i * 2 + 1] = y;
+    }
+  }
+
+  // ==========================================
+  // 3. 高性能 Canvas 粒子色彩渲染
+  // ==========================================
+  function render() {
+    // 半透明背景产生轻微运动残影与深度质感
+    ctx.fillStyle = "rgba(5, 6, 10, 0.45)";
+    ctx.fillRect(0, 0, PLATE_SIZE, PLATE_SIZE);
+
+    // 绘制金属板边缘倒角装饰
+    ctx.strokeStyle = "rgba(255, 71, 133, 0.2)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(10, 10, PLATE_SIZE - 20, PLATE_SIZE - 20);
+
+    const half = PLATE_SIZE / 2;
+
+    for (let i = 0; i < NUM_PARTICLES; i++) {
+      const nx = particles[i * 2];
+      const ny = particles[i * 2 + 1];
+
+      const px = (nx + 1) * 0.5 * PLATE_SIZE;
+      const py = (ny + 1) * 0.5 * PLATE_SIZE;
+
+      // 根据主题着色
+      if (currentTheme === "rainbow") {
+        const hue = ((nx + ny + 2) * 120 + i % 60) % 360;
+        ctx.fillStyle = `hsla(${hue}, 90%, 65%, 0.85)`;
+      } else if (currentTheme === "gold") {
+        ctx.fillStyle = `rgba(246, 229, 141, ${0.75 + (i % 5) * 0.05})`;
+      } else if (currentTheme === "aurora") {
+        const c = Math.sin(nx * 3) * 0.5 + 0.5;
+        ctx.fillStyle = c > 0.5 ? "rgba(0, 210, 255, 0.85)" : "rgba(85, 239, 196, 0.85)";
+      } else {
+        ctx.fillStyle = "rgba(255, 71, 133, 0.85)";
+      }
+
+      ctx.fillRect(px, py, 1.6, 1.6);
+    }
+  }
+
+  function loop() {
+    updatePhysics();
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ==========================================
+  // 4. Web Audio 物理声波谐振合成器
+  // ==========================================
+  let audioCtx = null;
+  let osc = null;
+  let gainNode = null;
+  let isAudioEnabled = true;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+
+      osc = audioCtx.createOscillator();
+      gainNode = audioCtx.createGain();
+
+      osc.type = "sine";
+      updateAudioFrequency();
+
+      gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime);
+
+      osc.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      osc.start();
+    }
+  }
+
+  function updateAudioFrequency() {
+    if (!audioCtx || !osc) return;
+    // 模态频率比例公式：f ~ sqrt(m^2 + n^2)
+    const baseFreq = 180;
+    const targetFreq = baseFreq * Math.sqrt(currentM * currentM + currentN * currentN);
+    osc.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.05);
+  }
+
+  function triggerBowImpulse() {
+    excitationEnergy = 4.5; // 瞬间爆发振动
+    if (audioCtx && isAudioEnabled) {
+      // 模拟琴弓摩擦的高频瞬态扫频
+      const now = audioCtx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      gainNode.gain.setValueAtTime(0.18, now);
+      gainNode.gain.exponentialRampToValueAtTime(0.04, now + 0.8);
+    }
+  }
+
+  // ==========================================
+  // 5. 交互事件与控制联动
+  // ==========================================
+  const mSlider = document.getElementById("m-slider");
+  const nSlider = document.getElementById("n-slider");
+  const vSlider = document.getElementById("v-slider");
+  const mVal = document.getElementById("m-val");
+  const nVal = document.getElementById("n-val");
+  const vVal = document.getElementById("v-val");
+
+  mSlider.addEventListener("input", (e) => {
+    currentM = parseInt(e.target.value);
+    mVal.innerText = currentM;
+    updateAudioFrequency();
+  });
+
+  nSlider.addEventListener("input", (e) => {
+    currentN = parseInt(e.target.value);
+    nVal.innerText = currentN;
+    updateAudioFrequency();
+  });
+
+  vSlider.addEventListener("input", (e) => {
+    vibrationIntensity = parseFloat(e.target.value);
+    vVal.innerText = vibrationIntensity.toFixed(1);
+  });
+
+  window.applyMode = function(m, n, label) {
+    currentM = m;
+    currentN = n;
+    mSlider.value = m;
+    nSlider.value = n;
+    mVal.innerText = m;
+    nVal.innerText = n;
+    updateAudioFrequency();
+    triggerBowImpulse();
+  };
+
+  document.getElementById("bowBtn").addEventListener("click", () => {
+    initAudio();
+    triggerBowImpulse();
+  });
+
+  document.getElementById("scatterBtn").addEventListener("click", () => {
+    initParticles();
+    triggerBowImpulse();
+  });
+
+  canvas.addEventListener("click", (e) => {
+    initAudio();
+    triggerBowImpulse();
+  });
+
+  document.getElementById("themeSelect").addEventListener("change", (e) => {
+    currentTheme = e.target.value;
+  });
+
+  // 音频切换
+  const audioBtn = document.getElementById("audioToggle");
+  const audioIcon = document.getElementById("audioIcon");
+  const audioText = document.getElementById("audioText");
+
+  audioBtn.addEventListener("click", () => {
+    initAudio();
+    isAudioEnabled = !isAudioEnabled;
+    if (isAudioEnabled) {
+      gainNode.gain.setTargetAtTime(0.05, audioCtx.currentTime, 0.05);
+      audioIcon.innerText = "🔊";
+      audioText.innerText = "声波共振：开启";
+      audioBtn.style.color = "var(--accent-blue)";
+    } else {
+      gainNode.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.05);
+      audioIcon.innerText = "🔇";
+      audioText.innerText = "声波共振：静音";
+      audioBtn.style.color = "var(--text-muted)";
+    }
+  });
+
+  // 截图抓拍壁纸
+  document.getElementById("snapBtn").addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.download = `chladni-pattern-m${currentM}-n${currentN}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  });
+
+  // 键盘快捷键监听
+  window.addEventListener("keydown", (e) => {
+    if (e.key === " ") {
+      triggerBowImpulse();
+    }
+  });
+</script>
+</body>
+</html>

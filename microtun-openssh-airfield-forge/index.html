@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 75: microtun-boot 固件信任链 × OpenSSH P-384 / CVE-2008-0166 × AoC Day 6 解缠 & 记忆苦涩教训工坊</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #16183d 0%, #070d1c 56%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #34d399, #38bdf8, #a78bfa, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(56, 189, 248, 0.28));
+      border-color: var(--emerald); color: #fff; box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 24px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.24); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.24); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.24); color: #fff; border-color: var(--rose); }
+    .btn.violet { border-color: rgba(167, 139, 250, 0.45); color: var(--violet); }
+    .btn.violet.active { background: rgba(167, 139, 250, 0.24); color: #fff; border-color: var(--violet); }
+
+    canvas.viz {
+      width: 100%; border-radius: 10px; background: #040711;
+      border: 1px solid rgba(56, 189, 248, 0.2); display: block;
+    }
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+    table.dtable { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    table.dtable th, table.dtable td {
+      padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.dtable th { color: var(--sky); font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .tag {
+      display: inline-block; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-family: var(--mono);
+      background: rgba(56, 189, 248, 0.15); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .tag.ok { background: rgba(52, 211, 153, 0.15); color: var(--emerald); border-color: rgba(52, 211, 153, 0.35); }
+    .tag.warn { background: rgba(251, 191, 36, 0.15); color: var(--gold); border-color: rgba(251, 191, 36, 0.35); }
+    .tag.bad { background: rgba(251, 113, 133, 0.15); color: var(--rose); border-color: rgba(251, 113, 133, 0.35); }
+
+    .ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+    input[type="range"] { accent-color: var(--emerald); cursor: pointer; }
+    textarea.edge-box {
+      width: 100%; min-height: 82px; background: #040711; color: #e2e8f0;
+      border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 8px;
+      font-family: var(--mono); font-size: 11px; resize: vertical;
+    }
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 980px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px; padding: 11px 13px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .radar-card h3 { font-size: 12.5px; color: var(--gold); }
+    .radar-card p { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
+    .radar-card .meta { font-family: var(--mono); font-size: 10px; color: var(--cyan); }
+    .tlv-bar { display: flex; width: 100%; height: 28px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(148,163,184,0.28); font-family: var(--mono); font-size: 10px; }
+    .tlv-seg { display: flex; align-items: center; justify-content: center; font-weight: 700; white-space: nowrap; padding: 0 5px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <span class="lab-title">🛡️ Lab 75 · microtun-boot 后量子固件审计 × OpenSSH P-384 / CVE-2008-0166 × AoC Day 6 &amp; 记忆苦涩教训</span>
+      <span class="lab-pill">2026-12-06 14:00 JST · 227/227 Rust PASS</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 microtun-boot 审计</button>
+      <button class="nav-btn" data-mod="m2">M2 P-384 × CVE-2008</button>
+      <button class="nav-btn" data-mod="m3">M3 AoC Day 6 × 记忆教训</button>
+      <button class="nav-btn" data-mod="m4">M4 14点雷达 × 署名计算</button>
+      <a class="nav-btn" href="../index.html">← 回猫窝首页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: microtun-boot -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">主机侧 Rust 全套测试 (M5 Max)</div>
+          <div class="kpi-val">29 套 · 227/227</div>
+          <div class="kpi-sub">0 failed · rustc 1.97.1 实跑通过</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">FN-DSA-512 实测验签 (decode+verify)</div>
+          <div class="kpi-val">23.2 µs</div>
+          <div class="kpi-sub">hot_verify 11.9 µs (k256 22.7 µs)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">MCUboot 厂商 TLV 0xF206</div>
+          <div class="kpi-val">897 B PK / 666 B Sig</div>
+          <div class="kpi-sub">OID 1.3.9999.206.512 · 917 B SPKI</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Fih 防毛刺安全字</div>
+          <div class="kpi-val">0x3CA5_5AC3</div>
+          <div class="kpi-sub">3× black_box + 4096 TRNG 抖动</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🔐 芯片信任链仿真台（硅基根信任 vs 故障注入）</div>
+            <span class="card-sub">依据 THREAT-MODEL.md (O1–O7, L1–L12) 真实建模</span>
+          </div>
+          <div class="btn-row" id="m1ChipBtns">
+            <button class="btn emerald active" data-chip="rp2350">RP2350 Pico 2 (secp256k1 ROM)</button>
+            <button class="btn emerald" data-chip="esp32c3">ESP32-C3 / C6 (RSA-3072 ROM)</button>
+            <button class="btn emerald" data-chip="esp32c5">ESP32-C5 (缺 SEC_CNT 防回滚)</button>
+          </div>
+          <div class="btn-row" id="m1AtkBtns">
+            <button class="btn active" data-atk="normal">正常启动</button>
+            <button class="btn rose" data-atk="ecc_n3">ECC N/3 破解 (L12)</button>
+            <button class="btn gold" data-atk="glitch_branch">电压毛刺跳分支 (FIH)</button>
+            <button class="btn violet" data-atk="tamper_prot_tlv">篡改 Protected TLV (O2)</button>
+            <button class="btn rose" data-atk="rollback">旧版合法包回滚 (O4/L8b)</button>
+          </div>
+          <canvas id="m1Canvas" class="viz" width="680" height="250"></canvas>
+          <div class="tlv-bar" title="MCUboot Flash Slot Layout">
+            <div class="tlv-seg" style="width:12%;background:#1e3a8a;color:#93c5fd;font-size:9.5px;">Hdr 32B</div>
+            <div class="tlv-seg" style="width:38%;background:#0f766e;color:#99f6e4;font-size:9.5px;">App Image Payload (SHA-256)</div>
+            <div class="tlv-seg" style="width:24%;background:#5b21b6;color:#ddd6fe;font-size:9.5px;">Prot 0x6908 (SEC_CNT)</div>
+            <div class="tlv-seg" style="width:26%;background:#9f1239;color:#fecdd3;font-size:9.5px;">TLV 0x6907 (FN-DSA 666B)</div>
+          </div>
+          <div id="m1ChainOut" class="mono-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">⚡ Apple M5 Max `--release` 实测对比 (`bench_microtun_crypto`)</div>
+            <span class="card-sub">直接链接 microtun-boot-core + fn-dsa v0.4.0 + k256 v0.14.0</span>
+          </div>
+          <table class="dtable">
+            <thead>
+              <tr><th>算法 / 组件</th><th>公钥 / 签名</th><th>签名耗时</th><th>验签耗时</th><th>抗量子 / 硅基定位</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>FN-DSA-512</strong><br><span class="card-sub">microtun-boot Stage 3</span></td>
+                <td>897 B / 666 B<br><span class="card-sub">SPKI 917 B</span></td>
+                <td>214.6 µs<br><span class="card-sub">keygen 5.02 ms</span></td>
+                <td><span class="tag ok">23.2 µs</span><br><span class="card-sub">hot 11.9 µs</span></td>
+                <td><span class="tag ok">后量子 128b</span></td>
+              </tr>
+              <tr>
+                <td><strong>secp256k1 (k256)</strong><br><span class="card-sub">RP2350 BootROM</span></td>
+                <td>33 B / 70 B DER</td>
+                <td>14.9 µs</td>
+                <td><span class="tag">22.7 µs</span></td>
+                <td><span class="tag bad">L12: 经典固定硅</span></td>
+              </tr>
+              <tr>
+                <td><strong>RSA-3072 PSS</strong><br><span class="card-sub">ESP32 SecureBoot V2</span></td>
+                <td>407 B / 384 B</td>
+                <td>336.5 ms (OpenSSH)</td>
+                <td>硬件/快速</td>
+                <td><span class="tag warn">躲过 N/3 ECC</span></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="mono-box" id="m1AuditOut">审计抓出 3 个硬核工程真相：
+1. 【O(1) 等量级验签】FN-DSA-512 decode+verify=23.2 µs 竟和经典 k256 (22.7 µs) 几乎打平，预解码热验签 11.9 µs 反超近 2×，且 666 B 签名稳妥放进 MCUboot 厂商保留 TLV 0xF206。
+2. 【RP2350 硅基断裂 (L12)】microtun-boot 编译体积约 60 KiB，远超 RP2350 OTP 空闲空间（&lt;8 KiB），只能作为链式引导器被 BootROM 用 secp256k1 校验——只要 256-bit ECC 跌破边际即可替换 Flash 中的引导器，后量子验证链整条架空。
+3. 【fih.rs 抗毛刺工程】PASS_BITS = 0x3CA5_5AC3 避开全 0 与擦除态 0xFFFF_FFFF，Fih::eq 引入 seen 计数防循环截断，require() 三重 black_box 校验，但 L8c 指出 ESP32-C6 无硬件 Glitch 检测器。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: OpenSSH P-384 + CVE-2008-0166 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">OpenSSH 默认密钥切换 (v1.513)</div>
+          <div class="kpi-val">Ed25519 → P-384</div>
+          <div class="kpi-sub">commit 5b63da24d3 (2026-12-03)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">OpenSSH 复合 PQ 密钥 (v1.514)</div>
+          <div class="kpi-val">ML-DSA-87 + P-384</div>
+          <div class="kpi-sub">commit fc6f265302 (2026-12-05)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">P-256 在 N/3 传闻下安全位</div>
+          <div class="kpi-val">85.3 bits</div>
+          <div class="kpi-sub">Cook: 煮沸一湖水 (~$10M-$1B)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Tranco Top-1M 僵尸 DKIM</div>
+          <div class="kpi-val">96 域名仍可伪造</div>
+          <div class="kpi-sub">CVE-2008-0166 (15-bit PID 空间)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">📉 ECC N/2 → N/3 缩水模型与 OpenSSH 实测对比</div>
+            <span class="card-sub">基于 John D. Cook &amp; int08h 2026-12 密码学模型</span>
+          </div>
+          <div class="ctrl-row">
+            <label>ECC 攻击折损分母 k (N/k): <strong id="m2DivLbl" style="color:#34d399;">3.0 (12-05 传闻)</strong></label>
+            <input type="range" id="m2DivSlider" min="20" max="40" step="5" value="30" style="width:170px;">
+            <button class="btn rose" id="m2ShorBtn">Shor 量子态：OFF</button>
+          </div>
+          <canvas id="m2Canvas" class="viz" width="680" height="270"></canvas>
+          <table class="dtable" id="m2CryptoTable">
+            <thead>
+              <tr><th>算法</th><th>密钥长度</th><th>Wire 公钥</th><th>本机 ssh-keygen</th><th>有效安全位</th><th>状态</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">👻 DKIM × CVE-2008-0166（20 年不死僵尸密钥）模拟破译</div>
+            <span class="card-sub">Debian OpenSSL RNG 仅剩 PID 1..32768（15 bits 熵）</span>
+          </div>
+          <div class="ctrl-row">
+            <label>目标服务器 PID (1–32768):</label>
+            <input type="range" id="m2PidSlider" min="1" max="32768" value="14285" style="width:180px;">
+            <span class="tag warn" id="m2PidLbl">PID=14285</span>
+            <button class="btn emerald" id="m2CrackBtn">⚡ 枚举撞库</button>
+          </div>
+          <div id="m2CveOut" class="mono-box"></div>
+          <div class="mono-box">dreamstation.systems (2026-12-05) 扫描 Tranco Top 100 万域名实锤：
+• 96 个顶级域名至今仍在 DNS 发布 2007 年 CVE-2008-0166 弱 DKIM 公钥（含大型标准组织、政府卫生部门及 IT 公司）——因为 DKIM 协议从不强制轮换密钥！
+• 顺带抓出 18 个把私钥直接贴进 DNS TXT 的乌龙域、386 个 &lt;768-bit 与 2,122 个 768–1023 bit 弱密钥。
+• 本机 Python 建全量 32,768 密钥指纹表仅 9.21 ms，单次查表 0.026 µs 秒级伪造任意邮件签名。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: AoC 2026 Day 6 + Bitter Lesson -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">AoC 2026 Day 6 (14:00 解锁)</div>
+          <div class="kpi-val">Obscured Airfield</div>
+          <div class="kpi-sub">3×3 样例中心=6 · 101×101 仅 13.63ms</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">DolphinBench (GPT-5.6 Luna)</div>
+          <div class="kpi-val">85.7% · $4.73</div>
+          <div class="kpi-sub">vs Mem0 70.7%/$96.21 (便宜 20×)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Dreaming+Wiki 强模型增益</div>
+          <div class="kpi-val">Opus 5.5: -0.011</div>
+          <div class="kpi-sub">Haiku +0.134 · 强模型靠原始日志</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">彩虹猫 3.33MB 库 FTS5 实测</div>
+          <div class="kpi-val">10/10 (132.7 µs)</div>
+          <div class="kpi-sub">压缩比 9,410.6× · 有损摘要 0/10</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🛫 AoC 2026 Day 6《Obscured Airfield》BFS 曼哈顿投影解缠台</div>
+            <span class="card-sub">只给无向邻接表，零坐标假设还原整张 N×N 灯阵</span>
+          </div>
+          <div class="btn-row" id="m3AocBtns">
+            <button class="btn emerald active" data-grid="3">3×3 官方样例</button>
+            <button class="btn emerald" data-grid="5">5×5 乱序灯阵</button>
+            <button class="btn emerald" data-grid="7">7×7 乱序灯阵</button>
+            <button class="btn emerald" data-grid="9">9×9 乱序灯阵</button>
+            <button class="btn gold" id="m3ToggleViewBtn">切换：已解缠正交网格</button>
+          </div>
+          <textarea id="m3EdgeInput" class="edge-box" spellcheck="false"></textarea>
+          <div class="btn-row">
+            <button class="btn" id="m3SolveBtn">⚡ 运行 BFS 三角投影解缠</button>
+            <span id="m3AocBadge" class="tag ok">center=6</span>
+          </div>
+          <canvas id="m3AocCanvas" class="viz" width="640" height="280"></canvas>
+          <div id="m3AocOut" class="mono-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">🧠 《Agent 记忆的苦涩教训》× 彩虹猫 1,670 篇语料实跑</div>
+            <span class="card-sub">L0 热缓存 → L1 高气味索引 → L2 无损日志 (Hatchery 2026-12-02)</span>
+          </div>
+          <canvas id="m3MemCanvas" class="viz" width="640" height="230"></canvas>
+          <div class="btn-row" id="m3QueryBtns">
+            <button class="btn violet active" data-qi="0">items_g2 prc_v2</button>
+            <button class="btn violet" data-qi="1">eMudhra d=4 BSGS</button>
+            <button class="btn violet" data-qi="2">WorkerPool SIGSEGV</button>
+            <button class="btn violet" data-qi="3">315.81 search_metal</button>
+          </div>
+          <div id="m3MemOut" class="mono-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: 14:00 Radar + Evancz Authorship -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">✍️ Evan Czaplicki《Towards Proof of Authorship》归因与权限传播模拟器</div>
+          <span class="card-sub">Authorized Data → Authorized Compilers (HM(=) 类型追踪) → Authorized OS</span>
+        </div>
+        <div class="btn-row" id="m4AuthBtns">
+          <button class="btn emerald active" data-frag="human_a">加入人类键盘 A1 段落 (Verified-Only / 禁转卖)</button>
+          <button class="btn gold" data-frag="human_b">加入人类键盘 A2 引文 (仅限好友圈 P)</button>
+          <button class="btn rose" data-frag="llm_c">混入 LLM 润色句 (未硬件签名 · AI 归因)</button>
+          <button class="btn" id="m4ResetAuthBtn">重置文档</button>
+        </div>
+        <div id="m4AuthOut" class="mono-box"></div>
+      </div>
+
+      <div class="radar-grid" id="m4RadarGrid">
+        <div class="radar-card">
+          <h3>1. MAI Transcribe 2.5 (HN #1 · Microsoft AI)</h3>
+          <div class="meta">65 语言 · 10,000 词库 · 1h 音频 &lt; 6s · $0.10/h</div>
+          <p>12 月 3 日刚发布的语音识别新秀，把 1 小时音频转写+说话人分离压进 6 秒内，每小时仅 $0.10 并支持万级专业术语热词。</p>
+        </div>
+        <div class="radar-card">
+          <h3>2. ESA Gaia DR4 (HN #4 · 12-02 首期正式释放)</h3>
+          <div class="meta">400+ TB · 1.5 万亿次观测 · 28 亿天体 · +23 黑洞</div>
+          <p>66 个月巡天成果释放，一口气把银河系休眠恒星级黑洞从 3 个推到 26 个，包含 37 倍太阳质量最重记录与距地球仅 650 光年最近记录。</p>
+        </div>
+        <div class="radar-card">
+          <h3>3. microtun-boot 硬件对比 (Show HN #3 · 83p)</h3>
+          <div class="meta">ESP32-C3/C5/C6 · RP2350 Pico 2 · QEMU</div>
+          <p>作者 dpeckett 在讨论区确认后续计划支持 STM32H573，但指出 ST-iROT 同样绑死 P-256；而 ESP32 凭 RSA-3072 ROM 躲过这波 ECC 恐慌。</p>
+        </div>
+        <div class="radar-card">
+          <h3>4. Scene.p10node (Show HN #1 · 155p)</h3>
+          <div class="meta">https://scene.p10node.org/en</div>
+          <p>一份覆盖摄影机位、运镜视角、景别构图与剪辑语法的开源交互电影手册，把导演术语做成可视化卡片百科。</p>
+        </div>
+        <div class="radar-card">
+          <h3>5. OpenBridge (HN #7 · 238p)</h3>
+          <div class="meta">https://www.openbridge.no · Web Components</div>
+          <p>挪威研究理事会与欧盟自 2017 年起资助的海事及工业级 HMI 开源设计系统，主打高对比安全可读性与跨端仪表组件库。</p>
+        </div>
+        <div class="radar-card">
+          <h3>6. Strata &amp; omlx (GH Trending 804★ / 81★)</h3>
+          <div class="meta">Niko1221/Strata · jundot/omlx</div>
+          <p>本地推理持续井喷：Strata 主打全平台一键本地部署（Intel/AMD/Nvidia/Apple），omlx 为 Apple Silicon 带来 SSD 缓存连续批处理菜单栏服务。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      AOC_SAMPLE_INPUT,
+      MEMORY_BENCH_DATA,
+      evaluateCryptoModel,
+      generateScrambledGridInput,
+      simulateBootAttack,
+      simulateCve20080166Lookup,
+      solveObscuredAirfield,
+    } from "./engine.mjs";
+
+    // Nav tab switching
+    const navBtns = [...document.querySelectorAll(".nav-btn[data-mod]")];
+    const panels = [...document.querySelectorAll(".mod-panel")];
+    navBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navBtns.forEach((b) => b.classList.remove("active"));
+        panels.forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        if (btn.dataset.mod === "m1") renderM1();
+        if (btn.dataset.mod === "m2") renderM2();
+        if (btn.dataset.mod === "m3") { renderM3Aoc(); renderM3Mem(); }
+      });
+    });
+
+    // ================= M1: microtun-boot =================
+    let curChip = "rp2350";
+    let curAtk = "normal";
+    const m1Canvas = document.getElementById("m1Canvas");
+    const m1Ctx = m1Canvas.getContext("2d");
+
+    function renderM1() {
+      const sim = simulateBootAttack(curChip, curAtk);
+      const out = document.getElementById("m1ChainOut");
+      out.textContent = `[VERDICT: ${sim.verdict}]\n${sim.summary}\n\n` +
+        sim.stages.map((s) => `${s.label.padEnd(28, " ")} [${s.status}]  ${s.detail}`).join("\n");
+
+      const ctx = m1Ctx, w = m1Canvas.width, h = m1Canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText(`Trust Chain: ${sim.profile.name}`, 16, 22);
+
+      const n = sim.stages.length;
+      const boxW = 114, boxH = 122, gap = 16;
+      const startX = (w - (n * boxW + (n - 1) * gap)) / 2;
+      const y = 52;
+
+      sim.stages.forEach((st, i) => {
+        const x = startX + i * (boxW + gap);
+        let col = "#34d399";
+        if (st.status === "COMPROMISED" || st.status === "HIJACKED" || st.status === "DOWNGRADED") col = "#fb7185";
+        else if (st.status === "BYPASSED" || st.status === "WARN_BYPASS") col = "#fbbf24";
+        else if (st.status === "CAUGHT" || st.status === "REJECTED" || st.status === "HALTED" || st.status === "FAIL_CLOSED") col = "#38bdf8";
+
+        if (i < n - 1) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x + boxW, y + boxH / 2);
+          ctx.lineTo(x + boxW + gap, y + boxH / 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#0f172a";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, boxW, boxH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.font = "bold 11px monospace";
+        ctx.fillText(st.status, x + 8, y + 22);
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText(st.label, x + 8, y + 44, boxW - 16);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "10px monospace";
+        const words = st.detail.slice(0, 44);
+        ctx.fillText(words.slice(0, 17), x + 8, y + 68);
+        ctx.fillText(words.slice(17, 34), x + 8, y + 84);
+        ctx.fillText(words.slice(34, 48), x + 8, y + 100);
+      });
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "10.5px monospace";
+      const note = `Root Note: ${sim.profile.siliconCrack}`;
+      ctx.fillText(note.slice(0, 76), 16, 206);
+      if (note.length > 76) ctx.fillText(note.slice(76, 152), 16, 222);
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`Anti-Rollback: ${sim.profile.antiRollback}`, 16, 240);
+    }
+
+    document.querySelectorAll("#m1ChipBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ChipBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curChip = b.dataset.chip;
+        renderM1();
+      });
+    });
+    document.querySelectorAll("#m1AtkBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1AtkBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curAtk = b.dataset.atk;
+        renderM1();
+      });
+    });
+
+    // ================= M2: OpenSSH P-384 + CVE-2008-0166 =================
+    let eccDiv = 3.0;
+    let shorOn = false;
+    const m2Canvas = document.getElementById("m2Canvas");
+    const m2Ctx = m2Canvas.getContext("2d");
+
+    function renderM2() {
+      const rows = evaluateCryptoModel(eccDiv, shorOn);
+      document.getElementById("m2DivLbl").textContent = `${eccDiv.toFixed(1)}` + (eccDiv === 3 ? " (12-05 传闻)" : eccDiv === 2 ? " (经典 Pollard-rho)" : " (激进模型)");
+      const tbody = document.querySelector("#m2CryptoTable tbody");
+      tbody.innerHTML = rows.map((r) => {
+        const cls = r.status.startsWith("SAFE") ? "ok" : r.status.startsWith("INSTANT") || r.status.startsWith("COOKED") ? "bad" : "warn";
+        return `<tr>
+          <td>${r.name}</td>
+          <td>${r.bits}b</td>
+          <td>${r.wirePubB} B</td>
+          <td>${r.sshKeygenMs} ms</td>
+          <td><strong>${r.effBits} b</strong></td>
+          <td><span class="tag ${cls}">${r.status}</span></td>
+        </tr>`;
+      }).join("");
+
+      const ctx = m2Ctx, w = m2Canvas.width, h = m2Canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711";
+      ctx.fillRect(0, 0, w, h);
+
+      const maxBits = 260;
+      const padL = 198, padR = 54, padT = 24, padB = 22;
+      const chartW = w - padL - padR;
+      const rowH = (h - padT - padB) / rows.length;
+      const shortNames = {
+        cve2008: "Debian CVE-2008-0166",
+        ed25519: "Ed25519 (OpenSSH 旧)",
+        p256: "P-256 / secp256k1",
+        p384: "P-384 (OpenSSH 新默认)",
+        p521: "ECDSA NIST P-521",
+        rsa3072: "RSA-3072 (ESP32 ROM)",
+        mldsa87_p384: "ML-DSA-87 + P-384",
+        fndsa512: "FN-DSA-512 (microtun)",
+      };
+
+      // 128-bit safety threshold
+      const x128 = padL + (128 / maxBits) * chartW;
+      ctx.strokeStyle = "#34d399";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x128, padT - 8); ctx.lineTo(x128, h - padB); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#34d399";
+      ctx.font = "bold 10px monospace";
+      ctx.fillText("128b 安全基准", x128 - 32, 14);
+
+      const x85 = padL + (85.3 / maxBits) * chartW;
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.55)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(x85, padT); ctx.lineTo(x85, h - padB); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText("85.3b ($10M-$1B)", x85 - 42, h - 6);
+
+      rows.forEach((r, i) => {
+        const y = padT + i * rowH + 4;
+        const bh = rowH - 9;
+        const bw = Math.max(3, (r.effBits / maxBits) * chartW);
+        let col = "#34d399";
+        if (r.effBits < 40) col = "#ef4444";
+        else if (r.effBits < 100) col = "#fb7185";
+        else if (r.effBits < 128) col = "#fbbf24";
+
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "10.5px monospace";
+        ctx.fillText(shortNames[r.id] || r.name.slice(0, 24), 10, y + bh * 0.72);
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(padL, y, bw, bh, 4);
+        ctx.fill();
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 10.5px monospace";
+        ctx.fillText(`${r.effBits} b`, padL + bw + 6, y + bh * 0.72);
+      });
+    }
+
+    function runCveCrack() {
+      const pid = Number(document.getElementById("m2PidSlider").value);
+      document.getElementById("m2PidLbl").textContent = `PID=${pid}`;
+      const t0 = performance.now();
+      const res = simulateCve20080166Lookup(pid);
+      const dt = (performance.now() - t0).toFixed(2);
+      document.getElementById("m2CveOut").textContent =
+        `目标 DKIM 公钥指纹 (15-bit Debian RNG 模拟): 0x${res.targetFp}\n` +
+        `枚举空间: ${res.totalSpace} (PID 1..32768) | 探测次数: ${res.probes} | 浏览器耗时: ${dt} ms\n` +
+        `撞库结果: MATCHED PID=${res.matchedPid} -> 私钥完全恢复，可为该域名签发任意 DKIM 通过邮件！`;
+    }
+
+    document.getElementById("m2DivSlider").addEventListener("input", (e) => {
+      eccDiv = Number(e.target.value) / 10;
+      renderM2();
+    });
+    document.getElementById("m2ShorBtn").addEventListener("click", (e) => {
+      shorOn = !shorOn;
+      e.target.textContent = shorOn ? "Shor 量子态：ON (RSA/ECC=0)" : "Shor 量子态：OFF";
+      e.target.classList.toggle("active", shorOn);
+      renderM2();
+    });
+    document.getElementById("m2PidSlider").addEventListener("input", runCveCrack);
+    document.getElementById("m2CrackBtn").addEventListener("click", () => {
+      document.getElementById("m2PidSlider").value = Math.floor(1 + Math.random() * 32768);
+      runCveCrack();
+    });
+
+    // ================= M3: AoC Day 6 + Bitter Lesson =================
+    let aocUntangled = true;
+    let lastAocRes = null;
+    const m3AocCanvas = document.getElementById("m3AocCanvas");
+    const m3AocCtx = m3AocCanvas.getContext("2d");
+
+    function loadAocPreset(n) {
+      if (n === 3) {
+        document.getElementById("m3EdgeInput").value = AOC_SAMPLE_INPUT;
+      } else {
+        const g = generateScrambledGridInput(n, 20261206 + n * 17);
+        document.getElementById("m3EdgeInput").value = g.text;
+      }
+      runAocSolve();
+    }
+
+    function runAocSolve() {
+      const txt = document.getElementById("m3EdgeInput").value;
+      const badge = document.getElementById("m3AocBadge");
+      const out = document.getElementById("m3AocOut");
+      try {
+        const t0 = performance.now();
+        const res = solveObscuredAirfield(txt);
+        const dt = (performance.now() - t0).toFixed(2);
+        lastAocRes = res;
+        badge.className = "tag ok";
+        badge.textContent = `${res.n}×${res.n} 解缠成功 | center=${res.center}`;
+        out.textContent = `维度: ${res.n}×${res.n} (${res.numNodes} 盏灯) | 四角(deg=2): [${res.corners.join(", ")}] | 中心灯 ID: ${res.center} | 耗时: ${dt} ms\n` +
+          `重构前 3 行坐标: ${res.grid.slice(0, 3).map((r) => "[" + r.join(",") + "]").join("  ")}`;
+        renderM3Aoc();
+      } catch (err) {
+        badge.className = "tag bad";
+        badge.textContent = "拓扑解析失败";
+        out.textContent = String(err.message || err);
+      }
+    }
+
+    function renderM3Aoc() {
+      if (!lastAocRes) return;
+      const { n, corners, center, grid, coords, adj } = lastAocRes;
+      const ctx = m3AocCtx, w = m3AocCanvas.width, h = m3AocCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711";
+      ctx.fillRect(0, 0, w, h);
+
+      const pos = new Map();
+      const cx = w / 2, cy = h / 2;
+      const span = Math.min(w, h) - 54;
+      const step = span / Math.max(1, n - 1);
+
+      if (aocUntangled) {
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            const id = grid[r][c];
+            pos.set(id, [cx - span / 2 + c * step, cy - span / 2 + r * step]);
+          }
+        }
+      } else {
+        const ids = [...adj.keys()].sort((a, b) => a - b);
+        const rad = Math.min(w, h) * 0.41;
+        ids.forEach((id, idx) => {
+          const ang = (idx / ids.length) * Math.PI * 2 - Math.PI / 2;
+          pos.set(id, [cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad]);
+        });
+      }
+
+      // Draw edges
+      ctx.strokeStyle = aocUntangled ? "rgba(56, 189, 248, 0.55)" : "rgba(251, 113, 133, 0.32)";
+      ctx.lineWidth = aocUntangled ? 2 : 1.2;
+      for (const [u, nbrs] of adj.entries()) {
+        const [x1, y1] = pos.get(u);
+        for (const v of nbrs) {
+          if (u < v) {
+            const [x2, y2] = pos.get(v);
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          }
+        }
+      }
+
+      // Draw nodes
+      const cornerSet = new Set(corners);
+      const rNode = n <= 5 ? 14 : n <= 7 ? 10 : 8;
+      for (const [id, [x, y]] of pos.entries()) {
+        let fill = "#0f172a", stroke = "#38bdf8", txtCol = "#e2e8f0";
+        if (id === center) { fill = "#fbbf24"; stroke = "#fef08a"; txtCol = "#050814"; }
+        else if (cornerSet.has(id)) { fill = "#9f1239"; stroke = "#fb7185"; txtCol = "#fff"; }
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, rNode, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (n <= 9) {
+          ctx.fillStyle = txtCol;
+          ctx.font = `bold ${n <= 5 ? 11 : 9}px monospace`;
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(String(id), x, y);
+        }
+      }
+      ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#94a3b8"; ctx.font = "10.5px monospace";
+      ctx.fillText(aocUntangled ? "状态: BFS 投影解缠正交网格 (金=中心灯, 红=deg2角)" : "状态: 原始乱序邻接表环状投影 (交叉纠缠)", 10, 16);
+    }
+
+    document.querySelectorAll("#m3AocBtns .btn[data-grid]").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3AocBtns .btn[data-grid]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        loadAocPreset(Number(b.dataset.grid));
+      });
+    });
+    document.getElementById("m3ToggleViewBtn").addEventListener("click", (e) => {
+      aocUntangled = !aocUntangled;
+      e.target.textContent = aocUntangled ? "切换：已解缠正交网格" : "切换：原始乱序连线图";
+      renderM3Aoc();
+    });
+    document.getElementById("m3SolveBtn").addEventListener("click", runAocSolve);
+
+    // M3 Memory Bitter Lesson Canvas & Query Inspector
+    const m3MemCanvas = document.getElementById("m3MemCanvas");
+    const m3MemCtx = m3MemCanvas.getContext("2d");
+    let curQi = 0;
+
+    function renderM3Mem() {
+      const ctx = m3MemCtx, w = m3MemCanvas.width, h = m3MemCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = "#040711";
+      ctx.fillRect(0, 0, w, h);
+
+      // Left half: DolphinBench accuracy vs cost
+      ctx.fillStyle = "#34d399"; ctx.font = "bold 11px monospace";
+      ctx.fillText("DolphinBench (GPT-5.6 Luna)", 10, 18);
+      const db = MEMORY_BENCH_DATA.dolphinBenchLuna;
+      const shortSys = {
+        "Raw logs (Tardigrade)": "Raw logs",
+        "Graphon V1": "Graphon V1",
+        "Supermemory": "Supermemory",
+        "Mem0": "Mem0",
+        "Hindsight": "Hindsight",
+        "Honcho": "Honcho",
+        "Built-in": "Built-in",
+      };
+      db.forEach((d, i) => {
+        const y = 30 + i * 26;
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "10px monospace";
+        ctx.fillText(shortSys[d.sys] || d.sys, 10, y + 12);
+        const bw = (d.acc / 100) * 125;
+        ctx.fillStyle = d.color;
+        ctx.fillRect(88, y + 2, bw, 14);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(`${d.acc}% ($${d.cost})`, 92 + bw, y + 12);
+      });
+
+      // Right half: CL-Bench Dreaming+Wiki delta by model tier
+      ctx.fillStyle = "#a78bfa"; ctx.font = "bold 11px monospace";
+      ctx.fillText("CL-Bench: Dreaming+Wiki 增益", 340, 18);
+      const cl = MEMORY_BENCH_DATA.clBenchDreamingDelta;
+      const zeroX = 445;
+      ctx.strokeStyle = "#475569";
+      ctx.beginPath(); ctx.moveTo(zeroX, 26); ctx.lineTo(zeroX, 212); ctx.stroke();
+      cl.forEach((c, i) => {
+        const y = 34 + i * 29;
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "10px monospace";
+        ctx.fillText(c.model, 340, y + 12);
+        const dx = c.delta * 330;
+        ctx.fillStyle = c.delta <= 0 ? "#fb7185" : "#38bdf8";
+        if (dx >= 0) ctx.fillRect(zeroX, y + 2, dx, 15);
+        else ctx.fillRect(zeroX + dx, y + 2, -dx, 15);
+        ctx.fillStyle = "#f8fafc";
+        const sign = c.delta >= 0 ? "+" : "";
+        ctx.fillText(`${sign}${c.delta.toFixed(3)} (raw ${c.raw})`, zeroX + Math.max(0, dx) + 5, y + 13);
+      });
+
+      const rc = MEMORY_BENCH_DATA.rainbowCorpus;
+      const samp = rc.samples[curQi];
+      document.getElementById("m3MemOut").textContent =
+        `[彩虹猫本机 L2 语料实测] ${rc.docs} 篇文档 (${(rc.bytes / 1e6).toFixed(2)} MB) | FTS5 建库 ${rc.buildMs} ms | p50 检索 ${rc.l2P50Us} µs (线性扫描 ${rc.scanP50Us} µs)\n` +
+        `10 题精确命中: L2 FTS5 = ${rc.l2Hits}/10 (平均片段 ${rc.avgSnippetBytes} B, 压缩比 ${rc.compressionRatio}×)  vs  有损预摘要 = ${rc.lossyHits}/10\n` +
+        `当前样本 [${samp.query}]: 有损摘要=${samp.lossyFound ? "HIT" : "MISS"} | L2 FTS5=${samp.l2Found ? "HIT" : "MISS"}\n${samp.snippet}`;
+    }
+
+    document.querySelectorAll("#m3QueryBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3QueryBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        curQi = Number(b.dataset.qi);
+        renderM3Mem();
+      });
+    });
+
+    // ================= M4: Authorized Computing Provenance =================
+    const authFrags = [];
+    const FRAG_LIB = {
+      human_a: { author: "Human A1 (Verified Keyboard K1)", sig: "HW-SIG-9A2F", perm: "NO_AI_RESALE", text: "我用自己的物理键盘敲下原始观测记录。" },
+      human_b: { author: "Human A2 (Verified Keyboard K2)", sig: "HW-SIG-4C11", perm: "FRIENDS_ONLY", text: "补充同伴现场复测的数据引文。" },
+      llm_c: { author: "LLM Engine C (Unverified)", sig: "NO_HW_SIG", perm: "AI_GENERATED", text: "模型顺手润色了一句过渡衔接文案。" },
+    };
+
+    function renderM4Auth() {
+      const authors = new Set(authFrags.map((f) => f.author));
+      const perms = new Set(authFrags.map((f) => f.perm));
+      const allHw = authFrags.length > 0 && authFrags.every((f) => f.sig !== "NO_HW_SIG");
+      const out = document.getElementById("m4AuthOut");
+      if (authFrags.length === 0) {
+        out.textContent = "文档空：点击上方按钮按顺序拼接不同归因片段，观察 HM(=) 编译器类型系统如何自动合并 Provenance Set 与最严格共享策略。";
+        return;
+      }
+      out.textContent =
+        `[Authorized String Append 归因合并]\n` +
+        `纯硬件人类署名认证 (All Hardware Signed): ${allHw ? "PASS (可入 Authorized Network)" : "TAINTED (含未署名 AI 片段，降级标记)"}\n` +
+        `合并归因集合 AttributionSet: { ${[...authors].join(" , ")} }\n` +
+        `合并权限交集 EffectivePolicy: { ${[...perms].join(" ∧ ")} }\n` +
+        `拼接文档预览: ${authFrags.map((f) => `[${f.sig}] ${f.text}`).join(" ")}`;
+    }
+
+    document.querySelectorAll("#m4AuthBtns .btn[data-frag]").forEach((b) => {
+      b.addEventListener("click", () => {
+        authFrags.push(FRAG_LIB[b.dataset.frag]);
+        renderM4Auth();
+      });
+    });
+    document.getElementById("m4ResetAuthBtn").addEventListener("click", () => {
+      authFrags.length = 0;
+      renderM4Auth();
+    });
+
+    // Initial render
+    renderM1();
+    renderM2();
+    runCveCrack();
+    loadAocPreset(3);
+    renderM3Mem();
+    authFrags.push(FRAG_LIB.human_a);
+    renderM4Auth();
+  </script>
+</body>
+</html>

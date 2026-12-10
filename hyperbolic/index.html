@@ -1,0 +1,2293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 31: 🧶🐚 Hyperbolic Crochet &amp; Negative Curvature Lab · 双曲编织与负曲率几何实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(167, 139, 250, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 45%, #111830 0%, #070b16 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    canvas#mainCanvas.grabbing { cursor: grabbing; }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c9d9f0;
+      padding: 4px 9px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(167, 139, 250, 0.85);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(167, 139, 250, 0.42), rgba(251, 113, 133, 0.34));
+      border-color: var(--accent-violet);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(167, 139, 250, 0.3);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.6); color: var(--accent-mint); }
+    .hud-chip.hyp { border-color: rgba(167, 139, 250, 0.65); color: var(--accent-violet); }
+    .hud-chip.warn { border-color: rgba(251, 146, 60, 0.72); color: var(--accent-amber); }
+
+    .canvas-legend {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(8, 13, 26, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      color: #d6e3f7;
+    }
+    .leg-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .bottom-strip {
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr 1.2fr;
+      gap: 8px;
+      padding: 8px 10px 10px;
+      background: rgba(5, 8, 17, 0.98);
+      border-top: 1px solid var(--panel-border);
+      height: 128px;
+      flex-shrink: 0;
+    }
+
+    .strip-card {
+      background: rgba(12, 18, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .strip-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #d6e6ff;
+      margin-bottom: 3px;
+      gap: 6px;
+    }
+    .strip-title .tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-blue);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.2px;
+      gap: 6px;
+    }
+    .reg-k { color: var(--text-muted); white-space: nowrap; }
+    .reg-v {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-v.ok { color: var(--accent-mint); }
+    .reg-v.hyp { color: var(--accent-violet); }
+    .reg-v.warn { color: var(--accent-amber); }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .guard-lamp {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 9.8px;
+      color: #cbd5e1;
+    }
+    .guard-lamp.ok {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 65, 50, 0.35);
+      color: #d1fae5;
+    }
+    .guard-lamp.hyp {
+      border-color: rgba(167, 139, 250, 0.5);
+      background: rgba(66, 40, 110, 0.32);
+      color: #ede9fe;
+    }
+    .guard-lamp.warn {
+      border-color: rgba(251, 146, 60, 0.5);
+      background: rgba(90, 42, 16, 0.35);
+      color: #ffedd5;
+    }
+    .guard-badge {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 9.2px;
+    }
+
+    .insight-copy {
+      font-size: 10.3px;
+      line-height: 1.42;
+      color: #c9daf3;
+      overflow: hidden;
+    }
+    .insight-copy strong { color: #ffffff; }
+    .insight-copy em { color: var(--accent-gold); font-style: normal; font-weight: 700; }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 11px;
+      gap: 8px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+
+    .sb-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.9px;
+      color: var(--accent-rose);
+      font-weight: 800;
+    }
+    .sb-title {
+      font-size: 14.5px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+    .sb-sub {
+      font-size: 10.2px;
+      color: var(--text-muted);
+      line-height: 1.38;
+    }
+
+    .panel-box {
+      background: rgba(16, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .panel-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+    .panel-title .mono {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-blue);
+    }
+
+    .seg-group {
+      display: grid;
+      gap: 4px;
+    }
+    .seg-group.cols2 { grid-template-columns: 1fr 1fr; }
+    .seg-group.cols3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-group.cols4 { grid-template-columns: repeat(4, 1fr); }
+
+    .seg-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 10.2px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .seg-btn:hover {
+      border-color: rgba(167, 139, 250, 0.7);
+      color: #ffffff;
+    }
+    .seg-btn.active {
+      background: rgba(167, 139, 250, 0.28);
+      border-color: var(--accent-violet);
+      color: #ffffff;
+    }
+    .seg-btn.mint.active {
+      background: rgba(52, 211, 153, 0.25);
+      border-color: var(--accent-mint);
+    }
+    .seg-btn.rose.active {
+      background: rgba(251, 113, 133, 0.25);
+      border-color: var(--accent-rose);
+    }
+    .seg-btn.blue.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--accent-blue);
+    }
+
+    .preset-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 8px;
+      padding: 5px 8px;
+      color: #dbeafe;
+      font-size: 10.2px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.13s ease;
+    }
+    .preset-btn:hover {
+      border-color: rgba(251, 113, 133, 0.65);
+      background: rgba(251, 113, 133, 0.08);
+    }
+    .preset-btn.active {
+      border-color: var(--accent-rose);
+      background: linear-gradient(90deg, rgba(167, 139, 250, 0.26), rgba(251, 113, 133, 0.22));
+      color: #fff;
+    }
+    .preset-badge {
+      font-family: var(--font-mono);
+      font-size: 9.2px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.38);
+      color: var(--accent-gold);
+      flex-shrink: 0;
+    }
+    .preset-badge.pos { color: var(--accent-mint); }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .slider-label strong { color: #f8fafc; }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-violet);
+      cursor: pointer;
+    }
+
+    .mini-note {
+      font-size: 9.9px;
+      line-height: 1.42;
+      color: var(--text-muted);
+    }
+    .mini-note strong { color: #f1f5f9; }
+    .mini-note em { color: var(--accent-gold); font-style: normal; font-weight: 700; }
+
+    .quote-box {
+      background: rgba(167, 139, 250, 0.08);
+      border-left: 2.5px solid var(--accent-violet);
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-size: 9.8px;
+      line-height: 1.42;
+      color: #d7e3f8;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 猫窝主页</a>
+          <button class="pill-btn active" data-mode="m1">M1 3D 钩针织物</button>
+          <button class="pill-btn" data-mode="m2">M2 庞加莱圆盘</button>
+          <button class="pill-btn" data-mode="m3">M3 指数爆炸公式</button>
+          <button class="pill-btn" data-mode="m4">M4 测地线偏离</button>
+        </div>
+        <div class="top-right">
+          <div id="hudMain" class="hud-chip hyp">K = -0.666 rad · 负曲率</div>
+          <div id="hudSub" class="hud-chip ok">378 针 · Δ内角 140.6°</div>
+          <button id="soundBtn" class="pill-btn">🔇 音效</button>
+        </div>
+      </div>
+
+      <canvas id="mainCanvas"></canvas>
+
+      <div id="canvasLegend" class="canvas-legend"></div>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="telemTitle">📊 实时微分几何遥测 · Gauss-Bonnet</span>
+          <span id="telemTag" class="tag">E · 1:1 珊瑚环</span>
+        </div>
+        <div class="reg-grid">
+          <div class="reg-row"><span class="reg-k" id="rk1">平均高斯曲率 K̄</span><span id="rv1" class="reg-v hyp">-0.6661 rad</span></div>
+          <div class="reg-row"><span class="reg-k" id="rk2">测地三角形内角和</span><span id="rv2" class="reg-v ok">140.6° (-39.4°)</span></div>
+          <div class="reg-row"><span class="reg-k" id="rk3">曲面折叠系数</span><span id="rv3" class="reg-v">2.35× 平面投影</span></div>
+          <div class="reg-row"><span class="reg-k" id="rk4">纱线平均应变</span><span id="rv4" class="reg-v ok">3.65% (紧实)</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="lampTitle">🚦 几何定律验证灯 · Non-Euclidean</span>
+          <span id="lampTag" class="tag">IFF / Taimina</span>
+        </div>
+        <div class="guard-grid">
+          <div id="lamp1" class="guard-lamp hyp"><span id="lk1">负曲率点占比</span><span id="lv1" class="guard-badge">176/180</span></div>
+          <div id="lamp2" class="guard-lamp ok"><span id="lk2">内角和 &lt; 180°</span><span id="lv2" class="guard-badge">✓ 成立</span></div>
+          <div id="lamp3" class="guard-lamp ok"><span id="lk3">平行线数量</span><span id="lv3" class="guard-badge">∞ 条</span></div>
+          <div id="lamp4" class="guard-lamp ok"><span id="lk4">拓扑特征</span><span id="lv4" class="guard-badge">双曲褶皱</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="insightTitle">💡 为什么一根钩针比超级计算机更早织出双曲空间？</span>
+          <span id="insightTag" class="tag">Daina Taimina · 1997</span>
+        </div>
+        <div id="insightCopy" class="insight-copy">
+          纸糊模型一碰就碎，直到 <strong>1997 年</strong>康奈尔数学家 <strong>Daina Taimina</strong> 用钩针每行数针稳定加 1 针，让周长按 <em>(1+1/k)^r</em> 指数暴涨：纱线被迫在三维空间里弯出高维褶皱，才让人手第一次真切摸到双曲马鞍。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="sb-eyebrow">LAB 31 · IFF CORAL REEF × HYPERBOLIC GEOMETRY</div>
+      <div class="sb-title">🧶 双曲编织与负曲率几何实验室</div>
+      <div class="sb-sub">复现 Taimina 双曲钩针、IFF 珊瑚礁图谱、庞加莱圆盘与黎曼测地线偏离方程。</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div class="panel-box" id="panelM1">
+      <div class="panel-title">
+        <span>🐚 IFF 珊瑚礁与双曲织法谱系</span>
+        <span class="mono" id="m1PresetTag">7 种预设</span>
+      </div>
+      <div id="crochetPresetList" style="display:flex; flex-direction:column; gap:4px;"></div>
+
+      <div class="panel-title" style="margin-top:3px;">
+        <span>🎨 着色模式与几何叠层</span>
+        <span class="mono" id="m1NodeTag">378 针</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="btnColorCurv">🌡️ 高斯曲率 K</button>
+        <button class="seg-btn" id="btnColorYarn">🧶 珊瑚渐变纱</button>
+        <button class="seg-btn active mint" id="btnToggleTri">📐 测地三角形</button>
+        <button class="seg-btn active" id="btnToggleWire">🪡 针脚纹路</button>
+      </div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active mint" id="btnSimPlay">⏸ 松弛中</button>
+        <button class="seg-btn active" id="btnAutoOrbit">🔄 自转</button>
+        <button class="seg-btn" id="btnResetMesh">🎯 重织</button>
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-label"><span>钩织进度 (当前第几行)</span><strong id="lblRowProgress">5 / 5 行</strong></div>
+        <input type="range" id="rngRowProgress" min="1" max="5" value="5">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>加针频度 (每 k 针加 1 针)</span><strong id="lblIncEvery">1:1 (每针加倍)</strong></div>
+        <input type="range" id="rngIncEvery" min="1" max="8" value="1">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>纱线刚度 (硬涤纶 ↔ 软羊毛)</span><strong id="lblStiff">0.09 (硬珊瑚)</strong></div>
+        <input type="range" id="rngStiff" min="0.02" max="0.22" step="0.01" value="0.09">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>生物自由变异 (IFF 珊瑚漂移)</span><strong id="lblJitter">2%</strong></div>
+        <input type="range" id="rngJitter" min="0" max="0.40" step="0.02" value="0.02">
+      </div>
+      <div id="m1PresetNote" class="mini-note"></div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div class="panel-box hidden" id="panelM2">
+      <div class="panel-title">
+        <span>🔮 庞加莱圆盘视窗 (支持画布拖拽漫游)</span>
+        <span class="mono" id="m2TilingTag">{7, 3}</span>
+      </div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active" id="btnPSubUltra">∥ 平行公设</button>
+        <button class="seg-btn" id="btnPSubTri">△ 内角亏格</button>
+        <button class="seg-btn" id="btnPSubTile">⚽ 纯镶嵌</button>
+      </div>
+
+      <div class="panel-title" style="margin-top:2px;">
+        <span>🔷 正多边形 {p, q} 镶嵌族</span>
+        <span class="mono" id="m2GaussTag">亏格 1.05</span>
+      </div>
+      <div class="seg-group cols3" id="pqBtnGroup">
+        <button class="seg-btn active" data-pq="7,3">{7,3} 七边足球</button>
+        <button class="seg-btn" data-pq="5,4">{5,4} 四重五边</button>
+        <button class="seg-btn" data-pq="6,4">{6,4} 四重六边</button>
+        <button class="seg-btn" data-pq="3,7">{3,7} 七重三角</button>
+        <button class="seg-btn" data-pq="4,5">{4,5} 五重方格</button>
+        <button class="seg-btn" data-pq="8,3">{8,3} 八边极密</button>
+      </div>
+
+      <div class="seg-group cols2">
+        <button class="seg-btn mint" id="btnResetMobius">🎯 回到原心 (0,0)</button>
+        <button class="seg-btn active" id="btnToggleDiskGrid">🕸️ 显示 {p,q} 格</button>
+      </div>
+
+      <div id="m2UltraControls" class="mini-note">
+        <strong>拖拽圆盘中的圆点锚标</strong>（蓝色基线 <em>L₁ / L₂</em> 与金色点 <em>P</em>）：<br>
+        • <span style="color:#34d399">绿线</span>：两条恰好在边界 <em>|z| = 1</em> 相切的<strong>极限平行线</strong>，夹角为洛巴切夫斯基平行角 <em>Π(d⊥)</em>；<br>
+        • <span style="color:#fb7185">红线</span>：落在张角外的<strong>无穷多条超平行线</strong>，永远不与 <em>L</em> 相交！
+      </div>
+      <div id="m2TriControls" class="mini-note hidden">
+        <strong>拖拽三角形三顶点 A / B / C</strong>：<br>
+        由高斯-博内公式，双曲三角形面积直接等于角亏格 <em>Area = π − (α+β+γ)</em>；点越靠近无穷远边界，内角越逼近 0°！
+      </div>
+      <div class="quote-box">
+        “像惧怕感官欲望一样远离它吧；它同样会夺走你的健康、心智安宁与人生幸福。”<br>
+        — <strong>Wolfgang Bolyai</strong> 劝阻儿子研究第五公设的信（1820s）
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div class="panel-box hidden" id="panelM3">
+      <div class="panel-title">
+        <span>📈 周长指数爆炸与曲率半径</span>
+        <span class="mono" id="m3CurveTag">R = 2.99</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="btnScaleLinear">📏 线性周长图</button>
+        <button class="seg-btn" id="btnScaleLog">📐 对数坐标 ln N</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>加针比例 (每 k 针加 1 针)</span><strong id="lblGInc">每 3 针加 1 (1.33×)</strong></div>
+        <input type="range" id="rngGInc" min="1" max="8" value="3">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>单行针高 h</span><strong id="lblGH">0.86</strong></div>
+        <input type="range" id="rngGH" min="0.55" max="1.20" step="0.05" value="0.86">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>起针基数 N₀</span><strong id="lblGBase">10 针</strong></div>
+        <input type="range" id="rngGBase" min="4" max="20" step="1" value="10">
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>展开对比行数</span><strong id="lblGRows">10 行</strong></div>
+        <input type="range" id="rngGRows" min="4" max="14" step="1" value="10">
+      </div>
+      <div class="mini-note" id="m3FormulaNote">
+        <strong>为什么非卷不可？</strong><br>
+        在平坦纸面上，半径每增加 <em>h</em>，圆周只需增加 <em>2πh</em>；但钩针每行乘以 <em>α = 1 + 1/k</em>，外圈很快远超平圆可容纳周长（右侧紫扇区即被挤出的<strong>多余角度</strong>），织物只能靠反复起褶逃进三维空间！
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div class="panel-box hidden" id="panelM4">
+      <div class="panel-title">
+        <span>🧭 黎曼测地线偏离 (RK4 数值积分)</span>
+        <span class="mono" id="m4RatioTag">2.29×</span>
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active" id="btnM4Compare">🔀 三几何同屏对照</button>
+        <button class="seg-btn" id="btnM4Single">🔍 单面 3D 精查</button>
+      </div>
+      <div class="seg-group cols3" id="m4GeomBtns">
+        <button class="seg-btn active" data-surf="saddle">🐎 双曲鞍 K&lt;0</button>
+        <button class="seg-btn blue" data-surf="flat">📄 欧氏平面 K=0</button>
+        <button class="seg-btn rose" data-surf="sphere">🌐 球面穹 K&gt;0</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>局部曲率陡度 κ</span><strong id="lblKappa">0.85</strong></div>
+        <input type="range" id="rngKappa" min="0.20" max="1.35" step="0.05" value="0.85">
+      </div>
+      <div class="seg-group cols2">
+        <button class="seg-btn active mint" id="btnRayPulse">✨ 光束行进动画</button>
+        <button class="seg-btn" id="btnM4ResetCam">🎯 复位 3D 视角</button>
+      </div>
+      <div class="mini-note">
+        <strong>Jacobi 测地线偏离方程</strong> <em>D²J/ds² + K·J = 0</em>：<br>
+        5 条从 <em>x = −1.25</em> <strong>严格平行出发</strong>（初速度夹角 0°）的测地线，在 <em>K &lt; 0</em> 马鞍面上会指数分叉；在 <em>K = 0</em> 平面上永保等距；在 <em>K &gt; 0</em> 球冠上必然互相靠拢交叉！
+      </div>
+      <div class="quote-box">
+        <strong>宇宙是什么形状？</strong> 19 世纪学者曾试图测量遥远星光三角形内角和；现代 CMB 观测把宇宙总曲率约束在几乎平坦的临界点（<em>|Ω<sub>k</sub>| &lt; 0.004</em>），而在深海珊瑚礁里，负曲率早已写进了滤食演化的身体！
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      CROCHET_PRESETS,
+      buildCrochetMesh,
+      stepCrochetPhysics,
+      computeMeshMetrics,
+      computeGeodesicTriangleOnMesh,
+      mobiusTranslate,
+      mobiusInverseTranslate,
+      hyperbolicDist,
+      geodesicCircle,
+      fullGeodesicEndpoints,
+      buildPoincareTiling,
+      analyzeUltraparallels,
+      analyzeHyperbolicTriangle,
+      computeGrowthAnalysis,
+      solveMongeGeodesics
+    } from './hyperbolic_engine.mjs';
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // ---------------- Audio Feedback (Web Audio, muted by default) ----------------
+    let audioEnabled = false;
+    let audioCtx = null;
+    function playClick(freq = 540, dur = 0.045, type = 'triangle', gain = 0.06) {
+      if (!audioEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.28, now + dur);
+        g.gain.setValueAtTime(gain, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      } catch {}
+    }
+
+    // ---------------- App State ----------------
+    const state = {
+      mode: 'm1',
+      dpr: 1,
+      w: 900,
+      h: 640,
+      time: 0,
+      // M1 crochet state
+      presetId: 'E',
+      crochetOpts: {
+        rows: 5,
+        incEvery: 1,
+        stiffness: 0.09,
+        jitter: 0.02
+      },
+      mesh: null,
+      triOverlay: null,
+      colorMode: 'curv', // 'curv' | 'yarn'
+      showTri: true,
+      showWire: true,
+      simRunning: true,
+      autoOrbit: true,
+      cam1: { yaw: 0.55, pitch: 0.62, zoom: 1.0 },
+
+      // M2 Poincare state
+      pSub: 'ultra', // 'ultra' | 'tri' | 'tile'
+      pq: [7, 3],
+      tiling: null,
+      showDiskGrid: true,
+      mobiusOffset: { re: 0, im: 0 },
+      lineA: { re: -0.62, im: 0.22 },
+      lineB: { re: 0.54, im: 0.44 },
+      ptP: { re: -0.04, im: -0.46 },
+      triPts: [
+        { re: -0.58, im: -0.35 },
+        { re: 0.66, im: -0.18 },
+        { re: 0.08, im: 0.68 }
+      ],
+      diskHoverKey: null,
+      diskDragTarget: null,
+
+      // M3 growth state
+      gInc: 3,
+      gH: 0.86,
+      gBase: 10,
+      gRows: 10,
+      gLog: false,
+      gHoverRow: null,
+
+      // M4 geodesic deviation state
+      m4View: 'compare', // 'compare' | 'single'
+      m4Surf: 'saddle',
+      m4Kappa: 0.85,
+      m4Pulse: true,
+      cam4: { yaw: 0.68, pitch: 0.54, zoom: 1.0 },
+      geodesicCache: {}
+    };
+
+    // ---------------- DOM Refs ----------------
+    const hudMain = document.getElementById('hudMain');
+    const hudSub = document.getElementById('hudSub');
+    const canvasLegend = document.getElementById('canvasLegend');
+
+    const telemTitle = document.getElementById('telemTitle');
+    const telemTag = document.getElementById('telemTag');
+    const rks = [document.getElementById('rk1'), document.getElementById('rk2'), document.getElementById('rk3'), document.getElementById('rk4')];
+    const rvs = [document.getElementById('rv1'), document.getElementById('rv2'), document.getElementById('rv3'), document.getElementById('rv4')];
+
+    const lampTitle = document.getElementById('lampTitle');
+    const lampTag = document.getElementById('lampTag');
+    const lamps = [document.getElementById('lamp1'), document.getElementById('lamp2'), document.getElementById('lamp3'), document.getElementById('lamp4')];
+    const lks = [document.getElementById('lk1'), document.getElementById('lk2'), document.getElementById('lk3'), document.getElementById('lk4')];
+    const lvs = [document.getElementById('lv1'), document.getElementById('lv2'), document.getElementById('lv3'), document.getElementById('lv4')];
+
+    const insightTitle = document.getElementById('insightTitle');
+    const insightTag = document.getElementById('insightTag');
+    const insightCopy = document.getElementById('insightCopy');
+
+    // ---------------- Mesh / Geometry Builders ----------------
+    function rebuildCrochet(resetCam = false) {
+      const p = CROCHET_PRESETS[state.presetId];
+      const maxRows = state.presetId === 'E' ? 6 : 7;
+      const rngRow = document.getElementById('rngRowProgress');
+      rngRow.max = String(maxRows);
+      if (state.crochetOpts.rows > maxRows) state.crochetOpts.rows = maxRows;
+      rngRow.value = String(state.crochetOpts.rows);
+
+      state.mesh = buildCrochetMesh({
+        preset: state.presetId,
+        rows: maxRows,
+        incEvery: state.crochetOpts.incEvery,
+        stiffness: state.crochetOpts.stiffness,
+        jitter: state.crochetOpts.jitter
+      });
+      state.mesh.visibleRowMax = state.crochetOpts.rows;
+      stepCrochetPhysics(state.mesh, 40);
+      computeMeshMetrics(state.mesh);
+      state.triOverlay = computeGeodesicTriangleOnMesh(state.mesh);
+
+      if (resetCam) {
+        state.cam1 = { yaw: 0.55, pitch: state.presetId === 'S' ? 0.42 : 0.62, zoom: 1.0 };
+      }
+      updateM1SidebarLabels();
+      updateTelemetry();
+    }
+
+    function updateVisibleRowsOnly(newRows) {
+      state.crochetOpts.rows = newRows;
+      if (state.mesh) {
+        state.mesh.visibleRowMax = newRows;
+        stepCrochetPhysics(state.mesh, 26);
+        computeMeshMetrics(state.mesh);
+        state.triOverlay = computeGeodesicTriangleOnMesh(state.mesh);
+      }
+      updateM1SidebarLabels();
+      updateTelemetry();
+    }
+
+    function selectCrochetPreset(id) {
+      state.presetId = id;
+      const p = CROCHET_PRESETS[id];
+      state.crochetOpts = {
+        rows: p.defaultRows,
+        incEvery: p.incEvery,
+        stiffness: p.stiffness,
+        jitter: p.jitter
+      };
+      document.querySelectorAll('#crochetPresetList .preset-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.id === id);
+      });
+      document.getElementById('rngIncEvery').value = String(p.incEvery);
+      document.getElementById('rngStiff').value = String(p.stiffness);
+      document.getElementById('rngJitter').value = String(p.jitter);
+      rebuildCrochet(true);
+      playClick(620, 0.05);
+    }
+
+    function updateM1SidebarLabels() {
+      const p = CROCHET_PRESETS[state.presetId];
+      const maxR = Number(document.getElementById('rngRowProgress').max);
+      document.getElementById('lblRowProgress').textContent = `${state.crochetOpts.rows} / ${maxR} 行`;
+      const inc = state.crochetOpts.incEvery;
+      const incStr = state.presetId === 'H' ? '递减衰减' : state.presetId === 'S' ? '球冠收口' : (inc === 1 ? '1:1 (每针加倍)' : `${inc - 1} 针加 1 (1:${inc})`);
+      document.getElementById('lblIncEvery').textContent = incStr;
+      const st = state.crochetOpts.stiffness;
+      document.getElementById('lblStiff').textContent = `${st.toFixed(2)} (${st < 0.09 ? '柔软垂褶' : st > 0.14 ? '挺括定型' : '标准珊瑚'})`;
+      document.getElementById('lblJitter').textContent = `${Math.round(state.crochetOpts.jitter * 100)}%`;
+      document.getElementById('m1NodeTag').textContent = `${state.mesh?.metrics?.activeNodes || 0} 针`;
+      document.getElementById('m1PresetNote').innerHTML = `<strong>${p.name}</strong>：${p.desc}`;
+    }
+
+    function rebuildTiling() {
+      const [p, q] = state.pq;
+      state.tiling = buildPoincareTiling(p, q, p >= 7 ? 200 : 230);
+      document.getElementById('m2TilingTag').textContent = `{${p}, ${q}}`;
+      document.getElementById('m2GaussTag').textContent = `块面积 ${state.tiling.tileArea.toFixed(2)}`;
+    }
+
+    function rebuildGeodesics() {
+      state.geodesicCache = {
+        saddle: solveMongeGeodesics('saddle', state.m4Kappa),
+        flat: solveMongeGeodesics('flat', state.m4Kappa),
+        sphere: solveMongeGeodesics('sphere', state.m4Kappa)
+      };
+      updateTelemetry();
+    }
+
+    // ---------------- Build Preset List ----------------
+    {
+      const list = document.getElementById('crochetPresetList');
+      for (const id of Object.keys(CROCHET_PRESETS)) {
+        const p = CROCHET_PRESETS[id];
+        const btn = document.createElement('button');
+        btn.className = 'preset-btn' + (id === state.presetId ? ' active' : '');
+        btn.dataset.id = id;
+        const badgeTxt = id === 'S' ? 'K>0' : id === 'E' ? '2×/行' : id === 'H' ? '衰减' : id === 'F' ? '双翼' : `1:${p.incEvery}`;
+        btn.innerHTML = `<span>${p.name}</span><span class="preset-badge ${id === 'S' ? 'pos' : ''}">${badgeTxt}</span>`;
+        btn.addEventListener('click', () => selectCrochetPreset(id));
+        list.appendChild(btn);
+      }
+    }
+
+    // ---------------- Mode Switching & Legend ----------------
+    function setMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      ['m1', 'm2', 'm3', 'm4'].forEach(m => {
+        document.getElementById('panel' + m.toUpperCase()).classList.toggle('hidden', m !== mode);
+      });
+      updateLegend();
+      updateTelemetry();
+      playClick(480, 0.04);
+    }
+
+    function updateLegend() {
+      if (state.mode === 'm1') {
+        const items = state.colorMode === 'curv'
+          ? [
+              ['#a78bfa', '负曲率 K < 0 (马鞍褶皱)'],
+              ['#34d399', '近零曲率 K ≈ 0 (平坦)'],
+              ['#fb7185', '正曲率 K > 0 (穹顶收口)'],
+              ['#fbbf24', '测地三角形 & 钩针头']
+            ]
+          : [
+              ['#38bdf8', '起针基链 Row 0'],
+              ['#a78bfa', '中段增针区'],
+              ['#fb7185', '外缘珊瑚卷边'],
+              ['#fbbf24', '测地三角形 & 钩针头']
+            ];
+        canvasLegend.innerHTML = items.map(([c, t]) => `<span class="leg-item"><span class="leg-dot" style="background:${c}"></span>${t}</span>`).join('');
+      } else if (state.mode === 'm2') {
+        canvasLegend.innerHTML = state.pSub === 'ultra'
+          ? [
+              ['#38bdf8', '基线 L (拖拽两端点)'],
+              ['#34d399', '2 条极限平行线 Π(d)'],
+              ['#fb7185', '超平行线 (永不相交)'],
+              ['#fbbf24', '点 P 与垂足 d⊥']
+            ].map(([c, t]) => `<span class="leg-item"><span class="leg-dot" style="background:${c}"></span>${t}</span>`).join('')
+          : [
+              ['#a78bfa', '双曲测地圆弧边'],
+              ['#fbbf24', '可拖拽顶点 A/B/C'],
+              ['#34d399', '角亏格 Area = π - Σθ']
+            ].map(([c, t]) => `<span class="leg-item"><span class="leg-dot" style="background:${c}"></span>${t}</span>`).join('');
+      } else if (state.mode === 'm3') {
+        canvasLegend.innerHTML = [
+          ['#fb7185', '双曲钩针周长 (1+1/k)^r'],
+          ['#a78bfa', '双曲理论 2πR sinh(s/R)'],
+          ['#38bdf8', '欧氏平圆 2πr'],
+          ['#fbbf24', '正曲率球面 2πR sin(s/R)']
+        ].map(([c, t]) => `<span class="leg-item"><span class="leg-dot" style="background:${c}"></span>${t}</span>`).join('');
+      } else {
+        canvasLegend.innerHTML = [
+          ['#a78bfa', '双曲鞍面 K<0 (射线发散)'],
+          ['#38bdf8', '欧氏平面 K=0 (保持平行)'],
+          ['#fb7185', '球面穹顶 K>0 (射线收敛)'],
+          ['#fbbf24', 'RK4 测地线 & 横向间距']
+        ].map(([c, t]) => `<span class="leg-item"><span class="leg-dot" style="background:${c}"></span>${t}</span>`).join('');
+      }
+    }
+
+    function setLamp(idx, label, val, cls) {
+      lamps[idx].className = 'guard-lamp ' + cls;
+      lks[idx].textContent = label;
+      lvs[idx].textContent = val;
+    }
+
+    function updateTelemetry() {
+      if (state.mode === 'm1' && state.mesh) {
+        const m = state.mesh.metrics;
+        const p = CROCHET_PRESETS[state.presetId];
+        const tri = state.triOverlay;
+        const isPos = m.meanK > 0.02;
+
+        hudMain.className = 'hud-chip ' + (isPos ? 'warn' : 'hyp');
+        hudMain.textContent = `K̄ = ${m.meanK >= 0 ? '+' : ''}${m.meanK.toFixed(3)} rad · ${isPos ? '正曲率球冠' : '负曲率双曲'}`;
+        hudSub.className = 'hud-chip ok';
+        hudSub.textContent = `${m.activeNodes} 针 · Δ内角 ${tri ? tri.sumDeg.toFixed(1) + '°' : '--'}`;
+
+        telemTitle.textContent = '📊 实时微分几何遥测 · Gauss-Bonnet';
+        telemTag.textContent = p.name;
+        rks[0].textContent = '平均高斯曲率 K̄';
+        rvs[0].className = 'reg-v ' + (isPos ? 'warn' : 'hyp');
+        rvs[0].textContent = `${m.meanK >= 0 ? '+' : ''}${m.meanK.toFixed(4)} rad`;
+
+        rks[1].textContent = '测地三角形内角和';
+        rvs[1].className = 'reg-v ok';
+        rvs[1].textContent = tri ? `${tri.sumDeg.toFixed(1)}° (${tri.excessDeg >= 0 ? '+' : ''}${tri.excessDeg.toFixed(1)}°)` : '需 ≥ 2 行';
+
+        rks[2].textContent = '三维折叠面积倍率';
+        rvs[2].className = 'reg-v';
+        rvs[2].textContent = `${m.packingGain.toFixed(2)}× 圆盘面积`;
+
+        rks[3].textContent = '纱线平均拉压应变';
+        rvs[3].className = 'reg-v ' + (m.meanStrain < 0.06 ? 'ok' : 'warn');
+        rvs[3].textContent = `${(m.meanStrain * 100).toFixed(2)}% (${m.activeTris} 面)`;
+
+        lampTitle.textContent = '🚦 几何定律验证灯 · Crochet Physics';
+        lampTag.textContent = 'Discrete Gauss-Bonnet';
+        setLamp(0, isPos ? '正曲率点' : '负曲率点', isPos ? `${m.posCount}/${m.kCount}` : `${m.negCount}/${m.kCount}`, isPos ? 'warn' : 'hyp');
+        setLamp(1, isPos ? '内角和 > 180°' : '内角和 < 180°', tri ? (isPos ? (tri.sumDeg > 180 ? '✓ 球面' : '过渡') : (tri.sumDeg < 180 ? '✓ 双曲' : '平坦')) : '--', 'ok');
+        setLamp(2, '边缘外圈针数', `${m.outerCount} 针`, 'ok');
+        setLamp(3, '结构形态', state.presetId === 'S' ? '正曲率收口' : '海绵褶皱态', isPos ? 'warn' : 'hyp');
+
+        insightTitle.textContent = state.presetId === 'S'
+          ? '💡 为什么 S 球面收口会让内角和反超 180°？'
+          : '💡 为什么一根钩针比超级计算机更早织出双曲空间？';
+        insightTag.textContent = 'Daina Taimina · IFF 2005';
+        insightCopy.innerHTML = state.presetId === 'S'
+          ? '当外圈生长慢于 <em>2πr</em> 并收拢成 5 价顶点，围绕一点的角和从 360° 掉到 300°，高斯曲率 <strong>K = 2π−Σθ &gt; 0</strong>，三角形也鼓成超过 180° 的胖球面三角。'
+          : '纸糊模型一碰就碎，直到 <strong>1997 年</strong>康奈尔数学家 <strong>Daina Taimina</strong> 用钩针每行数针稳定加 1 针，让周长按 <em>(1+1/k)^r</em> 指数暴涨：纱线被迫在三维空间里弯出高维褶皱，才让人手第一次摸到负曲率！';
+      } else if (state.mode === 'm2') {
+        const up = analyzeUltraparallels(state.lineA, state.lineB, state.ptP);
+        const htri = analyzeHyperbolicTriangle(state.triPts[0], state.triPts[1], state.triPts[2]);
+        const [p, q] = state.pq;
+        hudMain.className = 'hud-chip hyp';
+        hudMain.textContent = state.pSub === 'ultra'
+          ? `Π(d⊥) = ${up.angleParallelismDeg.toFixed(1)}° (< 90°)`
+          : state.pSub === 'tri'
+          ? `Σθ = ${htri.sumDeg.toFixed(1)}° · Area = ${htri.area.toFixed(2)}`
+          : `{${p},${q}} 镶嵌 · ${state.tiling?.tiles.length || 0} 块`;
+        hudSub.className = 'hud-chip ok';
+        hudSub.textContent = `(p−2)(q−2) = ${(p - 2) * (q - 2)} > 4`;
+
+        telemTitle.textContent = '📊 庞加莱圆盘双曲度量 · Poincaré Disk';
+        telemTag.textContent = `{${p}, ${q}} 镶嵌`;
+        rks[0].textContent = '点 P 到线 L 双曲距 d⊥';
+        rvs[0].className = 'reg-v hyp';
+        rvs[0].textContent = `${up.dPerp.toFixed(4)} 单位`;
+
+        rks[1].textContent = '洛巴切夫斯基平行角 Π';
+        rvs[1].className = 'reg-v ok';
+        rvs[1].textContent = `${up.angleParallelismDeg.toFixed(2)}° (欧氏恒 90°)`;
+
+        rks[2].textContent = '测地三角形内角和';
+        rvs[2].className = 'reg-v hyp';
+        rvs[2].textContent = `${htri.sumDeg.toFixed(2)}° (亏格 ${((Math.PI - htri.sumDeg * Math.PI / 180) * 180 / Math.PI).toFixed(1)}°)`;
+
+        rks[3].textContent = '双曲三角精确面积';
+        rvs[3].className = 'reg-v ok';
+        rvs[3].textContent = `${htri.area.toFixed(4)} (= π − Σθ)`;
+
+        lampTitle.textContent = '🚦 非欧公设检验 · Fifth Postulate';
+        lampTag.textContent = 'Bolyai–Lobachevsky';
+        setLamp(0, '过P不交L直线', '∞ 条', 'hyp');
+        setLamp(1, '正多边形亏格', `{${p},${q}} ✓`, 'ok');
+        setLamp(2, '极限平行角', `< 90° ✓`, 'ok');
+        setLamp(3, '莫比乌斯保距', '共形不变', 'hyp');
+
+        insightTitle.textContent = '💡 为什么庞加莱圆盘里越靠近边缘格子看起来越小？';
+        insightTag.textContent = 'Henri Poincaré · 1882';
+        insightCopy.innerHTML = '在双曲度量 <em>ds = 2|dz|/(1−|z|²)</em> 下，圆盘边缘其实在<strong>无穷远</strong>！所有七边形与三角形实际大小完全相等——拖动背景做莫比乌斯平移，就能把边上的小格子亲手搬回中心原大。';
+      } else if (state.mode === 'm3') {
+        const ga = computeGrowthAnalysis(state.gInc, state.gH, state.gBase, state.gRows);
+        const last = ga.series[ga.series.length - 1];
+        const ratioEuc = last.crochetN / Math.max(1, last.euclidL);
+        hudMain.className = 'hud-chip hyp';
+        hudMain.textContent = `R = ${ga.R.toFixed(2)} · K = ${ga.K.toFixed(3)}`;
+        hudSub.className = 'hud-chip ok';
+        hudSub.textContent = `第 ${state.gRows} 行暴涨 ${ga.row12Multiplier.toFixed(1)}×`;
+
+        telemTitle.textContent = '📊 指数周长爆炸遥测 · Growth Law';
+        telemTag.textContent = `α = ${ga.alpha.toFixed(3)}×/行`;
+        rks[0].textContent = '等效双曲曲率半径 R';
+        rvs[0].className = 'reg-v hyp';
+        rvs[0].textContent = `${ga.R.toFixed(3)} 针长`;
+
+        rks[1].textContent = '理论高斯曲率 K = −1/R²';
+        rvs[1].className = 'reg-v hyp';
+        rvs[1].textContent = `${ga.K.toFixed(4)} rad/单位²`;
+
+        rks[2].textContent = `第 ${state.gRows} 行针数 vs 平圆`;
+        rvs[2].className = 'reg-v ok';
+        rvs[2].textContent = `${Math.round(last.crochetN)} vs ${last.euclidL.toFixed(1)} (${ratioEuc.toFixed(1)}×)`;
+
+        rks[3].textContent = `第 ${state.gRows} 行球面对照`;
+        rvs[3].className = 'reg-v warn';
+        rvs[3].textContent = `${last.sphereL.toFixed(1)} (先增后缩!)`;
+
+        lampTitle.textContent = '🚦 面积与褶皱判据 · Thurston';
+        lampTag.textContent = 'exp(s/R) vs 2πs';
+        setLamp(0, '三维形态', ratioEuc > 1.15 ? '已起褶' : '接近平圆', ratioEuc > 1.15 ? 'hyp' : 'ok');
+        setLamp(1, '曲率符号', 'K < 0', 'hyp');
+        setLamp(2, '纸环拼接比', `${(ga.alpha * 100 - 100).toFixed(1)}%/行`, 'ok');
+        setLamp(3, '滤食表面积', '指数暴涨', 'ok');
+
+        insightTitle.textContent = '💡 为什么海里的珊瑚和生菜叶子都在拼命织“双曲面”？';
+        insightTag.textContent = 'IFF Coral Reef · 2005';
+        insightCopy.innerHTML = '对靠水流过滤浮游生物的珊瑚、海绵和海带而言，有限体积内塞进<strong>尽可能大的表面积</strong>就是生死线——双曲褶皱以 <em>e<sup>r/R</sup></em> 暴扩捕食面，恰好用最简单的“按固定比例加针”实现！';
+      } else {
+        const sad = state.geodesicCache.saddle;
+        const flt = state.geodesicCache.flat;
+        const sph = state.geodesicCache.sphere;
+        const active = state.geodesicCache[state.m4Surf] || sad;
+        hudMain.className = 'hud-chip hyp';
+        hudMain.textContent = `鞍面发散 ${sad.gapRatio.toFixed(2)}× vs 球面收敛 ${sph.gapRatio.toFixed(2)}×`;
+        hudSub.className = 'hud-chip ok';
+        hudSub.textContent = `RK4 步长 0.025 · 5 条平行线`;
+
+        telemTitle.textContent = '📊 黎曼测地线偏离遥测 · Jacobi ODE';
+        telemTag.textContent = `κ = ${state.m4Kappa.toFixed(2)}`;
+        rks[0].textContent = '双曲鞍面 K₀ / 尾距比';
+        rvs[0].className = 'reg-v hyp';
+        rvs[0].textContent = `${sad.centerK.toFixed(3)} · ${sad.gapRatio.toFixed(2)}× 分散`;
+
+        rks[1].textContent = '欧氏平面 K₀ / 尾距比';
+        rvs[1].className = 'reg-v ok';
+        rvs[1].textContent = `0.000 · ${flt.gapRatio.toFixed(2)}× 平行`;
+
+        rks[2].textContent = '球面穹顶 K₀ / 尾距比';
+        rvs[2].className = 'reg-v warn';
+        rvs[2].textContent = `+${sph.centerK.toFixed(3)} · ${sph.gapRatio.toFixed(2)}× 汇聚`;
+
+        rks[3].textContent = '当前聚焦曲面偏差倍率';
+        rvs[3].className = 'reg-v';
+        rvs[3].textContent = `${active.startGap.toFixed(2)} → ${active.endGap.toFixed(2)} (${active.gapRatio.toFixed(2)}×)`;
+
+        lampTitle.textContent = '🚦 雅可比符号灯 · Jacobi ODE';
+        lampTag.textContent = 'Riemannian Metric';
+        setLamp(0, 'K < 0 双曲', '指数发散 ✓', 'hyp');
+        setLamp(1, 'K = 0 欧氏', '恒距平行 ✓', 'ok');
+        setLamp(2, 'K > 0 球面', '正向相交 ✓', 'warn');
+        setLamp(3, '数值误差', 'RK4 精确', 'ok');
+
+        insightTitle.textContent = '💡 为什么双曲面里的“并肩直线”走着走着就失散了？';
+        insightTag.textContent = 'Jacobi Geodesic Deviation';
+        insightCopy.innerHTML = '在光滑流形上，“直线”即局部最短测地线。由 <em>D²J/ds² = −K·J</em>，当曲率 <strong>K &lt; 0</strong> 时加速度永远为正——哪怕两条射线出发时完全平行，走过马鞍后彼此间距也会越拉越开！';
+      }
+    }
+
+    // ---------------- 3D Projection Helper ----------------
+    function project3D(x, y, z, cam, cx, cy, scale) {
+      const cyaw = Math.cos(cam.yaw), syaw = Math.sin(cam.yaw);
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      const x1 = x * cyaw - y * syaw;
+      const y1 = x * syaw + y * cyaw;
+      const z1 = z;
+      const y2 = y1 * cp - z1 * sp;
+      const z2 = y1 * sp + z1 * cp;
+      const persp = 18 / (18 + y2 * 0.65);
+      return {
+        sx: cx + x1 * scale * persp * cam.zoom,
+        sy: cy - z2 * scale * persp * cam.zoom,
+        depth: y2,
+        scale: persp * cam.zoom
+      };
+    }
+
+    // Color ramps
+    function curvatureColor(K, shade = 1.0) {
+      // K in [-1.0, +0.5]: <0 violet-cyan, ~0 mint, >0 coral-gold
+      let r, g, b;
+      if (K < -0.05) {
+        const t = Math.min(1, (-K - 0.05) / 0.85);
+        r = 65 + t * 145;
+        g = 210 - t * 90;
+        b = 200 + t * 55;
+      } else if (K > 0.05) {
+        const t = Math.min(1, (K - 0.05) / 0.45);
+        r = 120 + t * 135;
+        g = 220 - t * 105;
+        b = 140 - t * 30;
+      } else {
+        r = 56;
+        g = 211;
+        b = 165;
+      }
+      return `rgb(${Math.round(r * shade)},${Math.round(g * shade)},${Math.round(b * shade)})`;
+    }
+
+    function yarnColor(rowFrac, shade = 1.0) {
+      // Base cyan-teal -> orchid violet -> coral rose at ruffled outer edge
+      let r, g, b;
+      if (rowFrac < 0.5) {
+        const t = rowFrac * 2;
+        r = 56 + t * 110;
+        g = 189 - t * 50;
+        b = 248;
+      } else {
+        const t = (rowFrac - 0.5) * 2;
+        r = 166 + t * 88;
+        g = 139 - t * 30;
+        b = 248 - t * 115;
+      }
+      return `rgb(${Math.round(r * shade)},${Math.round(g * shade)},${Math.round(b * shade)})`;
+    }
+
+    // ---------------- Render M1: 3D Crochet Physics ----------------
+    function renderM1() {
+      const mesh = state.mesh;
+      if (!mesh) return;
+      const { w, h } = state;
+      const maxR = mesh.visibleRowMax ?? mesh.rows;
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const maxSpan = Math.max(3.5, mesh.metrics?.maxR || 4.0);
+      const baseScale = Math.min(w, h) * 0.36 / maxSpan;
+
+      const proj = new Array(mesh.nodes.length);
+      for (let i = 0; i < mesh.nodes.length; i++) {
+        const nd = mesh.nodes[i];
+        if (nd.r > maxR) continue;
+        proj[i] = project3D(nd.x, nd.y, nd.z, state.cam1, cx, cy, baseScale);
+      }
+
+      // Draw subtle floor grid ellipse
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (const rad of [2, 4, 6]) {
+        ctx.beginPath();
+        for (let k = 0; k <= 48; k++) {
+          const a = (k / 48) * Math.PI * 2;
+          const pt = project3D(rad * Math.cos(a), rad * Math.sin(a), -2.2, state.cam1, cx, cy, baseScale);
+          if (k === 0) ctx.moveTo(pt.sx, pt.sy);
+          else ctx.lineTo(pt.sx, pt.sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Build sorted triangles
+      const lightDir = [-0.45, -0.52, 0.72];
+      const lLen = Math.hypot(...lightDir);
+      lightDir[0] /= lLen; lightDir[1] /= lLen; lightDir[2] /= lLen;
+
+      const triList = [];
+      for (let i = 0; i < mesh.tris.length; i++) {
+        const [a, b, c] = mesh.tris[i];
+        const na = mesh.nodes[a], nb = mesh.nodes[b], nc = mesh.nodes[c];
+        if (na.r > maxR || nb.r > maxR || nc.r > maxR) continue;
+        const pa = proj[a], pb = proj[b], pc = proj[c];
+        const depth = (pa.depth + pb.depth + pc.depth) / 3;
+
+        const ux = nb.x - na.x, uy = nb.y - na.y, uz = nb.z - na.z;
+        const vx = nc.x - na.x, vy = nc.y - na.y, vz = nc.z - na.z;
+        let nx = uy * vz - uz * vy;
+        let ny = uz * vx - ux * vz;
+        let nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        const lambert = Math.abs(nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]);
+        const shade = 0.42 + 0.58 * lambert;
+
+        const avgK = (na.K + nb.K + nc.K) / 3;
+        const avgRowFrac = (na.r + nb.r + nc.r) / (3 * Math.max(1, maxR));
+        const fill = state.colorMode === 'curv' ? curvatureColor(avgK, shade) : yarnColor(avgRowFrac, shade);
+        triList.push({ pa, pb, pc, depth, fill });
+      }
+      triList.sort((t1, t2) => t2.depth - t1.depth);
+
+      for (let i = 0; i < triList.length; i++) {
+        const t = triList[i];
+        ctx.beginPath();
+        ctx.moveTo(t.pa.sx, t.pa.sy);
+        ctx.lineTo(t.pb.sx, t.pb.sy);
+        ctx.lineTo(t.pc.sx, t.pc.sy);
+        ctx.closePath();
+        ctx.fillStyle = t.fill;
+        ctx.fill();
+        if (state.showWire) {
+          ctx.strokeStyle = 'rgba(7, 11, 22, 0.32)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }
+
+      // Stitch post & outer row highlights
+      if (state.showWire) {
+        for (let i = 0; i < mesh.edges.length; i++) {
+          const e = mesh.edges[i];
+          const na = mesh.nodes[e.a], nb = mesh.nodes[e.b];
+          if (na.r > maxR || nb.r > maxR) continue;
+          if (e.kind === 'diag') continue;
+          const pa = proj[e.a], pb = proj[e.b];
+          ctx.beginPath();
+          ctx.moveTo(pa.sx, pa.sy);
+          ctx.lineTo(pb.sx, pb.sy);
+          if (e.kind === 'row' && na.r === maxR && nb.r === maxR) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+            ctx.lineWidth = 1.6;
+          } else {
+            ctx.strokeStyle = e.kind === 'post' ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = 0.9;
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Geodesic Triangle Overlay
+      if (state.showTri && state.triOverlay) {
+        const tri = state.triOverlay;
+        ctx.save();
+        if (tri.insideTris && tri.insideTris.length > 0) {
+          for (const [a, b, c] of tri.insideTris) {
+            const pa = proj[a], pb = proj[b], pc = proj[c];
+            if (!pa || !pb || !pc) continue;
+            ctx.beginPath();
+            ctx.moveTo(pa.sx, pa.sy);
+            ctx.lineTo(pb.sx, pb.sy);
+            ctx.lineTo(pc.sx, pc.sy);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
+            ctx.fill();
+          }
+        }
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        for (const path of tri.paths) {
+          ctx.beginPath();
+          for (let k = 0; k < path.length; k++) {
+            const p = proj[path[k]];
+            if (!p) continue;
+            if (k === 0) ctx.moveTo(p.sx, p.sy);
+            else ctx.lineTo(p.sx, p.sy);
+          }
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.lineWidth = 6.5;
+          ctx.stroke();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+
+        const labels = ['A', 'B', 'C'];
+        tri.verts.forEach((vIdx, idx) => {
+          const p = proj[vIdx];
+          if (!p) return;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.strokeStyle = '#070b15';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          const txt = `${labels[idx]} ${tri.anglesDeg[idx].toFixed(0)}°`;
+          ctx.font = '700 10.5px "SF Mono", Menlo, monospace';
+          const tw = ctx.measureText(txt).width;
+          ctx.fillStyle = 'rgba(6, 10, 20, 0.86)';
+          ctx.fillRect(p.sx + 8, p.sy - 11, tw + 8, 16);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillText(txt, p.sx + 12, p.sy + 1);
+        });
+        ctx.restore();
+      }
+
+      // Active crochet hook on final stitch of visibleRowMax
+      const activeRow = mesh.rowLists[Math.min(maxR, mesh.rowLists.length - 1)];
+      if (activeRow && activeRow.length > 0) {
+        const lastIdx = activeRow[activeRow.length - 1];
+        const hp = proj[lastIdx];
+        if (hp) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(hp.sx, hp.sy);
+          ctx.lineTo(hp.sx + 22, hp.sy - 28);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(hp.sx, hp.sy, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Curvature scale badge at bottom right of viewport
+      ctx.save();
+      const bx = w - 220, by = h - 48;
+      ctx.fillStyle = 'rgba(8, 13, 26, 0.86)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, 206, 36, 8);
+      ctx.fill();
+      ctx.stroke();
+      const grad = ctx.createLinearGradient(bx + 10, 0, bx + 196, 0);
+      grad.addColorStop(0, '#a78bfa');
+      grad.addColorStop(0.5, '#34d399');
+      grad.addColorStop(1, '#fb7185');
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx + 10, by + 19, 186, 6);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 9.5px "SF Mono", Menlo, monospace';
+      ctx.fillText('K < 0 鞍褶', bx + 10, by + 13);
+      ctx.fillText('0', bx + 100, by + 13);
+      ctx.fillText('K > 0 球面', bx + 136, by + 13);
+      ctx.restore();
+    }
+
+    // ---------------- Render M2: Poincaré Disk ----------------
+    function toDiskPx(z, cx, cy, R) {
+      return { x: cx + z.re * R, y: cy - z.im * R };
+    }
+    function fromDiskPx(px, py, cx, cy, R) {
+      return { re: (px - cx) / R, im: -(py - cy) / R };
+    }
+
+    function drawGeodesicArc(z1, z2, cx, cy, R, style, width, dash = []) {
+      const g = geodesicCircle(z1, z2);
+      ctx.save();
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      if (g.isLine) {
+        const p1 = toDiskPx(z1, cx, cy, R);
+        const p2 = toDiskPx(z2, cx, cy, R);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      } else {
+        // Note: screen Y is inverted (-im)
+        const scx = cx + g.cx * R;
+        const scy = cy - g.cy * R;
+        ctx.arc(scx, scy, g.R * R, -g.a1, -g.a2, !g.anticlockwise);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function traceGeodesicSegment(z1, z2, cx, cy, R, first) {
+      const g = geodesicCircle(z1, z2);
+      const p1 = toDiskPx(z1, cx, cy, R);
+      const p2 = toDiskPx(z2, cx, cy, R);
+      if (first) ctx.moveTo(p1.x, p1.y);
+      if (g.isLine) {
+        ctx.lineTo(p2.x, p2.y);
+      } else {
+        const scx = cx + g.cx * R;
+        const scy = cy - g.cy * R;
+        ctx.arc(scx, scy, g.R * R, -g.a1, -g.a2, !g.anticlockwise);
+      }
+    }
+
+    function drawDiskHandle(z, cx, cy, R, label, color, active) {
+      const p = toDiskPx(z, cx, cy, R);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, active ? 9 : 7, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#060a14';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.font = '800 10.5px "SF Mono", Menlo, monospace';
+      const tw = ctx.measureText(label).width;
+      const dx = z.re >= 0 ? 10 : -(tw + 18);
+      const dy = z.im >= 0 ? -24 : 10;
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(p.x + dx, p.y + dy, tw + 10, 17, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(label, p.x + dx + 5, p.y + dy + 12);
+      ctx.restore();
+    }
+
+    function renderM2() {
+      const { w, h } = state;
+      const cx = w * 0.5;
+      const cy = h * 0.485;
+      const R = Math.min(w, h) * 0.405;
+
+      // Disk outer glow & clip
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
+      grad.addColorStop(0, '#0f172e');
+      grad.addColorStop(0.85, '#091022');
+      grad.addColorStop(1, '#060b18');
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.clip();
+
+      // {p, q} Tiling transformed by current mobiusOffset
+      if (state.showDiskGrid && state.tiling) {
+        const off = state.mobiusOffset;
+        const tiles = state.tiling.tiles;
+        for (let i = 0; i < tiles.length; i++) {
+          const tile = tiles[i];
+          const tVerts = tile.verts.map(v => mobiusInverseTranslate(v, off));
+          ctx.beginPath();
+          for (let k = 0; k < tVerts.length; k++) {
+            traceGeodesicSegment(tVerts[k], tVerts[(k + 1) % tVerts.length], cx, cy, R, k === 0);
+          }
+          ctx.closePath();
+          const even = tile.parity === 0;
+          ctx.fillStyle = even
+            ? (state.pSub === 'tile' ? 'rgba(56, 189, 248, 0.22)' : 'rgba(56, 189, 248, 0.10)')
+            : (state.pSub === 'tile' ? 'rgba(167, 139, 250, 0.26)' : 'rgba(167, 139, 250, 0.12)');
+          ctx.fill();
+          ctx.strokeStyle = state.pSub === 'tile' ? 'rgba(148, 197, 255, 0.45)' : 'rgba(148, 197, 255, 0.22)';
+          ctx.lineWidth = state.pSub === 'tile' ? 1.15 : 0.85;
+          ctx.stroke();
+        }
+      }
+
+      if (state.pSub === 'ultra') {
+        const L = fullGeodesicEndpoints(state.lineA, state.lineB);
+        const up = analyzeUltraparallels(state.lineA, state.lineB, state.ptP);
+
+        // Ultraparallel lines through P
+        for (const [u1, u2] of up.ultraparallels) {
+          drawGeodesicArc(u1, u2, cx, cy, R, 'rgba(251, 113, 133, 0.72)', 1.7);
+        }
+
+        // Limiting parallel lines through P hitting L at infinity
+        for (const endPt of up.limitingTargets) {
+          const opp = mobiusInverseTranslate(
+            { re: -mobiusTranslate(endPt, state.ptP).re, im: -mobiusTranslate(endPt, state.ptP).im },
+            state.ptP
+          );
+          drawGeodesicArc(opp, endPt, cx, cy, R, '#34d399', 2.4, [6, 4]);
+          const pe = toDiskPx(endPt, cx, cy, R);
+          ctx.beginPath();
+          ctx.arc(pe.x, pe.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#34d399';
+          ctx.fill();
+        }
+
+        // Perpendicular drop from P to perpFoot
+        drawGeodesicArc(state.ptP, up.perpFoot, cx, cy, R, 'rgba(251, 191, 36, 0.85)', 1.8, [3, 3]);
+
+        // Main baseline L
+        drawGeodesicArc(L.e1, L.e2, cx, cy, R, '#38bdf8', 3.4);
+
+        // Foot marker
+        const pf = toDiskPx(up.perpFoot, cx, cy, R);
+        ctx.beginPath();
+        ctx.arc(pf.x, pf.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+
+        // Draggable handles
+        drawDiskHandle(state.lineA, cx, cy, R, 'L₁', '#38bdf8', state.diskHoverKey === 'lineA');
+        drawDiskHandle(state.lineB, cx, cy, R, 'L₂', '#38bdf8', state.diskHoverKey === 'lineB');
+        drawDiskHandle(state.ptP, cx, cy, R, `P (Π=${up.angleParallelismDeg.toFixed(1)}°)`, '#fbbf24', state.diskHoverKey === 'ptP');
+      } else if (state.pSub === 'tri') {
+        const [A, B, C] = state.triPts;
+        const htri = analyzeHyperbolicTriangle(A, B, C);
+
+        ctx.beginPath();
+        traceGeodesicSegment(A, B, cx, cy, R, true);
+        traceGeodesicSegment(B, C, cx, cy, R, false);
+        traceGeodesicSegment(C, A, cx, cy, R, false);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(167, 139, 250, 0.28)';
+        ctx.fill();
+
+        drawGeodesicArc(A, B, cx, cy, R, '#a78bfa', 3.0);
+        drawGeodesicArc(B, C, cx, cy, R, '#a78bfa', 3.0);
+        drawGeodesicArc(C, A, cx, cy, R, '#a78bfa', 3.0);
+
+        drawDiskHandle(A, cx, cy, R, `A ${htri.anglesDeg[0].toFixed(1)}°`, '#fbbf24', state.diskHoverKey === 'tri0');
+        drawDiskHandle(B, cx, cy, R, `B ${htri.anglesDeg[1].toFixed(1)}°`, '#fb7185', state.diskHoverKey === 'tri1');
+        drawDiskHandle(C, cx, cy, R, `C ${htri.anglesDeg[2].toFixed(1)}°`, '#34d399', state.diskHoverKey === 'tri2');
+      }
+
+      ctx.restore();
+
+      // Boundary horizon ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.8)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#93aac9';
+      ctx.font = '700 10px "SF Mono", Menlo, monospace';
+      ctx.fillText('|z| = 1 (无穷远边界 ∂ℍ²)', cx - 72, cy + R + 17);
+
+      // Side comparison inset cards when enough width
+      if (w >= 780) {
+        const cardW = 148, cardH = 128;
+        drawMiniPolyCard(16, 62, cardW, cardH, '球面 {5,3} · 足球', 'K > 0 · 封闭有限', 5, 3, '#fb7185');
+        drawMiniPolyCard(16, 202, cardW, cardH, '欧氏 {6,3} · 蜂窝', 'K = 0 · 无限平坦', 6, 3, '#38bdf8');
+        const [p, q] = state.pq;
+        drawMiniPolyCard(w - cardW - 16, 62, cardW, cardH, `当前 {${p},${q}} · 双曲`, 'K < 0 · 指数拥挤', p, q, '#a78bfa');
+      }
+    }
+
+    function drawMiniPolyCard(x, y, cw, ch, title, sub, p, q, color) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 13, 26, 0.85)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, cw, ch, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '800 10.5px sans-serif';
+      ctx.fillText(title, x + 10, y + 18);
+      ctx.fillStyle = color;
+      ctx.font = '700 9.5px "SF Mono", Menlo, monospace';
+      ctx.fillText(sub, x + 10, y + 32);
+
+      // Draw vertex corner angle sum vs 360 deg
+      const vcx = x + cw * 0.5, vcy = y + 84;
+      const intAng = ((p - 2) * Math.PI) / p;
+      const total = q * intAng;
+      const gapRad = Math.PI * 2 - total;
+      const rPoly = 30;
+      let startAng = -Math.PI / 2;
+      for (let i = 0; i < Math.min(q, 7); i++) {
+        const a0 = startAng;
+        const a1 = a0 + intAng;
+        ctx.beginPath();
+        ctx.moveTo(vcx, vcy);
+        ctx.lineTo(vcx + rPoly * Math.cos(a0), vcy + rPoly * Math.sin(a0));
+        ctx.lineTo(vcx + rPoly * Math.cos(a1), vcy + rPoly * Math.sin(a1));
+        ctx.closePath();
+        ctx.fillStyle = i % 2 === 0 ? `${color}44` : `${color}22`;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        startAng = a1;
+      }
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '700 9px "SF Mono", Menlo, monospace';
+      const degTotal = Math.round((total * 180) / Math.PI);
+      const diff = degTotal - 360;
+      ctx.fillText(`顶角和 ${degTotal}° (${diff >= 0 ? '+' : ''}${diff}°)` , x + 10, y + ch - 8);
+      ctx.restore();
+    }
+
+    // ---------------- Render M3: Growth Laws & Thurston Annuli ----------------
+    function renderM3() {
+      const { w, h } = state;
+      const ga = computeGrowthAnalysis(state.gInc, state.gH, state.gBase, state.gRows);
+      const series = ga.series;
+
+      // Left Chart Box
+      const padL = 62, padT = 62, padB = 52;
+      const chartW = Math.max(240, w * 0.55 - padL);
+      const chartH = Math.max(180, h - padT - padB);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(10, 16, 32, 0.72)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.beginPath();
+      ctx.roundRect(padL - 44, padT - 16, chartW + 64, chartH + 54, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      const maxVal = Math.max(...series.map(s => Math.max(s.crochetN, s.euclidL, s.hypSinh)));
+      const minLog = Math.log10(Math.max(1, state.gBase * 0.6));
+      const maxLog = Math.log10(Math.max(10, maxVal * 1.12));
+
+      const xOf = (r) => padL + (r / state.gRows) * chartW;
+      const yOf = (v) => {
+        if (state.gLog) {
+          const lv = Math.log10(Math.max(1, v));
+          return padT + chartH - ((lv - minLog) / Math.max(0.1, maxLog - minLog)) * chartH;
+        }
+        return padT + chartH - (v / (maxVal * 1.08)) * chartH;
+      };
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {
+        const y = padT + (k / 4) * chartH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + chartW, y);
+        ctx.stroke();
+        const val = state.gLog
+          ? Math.pow(10, maxLog - (k / 4) * (maxLog - minLog))
+          : (1 - k / 4) * maxVal * 1.08;
+        ctx.fillStyle = '#93aac9';
+        ctx.font = '700 9.5px "SF Mono", Menlo, monospace';
+        ctx.fillText(val >= 100 ? Math.round(val).toString() : val.toFixed(1), padL - 40, y + 3);
+      }
+
+      for (let r = 0; r <= state.gRows; r += Math.max(1, Math.ceil(state.gRows / 7))) {
+        const x = xOf(r);
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, padT + chartH);
+        ctx.stroke();
+        ctx.fillStyle = '#93aac9';
+        ctx.font = '700 9.5px "SF Mono", Menlo, monospace';
+        ctx.fillText(`r=${r}`, x - 10, padT + chartH + 16);
+      }
+
+      function drawCurve(getter, color, width, dash = [], dots = false) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        series.forEach((pt, idx) => {
+          const x = xOf(pt.r), y = yOf(getter(pt));
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        if (dots) {
+          ctx.setLineDash([]);
+          series.forEach(pt => {
+            const x = xOf(pt.r), y = yOf(getter(pt));
+            ctx.beginPath();
+            ctx.arc(x, y, 3.8, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+          });
+        }
+        ctx.restore();
+      }
+
+      drawCurve(s => s.sphereL, '#fbbf24', 2.2, [5, 4]);
+      drawCurve(s => s.euclidL, '#38bdf8', 2.4, [6, 3]);
+      drawCurve(s => s.hypSinh, '#a78bfa', 2.2, [3, 3]);
+      drawCurve(s => s.crochetN, '#fb7185', 3.0, [], true);
+
+      // Hover crosshair
+      const hr = state.gHoverRow !== null ? Math.min(state.gRows, Math.max(0, state.gHoverRow)) : state.gRows;
+      const hpt = series[hr];
+      if (hpt) {
+        const hx = xOf(hr);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, padT + chartH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 10.5px "SF Mono", Menlo, monospace';
+        ctx.fillText(`第 ${hr} 行: 钩针 ${Math.round(hpt.crochetN)} 针 | 平圆 ${hpt.euclidL.toFixed(1)} | 球面 ${hpt.sphereL.toFixed(1)}`, padL, padT - 4);
+      }
+
+      // Right Pane: Thurston Crescent Annuli / Unfolded Excess Arc
+      const rCx = w * 0.785;
+      const rCy = h * 0.50;
+      const rMaxPx = Math.min(w * 0.19, h * 0.33);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '800 12px sans-serif';
+      ctx.fillText('Thurston 纸环 / 钩针扇区展开图', rCx - 102, padT - 2);
+      ctx.fillStyle = '#93aac9';
+      ctx.font = '700 10px "SF Mono", Menlo, monospace';
+      ctx.fillText('紫扇区 = 超过 2π 必须起褶的多余周长', rCx - 110, padT + 14);
+
+      const showRows = Math.min(8, state.gRows);
+      for (let r = showRows; r >= 1; r--) {
+        const pt = series[r];
+        const rad = (r / showRows) * rMaxPx;
+        const frac = pt.crochetN / Math.max(1, pt.euclidL);
+        const excessSweep = Math.min(Math.PI * 1.92, Math.max(0, (frac - 1) * Math.PI * 2));
+
+        // Excess hyperbolic sector (> 2pi)
+        if (excessSweep > 0.04) {
+          ctx.beginPath();
+          ctx.moveTo(rCx, rCy);
+          ctx.arc(rCx, rCy, rad, -Math.PI / 2, -Math.PI / 2 + excessSweep);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(167, 139, 250, 0.22)';
+          ctx.fill();
+          ctx.strokeStyle = '#a78bfa';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Draw ruffled edge wave along the excess arc
+          if (r >= showRows - 1) {
+            ctx.beginPath();
+            const steps = 42;
+            for (let k = 0; k <= steps; k++) {
+              const ang = -Math.PI / 2 + (k / steps) * excessSweep;
+              const wav = rad + 4.5 * Math.sin(k * 1.2);
+              const wx = rCx + wav * Math.cos(ang), wy = rCy + wav * Math.sin(ang);
+              if (k === 0) ctx.moveTo(wx, wy);
+              else ctx.lineTo(wx, wy);
+            }
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = 2.0;
+            ctx.stroke();
+          }
+        }
+
+        // Euclidean 2pi ring
+        ctx.beginPath();
+        ctx.arc(rCx, rCy, rad, 0, Math.PI * 2);
+        ctx.strokeStyle = excessSweep > 0.04 ? 'rgba(56, 189, 248, 0.7)' : 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+      }
+
+      const lastPt = series[state.gRows];
+      const overPct = Math.round((lastPt.crochetN / Math.max(1, lastPt.euclidL) - 1) * 100);
+      ctx.fillStyle = overPct > 0 ? '#d8b4fe' : '#93aac9';
+      ctx.font = '700 10.5px "SF Mono", Menlo, monospace';
+      const noteTxt = overPct > 0
+        ? `第 ${state.gRows} 行溢出 +${overPct}% (${Math.round(lastPt.crochetN)} vs ${lastPt.euclidL.toFixed(0)}) → 必起三维褶皱`
+        : `第 ${state.gRows} 行尚未超出平圆 (${Math.round(lastPt.crochetN)} vs ${lastPt.euclidL.toFixed(0)})`;
+      ctx.fillText(noteTxt, rCx - 140, rCy + rMaxPx + 28);
+      ctx.restore();
+    }
+
+    // ---------------- Render M4: Geodesic Deviation ODE ----------------
+    function evalMongeGrid(surf, kappa, N = 16) {
+      const pts = [];
+      const minX = -1.35, maxX = 1.35;
+      for (let iy = 0; iy <= N; iy++) {
+        const y = minX + (iy / N) * (maxX - minX);
+        const row = [];
+        for (let ix = 0; ix <= N; ix++) {
+          const x = minX + (ix / N) * (maxX - minX);
+          let z = 0;
+          if (surf === 'saddle') z = 0.5 * kappa * (x * x - y * y);
+          else if (surf === 'sphere') z = -0.5 * kappa * 0.72 * (x * x + y * y) + 0.65;
+          row.push({ x, y, z });
+        }
+        pts.push(row);
+      }
+      return pts;
+    }
+
+    function drawSingleSurface(surf, kappa, cam, cx, cy, scale, accentColor, label) {
+      const grid = evalMongeGrid(surf, kappa, 14);
+      const N = grid.length - 1;
+
+      // Wireframe surface mesh
+      ctx.save();
+      ctx.strokeStyle = `${accentColor}44`;
+      ctx.lineWidth = 1;
+      for (let iy = 0; iy <= N; iy++) {
+        ctx.beginPath();
+        for (let ix = 0; ix <= N; ix++) {
+          const p = project3D(grid[iy][ix].x, grid[iy][ix].y, grid[iy][ix].z, cam, cx, cy, scale);
+          if (ix === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.stroke();
+      }
+      for (let ix = 0; ix <= N; ix++) {
+        ctx.beginPath();
+        for (let iy = 0; iy <= N; iy++) {
+          const p = project3D(grid[iy][ix].x, grid[iy][ix].y, grid[iy][ix].z, cam, cx, cy, scale);
+          if (iy === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.stroke();
+      }
+
+      // Geodesic rays
+      const res = state.geodesicCache[surf] || solveMongeGeodesics(surf, kappa);
+      const pulseT = state.m4Pulse ? (state.time * 0.48) % 1 : 1.0;
+
+      for (let rIdx = 0; rIdx < res.rays.length; rIdx++) {
+        const ray = res.rays[rIdx];
+        ctx.beginPath();
+        for (let k = 0; k < ray.length; k++) {
+          const p = project3D(ray[k].x, ray[k].y, ray[k].z + 0.03, cam, cx, cy, scale);
+          if (k === 0) ctx.moveTo(p.sx, p.sy);
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.strokeStyle = rIdx === 2 ? '#ffffff' : accentColor;
+        ctx.lineWidth = rIdx === 0 || rIdx === 4 ? 2.8 : 1.9;
+        ctx.stroke();
+
+        // Animated beacon along geodesic
+        const bi = Math.min(ray.length - 1, Math.floor(pulseT * (ray.length - 1)));
+        const bp = project3D(ray[bi].x, ray[bi].y, ray[bi].z + 0.04, cam, cx, cy, scale);
+        ctx.beginPath();
+        ctx.arc(bp.sx, bp.sy, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+      }
+
+      // End gap bar between ray 0 and ray 4
+      const r0 = res.rays[0], r4 = res.rays[4];
+      const eIdx = Math.min(r0.length, r4.length) - 1;
+      const pTop = project3D(r0[eIdx].x, r0[eIdx].y, r0[eIdx].z + 0.04, cam, cx, cy, scale);
+      const pBot = project3D(r4[eIdx].x, r4[eIdx].y, r4[eIdx].z + 0.04, cam, cx, cy, scale);
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pTop.sx, pTop.sy);
+      ctx.lineTo(pBot.sx, pBot.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (label) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 12px sans-serif';
+        ctx.fillText(label, cx - 72, cy - scale * 1.45);
+        ctx.fillStyle = accentColor;
+        ctx.font = '700 10.5px "SF Mono", Menlo, monospace';
+        ctx.fillText(`K₀=${res.centerK.toFixed(2)} | 终/初距=${res.gapRatio.toFixed(2)}×`, cx - 80, cy + scale * 1.55);
+      }
+      ctx.restore();
+    }
+
+    function renderM4() {
+      const { w, h } = state;
+      if (state.m4View === 'compare') {
+        const yCenter = h * 0.42;
+        const scale = Math.min(w * 0.11, h * 0.24);
+        const defs = [
+          ['saddle', '#a78bfa', '双曲鞍面 K < 0 (发散)', w * 0.18],
+          ['flat', '#38bdf8', '欧氏平面 K = 0 (平行)', w * 0.50],
+          ['sphere', '#fb7185', '球面穹顶 K > 0 (汇聚)', w * 0.82]
+        ];
+        for (const [surf, col, lbl, cx] of defs) {
+          drawSingleSurface(surf, state.m4Kappa, state.cam4, cx, yCenter, scale, col, lbl);
+        }
+
+        // Bottom Jacobi separation graph inside M4 viewport
+        const gx = 64, gy = h * 0.72, gw = w - 130, gh = h * 0.20;
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 13, 26, 0.80)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.beginPath();
+        ctx.roundRect(gx - 42, gy - 18, gw + 102, gh + 36, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 10px "SF Mono", Menlo, monospace';
+        ctx.fillText('Jacobi 测地线间距倍率 J(t) / J(0) 随行进弧长变化', gx, gy - 4);
+
+        const maxR = Math.max(2.6, state.geodesicCache.saddle?.gapRatio * 1.12 || 2.6);
+        // Horizontal reference lines (1.0x Euclidean baseline & maxR)
+        for (const [val, dash, col] of [[1.0, [4, 4], 'rgba(56, 189, 248, 0.3)'], [maxR * 0.85, [2, 4], 'rgba(148, 163, 184, 0.15)']]) {
+          const ly = gy + gh - (val / maxR) * gh;
+          ctx.strokeStyle = col;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          ctx.moveTo(gx, ly);
+          ctx.lineTo(gx + gw, ly);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#93aac9';
+          ctx.fillText(`${val.toFixed(1)}×`, gx - 36, ly + 3);
+        }
+
+        for (const [surf, col, tag] of [['saddle', '#a78bfa', '双曲'], ['flat', '#38bdf8', '欧氏'], ['sphere', '#fb7185', '球面']]) {
+          const res = state.geodesicCache[surf];
+          if (!res) continue;
+          const rTop = res.rays[0], rBot = res.rays[4];
+          const nPts = Math.min(rTop.length, rBot.length);
+          let endY = gy + gh;
+          ctx.beginPath();
+          for (let i = 0; i < nPts; i++) {
+            const gap = Math.hypot(rTop[i].x - rBot[i].x, rTop[i].y - rBot[i].y, rTop[i].z - rBot[i].z);
+            const ratio = gap / (res.startGap || 1);
+            const px = gx + (i / Math.max(1, nPts - 1)) * gw;
+            const py = gy + gh - (ratio / maxR) * gh;
+            endY = py;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.fillText(`${tag} ${res.gapRatio.toFixed(2)}×`, gx + gw + 6, endY + 3);
+        }
+        ctx.restore();
+      } else {
+        const col = state.m4Surf === 'saddle' ? '#a78bfa' : state.m4Surf === 'flat' ? '#38bdf8' : '#fb7185';
+        const lbl = state.m4Surf === 'saddle' ? '双曲马鞍面 z = ½κ(x²−y²)' : state.m4Surf === 'flat' ? '欧氏平面 z = 0' : '球面穹顶 z = −½κ(x²+y²)';
+        drawSingleSurface(state.m4Surf, state.m4Kappa, state.cam4, w * 0.5, h * 0.52, Math.min(w, h) * 0.28, col, lbl);
+      }
+    }
+
+    // ---------------- Main Render Loop & Resize ----------------
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      state.dpr = Math.min(2, window.devicePixelRatio || 1);
+      state.w = Math.max(300, Math.floor(rect.width));
+      state.h = Math.max(240, Math.floor(rect.height));
+      canvas.width = state.w * state.dpr;
+      canvas.height = state.h * state.dpr;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    let lastTs = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+      lastTs = now;
+      state.time += dt;
+
+      if (state.mode === 'm1' && state.mesh) {
+        if (state.autoOrbit) state.cam1.yaw += dt * 0.26;
+        if (state.simRunning) {
+          stepCrochetPhysics(state.mesh, 2);
+        }
+      }
+
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.clearRect(0, 0, state.w, state.h);
+
+      if (state.mode === 'm1') renderM1();
+      else if (state.mode === 'm2') renderM2();
+      else if (state.mode === 'm3') renderM3();
+      else renderM4();
+
+      requestAnimationFrame(tick);
+    }
+
+    // ---------------- Canvas Pointer Interactions ----------------
+    let dragging = null;
+    let lastPtr = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      lastPtr = { x: px, y: py };
+
+      if (state.mode === 'm1') {
+        dragging = { kind: 'cam1' };
+        canvas.classList.add('grabbing');
+      } else if (state.mode === 'm4') {
+        dragging = { kind: 'cam4' };
+        canvas.classList.add('grabbing');
+      } else if (state.mode === 'm2') {
+        const cx = state.w * 0.5, cy = state.h * 0.485, R = Math.min(state.w, state.h) * 0.405;
+        const z = fromDiskPx(px, py, cx, cy, R);
+        const handles = state.pSub === 'ultra'
+          ? [['lineA', state.lineA], ['lineB', state.lineB], ['ptP', state.ptP]]
+          : state.pSub === 'tri'
+          ? [['tri0', state.triPts[0]], ['tri1', state.triPts[1]], ['tri2', state.triPts[2]]]
+          : [];
+        let hit = null;
+        for (const [k, pt] of handles) {
+          const hp = toDiskPx(pt, cx, cy, R);
+          if (Math.hypot(px - hp.x, py - hp.y) < 16) { hit = k; break; }
+        }
+        if (hit) {
+          dragging = { kind: 'handle', key: hit };
+          state.diskDragTarget = hit;
+        } else if (Math.hypot(z.re, z.im) < 0.98) {
+          dragging = { kind: 'mobius', startZ: z, startOff: { ...state.mobiusOffset } };
+        }
+        canvas.classList.add('grabbing');
+      }
+    });
+
+    window.addEventListener('pointermove', e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const dx = px - lastPtr.x;
+      const dy = py - lastPtr.y;
+      lastPtr = { x: px, y: py };
+
+      if (!dragging) {
+        if (state.mode === 'm3') {
+          const padL = 62, chartW = Math.max(240, state.w * 0.55 - padL);
+          if (px >= padL && px <= padL + chartW) {
+            state.gHoverRow = Math.round(((px - padL) / chartW) * state.gRows);
+          } else {
+            state.gHoverRow = null;
+          }
+        }
+        return;
+      }
+
+      if (dragging.kind === 'cam1') {
+        state.cam1.yaw += dx * 0.008;
+        state.cam1.pitch = Math.max(-1.3, Math.min(1.4, state.cam1.pitch + dy * 0.008));
+      } else if (dragging.kind === 'cam4') {
+        state.cam4.yaw += dx * 0.008;
+        state.cam4.pitch = Math.max(0.1, Math.min(1.4, state.cam4.pitch + dy * 0.008));
+      } else if (dragging.kind === 'handle') {
+        const cx = state.w * 0.5, cy = state.h * 0.485, R = Math.min(state.w, state.h) * 0.405;
+        const z = fromDiskPx(px, py, cx, cy, R);
+        const r = Math.hypot(z.re, z.im);
+        if (r > 0.96) {
+          z.re = (z.re / r) * 0.96;
+          z.im = (z.im / r) * 0.96;
+        }
+        if (dragging.key === 'lineA') state.lineA = z;
+        else if (dragging.key === 'lineB') state.lineB = z;
+        else if (dragging.key === 'ptP') state.ptP = z;
+        else if (dragging.key === 'tri0') state.triPts[0] = z;
+        else if (dragging.key === 'tri1') state.triPts[1] = z;
+        else if (dragging.key === 'tri2') state.triPts[2] = z;
+        updateTelemetry();
+      } else if (dragging.kind === 'mobius') {
+        const cx = state.w * 0.5, cy = state.h * 0.485, R = Math.min(state.w, state.h) * 0.405;
+        const curZ = fromDiskPx(px, py, cx, cy, R);
+        const delta = { re: (curZ.re - dragging.startZ.re) * 0.85, im: (curZ.im - dragging.startZ.im) * 0.85 };
+        const cand = mobiusInverseTranslate(delta, dragging.startOff);
+        const mag = Math.hypot(cand.re, cand.im);
+        if (mag < 0.94) state.mobiusOffset = cand;
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      dragging = null;
+      state.diskDragTarget = null;
+      canvas.classList.remove('grabbing');
+    });
+
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.92 : 1.09;
+      if (state.mode === 'm1') state.cam1.zoom = Math.max(0.45, Math.min(2.6, state.cam1.zoom * factor));
+      else if (state.mode === 'm4') state.cam4.zoom = Math.max(0.5, Math.min(2.4, state.cam4.zoom * factor));
+    }, { passive: false });
+
+    // ---------------- UI Bindings ----------------
+    document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    document.getElementById('soundBtn').addEventListener('click', function () {
+      audioEnabled = !audioEnabled;
+      this.textContent = audioEnabled ? '🔊 音效开' : '🔇 音效';
+      this.classList.toggle('sound-on', audioEnabled);
+      if (audioEnabled) playClick(660, 0.06);
+    });
+
+    // M1 controls
+    document.getElementById('btnColorCurv').addEventListener('click', () => {
+      state.colorMode = 'curv';
+      document.getElementById('btnColorCurv').classList.add('active');
+      document.getElementById('btnColorYarn').classList.remove('active');
+      updateLegend();
+    });
+    document.getElementById('btnColorYarn').addEventListener('click', () => {
+      state.colorMode = 'yarn';
+      document.getElementById('btnColorYarn').classList.add('active');
+      document.getElementById('btnColorCurv').classList.remove('active');
+      updateLegend();
+    });
+    document.getElementById('btnToggleTri').addEventListener('click', function () {
+      state.showTri = !state.showTri;
+      this.classList.toggle('active', state.showTri);
+    });
+    document.getElementById('btnToggleWire').addEventListener('click', function () {
+      state.showWire = !state.showWire;
+      this.classList.toggle('active', state.showWire);
+    });
+    document.getElementById('btnSimPlay').addEventListener('click', function () {
+      state.simRunning = !state.simRunning;
+      this.classList.toggle('active', state.simRunning);
+      this.textContent = state.simRunning ? '⏸ 松弛中' : '▶ 已定型';
+    });
+    document.getElementById('btnAutoOrbit').addEventListener('click', function () {
+      state.autoOrbit = !state.autoOrbit;
+      this.classList.toggle('active', state.autoOrbit);
+    });
+    document.getElementById('btnResetMesh').addEventListener('click', () => rebuildCrochet(true));
+
+    document.getElementById('rngRowProgress').addEventListener('input', e => {
+      updateVisibleRowsOnly(Number(e.target.value));
+      playClick(420 + Number(e.target.value) * 45, 0.035);
+    });
+    document.getElementById('rngIncEvery').addEventListener('input', e => {
+      state.crochetOpts.incEvery = Number(e.target.value);
+      rebuildCrochet(false);
+    });
+    document.getElementById('rngStiff').addEventListener('input', e => {
+      state.crochetOpts.stiffness = Number(e.target.value);
+      if (state.mesh) {
+        state.mesh.stiffness = state.crochetOpts.stiffness;
+        stepCrochetPhysics(state.mesh, 20);
+        computeMeshMetrics(state.mesh);
+      }
+      updateM1SidebarLabels();
+      updateTelemetry();
+    });
+    document.getElementById('rngJitter').addEventListener('input', e => {
+      state.crochetOpts.jitter = Number(e.target.value);
+      rebuildCrochet(false);
+    });
+
+    // M2 controls
+    function setPSub(sub) {
+      state.pSub = sub;
+      document.getElementById('btnPSubUltra').classList.toggle('active', sub === 'ultra');
+      document.getElementById('btnPSubTri').classList.toggle('active', sub === 'tri');
+      document.getElementById('btnPSubTile').classList.toggle('active', sub === 'tile');
+      document.getElementById('m2UltraControls').classList.toggle('hidden', sub !== 'ultra');
+      document.getElementById('m2TriControls').classList.toggle('hidden', sub !== 'tri');
+      updateLegend();
+      updateTelemetry();
+    }
+    document.getElementById('btnPSubUltra').addEventListener('click', () => setPSub('ultra'));
+    document.getElementById('btnPSubTri').addEventListener('click', () => setPSub('tri'));
+    document.getElementById('btnPSubTile').addEventListener('click', () => setPSub('tile'));
+
+    document.querySelectorAll('#pqBtnGroup .seg-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#pqBtnGroup .seg-btn').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        state.pq = b.dataset.pq.split(',').map(Number);
+        rebuildTiling();
+        updateTelemetry();
+        playClick(580, 0.04);
+      });
+    });
+    document.getElementById('btnResetMobius').addEventListener('click', () => {
+      state.mobiusOffset = { re: 0, im: 0 };
+    });
+    document.getElementById('btnToggleDiskGrid').addEventListener('click', function () {
+      state.showDiskGrid = !state.showDiskGrid;
+      this.classList.toggle('active', state.showDiskGrid);
+    });
+
+    // M3 controls
+    document.getElementById('btnScaleLinear').addEventListener('click', () => {
+      state.gLog = false;
+      document.getElementById('btnScaleLinear').classList.add('active');
+      document.getElementById('btnScaleLog').classList.remove('active');
+    });
+    document.getElementById('btnScaleLog').addEventListener('click', () => {
+      state.gLog = true;
+      document.getElementById('btnScaleLog').classList.add('active');
+      document.getElementById('btnScaleLinear').classList.remove('active');
+    });
+    function bindM3Slider(id, key, fmt) {
+      document.getElementById(id).addEventListener('input', e => {
+        state[key] = Number(e.target.value);
+        fmt(state[key]);
+        const ga = computeGrowthAnalysis(state.gInc, state.gH, state.gBase, state.gRows);
+        document.getElementById('m3CurveTag').textContent = `R = ${ga.R.toFixed(2)}`;
+        updateTelemetry();
+      });
+    }
+    bindM3Slider('rngGInc', 'gInc', v => document.getElementById('lblGInc').textContent = v === 1 ? '每针加倍 (2.00×)' : `每 ${v} 针加 1 (${(1 + 1 / v).toFixed(2)}×)`);
+    bindM3Slider('rngGH', 'gH', v => document.getElementById('lblGH').textContent = v.toFixed(2));
+    bindM3Slider('rngGBase', 'gBase', v => document.getElementById('lblGBase').textContent = `${v} 针`);
+    bindM3Slider('rngGRows', 'gRows', v => document.getElementById('lblGRows').textContent = `${v} 行`);
+
+    // M4 controls
+    document.getElementById('btnM4Compare').addEventListener('click', () => {
+      state.m4View = 'compare';
+      document.getElementById('btnM4Compare').classList.add('active');
+      document.getElementById('btnM4Single').classList.remove('active');
+    });
+    document.getElementById('btnM4Single').addEventListener('click', () => {
+      state.m4View = 'single';
+      document.getElementById('btnM4Single').classList.add('active');
+      document.getElementById('btnM4Compare').classList.remove('active');
+    });
+    document.querySelectorAll('#m4GeomBtns .seg-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#m4GeomBtns .seg-btn').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        state.m4Surf = b.dataset.surf;
+        updateTelemetry();
+      });
+    });
+    document.getElementById('rngKappa').addEventListener('input', e => {
+      state.m4Kappa = Number(e.target.value);
+      document.getElementById('lblKappa').textContent = state.m4Kappa.toFixed(2);
+      rebuildGeodesics();
+      document.getElementById('m4RatioTag').textContent = `${state.geodesicCache.saddle.gapRatio.toFixed(2)}×`;
+    });
+    document.getElementById('btnRayPulse').addEventListener('click', function () {
+      state.m4Pulse = !state.m4Pulse;
+      this.classList.toggle('active', state.m4Pulse);
+    });
+    document.getElementById('btnM4ResetCam').addEventListener('click', () => {
+      state.cam4 = { yaw: 0.68, pitch: 0.54, zoom: 1.0 };
+    });
+
+    // ---------------- Initialize ----------------
+    resizeCanvas();
+    rebuildTiling();
+    rebuildGeodesics();
+    rebuildCrochet(true);
+    updateLegend();
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 41: 🕵️‍♂️💥 WebP Redaction Leak · VP8 全局帧内预测与打码像素泄露取证实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050914;
+      --panel-bg: rgba(9, 14, 28, 0.97);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-blue: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #0d1730 0%, #060a16 74%, #03060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(251, 191, 36, 0.22));
+      border-color: var(--accent-rose);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(251, 113, 133, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 113, 133, 0.36);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 348px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 9px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(251, 113, 133, 0.24);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-rose);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #fb7185, #fbbf24, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.4px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    button.ctrl-btn {
+      padding: 6px 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button.ctrl-btn:hover { background: rgba(56, 189, 248, 0.18); border-color: var(--accent-blue); }
+    button.ctrl-btn.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(251, 113, 133, 0.24);
+    }
+    button.ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.24);
+    }
+    button.ctrl-btn.gold.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.24);
+    }
+    button.ctrl-btn.primary {
+      background: linear-gradient(90deg, rgba(251, 113, 133, 0.28), rgba(251, 191, 36, 0.26));
+      border-color: var(--accent-gold);
+      color: #fff;
+      padding: 8px 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .slider-hdr span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #fb7185;
+      cursor: pointer;
+    }
+
+    .input-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .text-in {
+      width: 100%;
+      background: rgba(3, 6, 15, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 6px;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 5px 8px;
+      user-select: text;
+    }
+    .text-in:focus {
+      outline: none;
+      border-color: var(--accent-gold);
+    }
+
+    .info-box {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 8px 9px;
+      user-select: text;
+    }
+    .info-box strong { color: var(--text-main); }
+    .info-box code {
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      font-size: 10.5px;
+    }
+
+    .cand-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+    .cand-row.match {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--accent-mint);
+    }
+    .cand-row.mismatch {
+      border-color: rgba(251, 113, 133, 0.35);
+      color: var(--text-muted);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 赛博猫窝</a>
+          <button class="pill-btn active" data-mod="m1" id="tab-m1">M1 实况打码 Diff</button>
+          <button class="pill-btn" data-mod="m2" id="tab-m2">M2 VP8 预测链解剖</button>
+          <button class="pill-btn" data-mod="m3" id="tab-m3">M3 模板外围破译</button>
+          <button class="pill-btn" data-mod="m4" id="tab-m4">M4 格式安全矩阵</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="topHud">🔬 原生浏览器 libwebp 实测就绪</div>
+        </div>
+      </div>
+
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel1">JPEG 外围泄露</div>
+        <div class="readout-val" id="rVal1">--</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel2">WebP 外围泄露</div>
+        <div class="readout-val" id="rVal2">--</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel3">左上反因果泄露</div>
+        <div class="readout-val" id="rVal3">--</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLabel4">最远逃逸 &amp; 峰值差</div>
+        <div class="readout-val" id="rVal4">--</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">CYBER CAT LAB #41 · FORENSICS</div>
+      <div class="brand-title">WebP Redaction Leak · VP8 像素渗透取证实验室</div>
+      <div class="brand-sub">还原 Thomas Karpiniec (2026-11-29) 实测发现：为何 JPEG 外扩 8px 就绝对安全，而有损 WebP 涂黑 48px 仍向全图传播？</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrl-m1" class="mod-ctrl" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>1. 被涂黑对比敏感词</span><span style="color:var(--accent-mint);font-size:10px;">真实浏览器编码</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-pair="YES|NO">YES / NO</button>
+          <button class="ctrl-btn" data-pair="ALLOW|DENY">ALLOW / DENY</button>
+          <button class="ctrl-btn" data-pair="PIN:4829|PIN:4820">4829 / 4820</button>
+          <button class="ctrl-btn" data-pair="PASS|FAIL">PASS / FAIL</button>
+        </div>
+        <div class="input-pair">
+          <input type="text" class="text-in" id="m1WordA" value="YES" maxlength="10" aria-label="Word A">
+          <input type="text" class="text-in" id="m1WordB" value="NO" maxlength="10" aria-label="Word B">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 编码质量与黑框边距</span><span id="m1CodecTag" style="color:var(--accent-gold);font-size:10px;">q=0.80</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>有损编码质量 Quality</span><span class="val" id="m1QVal">0.80</span></div>
+          <input type="range" id="m1Quality" min="0.25" max="0.95" step="0.05" value="0.80">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>打码黑框外扩 Margin</span><span class="val" id="m1MVal">16 px</span></div>
+          <input type="range" id="m1Margin" min="0" max="48" step="2" value="16">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>差值放大倍数 Amp</span><span class="val" id="m1AmpVal">20×</span></div>
+          <input type="range" id="m1Amp" min="5" max="40" step="5" value="20">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" id="m1GridBtn">网格: 8×8 / 16×16</button>
+          <button class="ctrl-btn" id="m1BgBtn">切换底图: 审计卡片</button>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <strong>🔍 观察要点：</strong><br>
+        1. 把 Margin 拉到 <code>8px / 16px</code>：左侧 <strong>JPEG</strong> 的外围差值立刻归 <strong>0 px</strong>（严格锁死在 8×8 / 16×16 宏块内）。<br>
+        2. 右侧浏览器原生 <strong>WebP (VP8)</strong> 在 <code>q=0.50</code> 下沿着右下方传播百余像素；把 Quality 调到 <code>0.80</code> 还会触发全局自适应分段，连<strong>黑框左上方</strong>都亮起数千差异像素！
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrl-m2" class="mod-ctrl hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>1. 耦合传播体制对比</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-regime="causal">Causal 单程 (m0)</button>
+          <button class="ctrl-btn" data-regime="sns">Global SNS 全局 (m4)</button>
+        </div>
+        <div class="card-title" style="margin-top:4px;"><span>2. VP8 帧内预测算子</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn gold active" data-vpmode="TM">TM_PRED (L+T-TL)</button>
+          <button class="ctrl-btn gold" data-vpmode="H">H_PRED (左列平推)</button>
+          <button class="ctrl-btn gold" data-vpmode="V">V_PRED (顶行下推)</button>
+          <button class="ctrl-btn gold" data-vpmode="AUTO">AUTO (4×4 最小SAD)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 光栅扫描与滤波控制</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>光栅扫描进度 Scan Macroblock</span><span class="val" id="m2ScanVal">100%</span></div>
+          <input type="range" id="m2Scan" min="4" max="100" step="2" value="100">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>量化步长 Step</span><span class="val" id="m2StepVal">14</span></div>
+          <input type="range" id="m2Step" min="6" max="28" step="2" value="14">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" id="m2DeblockBtn">In-loop 去块: 开</button>
+          <button class="ctrl-btn" id="m2BlockBtn">子块: 16×16 (4×4变换)</button>
+        </div>
+      </div>
+
+      <div class="info-box">
+        <strong>⚙️ 为何能“隔山打牛”：</strong><br>
+        • <code>Causal</code>：4×4 DCT 量化把中心笔画误差甩到块的右下边，再借由 <code>TM = L+T-TL</code> 与去块滤波接力传向整个右下象限。<br>
+        • <code>Global SNS</code>：真实 libwebp 会先全图统计复杂度直方图再定 4 段量化器，修改中间一词会牵动全图 <code>Segment QP</code>，连<strong>左上角首块 (0,0)</strong> 都会跟着变！
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrl-m3" class="mod-ctrl hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>1. 目标密图生成设置</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" data-fmt="image/webp">底图: Lossy WebP</button>
+          <button class="ctrl-btn mint" data-fmt="image/jpeg">底图: JPEG (16px安全)</button>
+        </div>
+        <button class="ctrl-btn primary" id="m3GenBtn">🎲 随机截获一张“已涂黑 PNG”</button>
+        <button class="ctrl-btn primary" id="m3AttackBtn">🕵️ 运行外围波纹碰撞破译</button>
+        <button class="ctrl-btn" id="m3RevealBtn">👁️ 掀开黑框核对真实秘密</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 候选模板外围残差排行</span><span id="m3Status" style="font-size:10px;color:var(--accent-gold);">待破译</span></div>
+        <div id="m3CandList" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+
+      <div class="info-box">
+        <strong>🎯 攻击前提边界：</strong><br>
+        破译程序<strong>绝不偷看黑框内部</strong>（框内已全填 0）。当攻击者掌握页面模板且候选集有限时，在有损 WebP 下仅靠比对<strong>黑框外围背景波纹</strong>即可 100% 排除错误选项；切为 JPEG (≥16px) 后外围全为 0，信息论平局！
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrl-m4" class="mod-ctrl hidden" style="display:flex;flex-direction:column;gap:9px;">
+      <div class="card">
+        <div class="card-title"><span>选择图像打码工作流剖析</span></div>
+        <div id="m4List" style="display:flex;flex-direction:column;gap:5px;"></div>
+      </div>
+
+      <div class="info-box" id="m4DetailBox">
+        点击上方任一工作流，查看像素影响范围与合规工程建议。
+      </div>
+
+      <div class="info-box">
+        <strong>📌 实事求是边界声明：</strong><br>
+        原博主强调：若仅拿到一张<strong>完全未知模板</strong>的孤立照片，想凭外部波纹直接肉眼反解出任意字符并不容易；但工程安全决不能寄希望于“攻击者很难猜”，所以<strong>永远不要把有损 WebP 当作打码底图源</strong>！
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      jpegRoundtripGray,
+      vp8SimulateGray,
+      analyzeRedactionDiff,
+      runTemplateOracleAttack,
+      REDACTION_SAFETY_MATRIX,
+    } from './vp8leak_engine.mjs';
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      mod: 'm1',
+      // M1 state
+      wordA: 'YES',
+      wordB: 'NO',
+      quality: 0.80,
+      margin: 16,
+      amp: 20,
+      showGrid: true,
+      bgStyle: 'card', // 'card' | 'ledger'
+      m1RunToken: 0,
+      m1Result: null,
+      // M2 state
+      regime: 'causal',
+      vpMode: 'TM',
+      scanPct: 100,
+      step: 14,
+      deblock: true,
+      blockSize: 16,
+      m2Cache: null,
+      // M3 state
+      m3Mime: 'image/webp',
+      m3Cands: ['APPROVED', 'REJECTED', 'PENDING', 'ESCALATE'],
+      m3SecretIdx: 0,
+      m3TargetRgba: null,
+      m3CandBuffers: null,
+      m3AttackRes: null,
+      m3Revealed: false,
+      m3Token: 0,
+      // M4 state
+      m4SelectedId: 'lossy_webp',
+    };
+
+    const CARD_W = 400;
+    const CARD_H = 208;
+    const BOX = { x: 158, y: 74, w: 138, h: 34 };
+
+    function renderDocCanvas(word, bgStyle = 'card') {
+      const c = document.createElement('canvas');
+      c.width = CARD_W;
+      c.height = CARD_H;
+      const g = c.getContext('2d');
+      if (bgStyle === 'card') {
+        const grad = g.createLinearGradient(0, 0, CARD_W, CARD_H);
+        grad.addColorStop(0, '#f4efe6');
+        grad.addColorStop(1, '#dae5f2');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, CARD_W, CARD_H);
+        g.fillStyle = '#ffffff';
+        g.fillRect(22, 20, 356, 168);
+        g.strokeStyle = '#9aa8b8';
+        g.lineWidth = 1;
+        g.strokeRect(22.5, 20.5, 355, 167);
+        g.fillStyle = '#1e293b';
+        g.font = '700 14px monospace';
+        g.fillText('SECURITY AUDIT REPORT #402', 38, 48);
+        g.strokeStyle = '#e2e8f0';
+        g.beginPath(); g.moveTo(38, 58); g.lineTo(362, 58); g.stroke();
+        g.fillStyle = '#475569';
+        g.font = '13px sans-serif';
+        g.fillText('Decision Status:', 38, 96);
+        g.fillStyle = '#b91c1c';
+        g.font = 'bold 24px monospace';
+        g.fillText(word, 164, 98);
+        g.fillStyle = '#334155';
+        g.font = '12px sans-serif';
+        g.fillText('Reviewer note: verify boundary alignment across blocks.', 38, 138);
+        g.fillStyle = '#64748b';
+        g.font = '11px monospace';
+        g.fillText('SIG: 0x9F2A  |  FORMAT: LOSSY_ORIGIN -> PNG_OUT', 38, 164);
+      } else {
+        g.fillStyle = '#eef2f6';
+        g.fillRect(0, 0, CARD_W, CARD_H);
+        for (let y = 0; y < CARD_H; y += 26) {
+          g.fillStyle = (y / 26) % 2 === 0 ? '#ffffff' : '#f8fafc';
+          g.fillRect(16, y + 6, CARD_W - 32, 24);
+        }
+        g.fillStyle = '#0f172a';
+        g.font = '700 13px monospace';
+        g.fillText('ACCESS LEDGER · ENTRY #881', 30, 26);
+        g.fillStyle = '#334155';
+        g.font = '12px monospace';
+        g.fillText('Subject: node-tokyo-04', 30, 52);
+        g.fillText('Token Payload:', 30, 96);
+        g.fillStyle = '#9f1239';
+        g.font = 'bold 24px monospace';
+        g.fillText(word, 164, 98);
+        g.fillStyle = '#475569';
+        g.font = '12px monospace';
+        g.fillText('Audit Timestamp: 2026-12-02 18:04 JST', 30, 146);
+        g.fillText('Checksum: SHA256-OK · Block Scan Below', 30, 174);
+      }
+      return c;
+    }
+
+    function encodeDecodeCanvas(srcCanvas, mime, quality) {
+      return new Promise((resolve) => {
+        const url = srcCanvas.toDataURL(mime, quality);
+        const im = new Image();
+        im.onload = () => {
+          const out = document.createElement('canvas');
+          out.width = CARD_W;
+          out.height = CARD_H;
+          const ox = out.getContext('2d');
+          ox.drawImage(im, 0, 0);
+          const imgData = ox.getImageData(0, 0, CARD_W, CARD_H);
+          resolve({ canvas: out, rgba: imgData.data, bytes: Math.round((url.length * 3) / 4) });
+        };
+        im.src = url;
+      });
+    }
+
+    function makeRedactedCanvas(rgba, box, margin) {
+      const c = document.createElement('canvas');
+      c.width = CARD_W;
+      c.height = CARD_H;
+      const g = c.getContext('2d');
+      const id = new ImageData(new Uint8ClampedArray(rgba), CARD_W, CARD_H);
+      g.putImageData(id, 0, 0);
+      const x0 = Math.max(0, box.x - margin);
+      const y0 = Math.max(0, box.y - margin);
+      const x1 = Math.min(CARD_W, box.x + box.w + margin);
+      const y1 = Math.min(CARD_H, box.y + box.h + margin);
+      g.fillStyle = '#050811';
+      g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      g.strokeStyle = '#fbbf24';
+      g.lineWidth = 1.5;
+      g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
+      return c;
+    }
+
+    function diffCanvasFromRgba(diffRgba) {
+      const c = document.createElement('canvas');
+      c.width = CARD_W;
+      c.height = CARD_H;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(diffRgba), CARD_W, CARD_H), 0, 0);
+      return c;
+    }
+
+    async function runM1() {
+      const tok = ++state.m1RunToken;
+      const cA = renderDocCanvas(state.wordA || 'YES', state.bgStyle);
+      const cB = renderDocCanvas(state.wordB || 'NO', state.bgStyle);
+
+      const [jA, jB, wA, wB] = await Promise.all([
+        encodeDecodeCanvas(cA, 'image/jpeg', state.quality),
+        encodeDecodeCanvas(cB, 'image/jpeg', state.quality),
+        encodeDecodeCanvas(cA, 'image/webp', state.quality),
+        encodeDecodeCanvas(cB, 'image/webp', state.quality),
+      ]);
+      if (tok !== state.m1RunToken) return;
+
+      const jDiff = analyzeRedactionDiff(jA.rgba, jB.rgba, CARD_W, CARD_H, BOX, state.margin, state.amp);
+      const wDiff = analyzeRedactionDiff(wA.rgba, wB.rgba, CARD_W, CARD_H, BOX, state.margin, state.amp);
+
+      state.m1Result = {
+        jpegRedacted: makeRedactedCanvas(jA.rgba, BOX, state.margin),
+        webpRedacted: makeRedactedCanvas(wA.rgba, BOX, state.margin),
+        jpegDiffCanvas: diffCanvasFromRgba(jDiff.diffRgba),
+        webpDiffCanvas: diffCanvasFromRgba(wDiff.diffRgba),
+        jStats: jDiff,
+        wStats: wDiff,
+        jBytes: jA.bytes,
+        wBytes: wA.bytes,
+      };
+      updateBottomHud();
+      draw();
+    }
+
+    function runM2() {
+      const W = 192;
+      const H = 128;
+      const makeSrc = (fillVal) => {
+        const arr = new Uint8ClampedArray(W * H);
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            arr[y * W + x] = clampByteLocal(168 + Math.round(20 * Math.sin(x * 0.045) + 14 * Math.cos(y * 0.06)) + ((x + y) % 9));
+          }
+        }
+        // Sensitive text patch in center block (64..96, 48..64)
+        for (let y = 50; y < 62; y++) {
+          for (let x = 66; x < 94; x++) {
+            if ((x + y) % 3 !== 0) arr[y * W + x] = fillVal;
+          }
+        }
+        return arr;
+      };
+      const sA = makeSrc(24);
+      const sB = makeSrc(235);
+      const isGlobal = state.regime === 'sns';
+      const opts = {
+        baseStep: state.step,
+        blockSize: state.blockSize,
+        mode: state.vpMode,
+        deblock: state.deblock,
+        globalSns: isGlobal,
+      };
+      const simA = vp8SimulateGray(sA, W, H, opts);
+      const simB = vp8SimulateGray(sB, W, H, opts);
+      const jpegA = jpegRoundtripGray(sA, W, H, 50);
+      const jpegB = jpegRoundtripGray(sB, W, H, 50);
+
+      const toRgba = (g) => {
+        const r = new Uint8ClampedArray(W * H * 4);
+        for (let i = 0; i < W * H; i++) {
+          r[i * 4] = r[i * 4 + 1] = r[i * 4 + 2] = g[i];
+          r[i * 4 + 3] = 255;
+        }
+        return r;
+      };
+
+      const box = { x: 64, y: 48, w: 32, h: 16 };
+      const vpDiff = analyzeRedactionDiff(toRgba(simA.rec), toRgba(simB.rec), W, H, box, 16, 20);
+      const jpDiff = analyzeRedactionDiff(toRgba(jpegA), toRgba(jpegB), W, H, box, 16, 20);
+
+      // Build display canvases
+      const cVp = document.createElement('canvas'); cVp.width = W; cVp.height = H;
+      cVp.getContext('2d').putImageData(new ImageData(vpDiff.diffRgba, W, H), 0, 0);
+      const cJp = document.createElement('canvas'); cJp.width = W; cJp.height = H;
+      cJp.getContext('2d').putImageData(new ImageData(jpDiff.diffRgba, W, H), 0, 0);
+
+      state.m2Cache = { W, H, box, vpDiff, jpDiff, cVp, cJp, chosenModes: simA.chosenModes };
+      updateBottomHud();
+      draw();
+    }
+
+    function clampByteLocal(v) {
+      return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+    }
+
+    async function generateM3Target() {
+      const tok = ++state.m3Token;
+      state.m3SecretIdx = Math.floor(Math.random() * state.m3Cands.length);
+      state.m3Revealed = false;
+      state.m3AttackRes = null;
+      document.getElementById('m3Status').textContent = '编码截获密图中…';
+
+      const encoded = await Promise.all(
+        state.m3Cands.map(async (label) => {
+          const c = renderDocCanvas(label, 'card');
+          const dec = await encodeDecodeCanvas(c, state.m3Mime, state.m3Mime === 'image/jpeg' ? 0.50 : 0.80);
+          return { label, rgba: dec.rgba };
+        })
+      );
+      if (tok !== state.m3Token) return;
+
+      // Clone secret and zero out inside redaction box (simulates exported PNG with black rectangle)
+      const margin = 20;
+      const secretRgba = new Uint8ClampedArray(encoded[state.m3SecretIdx].rgba);
+      const x0 = Math.max(0, BOX.x - margin);
+      const y0 = Math.max(0, BOX.y - margin);
+      const x1 = Math.min(CARD_W, BOX.x + BOX.w + margin);
+      const y1 = Math.min(CARD_H, BOX.y + BOX.h + margin);
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * CARD_W + x) * 4;
+          secretRgba[i] = 5; secretRgba[i + 1] = 8; secretRgba[i + 2] = 17;
+        }
+      }
+      state.m3CandBuffers = encoded;
+      state.m3TargetRgba = secretRgba;
+      state.m3TargetCanvas = makeRedactedCanvas(secretRgba, BOX, margin);
+      state.m3SecretOrigCanvas = makeRedactedCanvas(encoded[state.m3SecretIdx].rgba, BOX, -999); // unredacted orig
+      document.getElementById('m3Status').textContent = '已截获 (框内全 0)';
+      renderM3CandList();
+      updateBottomHud();
+      draw();
+    }
+
+    function runM3Attack() {
+      if (!state.m3TargetRgba || !state.m3CandBuffers) return;
+      const atk = runTemplateOracleAttack(state.m3TargetRgba, state.m3CandBuffers, CARD_W, CARD_H, BOX, 20);
+      atk.results = atk.results.map((r) => ({ ...r, diffCanvas: diffCanvasFromRgba(r.diffRgba) }));
+      state.m3AttackRes = atk;
+      document.getElementById('m3Status').textContent = atk.decisiveWinner
+        ? `🎯 锁定: ${atk.decisiveWinner}`
+        : '🛡️ 全平局 · 无法区分';
+      renderM3CandList();
+      updateBottomHud();
+      draw();
+    }
+
+    function renderM3CandList() {
+      const box = document.getElementById('m3CandList');
+      box.innerHTML = '';
+      if (!state.m3AttackRes) {
+        state.m3Cands.forEach((lbl) => {
+          const d = document.createElement('div');
+          d.className = 'cand-row';
+          d.innerHTML = `<span>${lbl}</span><span>待比对外部波纹</span>`;
+          box.appendChild(d);
+        });
+        return;
+      }
+      state.m3AttackRes.results.forEach((r) => {
+        const d = document.createElement('div');
+        d.className = 'cand-row ' + (r.exactOutsideMatch ? 'match' : 'mismatch');
+        d.innerHTML = `<span>${r.exactOutsideMatch ? '✅' : '❌'} ${r.label}</span><span>${r.leakedPixels} px (RMSE ${r.rmse.toFixed(3)})</span>`;
+        box.appendChild(d);
+      });
+    }
+
+    function renderM4List() {
+      const list = document.getElementById('m4List');
+      list.innerHTML = '';
+      REDACTION_SAFETY_MATRIX.forEach((item) => {
+        const b = document.createElement('button');
+        b.className = 'ctrl-btn' + (state.m4SelectedId === item.id ? ' active' : '');
+        b.style.textAlign = 'left';
+        b.textContent = item.name;
+        b.onclick = () => {
+          state.m4SelectedId = item.id;
+          renderM4List();
+          updateM4Detail();
+          updateBottomHud();
+          draw();
+        };
+        list.appendChild(b);
+      });
+    }
+
+    function updateM4Detail() {
+      const item = REDACTION_SAFETY_MATRIX.find((x) => x.id === state.m4SelectedId) || REDACTION_SAFETY_MATRIX[0];
+      document.getElementById('m4DetailBox').innerHTML = `
+        <strong style="color:${item.color}">${item.name}</strong><br>
+        • 依赖传播域：<code>${item.intraScope}</code><br>
+        • 安全边界：<strong>${item.safeMargin}</strong><br>
+        • 解析：${item.detail}
+      `;
+    }
+
+    function updateBottomHud() {
+      const l1 = document.getElementById('rLabel1');
+      const l2 = document.getElementById('rLabel2');
+      const l3 = document.getElementById('rLabel3');
+      const l4 = document.getElementById('rLabel4');
+      const v1 = document.getElementById('rVal1');
+      const v2 = document.getElementById('rVal2');
+      const v3 = document.getElementById('rVal3');
+      const v4 = document.getElementById('rVal4');
+      const topHud = document.getElementById('topHud');
+
+      if (state.mod === 'm1' && state.m1Result) {
+        const j = state.m1Result.jStats;
+        const w = state.m1Result.wStats;
+        l1.textContent = 'JPEG 外部泄露像素';
+        v1.textContent = `${j.leakedPixels} px (max Δ${j.maxDiff})`;
+        v1.style.color = j.leakedPixels === 0 ? 'var(--accent-mint)' : 'var(--accent-gold)';
+
+        l2.textContent = 'WebP (VP8) 外部泄露';
+        v2.textContent = `${w.leakedPixels} px (${(w.leakedRatio * 100).toFixed(1)}%)`;
+        v2.style.color = 'var(--accent-rose)';
+
+        l3.textContent = 'WebP 左上象限波及';
+        v3.textContent = `${w.topLeftLeaked} px`;
+        v3.style.color = w.topLeftLeaked > 0 ? 'var(--accent-gold)' : 'var(--accent-blue)';
+
+        l4.textContent = 'WebP 最远逃逸 & 峰值';
+        v4.textContent = `${w.maxDist} px / Δ${w.maxDiff}`;
+        v4.style.color = 'var(--accent-rose)';
+
+        topHud.textContent = j.leakedPixels === 0
+          ? `✅ JPEG 0px 安全 vs 🔴 WebP ${w.leakedPixels}px 泄露`
+          : `⚠️ 边距 ${state.margin}px: JPEG 漏 ${j.leakedPixels}px | WebP 漏 ${w.leakedPixels}px`;
+      } else if (state.mod === 'm2' && state.m2Cache) {
+        const d = state.m2Cache.vpDiff;
+        const jd = state.m2Cache.jpDiff;
+        l1.textContent = 'JPEG 8×8 参照泄露';
+        v1.textContent = `${jd.leakedPixels} px`;
+        v1.style.color = 'var(--accent-mint)';
+
+        l2.textContent = 'VP8 仿真泄露总像素';
+        v2.textContent = `${d.leakedPixels} px (${state.regime === 'sns' ? '全局SNS' : '单程因果'})`;
+        v2.style.color = 'var(--accent-rose)';
+
+        l3.textContent = '左上象限 (0,0) 波及';
+        v3.textContent = `${d.topLeftLeaked} px`;
+        v3.style.color = d.topLeftLeaked > 0 ? 'var(--accent-gold)' : 'var(--accent-blue)';
+
+        l4.textContent = '预测算子 & 扫描度';
+        v4.textContent = `${state.vpMode} · ${state.scanPct}%`;
+        v4.style.color = 'var(--accent-blue)';
+        topHud.textContent = `🔬 VP8 ${state.regime === 'sns' ? '全局SNS反向联动' : '光栅因果传播链'} · ${state.vpMode}`;
+      } else if (state.mod === 'm3') {
+        l1.textContent = '目标密图源格式';
+        v1.textContent = state.m3Mime === 'image/webp' ? 'Lossy WebP (q=0.80)' : 'JPEG (q=0.50, 20px边距)';
+        v1.style.color = state.m3Mime === 'image/webp' ? 'var(--accent-rose)' : 'var(--accent-mint)';
+
+        const atk = state.m3AttackRes;
+        l2.textContent = '外围零残差候选数';
+        v2.textContent = atk ? `${atk.zeroMatchCount} / ${state.m3Cands.length}` : '未运行';
+        v2.style.color = 'var(--accent-gold)';
+
+        l3.textContent = '破译攻防结果';
+        v3.textContent = atk ? (atk.decisiveWinner ? `🎯 攻破: ${atk.decisiveWinner}` : '🛡️ 平局无法破译') : '待启动';
+        v3.style.color = atk && atk.decisiveWinner ? 'var(--accent-rose)' : 'var(--accent-mint)';
+
+        const worst = atk ? atk.results[atk.results.length - 1] : null;
+        l4.textContent = '假候选最高外部干扰';
+        v4.textContent = worst ? `${worst.leakedPixels} px` : '--';
+        v4.style.color = 'var(--accent-blue)';
+        topHud.textContent = atk
+          ? (atk.decisiveWinner ? `💥 仅靠黑框外波纹破译: ${atk.decisiveWinner}` : '🛡️ JPEG 16px+ 防线守住平局')
+          : '🕵️ 模板外围碰撞攻击台就绪';
+      } else if (state.mod === 'm4') {
+        const item = REDACTION_SAFETY_MATRIX.find((x) => x.id === state.m4SelectedId) || REDACTION_SAFETY_MATRIX[0];
+        l1.textContent = '当前审计方案';
+        v1.textContent = item.name;
+        v1.style.color = item.color;
+
+        l2.textContent = '跨像素耦合域';
+        v2.textContent = item.intraScope;
+        v2.style.color = 'var(--accent-blue)';
+
+        l3.textContent = '最小安全边距';
+        v3.textContent = item.safeMargin;
+        v3.style.color = item.color;
+
+        l4.textContent = '安全审计评级';
+        v4.textContent = item.verdict;
+        v4.style.color = item.color;
+        topHud.textContent = `📋 打码安全矩阵 · ${item.verdict}`;
+      }
+    }
+
+    function resizeCanvas() {
+      const vp = canvas.parentElement;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(300, Math.floor(vp.clientWidth * dpr));
+      canvas.height = Math.max(240, Math.floor(vp.clientHeight * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function drawPanelBox(x, y, w, h, title, borderCol = 'rgba(56,189,248,0.28)') {
+      ctx.fillStyle = 'rgba(8, 13, 27, 0.88)';
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(title, x + 12, y + 20);
+    }
+
+    function drawGridOverlay(x, y, w, h, step, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 0.7;
+      const scaleX = w / CARD_W;
+      const scaleY = h / CARD_H;
+      ctx.beginPath();
+      for (let gx = step; gx < CARD_W; gx += step) {
+        const px = x + gx * scaleX;
+        ctx.moveTo(px, y); ctx.lineTo(px, y + h);
+      }
+      for (let gy = step; gy < CARD_H; gy += step) {
+        const py = y + gy * scaleY;
+        ctx.moveTo(x, py); ctx.lineTo(x + w, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      const vp = canvas.parentElement;
+      const W = vp.clientWidth;
+      const H = vp.clientHeight;
+      ctx.clearRect(0, 0, W, H);
+
+      // Subtle bg grid
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.04)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+      const topPad = 56;
+      const pad = 16;
+
+      if (state.mod === 'm1') {
+        if (!state.m1Result) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '14px sans-serif';
+          ctx.fillText('正在运行浏览器原生 JPEG / WebP 编解码取证…', pad + 20, topPad + 60);
+          return;
+        }
+        const { jpegRedacted, webpRedacted, jpegDiffCanvas, webpDiffCanvas, jStats, wStats, jBytes, wBytes } = state.m1Result;
+        const colW = (W - pad * 3) / 2;
+        const rowH = (H - topPad - pad * 2) / 2;
+
+        const imgAspect = CARD_W / CARD_H;
+        const fitImg = (bw, bh) => {
+          const maxW = bw - 24;
+          const maxH = bh - 46;
+          let dw = maxW, dh = dw / imgAspect;
+          if (dh > maxH) { dh = maxH; dw = dh * imgAspect; }
+          return { dw, dh };
+        };
+
+        // Top Left: JPEG redacted
+        drawPanelBox(pad, topPad, colW, rowH, `① JPEG 原图涂黑 (q=${state.quality.toFixed(2)}, margin=${state.margin}px, ${(jBytes/1024).toFixed(1)} KB)`, 'rgba(52,211,153,0.4)');
+        let f = fitImg(colW, rowH);
+        let ix = pad + (colW - f.dw) / 2, iy = topPad + 30 + (rowH - 36 - f.dh) / 2;
+        ctx.drawImage(jpegRedacted, ix, iy, f.dw, f.dh);
+        if (state.showGrid) drawGridOverlay(ix, iy, f.dw, f.dh, 16, 'rgba(52,211,153,0.18)');
+
+        // Top Right: WebP redacted
+        drawPanelBox(pad * 2 + colW, topPad, colW, rowH, `② Lossy WebP 原图涂黑 (q=${state.quality.toFixed(2)}, margin=${state.margin}px, ${(wBytes/1024).toFixed(1)} KB)`, 'rgba(251,113,133,0.45)');
+        ix = pad * 2 + colW + (colW - f.dw) / 2;
+        ctx.drawImage(webpRedacted, ix, iy, f.dw, f.dh);
+        if (state.showGrid) drawGridOverlay(ix, iy, f.dw, f.dh, 16, 'rgba(251,113,133,0.22)');
+
+        // Bottom Left: JPEG 20x diff
+        const jTitle = jStats.leakedPixels === 0
+          ? `③ JPEG ${state.amp}× 差值热图 · ✅ 0 px 泄露（8×8 严格隔离）`
+          : `③ JPEG ${state.amp}× 差值热图 · ⚠️ ${jStats.leakedPixels} px 擦边（扩至 ≥8px 即灭）`;
+        drawPanelBox(pad, topPad + rowH + pad, colW, rowH, jTitle, jStats.leakedPixels === 0 ? 'rgba(52,211,153,0.65)' : 'rgba(251,191,36,0.65)');
+        iy = topPad + rowH + pad + 30 + (rowH - 36 - f.dh) / 2;
+        ix = pad + (colW - f.dw) / 2;
+        ctx.drawImage(jpegDiffCanvas, ix, iy, f.dw, f.dh);
+        if (state.showGrid) drawGridOverlay(ix, iy, f.dw, f.dh, 8, 'rgba(56,189,248,0.16)');
+        // Redaction border highlight
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          ix + (jStats.redactRect.x0 / CARD_W) * f.dw,
+          iy + (jStats.redactRect.y0 / CARD_H) * f.dh,
+          ((jStats.redactRect.x1 - jStats.redactRect.x0) / CARD_W) * f.dw,
+          ((jStats.redactRect.y1 - jStats.redactRect.y0) / CARD_H) * f.dh
+        );
+
+        // Bottom Right: WebP 20x diff
+        drawPanelBox(pad * 2 + colW, topPad + rowH + pad, colW, rowH, `④ WebP ${state.amp}× 差值热图 · 💥 ${wStats.leakedPixels} px 全图渗透 (左上 ${wStats.topLeftLeaked}px)`, 'rgba(251,113,133,0.75)');
+        ix = pad * 2 + colW + (colW - f.dw) / 2;
+        ctx.drawImage(webpDiffCanvas, ix, iy, f.dw, f.dh);
+        if (state.showGrid) drawGridOverlay(ix, iy, f.dw, f.dh, 16, 'rgba(251,113,133,0.22)');
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(
+          ix + (wStats.redactRect.x0 / CARD_W) * f.dw,
+          iy + (wStats.redactRect.y0 / CARD_H) * f.dh,
+          ((wStats.redactRect.x1 - wStats.redactRect.x0) / CARD_W) * f.dw,
+          ((wStats.redactRect.y1 - wStats.redactRect.y0) / CARD_H) * f.dh
+        );
+      } else if (state.mod === 'm2' && state.m2Cache) {
+        const { W: mW, H: mH, vpDiff, jpDiff, cVp, cJp } = state.m2Cache;
+        const leftW = Math.floor((W - pad * 3) * 0.62);
+        const rightW = W - pad * 3 - leftW;
+        const panelH = H - topPad - pad;
+
+        drawPanelBox(pad, topPad, leftW, panelH,
+          `VP8 宏块预测链 & 全局耦合显微镜 (${state.regime === 'sns' ? 'Global SNS 全图联动' : 'Causal 光栅向右下传染'} · ${state.vpMode})`,
+          'rgba(251,113,133,0.55)');
+
+        const availW = leftW - 36;
+        const availH = panelH - 88;
+        const scale = Math.min(availW / mW, availH / mH);
+        const dw = mW * scale, dh = mH * scale;
+        const ox = pad + (leftW - dw) / 2;
+        const oy = topPad + 38;
+
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(cVp, ox, oy, dw, dh);
+        ctx.imageSmoothingEnabled = true;
+
+        // Draw macroblock grid + raster scan cutoff curtain
+        const bs = state.blockSize;
+        const totalBlocks = (mW / bs) * (mH / bs);
+        const doneBlocks = Math.floor((state.scanPct / 100) * totalBlocks);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 0.8;
+        for (let bx = 0; bx <= mW; bx += bs) {
+          ctx.beginPath(); ctx.moveTo(ox + bx * scale, oy); ctx.lineTo(ox + bx * scale, oy + dh); ctx.stroke();
+        }
+        for (let by = 0; by <= mH; by += bs) {
+          ctx.beginPath(); ctx.moveTo(ox, oy + by * scale); ctx.lineTo(ox + dw, oy + by * scale); ctx.stroke();
+        }
+
+        // Mask unscanned blocks if scanPct < 100
+        if (state.scanPct < 100) {
+          const cols = mW / bs;
+          for (let idx = doneBlocks; idx < totalBlocks; idx++) {
+            const c = idx % cols, r = Math.floor(idx / cols);
+            ctx.fillStyle = 'rgba(5, 9, 20, 0.85)';
+            ctx.fillRect(ox + c * bs * scale, oy + r * bs * scale, bs * scale, bs * scale);
+          }
+          const curC = doneBlocks % cols, curR = Math.floor(doneBlocks / cols);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(ox + curC * bs * scale, oy + curR * bs * scale, bs * scale, bs * scale);
+        }
+
+        // Highlight redacted sensitive box
+        const rr = vpDiff.redactRect;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ox + rr.x0 * scale, oy + rr.y0 * scale, (rr.x1 - rr.x0) * scale, (rr.y1 - rr.y0) * scale);
+        ctx.fillStyle = 'rgba(5, 9, 20, 0.85)';
+        ctx.fillRect(ox + rr.x0 * scale + 6, oy + rr.y0 * scale + 6, 132, 20);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText('打码框 (外扩 16px)', ox + rr.x0 * scale + 12, oy + rr.y0 * scale + 20);
+
+        // Causal dependency arrows
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 1.6;
+        const cx = ox + rr.x1 * scale, cy = oy + (rr.y0 + rr.y1) * 0.5 * scale;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ox + dw - 14, cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ox + (rr.x0 + rr.x1) * 0.5 * scale, oy + rr.y1 * scale); ctx.lineTo(ox + (rr.x0 + rr.x1) * 0.5 * scale, oy + dh - 12); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, oy + rr.y1 * scale); ctx.lineTo(ox + dw - 18, oy + dh - 14); ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px monospace';
+        ctx.fillText(`VP8 外围波纹: ${vpDiff.leakedPixels} px | 左上象限: ${vpDiff.topLeftLeaked} px | 右下象限: ${vpDiff.bottomRightLeaked} px`, ox, oy + dh + 22);
+
+        // Right panel: JPEG 8x8 control + architecture diagram
+        const rx = pad * 2 + leftW;
+        const topH = Math.floor(panelH * 0.48);
+        drawPanelBox(rx, topPad, rightW, topH, `对照组：JPEG 8×8 独立块 (同图同框 -> ${jpDiff.leakedPixels} px)`, 'rgba(52,211,153,0.5)');
+        const jScale = Math.min((rightW - 28) / mW, (topH - 58) / mH);
+        const jw = mW * jScale, jh = mH * jScale;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(cJp, rx + (rightW - jw) / 2, topPad + 32, jw, jh);
+        ctx.imageSmoothingEnabled = true;
+        ctx.strokeStyle = '#34d399';
+        ctx.strokeRect(rx + (rightW - jw) / 2 + rr.x0 * jScale, topPad + 32 + rr.y0 * jScale, (rr.x1 - rr.x0) * jScale, (rr.y1 - rr.y0) * jScale);
+
+        const botY = topPad + topH + pad;
+        const botH = panelH - topH - pad;
+        drawPanelBox(rx, botY, rightW, botH, '为什么会有两种泄露机制？', 'rgba(56,189,248,0.35)');
+        const lines = [
+          ['1. 4×4 变换误差外溢:', '块内字母边缘改变 4×4 DCT 系数，', '反变换后把微差写到块最右/最底边。', '#38bdf8'],
+          ['2. TM_PRED 链式接力:', 'P(x,y) = L + T - TL，使下游每块', '继承上游量化误差向右下斜穿整图。', '#fbbf24'],
+          ['3. In-loop 去块滤波:', '双向跨边 4-tap 平滑再传回预测环。', null, '#34d399'],
+          ['4. Global SNS (m4/q0.8):', '全图直方图分 4 段，改动任一块', '可拉偏全局 QP，连左上首块也变！', '#fb7185'],
+        ];
+        let ly = botY + 42;
+        lines.forEach(([h, l1, l2, col]) => {
+          ctx.fillStyle = col;
+          ctx.font = 'bold 11.5px -apple-system, sans-serif';
+          ctx.fillText(h, rx + 14, ly);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '11px -apple-system, sans-serif';
+          ctx.fillText(l1, rx + 14, ly + 16);
+          if (l2) ctx.fillText(l2, rx + 14, ly + 31);
+          ly += l2 ? 52 : 38;
+        });
+      } else if (state.mod === 'm3') {
+        const leftW = Math.floor((W - pad * 3) * 0.42);
+        const rightW = W - pad * 3 - leftW;
+        const panelH = H - topPad - pad;
+
+        drawPanelBox(pad, topPad, leftW, panelH,
+          state.m3Revealed ? `👁️ 真相揭晓：黑框下原字是「${state.m3Cands[state.m3SecretIdx]}」` : '🕵️ 截获的已打码 PNG（黑框内像素全 0）',
+          'rgba(251,191,36,0.5)');
+
+        const shownCanvas = state.m3Revealed ? state.m3SecretOrigCanvas : state.m3TargetCanvas;
+        if (shownCanvas) {
+          const fw = leftW - 28;
+          const fh = fw * (CARD_H / CARD_W);
+          const cy = topPad + 44;
+          ctx.drawImage(shownCanvas, pad + 14, cy, fw, fh);
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '11.5px -apple-system, sans-serif';
+          ctx.fillText(`源编码: ${state.m3Mime} · 打码后黑框外扩 20px 并清零`, pad + 14, cy + fh + 24);
+          ctx.fillText('攻击者策略: 只对比黑框外部区域，绝不读取框内。', pad + 14, cy + fh + 44);
+          if (state.m3AttackRes) {
+            const win = state.m3AttackRes.decisiveWinner;
+            ctx.fillStyle = win ? '#fb7185' : '#34d399';
+            ctx.font = 'bold 13px -apple-system, sans-serif';
+            ctx.fillText(
+              win ? `💥 外围波纹唯一零残差锁定：「${win}」` : '🛡️ 所有候选外围残差均为 0 px，攻击完全失效！',
+              pad + 14, cy + fh + 74
+            );
+          }
+        }
+
+        drawPanelBox(pad * 2 + leftW, topPad, rightW, panelH, '4 候选模板 · 黑框外围 20× 差值碰撞网格', 'rgba(56,189,248,0.45)');
+        const cellW = (rightW - 36) / 2;
+        const cellH = (panelH - 60) / 2;
+        const list = state.m3AttackRes ? state.m3AttackRes.results : state.m3Cands.map((l) => ({ label: l }));
+        list.forEach((item, idx) => {
+          const col = idx % 2, row = Math.floor(idx / 2);
+          const cx = pad * 2 + leftW + 12 + col * (cellW + 12);
+          const cy = topPad + 34 + row * (cellH + 12);
+          const border = item.diffCanvas
+            ? (item.exactOutsideMatch ? '#34d399' : '#fb7185')
+            : 'rgba(148,163,184,0.3)';
+          ctx.strokeStyle = border;
+          ctx.lineWidth = item.exactOutsideMatch ? 2 : 1;
+          ctx.fillStyle = 'rgba(4, 7, 15, 0.9)';
+          ctx.beginPath(); ctx.roundRect(cx, cy, cellW, cellH, 8); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = item.exactOutsideMatch ? '#34d399' : '#e2e8f0';
+          ctx.font = 'bold 11.5px monospace';
+          const tag = item.diffCanvas
+            ? `${item.label} · ${item.exactOutsideMatch ? '0 px (吻合!)' : item.leakedPixels + ' px 冲突'}`
+            : `${item.label} · 待碰撞`;
+          ctx.fillText(tag, cx + 10, cy + 18);
+
+          if (item.diffCanvas) {
+            const mw = cellW - 20;
+            const mh = Math.min(cellH - 86, mw * (CARD_H / CARD_W));
+            const dw = mh * (CARD_W / CARD_H);
+            const imgX = cx + (cellW - dw) / 2;
+            const imgY = cy + 28;
+            ctx.drawImage(item.diffCanvas, imgX, imgY, dw, mh);
+            ctx.strokeStyle = 'rgba(251,191,36,0.6)';
+            ctx.strokeRect(
+              imgX + ((BOX.x - 20) / CARD_W) * dw,
+              imgY + ((BOX.y - 20) / CARD_H) * mh,
+              ((BOX.w + 40) / CARD_W) * dw,
+              ((BOX.h + 40) / CARD_H) * mh
+            );
+            ctx.fillStyle = item.exactOutsideMatch ? '#34d399' : '#fb7185';
+            ctx.font = 'bold 11px monospace';
+            ctx.fillText(
+              item.exactOutsideMatch
+                ? '判定: 框外像素 100% 零差异 (命中原字)'
+                : `判定: 框外发现 ${item.leakedPixels} px 残差冲突`,
+              cx + 12,
+              imgY + mh + 22
+            );
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '10.5px monospace';
+            ctx.fillText(`RMSE: ${item.rmse.toFixed(4)}  |  峰值 ΔRGB: ${item.maxDiff}`, cx + 12, imgY + mh + 40);
+          }
+        });
+      } else if (state.mod === 'm4') {
+        const panelH = H - topPad - pad;
+        drawPanelBox(pad, topPad, W - pad * 2, panelH, '主流图像编码格式 · 打码传播拓扑与安全境界对照', 'rgba(56,189,248,0.4)');
+        const cardH = (panelH - 64) / REDACTION_SAFETY_MATRIX.length;
+        REDACTION_SAFETY_MATRIX.forEach((row, idx) => {
+          const rx = pad + 18;
+          const ry = topPad + 38 + idx * cardH;
+          const rw = W - pad * 2 - 36;
+          const rh = cardH - 10;
+          const active = row.id === state.m4SelectedId;
+          ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.12)' : 'rgba(15, 23, 42, 0.72)';
+          ctx.strokeStyle = active ? row.color : 'rgba(148, 163, 184, 0.2)';
+          ctx.lineWidth = active ? 2 : 1;
+          ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 8); ctx.fill(); ctx.stroke();
+
+          // Left diagram: mini propagation bar
+          const diagX = rx + 14, diagY = ry + 12, diagW = 148, diagH = rh - 24;
+          ctx.fillStyle = '#070b17';
+          ctx.fillRect(diagX, diagY, diagW, diagH);
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+          ctx.strokeRect(diagX, diagY, diagW, diagH);
+
+          // Draw mini sensitive box + propagation wave
+          const bx = diagX + 36, by = diagY + diagH * 0.35, bw = 38, bh = 16;
+          if (row.id === 'lossy_webp') {
+            const g = ctx.createRadialGradient(bx + bw / 2, by + bh / 2, 4, bx + bw / 2, by + bh / 2, 95);
+            g.addColorStop(0, 'rgba(251, 113, 133, 0.85)');
+            g.addColorStop(1, 'rgba(251, 113, 133, 0.18)');
+            ctx.fillStyle = g;
+            ctx.fillRect(diagX + 2, diagY + 2, diagW - 4, diagH - 4);
+          } else if (row.id === 'jpeg_narrow') {
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+            ctx.fillRect(bx - 6, by - 5, bw + 12, bh + 10);
+          } else if (row.id === 'reencode_sanitize') {
+            ctx.strokeStyle = 'rgba(167, 139, 250, 0.25)';
+            for (let gx = diagX + 8; gx < diagX + diagW; gx += 12) {
+              ctx.beginPath(); ctx.moveTo(gx, diagY); ctx.lineTo(gx, diagY + diagH); ctx.stroke();
+            }
+          } else {
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.35)';
+            ctx.fillRect(bx - 6, by - 5, bw + 12, bh + 10);
+          }
+          ctx.fillStyle = '#050811';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = row.color;
+          ctx.strokeRect(bx, by, bw, bh);
+
+          // Text columns
+          const tx = diagX + diagW + 18;
+          ctx.fillStyle = row.color;
+          ctx.font = 'bold 13px -apple-system, sans-serif';
+          ctx.fillText(row.name, tx, ry + 24);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '11.5px -apple-system, sans-serif';
+          ctx.fillText(`作用范围: ${row.intraScope}   |   ${row.safeMargin}`, tx, ry + 45);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '11px -apple-system, sans-serif';
+          ctx.fillText(row.detail, tx, ry + 66, rw - (tx - rx) - 18);
+        });
+      }
+    }
+
+    // Bind tabs
+    document.querySelectorAll('.top-left .pill-btn[data-mod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mod = btn.dataset.mod;
+        document.querySelectorAll('.top-left .pill-btn[data-mod]').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.mod-ctrl').forEach((el) => el.classList.add('hidden'));
+        document.getElementById('ctrl-' + state.mod).classList.remove('hidden');
+        if (state.mod === 'm2' && !state.m2Cache) runM2();
+        if (state.mod === 'm3' && !state.m3TargetRgba) generateM3Target();
+        updateBottomHud();
+        draw();
+      });
+    });
+
+    // M1 bindings
+    document.querySelectorAll('#ctrl-m1 button[data-pair]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#ctrl-m1 button[data-pair]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const [a, b] = btn.dataset.pair.split('|');
+        state.wordA = a; state.wordB = b;
+        document.getElementById('m1WordA').value = a;
+        document.getElementById('m1WordB').value = b;
+        runM1();
+      });
+    });
+    document.getElementById('m1WordA').addEventListener('input', (e) => { state.wordA = e.target.value || 'YES'; runM1(); });
+    document.getElementById('m1WordB').addEventListener('input', (e) => { state.wordB = e.target.value || 'NO'; runM1(); });
+    document.getElementById('m1Quality').addEventListener('input', (e) => {
+      state.quality = parseFloat(e.target.value);
+      document.getElementById('m1QVal').textContent = state.quality.toFixed(2);
+      document.getElementById('m1CodecTag').textContent = `q=${state.quality.toFixed(2)}`;
+      runM1();
+    });
+    document.getElementById('m1Margin').addEventListener('input', (e) => {
+      state.margin = parseInt(e.target.value, 10);
+      document.getElementById('m1MVal').textContent = `${state.margin} px`;
+      runM1();
+    });
+    document.getElementById('m1Amp').addEventListener('input', (e) => {
+      state.amp = parseInt(e.target.value, 10);
+      document.getElementById('m1AmpVal').textContent = `${state.amp}×`;
+      runM1();
+    });
+    document.getElementById('m1GridBtn').addEventListener('click', (e) => {
+      state.showGrid = !state.showGrid;
+      e.target.classList.toggle('active', state.showGrid);
+      e.target.textContent = state.showGrid ? '网格: 8×8 / 16×16' : '网格: 隐藏';
+      draw();
+    });
+    document.getElementById('m1BgBtn').addEventListener('click', (e) => {
+      state.bgStyle = state.bgStyle === 'card' ? 'ledger' : 'card';
+      e.target.textContent = state.bgStyle === 'card' ? '切换底图: 审计卡片' : '切换底图: 访问日志';
+      runM1();
+    });
+
+    // M2 bindings
+    document.querySelectorAll('#ctrl-m2 button[data-regime]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#ctrl-m2 button[data-regime]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.regime = btn.dataset.regime;
+        runM2();
+      });
+    });
+    document.querySelectorAll('#ctrl-m2 button[data-vpmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#ctrl-m2 button[data-vpmode]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.vpMode = btn.dataset.vpmode;
+        runM2();
+      });
+    });
+    document.getElementById('m2Scan').addEventListener('input', (e) => {
+      state.scanPct = parseInt(e.target.value, 10);
+      document.getElementById('m2ScanVal').textContent = `${state.scanPct}%`;
+      updateBottomHud();
+      draw();
+    });
+    document.getElementById('m2Step').addEventListener('input', (e) => {
+      state.step = parseInt(e.target.value, 10);
+      document.getElementById('m2StepVal').textContent = `${state.step}`;
+      runM2();
+    });
+    document.getElementById('m2DeblockBtn').addEventListener('click', (e) => {
+      state.deblock = !state.deblock;
+      e.target.classList.toggle('active', state.deblock);
+      e.target.textContent = state.deblock ? 'In-loop 去块: 开' : 'In-loop 去块: 关';
+      runM2();
+    });
+    document.getElementById('m2BlockBtn').addEventListener('click', (e) => {
+      state.blockSize = state.blockSize === 16 ? 4 : 16;
+      e.target.textContent = state.blockSize === 16 ? '子块: 16×16 (4×4变换)' : '子块: 4×4 细粒度预测';
+      runM2();
+    });
+
+    // M3 bindings
+    document.querySelectorAll('#ctrl-m3 button[data-fmt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#ctrl-m3 button[data-fmt]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.m3Mime = btn.dataset.fmt;
+        generateM3Target();
+      });
+    });
+    document.getElementById('m3GenBtn').addEventListener('click', generateM3Target);
+    document.getElementById('m3AttackBtn').addEventListener('click', runM3Attack);
+    document.getElementById('m3RevealBtn').addEventListener('click', () => {
+      state.m3Revealed = !state.m3Revealed;
+      draw();
+    });
+
+    // Init
+    window.addEventListener('resize', resizeCanvas);
+    renderM4List();
+    updateM4Detail();
+    resizeCanvas();
+    runM1();
+    runM2();
+    generateM3Target();
+  </script>
+</body>
+</html>

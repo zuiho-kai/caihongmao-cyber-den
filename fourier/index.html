@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚙️ 傅里叶复数齿轮涂鸦工坊 · Fourier Epicycles Lab</title>
+  <style>
+    :root {
+      --bg: #090a10;
+      --panel-bg: rgba(18, 20, 32, 0.75);
+      --border: rgba(255, 255, 255, 0.12);
+      --accent: #ff4785;
+      --accent-cyan: #00d2ff;
+      --accent-yellow: #f6e58d;
+      --text: #f0f3f8;
+      --text-dim: #8c96a8;
+      --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", Monaco, "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+    }
+
+    /* 主画布区域 */
+    #canvasContainer {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 顶部导航与状态条 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 8px 16px;
+      border-radius: 30px;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .home-link {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.2s;
+    }
+    .home-link:hover {
+      color: var(--text);
+    }
+
+    .bar-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--border);
+    }
+
+    .app-title {
+      font-size: 14px;
+      font-weight: 600;
+      background: linear-gradient(90deg, #ff4785, #f6e58d, #00d2ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 0.5px;
+    }
+
+    /* 提示气泡 */
+    .hint-toast {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.3s;
+      z-index: 10;
+    }
+
+    /* 右侧控制面板 */
+    .control-panel {
+      width: 320px;
+      height: 100%;
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-left: 1px solid var(--border);
+      padding: 24px;
+      overflow-y: auto;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.3);
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .control-label {
+      font-size: 13px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-val {
+      font-family: var(--font-mono);
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(255, 71, 133, 0.8);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    select, button {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 13px;
+      font-family: var(--font-main);
+      cursor: pointer;
+      outline: none;
+      transition: all 0.2s;
+    }
+    select:hover, button:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ff4785, #ff6b8b);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(255, 71, 133, 0.3);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #ff5992, #ff7b99);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(255, 71, 133, 0.4);
+    }
+
+    .btn-secondary {
+      background: rgba(0, 210, 255, 0.1);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(0, 210, 255, 0.25);
+    }
+    .btn-secondary:hover {
+      background: rgba(0, 210, 255, 0.2);
+      border-color: rgba(0, 210, 255, 0.5);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 4px 0;
+    }
+    .checkbox-row input {
+      accent-color: var(--accent);
+      cursor: pointer;
+      width: 15px;
+      height: 15px;
+    }
+
+    .formula-card {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px dashed rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #b0bed0;
+      line-height: 1.6;
+    }
+    .formula-title {
+      color: var(--accent-yellow);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    /* 频谱微型可视化 */
+    .spectrum-container {
+      width: 100%;
+      height: 50px;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 8px;
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      padding: 6px;
+      overflow: hidden;
+    }
+    .spectrum-bar {
+      flex: 1;
+      background: linear-gradient(to top, var(--accent-cyan), var(--accent));
+      border-radius: 2px 2px 0 0;
+      min-width: 2px;
+      transition: height 0.2s;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主画布 -->
+  <div id="canvasContainer">
+    <div class="top-bar">
+      <a href="../index.html" class="home-link">🐾 返回猫窝</a>
+      <div class="bar-divider"></div>
+      <div class="app-title">⚙️ Fourier Epicycles Lab</div>
+    </div>
+
+    <div class="hint-toast" id="hintToast">
+      <span>✏️ 在画布上按住鼠标左键任意涂鸦，松开后自动解算齿轮相量！</span>
+    </div>
+
+    <canvas id="fourierCanvas"></canvas>
+  </div>
+
+  <!-- 控制面板 -->
+  <div class="control-panel">
+    <div class="control-group">
+      <div class="section-title">🎨 图形选择与绘制</div>
+      <select id="presetSelect" onchange="loadPreset(this.value)">
+        <option value="cat">🐱 彩虹小猫轮廓 (Nyan Silhouette)</option>
+        <option value="heart">💖 极客心形线 (Cardioid Heart)</option>
+        <option value="star">⭐ 五角几何星 (Star Polygon)</option>
+        <option value="infinity">♾️ 伯努利双纽线 (Lemniscate)</option>
+        <option value="butterfly">🦋 斐波那契蝴蝶 (Butterfly Curve)</option>
+      </select>
+      <button class="btn-primary" onclick="startFreehandMode()">✏️ 手绘自定义涂鸦</button>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">⚙️ 傅里叶阶数 (Epicycles)</div>
+      <div class="control-label">
+        <span>谐波齿轮数量 (N)</span>
+        <span class="control-val" id="numVal">64</span>
+      </div>
+      <input type="range" id="numSlider" min="1" max="128" value="64" oninput="updateHarmonics(this.value)">
+      <div style="font-size: 11px; color: var(--text-dim);">拖动滑块直观对比低频轮廓与高频锐利边缘的演化叠加</div>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">⚡ 运转与动力学</div>
+      <div class="control-label">
+        <span>旋转线速度</span>
+        <span class="control-val" id="speedVal">1.0x</span>
+      </div>
+      <input type="range" id="speedSlider" min="0.2" max="3.0" step="0.1" value="1.0" oninput="updateSpeed(this.value)">
+      
+      <div class="btn-grid" style="margin-top: 6px;">
+        <button class="btn-secondary" id="pauseBtn" onclick="togglePlay()">⏸️ 暂停运转</button>
+        <button class="btn-secondary" onclick="resetTrajectory()">🔄 重绘轨迹</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">✨ 视觉与音效渲染</div>
+      <label class="checkbox-row">
+        <input type="checkbox" id="showCirclesCheck" checked onchange="toggleCircles(this.checked)">
+        <span>显示旋转圆圈齿轮链</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="rainbowCheck" checked onchange="toggleRainbow(this.checked)">
+        <span>彩虹霓虹渐变发光轨迹</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="audioCheck" onchange="toggleAudio(this.checked)">
+        <span>纯正弦谐波音频合成 (Web Audio)</span>
+      </label>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">📊 傅里叶频域能量谱 (FFT Spectrum)</div>
+      <div class="spectrum-container" id="spectrumContainer">
+        <!-- 频谱柱由 JS 动态生成 -->
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="section-title">📐 数学与物理原理</div>
+      <div class="formula-card">
+        <div class="formula-title">离散傅里叶变换 (DFT)</div>
+        X_k = (1/N) ∑ z_n · e^(-i·2πkn/N)<br>
+        • 半径 r_k = |X_k|<br>
+        • 初相位 θ_k = arg(X_k)<br>
+        每一个齿轮代表复平面上的一个自旋相量，大齿轮绘制全局骨架，微小齿轮雕琢毫厘细节喵！
+      </div>
+    </div>
+
+    <div class="control-group">
+      <button class="btn-secondary" onclick="exportWallpaper()">📷 导出高保真壁纸 (PNG)</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("fourierCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let W = 0, H = 0;
+    function resizeCanvas() {
+      const container = document.getElementById("canvasContainer");
+      W = canvas.width = container.clientWidth;
+      H = canvas.height = container.clientHeight;
+    }
+    window.addEventListener("resize", () => {
+      resizeCanvas();
+      recalcScale();
+    });
+
+    // 核心物理与数学数据
+    let rawPoints = []; // 原始轨迹点
+    let dftCoeffs = []; // 计算出的傅里叶系数
+    let pathHistory = []; // 画笔重构轨迹
+    let time = 0;
+    let isDrawing = false;
+    let isPaused = false;
+    let currentSpeed = 1.0;
+    let maxHarmonics = 64;
+    let showCircles = true;
+    let rainbowMode = true;
+    let audioEnabled = false;
+
+    // Web Audio 合成器
+    let audioCtx = null;
+    let masterGain = null;
+    let oscillators = [];
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        masterGain.connect(audioCtx.destination);
+      }
+    }
+
+    function toggleAudio(val) {
+      audioEnabled = val;
+      if (audioEnabled) {
+        initAudio();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        updateAudioOscillators();
+      } else {
+        stopAudioOscillators();
+      }
+    }
+
+    function stopAudioOscillators() {
+      oscillators.forEach(osc => {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch(e) {}
+      });
+      oscillators = [];
+    }
+
+    function updateAudioOscillators() {
+      if (!audioEnabled || !audioCtx) return;
+      stopAudioOscillators();
+
+      // 取前 4 个最大振幅的非零频率分量
+      const activeCoeffs = dftCoeffs.filter(c => c.freq !== 0).slice(0, 4);
+      const baseFreq = 160; // 基频 160 Hz (清澈温和的男低/女低音)
+
+      activeCoeffs.forEach((c, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const freqRatio = Math.abs(c.freq) % 8 + 1;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(baseFreq * freqRatio, audioCtx.currentTime);
+
+        const normalizedAmp = Math.min(1.0, c.amp / 100) * (1 / (idx + 1));
+        gain.gain.setValueAtTime(normalizedAmp * 0.25, audioCtx.currentTime);
+
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start();
+        oscillators.push(osc);
+      });
+    }
+
+    // 离散傅里叶变换核心算法 (DFT)
+    function dft(points) {
+      const N = points.length;
+      const X = [];
+
+      for (let k = 0; k < N; k++) {
+        let re = 0;
+        let im = 0;
+        for (let n = 0; n < N; n++) {
+          const phi = (2 * Math.PI * k * n) / N;
+          re += points[n].x * Math.cos(phi) + points[n].y * Math.sin(phi);
+          im += -points[n].x * Math.sin(phi) + points[n].y * Math.cos(phi);
+        }
+        re = re / N;
+        im = im / N;
+
+        const freq = k;
+        const amp = Math.sqrt(re * re + im * im);
+        const phase = Math.atan2(im, re);
+
+        X.push({ re, im, freq, amp, phase });
+      }
+
+      // 按振幅从大到小排序 (能量最高的齿轮排在最前面)
+      X.sort((a, b) => b.amp - a.amp);
+      return X;
+    }
+
+    // 轨迹等弧长重采样
+    function resamplePoints(pts, targetCount = 140) {
+      if (pts.length < 2) return pts;
+      const distances = [0];
+      let totalDist = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const d = Math.hypot(pts[i].x - pts[i-1].x, pts[i].y - pts[i-1].y);
+        totalDist += d;
+        distances.push(totalDist);
+      }
+
+      if (totalDist === 0) return pts;
+
+      const resampled = [];
+      const step = totalDist / targetCount;
+      let currIdx = 0;
+
+      for (let i = 0; i < targetCount; i++) {
+        const targetD = i * step;
+        while (currIdx < distances.length - 1 && distances[currIdx + 1] < targetD) {
+          currIdx++;
+        }
+        if (currIdx >= pts.length - 1) {
+          resampled.push(pts[pts.length - 1]);
+        } else {
+          const segDist = distances[currIdx + 1] - distances[currIdx];
+          const t = segDist === 0 ? 0 : (targetD - distances[currIdx]) / segDist;
+          resampled.push({
+            x: pts[currIdx].x + (pts[currIdx + 1].x - pts[currIdx].x) * t,
+            y: pts[currIdx].y + (pts[currIdx + 1].y - pts[currIdx].y) * t
+          });
+        }
+      }
+      return resampled;
+    }
+
+    // 预设几何曲线生成器
+    function getPresetPoints(type) {
+      const pts = [];
+      const N = 160;
+
+      if (type === "cat") {
+        // 猫咪头部轮廓 (含两只呆萌三角形猫耳与下巴)
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 2;
+          let r = 140 + 20 * Math.cos(2 * t);
+          // 猫耳朵特征调制 (在 45° 与 135° 附近突起)
+          const ear1 = Math.exp(-Math.pow((t - Math.PI * 0.28) / 0.16, 2)) * 80;
+          const ear2 = Math.exp(-Math.pow((t - Math.PI * 0.72) / 0.16, 2)) * 80;
+          r += ear1 + ear2;
+          pts.push({
+            x: r * Math.cos(t),
+            y: -r * Math.sin(t) // 倒置以使猫耳向上
+          });
+        }
+      } else if (type === "heart") {
+        // 极客心形线
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 2;
+          const x = 16 * Math.pow(Math.sin(t), 3) * 10;
+          const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * 10;
+          pts.push({ x, y });
+        }
+      } else if (type === "star") {
+        // 五角星
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 2;
+          const r = 130 + 60 * Math.cos(5 * t);
+          pts.push({
+            x: r * Math.cos(t),
+            y: r * Math.sin(t)
+          });
+        }
+      } else if (type === "infinity") {
+        // 伯努利双纽线
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 2;
+          const scale = 200 / (1 + Math.sin(t) * Math.sin(t));
+          pts.push({
+            x: scale * Math.cos(t),
+            y: scale * Math.sin(t) * Math.cos(t)
+          });
+        }
+      } else if (type === "butterfly") {
+        // 斐波那契蝴蝶曲线
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 24; // 12 周循环
+          const r = (Math.exp(Math.cos(t / 12)) - 2 * Math.cos(4 * (t / 12)) + Math.pow(Math.sin((t / 12) / 12), 5)) * 42;
+          pts.push({
+            x: r * Math.sin(t / 12),
+            y: -r * Math.cos(t / 12)
+          });
+        }
+      }
+      return pts;
+    }
+
+    function loadPreset(type) {
+      document.getElementById("hintToast").style.opacity = "0";
+      const pts = getPresetPoints(type);
+      rawPoints = resamplePoints(pts, 140);
+      dftCoeffs = dft(rawPoints);
+      time = 0;
+      pathHistory = [];
+      updateSpectrumUI();
+      if (audioEnabled) updateAudioOscillators();
+    }
+
+    function updateSpectrumUI() {
+      const container = document.getElementById("spectrumContainer");
+      container.innerHTML = "";
+      const displayCount = Math.min(32, dftCoeffs.length);
+      const maxAmp = Math.max(...dftCoeffs.slice(0, displayCount).map(c => c.amp), 1);
+
+      for (let i = 0; i < displayCount; i++) {
+        const bar = document.createElement("div");
+        bar.className = "spectrum-bar";
+        const h = Math.max(4, (dftCoeffs[i].amp / maxAmp) * 44);
+        bar.style.height = `${h}px`;
+        bar.title = `Freq: ${dftCoeffs[i].freq}, Amp: ${dftCoeffs[i].amp.toFixed(1)}`;
+        container.appendChild(bar);
+      }
+    }
+
+    // 交互手绘逻辑
+    const container = document.getElementById("canvasContainer");
+    let freehandRaw = [];
+
+    container.addEventListener("mousedown", (e) => {
+      if (e.target !== canvas) return;
+      isDrawing = true;
+      freehandRaw = [];
+      pathHistory = [];
+      const rect = canvas.getBoundingClientRect();
+      freehandRaw.push({
+        x: e.clientX - rect.left - W / 2,
+        y: e.clientY - rect.top - H / 2
+      });
+      document.getElementById("hintToast").style.opacity = "0";
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isDrawing) return;
+      const rect = canvas.getBoundingClientRect();
+      freehandRaw.push({
+        x: e.clientX - rect.left - W / 2,
+        y: e.clientY - rect.top - H / 2
+      });
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!isDrawing) return;
+      isDrawing = false;
+      if (freehandRaw.length > 5) {
+        // 自动闭合涂鸦
+        freehandRaw.push({ x: freehandRaw[0].x, y: freehandRaw[0].y });
+        rawPoints = resamplePoints(freehandRaw, 140);
+        dftCoeffs = dft(rawPoints);
+        time = 0;
+        pathHistory = [];
+        updateSpectrumUI();
+        if (audioEnabled) updateAudioOscillators();
+      }
+    });
+
+    function startFreehandMode() {
+      const toast = document.getElementById("hintToast");
+      toast.style.opacity = "1";
+      rawPoints = [];
+      dftCoeffs = [];
+      pathHistory = [];
+    }
+
+    function updateHarmonics(val) {
+      maxHarmonics = parseInt(val);
+      document.getElementById("numVal").textContent = val;
+      pathHistory = [];
+    }
+
+    function updateSpeed(val) {
+      currentSpeed = parseFloat(val);
+      document.getElementById("speedVal").textContent = `${currentSpeed.toFixed(1)}x`;
+    }
+
+    function togglePlay() {
+      isPaused = !isPaused;
+      document.getElementById("pauseBtn").textContent = isPaused ? "▶️ 继续运转" : "⏸️ 暂停运转";
+    }
+
+    function resetTrajectory() {
+      pathHistory = [];
+      time = 0;
+    }
+
+    function toggleCircles(val) {
+      showCircles = val;
+    }
+
+    function toggleRainbow(val) {
+      rainbowMode = val;
+    }
+
+    function recalcScale() {
+      // 保持自适应居中
+    }
+
+    // 齿轮链与复数相量重构渲染循环
+    function renderEpicycles(x, y, rotation, coeffs) {
+      const count = Math.min(coeffs.length, maxHarmonics);
+      for (let i = 0; i < count; i++) {
+        const prevx = x;
+        const prevy = y;
+        const { freq, amp, phase } = coeffs[i];
+        const theta = freq * time + phase + rotation;
+        x += amp * Math.cos(theta);
+        y += amp * Math.sin(theta);
+
+        if (showCircles && amp > 1.0) {
+          // 齿轮圆圈
+          ctx.beginPath();
+          ctx.arc(prevx, prevy, amp, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(0, 210, 255, ${Math.max(0.08, 0.35 - i * 0.003)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+
+          // 齿轮旋转指针
+          ctx.beginPath();
+          ctx.moveTo(prevx, prevy);
+          ctx.lineTo(x, y);
+          ctx.strokeStyle = "rgba(246, 229, 141, 0.45)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          // 小关节光点
+          ctx.beginPath();
+          ctx.arc(prevx, prevy, 2, 0, Math.PI * 2);
+          ctx.fillStyle = "#ff4785";
+          ctx.fill();
+        }
+      }
+      return { x, y };
+    }
+
+    // 主动画循环
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 清屏半透明拖尾底色
+      ctx.fillStyle = "rgba(9, 10, 16, 0.92)";
+      ctx.fillRect(0, 0, W, H);
+
+      // 如果正在手绘，绘制用户的实时画笔轨迹
+      if (isDrawing && freehandRaw.length > 1) {
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.beginPath();
+        ctx.moveTo(freehandRaw[0].x, freehandRaw[0].y);
+        for (let i = 1; i < freehandRaw.length; i++) {
+          ctx.lineTo(freehandRaw[i].x, freehandRaw[i].y);
+        }
+        ctx.strokeStyle = "#ff4785";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      if (dftCoeffs.length === 0) return;
+
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+
+      // 运转齿轮相量重构
+      const pen = renderEpicycles(0, 0, 0, dftCoeffs);
+      pathHistory.unshift(pen);
+
+      // 限制历史轨迹长度 (一整圈的采样数)
+      if (pathHistory.length > rawPoints.length * 1.5) {
+        pathHistory.pop();
+      }
+
+      // 绘制笔尖轨迹 (带发光或彩虹霓虹渐变)
+      if (pathHistory.length > 1) {
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        for (let i = 0; i < pathHistory.length - 1; i++) {
+          ctx.beginPath();
+          ctx.moveTo(pathHistory[i].x, pathHistory[i].y);
+          ctx.lineTo(pathHistory[i + 1].x, pathHistory[i + 1].y);
+
+          if (rainbowMode) {
+            const hue = (i * 2.5 + time * 50) % 360;
+            ctx.strokeStyle = `hsl(${hue}, 100%, 65%)`;
+          } else {
+            ctx.strokeStyle = "#ff4785";
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 笔尖发光光点
+      ctx.beginPath();
+      ctx.arc(pen.x, pen.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "#00d2ff";
+      ctx.shadowBlur = 10;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // 绘制末端笔刷与原点的连线指示
+      if (showCircles) {
+        ctx.beginPath();
+        ctx.moveTo(pen.x, pen.y);
+        ctx.arc(pen.x, pen.y, 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // 时间步进
+      if (!isPaused) {
+        const dt = ((2 * Math.PI) / rawPoints.length) * currentSpeed * 0.45;
+        time += dt;
+        if (time > 2 * Math.PI) {
+          time -= 2 * Math.PI;
+        }
+      }
+    }
+
+    // 导出壁纸
+    function exportWallpaper() {
+      const link = document.createElement("a");
+      link.download = `Fourier_Epicycles_${Date.now()}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+
+    // 页面初始化
+    resizeCanvas();
+    loadPreset("cat");
+    animate();
+  </script>
+</body>
+</html>

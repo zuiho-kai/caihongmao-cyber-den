@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 18: 🏄‍♂️⚡ Source Air-Strafe &amp; Surf Ramp Lab | 1996 Quake / CS 滑坡动力学实验室</title>
+  <style>
+    :root {
+      --bg-dark: #040711;
+      --panel-bg: rgba(9, 13, 24, 0.95);
+      --panel-border: rgba(56, 232, 255, 0.25);
+      --accent-cyan: #38e8ff;
+      --accent-pink: #ff4791;
+      --accent-gold: #ffd447;
+      --accent-mint: #38f2a4;
+      --accent-orange: #ff8a3d;
+      --text-main: #edf4ff;
+      --text-muted: #869db8;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 44%, #0b1630 0%, #050915 70%, #02040a 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(10, 16, 32, 0.88);
+      border: 1px solid rgba(56, 232, 255, 0.42);
+      color: var(--accent-cyan);
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .back-btn:hover {
+      background: rgba(56, 232, 255, 0.16);
+      transform: translateY(-1px);
+    }
+
+    .mode-pill {
+      background: rgba(10, 16, 32, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #c5d6ee;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .mode-pill:hover {
+      border-color: rgba(56, 232, 255, 0.55);
+      color: #fff;
+    }
+    .mode-pill.active {
+      background: linear-gradient(90deg, rgba(56, 232, 255, 0.24), rgba(255, 71, 145, 0.24));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.28);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+
+    .badge-chip {
+      background: rgba(10, 16, 32, 0.86);
+      border: 1px solid rgba(255, 212, 71, 0.35);
+      color: var(--accent-gold);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .audio-btn {
+      background: rgba(10, 16, 32, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #d7e7ff;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .audio-btn.on {
+      border-color: var(--accent-mint);
+      color: var(--accent-mint);
+      background: rgba(56, 242, 164, 0.12);
+    }
+
+    /* 视口底部悬浮遥测条 */
+    .hud-overlay {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .hud-speed-box {
+      background: rgba(7, 12, 24, 0.78);
+      border: 1px solid rgba(56, 232, 255, 0.3);
+      border-radius: 10px;
+      padding: 7px 12px;
+      backdrop-filter: blur(8px);
+      min-width: 185px;
+    }
+    .hud-speed-num {
+      font-family: var(--font-mono);
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.5px;
+    }
+    .hud-speed-unit {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-left: 4px;
+      font-weight: 600;
+    }
+    .hud-state-line {
+      margin-top: 3px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot-ind {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+    }
+
+    .hud-keys {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(7, 12, 24, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 7px 11px;
+      backdrop-filter: blur(8px);
+    }
+    .key-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 24px);
+      grid-template-rows: repeat(2, 22px);
+      gap: 3px;
+    }
+    .key-cap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 800;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #849bb8;
+      transition: all 0.08s;
+    }
+    .key-cap.active {
+      background: rgba(56, 232, 255, 0.25);
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 8px rgba(56, 232, 255, 0.45);
+    }
+    .key-cap.empty {
+      background: transparent;
+      border-color: transparent;
+    }
+    .hud-hint {
+      font-size: 11px;
+      color: #b7cae4;
+      line-height: 1.38;
+      max-width: 245px;
+    }
+    .hud-hint strong {
+      color: var(--accent-gold);
+    }
+
+    /* 底部双分析仪 */
+    .bottom-analyzers {
+      height: 152px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 8px 12px 10px;
+      background: rgba(5, 9, 18, 0.96);
+      border-top: 1px solid rgba(56, 232, 255, 0.2);
+      flex-shrink: 0;
+    }
+
+    .analyzer-card {
+      background: rgba(11, 17, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .analyzer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 11px;
+      font-weight: 700;
+      color: #dce9ff;
+      white-space: nowrap;
+      gap: 6px;
+    }
+    .analyzer-head > span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .analyzer-sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--accent-gold);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .analyzer-body {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+    .analyzer-body canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 右侧控制台 */
+    .sidebar {
+      width: 368px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 18px;
+      gap: 11px;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb {
+      background: rgba(56, 232, 255, 0.28);
+      border-radius: 3px;
+    }
+
+    .side-title {
+      font-size: 15px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38e8ff, #ffd447, #ff4791);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.25;
+    }
+    .side-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    .card {
+      background: rgba(14, 21, 38, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 10px;
+      padding: 10px 11px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--accent-cyan);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: #d8e6f8;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+    .preset-btn span {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .preset-btn:hover {
+      border-color: rgba(56, 232, 255, 0.5);
+      background: rgba(56, 232, 255, 0.08);
+    }
+    .preset-btn.active {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 232, 255, 0.16);
+      color: #fff;
+    }
+    .preset-btn.warn.active {
+      border-color: var(--accent-pink);
+      background: rgba(255, 71, 145, 0.16);
+    }
+
+    .control-row {
+      margin-bottom: 9px;
+    }
+    .control-row:last-child { margin-bottom: 0; }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #cfe0f7;
+      margin-bottom: 4px;
+    }
+    .control-val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      height: 4px;
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0;
+      font-size: 11.5px;
+      color: #d2e3fa;
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: var(--accent-cyan);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .metric-box {
+      background: rgba(7, 11, 22, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 7px;
+      padding: 6px 8px;
+    }
+    .metric-k {
+      font-size: 9.5px;
+      color: var(--text-muted);
+    }
+    .metric-v {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .formula-card {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px dashed rgba(255, 212, 71, 0.34);
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 11px;
+      color: #c2d4ee;
+      line-height: 1.52;
+    }
+    .formula-code {
+      font-family: var(--font-mono);
+      font-size: 10.2px;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 6px;
+      padding: 6px 8px;
+      margin: 6px 0;
+      color: #9ae8ff;
+      white-space: pre;
+      overflow-x: auto;
+    }
+    .highlight { color: var(--accent-gold); font-weight: 700; }
+    .highlight-pink { color: var(--accent-pink); font-weight: 700; }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .act-btn {
+      flex: 1;
+      background: rgba(56, 232, 255, 0.14);
+      border: 1px solid rgba(56, 232, 255, 0.4);
+      color: #e9f8ff;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .act-btn:hover {
+      background: rgba(56, 232, 255, 0.24);
+    }
+    .act-btn.secondary {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #cfe0f5;
+    }
+
+    @media (max-width: 1024px) {
+      body { flex-direction: column; overflow-y: auto; height: auto; }
+      .main-area { height: 74vh; min-height: 520px; }
+      .sidebar { width: 100%; height: auto; border-left: none; border-top: 1px solid var(--panel-border); }
+    }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport" id="viewport">
+      <canvas id="mainCanvas"></canvas>
+
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="back-btn">← 返回猫窝</a>
+          <button class="mode-pill active" data-mode="run">🏄 3D 滑坡赛道</button>
+          <button class="mode-pill" data-mode="strafe">🎯 AirAccelerate 投影圆</button>
+          <button class="mode-pill" data-mode="ramp">📐 45.57° 坡面与 Tick 剖面</button>
+          <button class="mode-pill" data-mode="cube">🧊 3500³ 速度立方体</button>
+        </div>
+        <div class="top-right">
+          <div class="badge-chip" id="topTickChip">66 TICK · nz≤0.7</div>
+          <button class="audio-btn" id="audioBtn">🔇 风切音效: 关</button>
+        </div>
+      </div>
+
+      <div class="hud-overlay">
+        <div class="hud-speed-box">
+          <div>
+            <span class="hud-speed-num" id="hudSpeed">0</span><span class="hud-speed-unit">u/s</span>
+          </div>
+          <div class="hud-state-line">
+            <span class="dot-ind" id="hudDot"></span>
+            <span id="hudStateText">AIRACCELERATE · SURFING</span>
+          </div>
+        </div>
+
+        <div class="hud-keys" id="hudKeysBox">
+          <div class="key-grid">
+            <div class="key-cap empty"></div>
+            <div class="key-cap" id="kW">W</div>
+            <div class="key-cap empty"></div>
+            <div class="key-cap" id="kA">A</div>
+            <div class="key-cap" id="kS">S</div>
+            <div class="key-cap" id="kD">D</div>
+          </div>
+          <div class="hud-hint" id="hudHint">
+            <strong>自动滑手演示中</strong>：按 <strong>WASD</strong> 或在画面左右拖拽视角即可立刻接管！
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-analyzers">
+      <div class="analyzer-card">
+        <div class="analyzer-head">
+          <span>📈 速率与白赚增量</span>
+          <span class="analyzer-sub" id="subSpeedInfo">PEAK: 0 | BASE: 250 u/s</span>
+        </div>
+        <div class="analyzer-body">
+          <canvas id="speedChart"></canvas>
+        </div>
+      </div>
+      <div class="analyzer-card">
+        <div class="analyzer-head">
+          <span>🎯 30 u/s 投影仪 (v·wishdir)</span>
+          <span class="analyzer-sub" id="subProjInfo">v·w = 0.0 | add = 30.0</span>
+        </div>
+        <div class="analyzer-body">
+          <canvas id="projChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div>
+      <div class="side-title">🏄‍♂️⚡ Source Air-Strafe &amp; Surf Ramp Lab</div>
+      <div class="side-subtitle">
+        1996 年 Quake 留下的一句投影截断代码，加上 Source 引擎 n.z ≤ 0.7 的陡坡规则，意外催生出 CS 滑坡物理学。
+      </div>
+    </div>
+
+    <!-- 快捷实验/演示控制 -->
+    <div class="card">
+      <div class="card-title">
+        <span>🎮 操控与经典实验预设</span>
+        <span id="pilotBadge" style="color: var(--accent-mint); font-size: 10px;">AUTO PILOT</span>
+      </div>
+      <div class="preset-grid">
+        <button class="preset-btn active" id="btnAutoPilot">
+          🤖 自动完美滑手
+          <span>S 形空中连跳 + 贴坡巡航</span>
+        </button>
+        <button class="preset-btn" id="btnManualPilot">
+          ⌨️ 手动接管 (WASD)
+          <span>拖拽转向 + A/D 切角加速</span>
+        </button>
+        <button class="preset-btn warn" id="btnBadHoldD">
+          🧱 反例：死按 D 不转头
+          <span>看 v·w 撞满 30 墙锁死 252</span>
+        </button>
+        <button class="preset-btn" id="btnBoostTest">
+          🚀 45° 对角破壁冲刺
+          <span>挑战单轴 3500 → 4950 u/s</span>
+        </button>
+      </div>
+      <div class="btn-row">
+        <button class="act-btn" id="btnResetRun">↺ 重置起跳台</button>
+        <button class="act-btn secondary" id="btnTogglePause">⏸ 暂停物理</button>
+      </div>
+    </div>
+
+    <!-- 核心引擎参数 -->
+    <div class="card">
+      <div class="card-title">
+        <span>⚙️ Source 引擎物理变量</span>
+        <span style="color: var(--accent-gold); font-size: 10px;">100% 源码公式</span>
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>服务器 Tickrate (每秒步数)</span>
+          <span class="control-val" id="valTick">66 tick</span>
+        </div>
+        <input type="range" id="slTick" min="33" max="128" step="1" value="66">
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>实验斜坡倾角 α (Ramp Slope)</span>
+          <span class="control-val" id="valSlope">56.0° (nz=0.559)</span>
+        </div>
+        <input type="range" id="slSlope" min="36" max="79" step="0.5" value="56">
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>sv_airaccelerate (空中加速系数)</span>
+          <span class="control-val" id="valAirAccel">150</span>
+        </div>
+        <input type="range" id="slAirAccel" min="10" max="400" step="5" value="150">
+      </div>
+
+      <div class="control-row">
+        <div class="control-label">
+          <span>sv_gravity (重力加速度 u/s²)</span>
+          <span class="control-val" id="valGravity">800</span>
+        </div>
+        <input type="range" id="slGravity" min="200" max="1200" step="20" value="800">
+      </div>
+
+      <label class="toggle-row">
+        <span>🎨 开启 0.7 Rule 坡度热力与法线标尺</span>
+        <input type="checkbox" id="chkRule07" checked>
+      </label>
+      <label class="toggle-row">
+        <span>📏 显示 sv_maxvelocity 单轴 3500 截断</span>
+        <input type="checkbox" id="chkAxisCap" checked>
+      </label>
+    </div>
+
+    <!-- 实时源码遥测 -->
+    <div class="card">
+      <div class="card-title">
+        <span>🔬 实时向量与 ClipVelocity 读数</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-k">水平速率 |v_xy|</div>
+          <div class="metric-v" id="mHoriz">0 u/s</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">垂直速率 v_z</div>
+          <div class="metric-v" id="mVert">0 u/s</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">投影 v·wishdir (上限30)</div>
+          <div class="metric-v" id="mProj">0.0 u/s</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">每 tick 实际增量</div>
+          <div class="metric-v" id="mGain">+0.00 u/s</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">坡面法线 n.z (≤0.7 可滑)</div>
+          <div class="metric-v" id="mNz">0.559 (SURF)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-k">转向同步率 (Sync)</div>
+          <div class="metric-v" id="mSync">98%</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 数学原理解说 -->
+    <div class="formula-card">
+      <div style="font-weight: 800; color: var(--accent-gold); margin-bottom: 4px;">📐 为什么“歪着滑”会越来越快？</div>
+      <div class="formula-code">wishspd = min(250, 30.0)
+proj    = dot(vel, wishdir)
+add     = wishspd - proj
+if (add &gt; 0) vel += min(add, acc*250*dt)*wishdir</div>
+      <div>
+        1. <span class="highlight">不限总速度，只限投影</span>：每 tick 只要期望方向 <span class="highlight">wishdir</span> 与速度近似垂直（proj ≈ 0 &lt; 30），引擎就会白送一段侧向速度，总模长 √(v²+Δv²) 无限滚雪球。<br>
+        2. <span class="highlight-pink">45.57° (cos⁻¹0.7)</span>：当坡面法线 <b>n.z ≤ 0.7</b>，Source 不认它是地面（零摩擦），重力被 <b>ClipVelocity</b> 沿坡面偏转成前冲力！<br>
+        3. <span class="highlight">Tickrate 差异</span>：66 tick 极限能吸住约 <b>68°</b> 陡坡，而 100 tick 每秒能推更多次，极限推进到约 <b>75°</b>！
+      </div>
+    </div>
+  </aside>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. 数学工具 & 真实 Quake / Source SDK 物理内核
+    // =========================================================================
+    const MAX_AXIS_VEL = 3500;
+    const KNIFE_SPEED = 250;
+    const AIR_WISH_CAP = 30;
+
+    const V3 = {
+      add: (a, b, s = 1) => ({ x: a.x + b.x * s, y: a.y + b.y * s, z: a.z + b.z * s }),
+      sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
+      dot: (a, b) => a.x * b.x + a.y * b.y + a.z * b.z,
+      len2D: (v) => Math.hypot(v.x, v.y),
+      len: (v) => Math.hypot(v.x, v.y, v.z),
+      norm: (v) => {
+        const l = Math.hypot(v.x, v.y, v.z);
+        return l > 1e-8 ? { x: v.x / l, y: v.y / l, z: v.z / l } : { x: 0, y: 0, z: 0 };
+      }
+    };
+
+    function clipVelocity(vel, normal, overbounce = 1.0) {
+      const backoff = V3.dot(vel, normal) * overbounce;
+      return {
+        x: vel.x - normal.x * backoff,
+        y: vel.y - normal.y * backoff,
+        z: vel.z - normal.z * backoff
+      };
+    }
+
+    function airAccelerate(vel, wishdir, wishspeed, airaccel, dt) {
+      const wishspd = Math.min(wishspeed, AIR_WISH_CAP);
+      const currentSpeed = V3.dot(vel, wishdir);
+      const addSpeed = wishspd - currentSpeed;
+      if (addSpeed <= 0) {
+        return { vel: { ...vel }, currentSpeed, addSpeed: 0, applied: 0 };
+      }
+      let accelSpeed = airaccel * wishspeed * dt;
+      if (accelSpeed > addSpeed) accelSpeed = addSpeed;
+      const next = {
+        x: vel.x + accelSpeed * wishdir.x,
+        y: vel.y + accelSpeed * wishdir.y,
+        z: vel.z + accelSpeed * wishdir.z
+      };
+      return { vel: next, currentSpeed, addSpeed, applied: accelSpeed };
+    }
+
+    function groundAccelerate(vel, wishdir, wishspeed, accel, friction, dt) {
+      // Source PM_Friction
+      const spd = Math.hypot(vel.x, vel.y);
+      let v = { x: vel.x, y: vel.y, z: 0 };
+      if (spd > 0.1) {
+        const control = spd < 100 ? 100 : spd;
+        const drop = control * friction * dt;
+        const newspeed = Math.max(0, spd - drop) / spd;
+        v.x *= newspeed;
+        v.y *= newspeed;
+      }
+      const currentSpeed = v.x * wishdir.x + v.y * wishdir.y;
+      const addSpeed = wishspeed - currentSpeed;
+      if (addSpeed > 0) {
+        let accelSpeed = accel * wishspeed * dt;
+        if (accelSpeed > addSpeed) accelSpeed = addSpeed;
+        v.x += accelSpeed * wishdir.x;
+        v.y += accelSpeed * wishdir.y;
+      }
+      return { vel: v, currentSpeed, addSpeed: Math.max(0, addSpeed), applied: 0 };
+    }
+
+    // =========================================================================
+    // 2. 全局状态 & 赛道几何构造 (支持经典 surf 滑坡 + 45° 加速段 + 加速箱)
+    // =========================================================================
+    const state = {
+      mode: 'run',          // 'run' | 'strafe' | 'ramp' | 'cube'
+      pilot: 'auto',        // 'auto' | 'manual' | 'badHoldD' | 'diag45'
+      paused: false,
+      tickRate: 66,
+      rampAngleDeg: 56.0,   // 实验斜坡角度
+      airAccel: 150,
+      gravity: 800,
+      showRule07: true,
+      enableAxisCap: true,
+      audioOn: false,
+
+      // 玩家 3D 状态 (世界坐标系：X 右，Y 前，Z 上)
+      pos: { x: 0, y: 0, z: 440 },
+      vel: { x: 0, y: 310, z: -20 },
+      yaw: Math.PI / 2,     // 朝向角 (rad)，PI/2 为沿 +Y 方向
+      pitch: -0.09,
+      onGround: false,
+      onRamp: false,
+      activeRamp: null,
+      lastNz: 0.559,
+      lastProj: 0,
+      lastAddSpeed: 30,
+      lastApplied: 0,
+      lastTickGain: 0,
+      syncScore: 98,
+      peakSpeed: 310,
+      simTime: 0,
+      inBooster: false,
+
+      // 拖尾 & 历史遥测
+      trail: [],
+      speedHist: [],
+      gainHist: [],
+      projHist: [],
+
+      // 键盘与指针交互
+      keys: { w: false, a: false, s: false, d: false },
+      dragging: false,
+      dragLastX: 0,
+      dragLastY: 0,
+
+      // Mode 2 (Strafe 2D) 独立物理实验状态
+      strafe2D: {
+        pos: { x: 0, y: 0 },
+        vel: { x: 0, y: 260 },
+        yaw: Math.PI / 2,
+        phase: 0,
+        trail: [],
+        lastWish: { x: 1, y: 0 },
+        lastProj: 0,
+        lastGain: 0
+      },
+
+      // Mode 3 (Ramp 剖面) 独立粒子对比状态
+      rampCut: {
+        pos66: { x: 0, z: 0 },
+        vel66: { x: 0, y: 720, z: 0 },
+        pos100: { x: 0, z: 0 },
+        vel100: { x: 0, y: 720, z: 0 },
+        trail66: [],
+        trail100: [],
+        entryAngleDeg: 28,
+        clipKeepPct: 88,
+        acc66: 0,
+        acc100: 0
+      },
+
+      // Mode 4 (Speed Cube) 3D 旋转角与三组粒子
+      cube: {
+        rotYaw: 0.68,
+        rotPitch: 0.42,
+        axisTrail: [],
+        diagTrail: [],
+        triTrail: [],
+        vAxis: { x: 0, y: 260, z: 0 },
+        vDiag: { x: 185, y: 185, z: 0 },
+        vTri: { x: 150, y: 150, z: -120 }
+      }
+    };
+
+    // 构建经典 Surf 赛道段落
+    // 每段斜坡为一个双侧屋脊（V字/倒V棱形斜坡）或单侧陡坡板，带起始点、终点、倾角、半宽
+    function buildCourse() {
+      const aExp = state.rampAngleDeg;
+      return [
+        // 起始跳台
+        { id: 'spawn', type: 'platform', x: 0, y0: -120, y1: 120, z: 360, halfW: 130, label: 'SPAWN · 250 u/s' },
+        // 第1段：流畅下倾左/右双坡 (经典对称倒V棱脊)
+        { id: 'r1', type: 'wedge', x: 0, y0: 140, y1: 1250, z0: 340, z1: 140, halfW: 165, slopeDeg: 54, label: 'RAMP 1 · 54° (nz=0.588)' },
+        // 第2段：可调节倾角的实验段 (默认向右偏转滑入)
+        { id: 'r2', type: 'wedge', x: 80, y0: 1340, y1: 2650, z0: 190, z1: -10, halfW: 175, slopeDeg: aExp, isExp: true, label: `EXP RAMP · ${aExp.toFixed(1)}°` },
+        // Booster 推进箱
+        { id: 'boost', type: 'booster', x: 80, y0: 2720, y1: 3040, z0: 120, z1: 220, halfW: 120, push: { x: 0, y: 1350, z: 420 }, label: 'trigger_push' },
+        // 第3段：45° 对角线斜坡（展示 sv_maxvelocity 单轴 3500 破壁！）
+        { id: 'r3', type: 'diagWedge', x0: 80, y0: 3120, x1: 1380, y1: 4420, z0: 220, z1: -120, halfW: 190, slopeDeg: 58, label: '45° DIAG RAMP · 破壁 4950' },
+        // 第4段：大跨度高速滑翔回环斜坡
+        { id: 'r4', type: 'diagWedge', x0: 1380, y0: 4520, x1: 1380, y1: 6150, z0: 60, z1: -280, halfW: 205, slopeDeg: 55, label: 'FINAL SPEED RUN' },
+        // 终点平台
+        { id: 'finish', type: 'platform', x: 1380, y0: 6250, y1: 6680, z: -260, halfW: 220, label: 'GOAL · TELEPORT' }
+      ];
+    }
+
+    let course = buildCourse();
+
+    function getRampPlaneAt(px, py, pz) {
+      // 检查玩家脚底/身体球心（半径 18）是否落在某块平台或斜坡上
+      let best = null;
+      let minDist = 28;
+      for (const seg of course) {
+        if (seg.type === 'platform') {
+          if (py >= seg.y0 - 15 && py <= seg.y1 + 15 && Math.abs(px - seg.x) <= seg.halfW + 14) {
+            const d = pz - seg.z;
+            if (d >= -36 && d < minDist) {
+              minDist = d;
+              best = {
+                seg,
+                dist: d,
+                normal: { x: 0, y: 0, z: 1 },
+                slopeDeg: 0,
+                isGround: true
+              };
+            }
+          }
+        } else if (seg.type === 'wedge') {
+          if (py < seg.y0 - 20 || py > seg.y1 + 20) continue;
+          const t = Math.max(0, Math.min(1, (py - seg.y0) / (seg.y1 - seg.y0)));
+          const ridgeZ = seg.z0 + (seg.z1 - seg.z0) * t;
+          const dx = px - seg.x;
+          if (Math.abs(dx) > seg.halfW + 24) continue;
+          const side = dx >= 0 ? 1 : -1;
+          const rad = (seg.slopeDeg * Math.PI) / 180;
+          // 倒 V 屋脊：中间高(ridgeZ)，两侧斜向下
+          // 平面方程：(px - seg.x)*side*sin(rad) + (pz - ridgeZ)*cos(rad) >= 0
+          // 加上斜坡前后纵坡微倾角对法线的微小影响
+          const nySlope = (seg.z0 - seg.z1) / Math.max(1, seg.y1 - seg.y0);
+          const rawN = { x: side * Math.sin(rad), y: nySlope * Math.cos(rad) * 0.25, z: Math.cos(rad) };
+          const n = V3.norm(rawN);
+          const dist = (px - seg.x) * n.x + (pz - ridgeZ) * n.z;
+          if (dist >= -42 && dist < minDist) {
+            minDist = dist;
+            best = {
+              seg,
+              side,
+              dist,
+              normal: n,
+              slopeDeg: seg.slopeDeg,
+              isGround: n.z > 0.7
+            };
+          }
+        } else if (seg.type === 'diagWedge') {
+          // 从 (x0, y0) 到 (x1, y1) 的任意朝向倒 V 斜坡
+          const vx = seg.x1 - seg.x0;
+          const vy = seg.y1 - seg.y0;
+          const segLen = Math.hypot(vx, vy);
+          const ux = vx / segLen;
+          const uy = vy / segLen;
+          // 前进投影 t，横向偏移 lat（右侧为正）
+          const rx = -uy;
+          const ry = ux;
+          const relX = px - seg.x0;
+          const relY = py - seg.y0;
+          const along = relX * ux + relY * uy;
+          if (along < -20 || along > segLen + 20) continue;
+          const t = Math.max(0, Math.min(1, along / segLen));
+          const ridgeZ = seg.z0 + (seg.z1 - seg.z0) * t;
+          const lat = relX * rx + relY * ry;
+          if (Math.abs(lat) > seg.halfW + 24) continue;
+          const side = lat >= 0 ? 1 : -1;
+          const rad = (seg.slopeDeg * Math.PI) / 180;
+          const rawN = {
+            x: rx * side * Math.sin(rad),
+            y: ry * side * Math.sin(rad),
+            z: Math.cos(rad)
+          };
+          const n = V3.norm(rawN);
+          const dist = lat * side * Math.sin(rad) + (pz - ridgeZ) * Math.cos(rad);
+          if (dist >= -42 && dist < minDist) {
+            minDist = dist;
+            best = {
+              seg,
+              side,
+              dist,
+              normal: n,
+              slopeDeg: seg.slopeDeg,
+              isGround: n.z > 0.7
+            };
+          }
+        }
+      }
+      return best;
+    }
+
+    // =========================================================================
+    // 3. Web Audio 风切声学合成器 (速率响应 + Booster 和弦 + ClipVelocity 撞击)
+    // =========================================================================
+    const audioSys = {
+      ctx: null,
+      noiseGain: null,
+      noiseFilter: null,
+      master: null,
+
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.0;
+        this.master.connect(this.ctx.destination);
+
+        // 生成白噪声 buffer
+        const bufSize = this.ctx.sampleRate * 2;
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+
+        this.noiseFilter = this.ctx.createBiquadFilter();
+        this.noiseFilter.type = 'bandpass';
+        this.noiseFilter.frequency.value = 320;
+        this.noiseFilter.Q.value = 1.6;
+
+        this.noiseGain = this.ctx.createGain();
+        this.noiseGain.gain.value = 0.14;
+
+        src.connect(this.noiseFilter);
+        this.noiseFilter.connect(this.noiseGain);
+        this.noiseGain.connect(this.master);
+        src.start();
+      },
+
+      setEnabled(on) {
+        if (on) {
+          this.init();
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        }
+        if (this.master && this.ctx) {
+          this.master.gain.setTargetAtTime(on ? 0.32 : 0.0, this.ctx.currentTime, 0.05);
+        }
+      },
+
+      updateWind(speed, onRamp) {
+        if (!state.audioOn || !this.ctx || !this.noiseFilter) return;
+        const ratio = Math.min(1, speed / 3200);
+        const freq = 180 + ratio * 1850 + (onRamp ? 160 : 0);
+        const g = 0.02 + Math.pow(ratio, 1.3) * 0.24;
+        this.noiseFilter.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.04);
+        this.noiseGain.gain.setTargetAtTime(g, this.ctx.currentTime, 0.04);
+      },
+
+      playChime(freq = 587, dur = 0.22) {
+        if (!state.audioOn || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.498, now + dur);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + dur);
+      },
+
+      playHit(intensity = 0.5) {
+        if (!state.audioOn || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+        gain.gain.setValueAtTime(0.2 * Math.min(1, intensity), now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+    };
+
+    // =========================================================================
+    // 4. 重置与预设切换
+    // =========================================================================
+    function resetRun(preset = state.pilot) {
+      course = buildCourse();
+      state.trail = [];
+      state.speedHist = [];
+      state.gainHist = [];
+      state.projHist = [];
+      state.simTime = 0;
+
+      if (preset === 'diag45') {
+        state.pos = { x: 130, y: 3180, z: 180 };
+        state.vel = { x: 1350, y: 1350, z: -50 };
+        state.yaw = Math.PI / 4;
+        state.peakSpeed = Math.hypot(1350, 1350, -50);
+      } else {
+        // 直接从 RAMP 1 右斜坡面半腰顺滑切入起滑
+        state.pos = { x: 64, y: 185, z: 268 };
+        state.vel = { x: 10, y: 580, z: -30 };
+        state.yaw = Math.PI / 2 - 0.05;
+        state.peakSpeed = 580;
+      }
+      state.pitch = -0.07;
+
+      // 同步重置 Mode 2
+      state.strafe2D.pos = { x: 0, y: 0 };
+      state.strafe2D.vel = { x: 0, y: 250 };
+      state.strafe2D.yaw = Math.PI / 2;
+      state.strafe2D.phase = 0;
+      state.strafe2D.trail = [];
+
+      // 同步重置 Mode 3
+      state.rampCut.pos66 = { x: 0, z: 0 };
+      state.rampCut.vel66 = { x: 0, y: 700, z: 0 };
+      state.rampCut.pos100 = { x: 0, z: 0 };
+      state.rampCut.vel100 = { x: 0, y: 700, z: 0 };
+      state.rampCut.trail66 = [];
+      state.rampCut.trail100 = [];
+      state.rampCut.acc66 = 0;
+      state.rampCut.acc100 = 0;
+
+      // 同步重置 Mode 4
+      state.cube.axisTrail = [];
+      state.cube.diagTrail = [];
+      state.cube.triTrail = [];
+      state.cube.vAxis = { x: 0, y: 260, z: 0 };
+      state.cube.vDiag = { x: 185, y: 185, z: 0 };
+      state.cube.vTri = { x: 150, y: 150, z: -120 };
+    }
+
+    // =========================================================================
+    // 5. 每帧物理步进（四个模式的真实数学同步跑起来）
+    // =========================================================================
+    let boostCooldown = 0;
+
+    function stepMode1(dt) {
+      const p = state.pos;
+      const v = state.vel;
+      const prevSpeed = V3.len(v);
+
+      // 计算期望输入 (auto / badHoldD / manual / diag45)
+      let fwd = 0, side = 0;
+      let yawDelta = 0;
+
+      if (state.pilot === 'manual') {
+        if (state.keys.w) fwd += 1;
+        if (state.keys.s) fwd -= 1;
+        if (state.keys.d) side += 1;
+        if (state.keys.a) side -= 1;
+      } else if (state.pilot === 'badHoldD') {
+        // 典型反例：死按 D 不转视角，看速度卡在 252
+        side = 1;
+        yawDelta = 0;
+      } else {
+        // 'auto' 或 'diag45' 智能滑坡导航器：
+        // 沿着各段斜坡的中心脊线引导朝向，在斜坡上稳定压入坡壁加速，悬空时做平滑 S-Strafe
+        let targetYaw = Math.PI / 2;
+        if (p.y < 1260) {
+          targetYaw = Math.PI / 2 - 0.03;
+        } else if (p.y < 2720) {
+          const aimX = 135 - p.x;
+          const aimY = 2650 - p.y;
+          targetYaw = Math.atan2(aimY, aimX);
+        } else if (p.y < 3120) {
+          targetYaw = Math.PI / 4 + 0.08;
+        } else if (p.y < 4450) {
+          targetYaw = Math.PI / 4; // 沿 45° 对角斜坡冲刺
+        } else {
+          targetYaw = Math.PI / 2;
+        }
+
+        const planeNear = getRampPlaneAt(p.x, p.y, p.z);
+        if (planeNear && !planeNear.isGround && planeNear.dist < 28) {
+          // 贴坡时按住往斜坡壁面推的键：若站在斜坡右侧(side=1)，按 A (-1) 咬住斜坡
+          side = planeNear.side > 0 ? -1 : 1;
+          const diff = Math.atan2(Math.sin(targetYaw - state.yaw), Math.cos(targetYaw - state.yaw));
+          yawDelta = diff * 6.5 * dt;
+        } else {
+          // 空中做 S-Strafe 摆尾加速：保持速度朝向目标斜坡的同时左右摆动吃满投影增益
+          const phase = state.simTime * 3.4;
+          const sgn = Math.sin(phase) >= 0 ? 1 : -1;
+          side = sgn;
+          const diff = Math.atan2(Math.sin(targetYaw - state.yaw), Math.cos(targetYaw - state.yaw));
+          yawDelta = (sgn * -0.95 + diff * 4.2) * dt;
+        }
+      }
+
+      state.yaw += yawDelta;
+
+      // 构造水平单位期望向量 wishdir
+      const fx = Math.cos(state.yaw), fy = Math.sin(state.yaw);
+      const rx = Math.sin(state.yaw), ry = -Math.cos(state.yaw);
+      let wx = fx * fwd + rx * side;
+      let wy = fy * fwd + ry * side;
+      const wl = Math.hypot(wx, wy);
+      const wishdir = wl > 1e-6 ? { x: wx / wl, y: wy / wl, z: 0 } : { x: 0, y: 0, z: 0 };
+
+      // 更新模拟按键灯显示
+      state._simInput = {
+        w: fwd > 0.2,
+        s: fwd < -0.2,
+        a: side < -0.2,
+        d: side > 0.2
+      };
+
+      // 检查是否在 Booster Box 中
+      state.inBooster = false;
+      for (const seg of course) {
+        if (seg.type === 'booster' && p.y >= seg.y0 && p.y <= seg.y1 && Math.abs(p.x - seg.x) <= seg.halfW) {
+          state.inBooster = true;
+          v.x += seg.push.x * dt;
+          v.y += seg.push.y * dt;
+          v.z += seg.push.z * dt;
+          if (boostCooldown <= 0) {
+            audioSys.playChime(587, 0.26);
+            boostCooldown = 0.6;
+          }
+        }
+      }
+      if (boostCooldown > 0) boostCooldown -= dt;
+
+      // 检测接触的平面
+      const plane = getRampPlaneAt(p.x, p.y, p.z);
+      let isGrounded = false;
+      let isSurfing = false;
+      if (plane && plane.dist <= 6.0) {
+        state.lastNz = plane.normal.z;
+        if (plane.isGround) {
+          isGrounded = true;
+        } else {
+          isSurfing = true;
+        }
+      } else {
+        state.lastNz = 0;
+      }
+
+      state.onGround = isGrounded;
+      state.onRamp = isSurfing;
+      state.activeRamp = plane ? plane.seg : null;
+
+      // 1. Half Gravity
+      if (!isGrounded) {
+        v.z -= 0.5 * state.gravity * dt;
+      }
+
+      // 2. Accelerate vs AirAccelerate
+      let res;
+      if (wl > 1e-6) {
+        if (isGrounded) {
+          res = groundAccelerate(v, wishdir, KNIFE_SPEED, 5.5, 4.0, dt);
+        } else {
+          res = airAccelerate(v, wishdir, KNIFE_SPEED, state.airAccel, dt);
+        }
+        v.x = res.vel.x;
+        v.y = res.vel.y;
+        v.z = res.vel.z;
+        state.lastProj = res.currentSpeed;
+        state.lastAddSpeed = res.addSpeed;
+        state.lastApplied = res.applied;
+      } else {
+        // 无输入时（仅地面摩擦）
+        if (isGrounded) {
+          res = groundAccelerate(v, { x: 0, y: 0, z: 0 }, 0, 0, 4.0, dt);
+          v.x = res.vel.x;
+          v.y = res.vel.y;
+          v.z = 0;
+        }
+        state.lastProj = 0;
+        state.lastAddSpeed = 0;
+        state.lastApplied = 0;
+      }
+
+      // 3. 移动位置与 ClipVelocity 碰撞解决
+      p.x += v.x * dt;
+      p.y += v.y * dt;
+      p.z += v.z * dt;
+
+      const afterPlane = getRampPlaneAt(p.x, p.y, p.z);
+      if (afterPlane && afterPlane.dist < 0) {
+        // 推出穿模
+        p.x -= afterPlane.normal.x * afterPlane.dist;
+        p.y -= afterPlane.normal.y * afterPlane.dist;
+        p.z -= afterPlane.normal.z * afterPlane.dist;
+        const vn = V3.dot(v, afterPlane.normal);
+        if (vn < 0) {
+          if (vn < -320) audioSys.playHit(Math.min(1, -vn / 900));
+          const clipped = clipVelocity(v, afterPlane.normal, 1.0);
+          v.x = clipped.x;
+          v.y = clipped.y;
+          v.z = clipped.z;
+        }
+      }
+
+      // 4. Second Half Gravity
+      if (!isGrounded) {
+        v.z -= 0.5 * state.gravity * dt;
+      }
+
+      // 5. sv_maxvelocity 单轴 3500 截断 (勾选时按 Source 原生分轴 clamp)
+      if (state.enableAxisCap) {
+        v.x = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, v.x));
+        v.y = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, v.y));
+        v.z = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, v.z));
+      }
+
+      const newSpeed = V3.len(v);
+      state.lastTickGain = newSpeed - prevSpeed;
+      if (newSpeed > state.peakSpeed) state.peakSpeed = newSpeed;
+
+      // Sync 估算：投影是否落入黄金加速区 (-5 ~ 30 u/s)
+      if (wl > 1e-6 && !isGrounded) {
+        const inZone = state.lastProj < 30 && state.lastProj > -45 ? 100 : Math.max(0, 100 - Math.abs(state.lastProj - 10) * 1.5);
+        state.syncScore = state.syncScore * 0.94 + inZone * 0.06;
+      }
+
+      // 记录拖尾和图表曲线
+      state.trail.push({ x: p.x, y: p.y, z: p.z, spd: newSpeed });
+      if (state.trail.length > 140) state.trail.shift();
+
+      // 到终点或坠海后平滑循环回起点
+      if (p.z < -750 || p.y > 6720) {
+        resetRun(state.pilot === 'diag45' ? 'diag45' : state.pilot);
+      }
+    }
+
+    function stepMode2(dt) {
+      // 2D AirAccelerate 投影圆专项实验室
+      const s2 = state.strafe2D;
+      s2.phase += dt;
+      let side = 0;
+
+      if (state.pilot === 'badHoldD') {
+        side = 1; // 死按 D 不转头
+      } else if (state.pilot === 'manual') {
+        if (state.keys.a) side -= 1;
+        if (state.keys.d) side += 1;
+        if (state.keys.w) s2.yaw += 0.02;
+      } else {
+        // 自动完美 S 形摆尾连跳
+        const sgn = Math.sin(s2.phase * 2.5) >= 0 ? 1 : -1;
+        side = sgn;
+        // 黄金视角：让 wishdir 始终垂直于当前速度向量并微微前偏 ~1.5°
+        const vAngle = Math.atan2(s2.vel.y, s2.vel.x);
+        s2.yaw = vAngle + (sgn > 0 ? 0.04 : -0.04);
+      }
+
+      const rx = Math.sin(s2.yaw), ry = -Math.cos(s2.yaw);
+      const wish = side !== 0 ? { x: rx * side, y: ry * side, z: 0 } : { x: 0, y: 0, z: 0 };
+      const prevSpd = Math.hypot(s2.vel.x, s2.vel.y);
+      const res = side !== 0
+        ? airAccelerate({ x: s2.vel.x, y: s2.vel.y, z: 0 }, wish, KNIFE_SPEED, state.airAccel, dt)
+        : { vel: { x: s2.vel.x, y: s2.vel.y, z: 0 }, currentSpeed: 0, addSpeed: 0, applied: 0 };
+
+      s2.vel.x = res.vel.x;
+      s2.vel.y = res.vel.y;
+      if (state.enableAxisCap) {
+        s2.vel.x = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, s2.vel.x));
+        s2.vel.y = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, s2.vel.y));
+      }
+      const newSpd = Math.hypot(s2.vel.x, s2.vel.y);
+      s2.lastWish = wish;
+      s2.lastProj = res.currentSpeed;
+      s2.lastGain = newSpd - prevSpd;
+
+      s2.pos.x += s2.vel.x * dt;
+      s2.pos.y += s2.vel.y * dt;
+      s2.trail.push({ x: s2.pos.x, y: s2.pos.y, spd: newSpd });
+      if (s2.trail.length > 160) s2.trail.shift();
+
+      if (newSpd > 3800) {
+        s2.vel = { x: 0, y: 250 };
+        s2.yaw = Math.PI / 2;
+        s2.trail = [];
+      }
+
+      state.lastProj = res.currentSpeed;
+      state.lastAddSpeed = res.addSpeed;
+      state.lastTickGain = s2.lastGain;
+      if (newSpd > state.peakSpeed) state.peakSpeed = newSpd;
+    }
+
+    function stepRampParticle(pos, vel, n, dt, rampIsGround) {
+      // 在垂直截面 x-z 内：坡壁在左侧 (-X)，法线 n = (+sin α, 0, +cos α)
+      const wishdir = { x: -1, y: 0, z: 0 }; // 往里按 A 推墙
+      vel.z -= 0.5 * state.gravity * dt;
+      if (rampIsGround) {
+        const gRes = groundAccelerate(vel, wishdir, KNIFE_SPEED, 5.5, 4.0, dt);
+        vel.x = gRes.vel.x;
+        vel.y = gRes.vel.y;
+      } else {
+        const aRes = airAccelerate(vel, wishdir, KNIFE_SPEED, state.airAccel, dt);
+        vel.x = aRes.vel.x;
+        vel.y = aRes.vel.y;
+        vel.z = aRes.vel.z;
+      }
+      pos.x += vel.x * dt;
+      pos.z += vel.z * dt;
+      const dist = pos.x * n.x + pos.z * n.z;
+      if (dist < 0) {
+        pos.x -= n.x * dist;
+        pos.z -= n.z * dist;
+        if (V3.dot(vel, n) < 0) {
+          const c = clipVelocity(vel, n, 1.0);
+          vel.x = c.x; vel.y = c.y; vel.z = c.z;
+        }
+      }
+      vel.z -= 0.5 * state.gravity * dt;
+
+      // 循环边界：只保留在局部斜坡范围 [-140, +140] 内视觉重置
+      if (pos.z < -150 || pos.z > 150 || pos.x > 160) {
+        pos.x = 0; pos.z = 0; vel.x = 0; vel.z = 0;
+      }
+    }
+
+    function stepMode3(realDt) {
+      const rc = state.rampCut;
+      const rad = (state.rampAngleDeg * Math.PI) / 180;
+      const n = { x: Math.sin(rad), y: 0, z: Math.cos(rad) };
+      const isGround = n.z > 0.7;
+      state.lastNz = n.z;
+
+      // 同时分别按 66 tick 和 100 tick 子步推进对照！
+      const dt66 = 1 / 66;
+      const dt100 = 1 / 100;
+      rc.acc66 += realDt;
+      rc.acc100 += realDt;
+      while (rc.acc66 >= dt66) {
+        stepRampParticle(rc.pos66, rc.vel66, n, dt66, isGround);
+        rc.trail66.push({ x: rc.pos66.x, z: rc.pos66.z });
+        if (rc.trail66.length > 90) rc.trail66.shift();
+        rc.acc66 -= dt66;
+      }
+      while (rc.acc100 >= dt100) {
+        stepRampParticle(rc.pos100, rc.vel100, n, dt100, isGround);
+        rc.trail100.push({ x: rc.pos100.x, z: rc.pos100.z });
+        if (rc.trail100.length > 130) rc.trail100.shift();
+        rc.acc100 -= dt100;
+      }
+    }
+
+    function stepMode4(dt) {
+      // 三维 sv_maxvelocity 速度立方体加速对比
+      const cb = state.cube;
+      // 用接近垂直于各自运动方向的加速，或者沿着三条轴/对角线冲向极限壁
+      const pushAlong = (v, targetDir) => {
+        const sp = V3.len(v);
+        if (sp > 6200) return v;
+        const gain = 2350 * dt;
+        const nv = { x: v.x + targetDir.x * gain, y: v.y + targetDir.y * gain, z: v.z + targetDir.z * gain };
+        if (state.enableAxisCap) {
+          nv.x = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, nv.x));
+          nv.y = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, nv.y));
+          nv.z = Math.max(-MAX_AXIS_VEL, Math.min(MAX_AXIS_VEL, nv.z));
+        }
+        return nv;
+      };
+
+      cb.vAxis = pushAlong(cb.vAxis, { x: 0, y: 1, z: 0 });
+      cb.vDiag = pushAlong(cb.vDiag, V3.norm({ x: 1, y: 1, z: 0 }));
+      cb.vTri  = pushAlong(cb.vTri,  V3.norm({ x: 1, y: 1, z: -1 }));
+
+      cb.axisTrail.push({ ...cb.vAxis });
+      cb.diagTrail.push({ ...cb.vDiag });
+      cb.triTrail.push({ ...cb.vTri });
+      if (cb.axisTrail.length > 110) cb.axisTrail.shift();
+      if (cb.diagTrail.length > 110) cb.diagTrail.shift();
+      if (cb.triTrail.length > 110) cb.triTrail.shift();
+
+      // 周期性重新发车看撞墙效果
+      if (V3.len(cb.vTri) >= 6058 && cb.triTrail.length >= 109 && Math.floor(state.simTime * 10) % 45 === 0) {
+        cb.vAxis = { x: 0, y: 260, z: 0 };
+        cb.vDiag = { x: 185, y: 185, z: 0 };
+        cb.vTri  = { x: 150, y: 150, z: -120 };
+        cb.axisTrail = []; cb.diagTrail = []; cb.triTrail = [];
+      }
+      cb.rotYaw += dt * 0.24;
+    }
+
+    // =========================================================================
+    // 6. 四个模式的 Canvas 渲染器
+    // =========================================================================
+    const mainCanvas = document.getElementById('mainCanvas');
+    const ctx = mainCanvas.getContext('2d');
+    const speedCanvas = document.getElementById('speedChart');
+    const sCtx = speedCanvas.getContext('2d');
+    const projCanvas = document.getElementById('projChart');
+    const pCtx = projCanvas.getContext('2d');
+
+    function resizeCanvases() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      for (const c of [mainCanvas, speedCanvas, projCanvas]) {
+        const rect = c.parentElement.getBoundingClientRect();
+        c.width = Math.max(100, Math.floor(rect.width * dpr));
+        c.height = Math.max(80, Math.floor(rect.height * dpr));
+      }
+    }
+
+    function speedToColor(spd) {
+      if (spd < 500) return '#38e8ff';
+      if (spd < 1200) return '#38f2a4';
+      if (spd < 2200) return '#ffd447';
+      if (spd < 3500) return '#ff8a3d';
+      return '#ff4791';
+    }
+
+    // 通用 3D 摄像机投影 (Camera space: +Z forward, +X right, +Y up)
+    function projectPoint(pt, camPos, camYaw, camPitch, w, h, fov = 560) {
+      const dx = pt.x - camPos.x;
+      const dy = pt.y - camPos.y;
+      const dz = pt.z - camPos.z;
+      const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+      // 玩家朝向矢量 forward=(cosY, sinY, 0), right=(sinY, -cosY, 0)
+      const fwd = dx * cosY + dy * sinY;
+      const right = dx * sinY - dy * cosY;
+      const up = dz;
+
+      const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+      const zCam = fwd * cosP + up * sinP;
+      const yCam = -fwd * sinP + up * cosP;
+      if (zCam < 8) return null;
+      const scale = fov / zCam;
+      return {
+        sx: w * 0.5 + right * scale,
+        sy: h * 0.52 - yCam * scale,
+        z: zCam,
+        scale
+      };
+    }
+
+    function drawPoly3D(pts, cam, w, h, fill, stroke, lineW = 1.6) {
+      const proj = pts.map(p => projectPoint(p, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov));
+      if (proj.some(q => q === null)) return;
+      ctx.beginPath();
+      ctx.moveTo(proj[0].sx, proj[0].sy);
+      for (let i = 1; i < proj.length; i++) ctx.lineTo(proj[i].sx, proj[i].sy);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineW; ctx.stroke(); }
+    }
+
+    function renderMode1(w, h) {
+      // 追尾第三人称略俯视视角，既看清前面绵延的斜坡，也看清滑手和彩虹拖尾与脚下矢量
+      const camYaw = state.yaw;
+      const camPitch = state.pitch - 0.14;
+      const camPos = {
+        x: state.pos.x - Math.cos(camYaw) * 185,
+        y: state.pos.y - Math.sin(camYaw) * 185,
+        z: state.pos.z + 92
+      };
+      const cam = { pos: camPos, yaw: camYaw, pitch: camPitch, fov: Math.min(w, h) * 0.78 };
+
+      // 赛博地平线网格
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.06)';
+      ctx.lineWidth = 1;
+      const gx0 = Math.floor(state.pos.x / 400) * 400 - 2000;
+      const gy0 = Math.floor(state.pos.y / 400) * 400 - 1200;
+      for (let gx = gx0; gx <= gx0 + 4000; gx += 400) {
+        const a = projectPoint({ x: gx, y: gy0, z: -480 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+        const b = projectPoint({ x: gx, y: gy0 + 6000, z: -480 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+        if (a && b) {
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+      for (let gy = gy0; gy <= gy0 + 6000; gy += 400) {
+        const a = projectPoint({ x: gx0, y: gy, z: -480 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+        const b = projectPoint({ x: gx0 + 4000, y: gy, z: -480 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+        if (a && b) {
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // 按距相机深度简单排序各斜坡与平台
+      const drawables = [];
+      for (const seg of course) {
+        const midY = seg.y0 !== undefined ? (seg.y0 + seg.y1) * 0.5 : 0;
+        const midX = seg.x !== undefined ? seg.x : (seg.x0 + seg.x1) * 0.5;
+        const midZ = seg.z !== undefined ? seg.z : (seg.z0 + seg.z1) * 0.5;
+        const d2 = (midX - camPos.x) ** 2 + (midY - camPos.y) ** 2 + (midZ - camPos.z) ** 2;
+        drawables.push({ seg, d2 });
+      }
+      drawables.sort((a, b) => b.d2 - a.d2);
+
+      for (const { seg } of drawables) {
+        if (seg.type === 'platform') {
+          const pts = [
+            { x: seg.x - seg.halfW, y: seg.y0, z: seg.z },
+            { x: seg.x + seg.halfW, y: seg.y0, z: seg.z },
+            { x: seg.x + seg.halfW, y: seg.y1, z: seg.z },
+            { x: seg.x - seg.halfW, y: seg.y1, z: seg.z }
+          ];
+          drawPoly3D(pts, cam, w, h, 'rgba(255, 138, 61, 0.22)', '#ff8a3d', 1.8);
+          const lblP = projectPoint({ x: seg.x, y: (seg.y0 + seg.y1) * 0.5, z: seg.z + 26 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+          if (lblP && lblP.z < 2600) {
+            ctx.fillStyle = '#ffd447';
+            ctx.font = 'bold 11px "SF Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(seg.label, lblP.sx, lblP.sy);
+          }
+        } else if (seg.type === 'booster') {
+          const pts = [
+            { x: seg.x - seg.halfW, y: seg.y0, z: seg.z0 },
+            { x: seg.x + seg.halfW, y: seg.y0, z: seg.z0 },
+            { x: seg.x + seg.halfW, y: seg.y1, z: seg.z1 },
+            { x: seg.x - seg.halfW, y: seg.y1, z: seg.z1 }
+          ];
+          drawPoly3D(pts, cam, w, h, 'rgba(255, 138, 61, 0.38)', '#ffd447', 2.2);
+          const topPts = pts.map(pt => ({ ...pt, z: pt.z + 90 }));
+          drawPoly3D(topPts, cam, w, h, 'rgba(255, 138, 61, 0.14)', 'rgba(255, 212, 71, 0.65)', 1.2);
+        } else if (seg.type === 'wedge' || seg.type === 'diagWedge') {
+          const rad = (seg.slopeDeg * Math.PI) / 180;
+          const nz = Math.cos(rad);
+          const isGround = nz > 0.7;
+
+          let fillColor, edgeColor;
+          if (state.showRule07) {
+            if (isGround) {
+              fillColor = 'rgba(255, 92, 64, 0.34)';
+              edgeColor = '#ff5c40';
+            } else {
+              // 越陡越偏向深紫/青，体现 0.7 Rule 热力渐变
+              const steepNorm = Math.max(0, Math.min(1, (seg.slopeDeg - 45.57) / 30));
+              const r = Math.round(32 + steepNorm * 200);
+              const g = Math.round(215 - steepNorm * 130);
+              const b = 255;
+              fillColor = `rgba(${r}, ${g}, ${b}, 0.25)`;
+              edgeColor = `rgb(${r}, ${g}, ${b})`;
+            }
+          } else {
+            fillColor = 'rgba(56, 232, 255, 0.18)';
+            edgeColor = '#38e8ff';
+          }
+
+          const drop = seg.halfW * Math.tan(rad);
+          const ux = seg.type === 'wedge' ? 0 : (seg.x1 - seg.x0) / Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
+          const uy = seg.type === 'wedge' ? 1 : (seg.y1 - seg.y0) / Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0);
+          const rx = seg.type === 'wedge' ? 1 : -uy;
+          const ry = seg.type === 'wedge' ? 0 : ux;
+          const x0 = seg.type === 'wedge' ? seg.x : seg.x0;
+          const x1 = seg.type === 'wedge' ? seg.x : seg.x1;
+
+          // 分成 6 个子分段，防止近点裁剪消失并画网格线
+          const subN = 6;
+          for (let s = 0; s < subN; s++) {
+            const t0 = s / subN, t1 = (s + 1) / subN;
+            const cx0 = x0 + (x1 - x0) * t0, cy0 = seg.y0 + (seg.y1 - seg.y0) * t0, cz0 = seg.z0 + (seg.z1 - seg.z0) * t0;
+            const cx1 = x0 + (x1 - x0) * t1, cy1 = seg.y0 + (seg.y1 - seg.y0) * t1, cz1 = seg.z0 + (seg.z1 - seg.z0) * t1;
+
+            // 右坡面
+            drawPoly3D([
+              { x: cx0, y: cy0, z: cz0 },
+              { x: cx0 + rx * seg.halfW, y: cy0 + ry * seg.halfW, z: cz0 - drop },
+              { x: cx1 + rx * seg.halfW, y: cy1 + ry * seg.halfW, z: cz1 - drop },
+              { x: cx1, y: cy1, z: cz1 }
+            ], cam, w, h, fillColor, edgeColor, 1.3);
+
+            // 左坡面
+            drawPoly3D([
+              { x: cx0, y: cy0, z: cz0 },
+              { x: cx0 - rx * seg.halfW, y: cy0 - ry * seg.halfW, z: cz0 - drop },
+              { x: cx1 - rx * seg.halfW, y: cy1 - ry * seg.halfW, z: cz1 - drop },
+              { x: cx1, y: cy1, z: cz1 }
+            ], cam, w, h, fillColor, edgeColor, 1.3);
+          }
+
+          if (state.showRule07) {
+            const lp = projectPoint({ x: (x0 + x1) * 0.5, y: (seg.y0 + seg.y1) * 0.5, z: (seg.z0 + seg.z1) * 0.5 + 32 }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+            if (lp && lp.z < 2800 && lp.sy > 58 && lp.sy < h - 84) {
+              ctx.fillStyle = isGround ? '#ff7c61' : '#e6f7ff';
+              ctx.font = 'bold 11px "SF Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText(`${seg.label} ${isGround ? '[GROUND!]' : ''}`, lp.sx, lp.sy);
+            }
+          }
+        }
+      }
+
+      // 彩虹速率拖尾
+      if (state.trail.length > 2) {
+        for (let i = 1; i < state.trail.length; i++) {
+          const p0 = projectPoint(state.trail[i - 1], cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+          const p1 = projectPoint(state.trail[i], cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+          if (p0 && p1) {
+            ctx.beginPath();
+            ctx.moveTo(p0.sx, p0.sy);
+            ctx.lineTo(p1.sx, p1.sy);
+            ctx.strokeStyle = speedToColor(state.trail[i].spd);
+            ctx.globalAlpha = (i / state.trail.length) * 0.85;
+            ctx.lineWidth = 3.2;
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 玩家机体与速度向量箭头
+      const plP = projectPoint(state.pos, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+      if (plP) {
+        const velTip = projectPoint({
+          x: state.pos.x + state.vel.x * 0.14,
+          y: state.pos.y + state.vel.y * 0.14,
+          z: state.pos.z + state.vel.z * 0.14
+        }, cam.pos, cam.yaw, cam.pitch, w, h, cam.fov);
+        if (velTip) {
+          ctx.beginPath();
+          ctx.moveTo(plP.sx, plP.sy);
+          ctx.lineTo(velTip.sx, velTip.sy);
+          ctx.strokeStyle = '#ffd447';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(plP.sx, plP.sy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = state.onGround ? '#ff5c40' : '#38e8ff';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 右上/左上嵌入式迷你俯视向量罗盘（不占主屏，直观显示当前速度 vs wishdir）
+      const cx = w - 92, cy = 128, r = 52;
+      ctx.save();
+      ctx.fillStyle = 'rgba(7, 12, 26, 0.8)';
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // 朝向线
+      const lx = Math.cos(state.yaw), ly = -Math.sin(state.yaw);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + lx * (r - 6), cy + ly * (r - 6)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 速度箭 (归一缩放)
+      const vLen = Math.hypot(state.vel.x, state.vel.y);
+      if (vLen > 1) {
+        const vx = state.vel.x / vLen, vy = -state.vel.y / vLen;
+        const vr = Math.min(r - 7, 14 + (vLen / 2800) * 34);
+        drawArrow(ctx, cx, cy, cx + vx * vr, cy + vy * vr, '#38e8ff', 2.4);
+      }
+      ctx.fillStyle = '#9bb6d6';
+      ctx.font = 'bold 9.5px "SF Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('VECTOR COMPASS', cx, cy + r + 14);
+      ctx.restore();
+    }
+
+    function drawArrow(c, x1, y1, x2, y2, color, lw = 2.5, head = 9) {
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      c.save();
+      c.strokeStyle = color;
+      c.fillStyle = color;
+      c.lineWidth = lw;
+      c.beginPath();
+      c.moveTo(x1, y1);
+      c.lineTo(x2, y2);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(x2, y2);
+      c.lineTo(x2 - head * Math.cos(ang - 0.38), y2 - head * Math.sin(ang - 0.38));
+      c.lineTo(x2 - head * Math.cos(ang + 0.38), y2 - head * Math.sin(ang + 0.38));
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+
+    function renderMode2(w, h) {
+      // 2D AirAccelerate 几何投影仪
+      const s2 = state.strafe2D;
+      const cx = w * 0.5, cy = h * 0.55;
+      const spd = Math.hypot(s2.vel.x, s2.vel.y);
+      const scale = Math.min(0.32, 165 / Math.max(320, spd));
+
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      // 背景极坐标圈
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.08)';
+      ctx.lineWidth = 1;
+      for (const ring of [250, 500, 1000, 1500, 2500]) {
+        const rr = ring * scale;
+        if (rr > 18 && rr < Math.max(w, h)) {
+          ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = 'rgba(134, 157, 184, 0.55)';
+          ctx.font = '10px "SF Mono", monospace';
+          ctx.fillText(`${ring} u/s`, cx + 4, cy - rr - 4);
+        }
+      }
+
+      // 投影带：半空间阴影 (dot(vel, wish) < 30)
+      const vAng = Math.atan2(s2.vel.y, s2.vel.x);
+      const ux = Math.cos(vAng), uy = -Math.sin(vAng);
+      const vLenPx = spd * scale;
+      const capPx = Math.max(10, 30 * scale);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-vAng);
+      ctx.fillStyle = 'rgba(56, 242, 164, 0.075)';
+      ctx.fillRect(-170, -210, 170 + capPx, 420);
+      ctx.strokeStyle = 'rgba(255, 71, 145, 0.78)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(capPx, -210);
+      ctx.lineTo(capPx, 210);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 在未旋转的世界坐标系里写 CAP WALL 标签，放在速度反方向或上半区远离 wishdir 箭头处
+      const wallLabelX = cx + ux * capPx - uy * 158;
+      const wallLabelY = cy + uy * capPx + ux * 158;
+      ctx.fillStyle = '#ff4791';
+      ctx.font = 'bold 11px "SF Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('v·w = 30.0 CAP', wallLabelX, wallLabelY);
+      ctx.textAlign = 'left';
+
+      // 绘制当前速度向量 v
+      drawArrow(ctx, cx, cy, cx + ux * vLenPx, cy + uy * vLenPx, '#38e8ff', 4.2, 13);
+      ctx.fillStyle = '#38e8ff';
+      ctx.font = 'bold 12px "SF Mono", monospace';
+      ctx.fillText(`vel = ${spd.toFixed(0)} u/s`, cx + ux * vLenPx + 10, cy + uy * vLenPx + 4);
+
+      // 绘制玩家朝向线 (look direction)
+      const lx = Math.cos(s2.yaw), ly = -Math.sin(s2.yaw);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + lx * 140, cy + ly * 140); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 绘制期望方向 wishdir (绿色箭)
+      const wLen = Math.hypot(s2.lastWish.x, s2.lastWish.y);
+      if (wLen > 0.1) {
+        const wx = s2.lastWish.x, wy = -s2.lastWish.y;
+        drawArrow(ctx, cx, cy, cx + wx * 130, cy + wy * 130, '#38f2a4', 3.0, 11);
+        ctx.fillStyle = '#38f2a4';
+        ctx.fillText(`wishdir (proj=${s2.lastProj.toFixed(1)})`, cx + wx * 136, cy + wy * 136);
+
+        // 在速度箭头末端叠加这 1 tick 白赚出来的增量向量
+        if (s2.lastGain > 0.001) {
+          drawArrow(
+            ctx,
+            cx + ux * vLenPx, cy + uy * vLenPx,
+            cx + ux * vLenPx + wx * 44, cy + uy * vLenPx + wy * 44,
+            '#ffd447', 2.8, 10
+          );
+          ctx.fillStyle = '#ffd447';
+          ctx.fillText(`+Δv (+${s2.lastGain.toFixed(2)} u/s)`, cx + ux * vLenPx + wx * 48, cy + uy * vLenPx + wy * 48);
+        } else {
+          ctx.fillStyle = '#ff4791';
+          ctx.font = 'bold 12px "SF Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('⛔ BLOCKED! v·wishdir ≥ 30 u/s (addspeed = 0)', cx, cy + 165);
+          ctx.textAlign = 'left';
+        }
+      }
+
+      // 左上角数学小卡（紧贴安全区，textAlign=left）
+      ctx.fillStyle = 'rgba(9, 14, 28, 0.88)';
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(16, 56, 336, 78, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#edf4ff';
+      ctx.font = 'bold 11.5px "SF Mono", monospace';
+      ctx.fillText(`|vel| = ${spd.toFixed(1)} u/s   v·wish = ${s2.lastProj.toFixed(1)} / 30.0`, 28, 79);
+      ctx.fillStyle = s2.lastGain > 0.01 ? '#38f2a4' : '#ff4791';
+      ctx.fillText(
+        s2.lastGain > 0.01
+          ? `正投影留空 → 每帧白赚 +${s2.lastGain.toFixed(2)} u/s`
+          : '已撞穿 30 投影上限 → 速度锁死!',
+        28, 101
+      );
+      ctx.fillStyle = '#9bb2cf';
+      ctx.font = '10.5px sans-serif';
+      ctx.fillText('可点右栏「反例：死按 D 不转头」看速度瞬间锁死 252 u/s', 28, 122);
+      ctx.restore();
+    }
+
+    function renderMode3(w, h) {
+      // 坡面截面 ClipVelocity 与 66 tick vs 100 tick 陡坡对抗双对比图
+      const rc = state.rampCut;
+      const deg = state.rampAngleDeg;
+      const rad = (deg * Math.PI) / 180;
+      const nz = Math.cos(rad);
+      const isGround = nz > 0.7;
+
+      const panels = [
+        { title: '66 TICKRATE · 极限吸坡 ~68°', pos: rc.pos66, vel: rc.vel66, trail: rc.trail66, cx: w * 0.27, accent: '#38e8ff' },
+        { title: '100 TICKRATE · 极限吸坡 ~75°', pos: rc.pos100, vel: rc.vel100, trail: rc.trail100, cx: w * 0.73, accent: '#38f2a4' }
+      ];
+
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      // 中间垂直分割线
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath(); ctx.moveTo(w * 0.5, 92); ctx.lineTo(w * 0.5, h - 78); ctx.stroke();
+
+      // 顶部实验说明胶囊（放上面，绝对不撞底部 HUD）
+      ctx.fillStyle = 'rgba(9, 14, 28, 0.85)';
+      ctx.strokeStyle = 'rgba(255, 212, 71, 0.35)';
+      ctx.beginPath(); ctx.roundRect(w * 0.5 - 275, 52, 550, 26, 999); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd447';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`当前坡角 ${deg.toFixed(1)}° (n.z=${nz.toFixed(3)}) · 拖右栏倾角至 71° 可亲眼见证 66 tick 下滑 vs 100 tick 吸住！`, w * 0.5, 69);
+
+      for (const pan of panels) {
+        const cx = pan.cx, cy = h * 0.54;
+        const rampLen = 158;
+        const tx = Math.cos(rad), tz = -Math.sin(rad);
+        const xA = cx - tx * rampLen, yA = cy + tz * rampLen;
+        const xB = cx + tx * rampLen, yB = cy - tz * rampLen;
+
+        // 填充斜面体
+        ctx.beginPath();
+        ctx.moveTo(xA, yA);
+        ctx.lineTo(xB, yB);
+        ctx.lineTo(xA, yB + 55);
+        ctx.closePath();
+        ctx.fillStyle = isGround ? 'rgba(255, 92, 64, 0.2)' : 'rgba(56, 232, 255, 0.14)';
+        ctx.fill();
+
+        // 45.57° 临界参考虚线
+        const critRad = Math.acos(0.7);
+        const cxA = cx - Math.cos(critRad) * 130, cyA = cy - Math.sin(critRad) * 130;
+        const cxB = cx + Math.cos(critRad) * 130, cyB = cy + Math.sin(critRad) * 130;
+        ctx.strokeStyle = 'rgba(255, 71, 145, 0.48)';
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(cxA, cyA); ctx.lineTo(cxB, cyB); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255, 71, 145, 0.88)';
+        ctx.font = '10px "SF Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('45.57° (nz=0.700 地面分水岭)', cx, cy + 126);
+
+        // 斜坡主表面线
+        ctx.strokeStyle = isGround ? '#ff5c40' : pan.accent;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(xA, yA); ctx.lineTo(xB, yB); ctx.stroke();
+
+        // 运动轨迹拖尾（看出是否不断向下滑坠）
+        if (pan.trail.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(cx + pan.trail[0].x * 1.1, cy - pan.trail[0].z * 1.1);
+          for (let i = 1; i < pan.trail.length; i++) {
+            ctx.lineTo(cx + pan.trail[i].x * 1.1, cy - pan.trail[i].z * 1.1);
+          }
+          ctx.strokeStyle = pan.accent;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // 玩家横截面圆
+        const px = cx + pan.pos.x * 1.1;
+        const py = cy - pan.pos.z * 1.1;
+        ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2);
+        ctx.fillStyle = isGround ? '#ff5c40' : pan.accent;
+        ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+        // 法线 n (黄)、重力 g (粉红)、按 A 推墙 wish (绿)
+        const nx = Math.sin(rad), nzScr = -Math.cos(rad);
+        drawArrow(ctx, px, py, px + nx * 58, py + nzScr * 58, '#ffd447', 2.2, 8);
+        drawArrow(ctx, px, py, px, py + 58, '#ff4791', 2.2, 8);
+        drawArrow(ctx, px, py, px - 48, py, '#38f2a4', 2.2, 8);
+
+        // 标题与状态标签
+        ctx.fillStyle = '#edf4ff';
+        ctx.font = 'bold 12.5px "SF Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(pan.title, cx, 102);
+
+        const sinking = pan.vel.z < -8;
+        ctx.fillStyle = isGround ? '#ff7c61' : (sinking ? '#ff4791' : '#38f2a4');
+        ctx.font = 'bold 11.5px "SF Mono", monospace';
+        ctx.fillText(
+          isGround
+            ? `地面摩擦激活 (nz=${nz.toFixed(3)} > 0.7)`
+            : (sinking ? `⬇️ 正在下滑 (Sink! vz=${pan.vel.z.toFixed(1)})` : `✅ 稳稳吸在坡上 (vz=${pan.vel.z.toFixed(1)})`),
+          cx, 122
+        );
+      }
+      ctx.restore();
+    }
+
+    function renderMode4(w, h) {
+      // 3D sv_maxvelocity = 3500 三轴速度立方体
+      const cb = state.cube;
+      const cx = w * 0.5, cy = h * 0.52;
+      const S = Math.min(w, h) * 0.19;
+
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      function projCube(vx, vy, vz) {
+        const nx = vx / MAX_AXIS_VEL, ny = vy / MAX_AXIS_VEL, nz = vz / MAX_AXIS_VEL;
+        const cY = Math.cos(cb.rotYaw), sY = Math.sin(cb.rotYaw);
+        const x1 = nx * cY - ny * sY;
+        const y1 = nx * sY + ny * cY;
+        const cP = Math.cos(cb.rotPitch), sP = Math.sin(cb.rotPitch);
+        const y2 = y1 * cP - nz * sP;
+        const z2 = y1 * sP + nz * cP;
+        const persp = 4.2 / (4.2 - y2 * 0.7);
+        return { sx: cx + x1 * S * persp, sy: cy - z2 * S * persp };
+      }
+
+      const corners = [];
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+        corners.push(projCube(sx * MAX_AXIS_VEL, sy * MAX_AXIS_VEL, sz * MAX_AXIS_VEL));
+      }
+      const edges = [
+        [0,1],[2,3],[4,5],[6,7],
+        [0,2],[1,3],[4,6],[5,7],
+        [0,4],[1,5],[2,6],[3,7]
+      ];
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.25)';
+      ctx.lineWidth = 1.3;
+      for (const [a, b] of edges) {
+        ctx.beginPath();
+        ctx.moveTo(corners[a].sx, corners[a].sy);
+        ctx.lineTo(corners[b].sx, corners[b].sy);
+        ctx.stroke();
+      }
+
+      const o = projCube(0, 0, 0);
+      const drawSet = [
+        { trail: cb.axisTrail, v: cb.vAxis, color: '#38e8ff', label: '0° 正轴斜坡 (撞面限速)' },
+        { trail: cb.diagTrail, v: cb.vDiag, color: '#ffd447', label: '45° 对角斜坡 (√2 破壁)' },
+        { trail: cb.triTrail,  v: cb.vTri,  color: '#ff4791', label: '3D 极角俯冲 (√3 顶点)' }
+      ];
+
+      for (const ds of drawSet) {
+        if (ds.trail.length > 1) {
+          ctx.beginPath();
+          const p0 = projCube(ds.trail[0].x, ds.trail[0].y, ds.trail[0].z);
+          ctx.moveTo(p0.sx, p0.sy);
+          for (let i = 1; i < ds.trail.length; i++) {
+            const pi = projCube(ds.trail[i].x, ds.trail[i].y, ds.trail[i].z);
+            ctx.lineTo(pi.sx, pi.sy);
+          }
+          ctx.strokeStyle = ds.color;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+        const tip = projCube(ds.v.x, ds.v.y, ds.v.z);
+        drawArrow(ctx, o.sx, o.sy, tip.sx, tip.sy, ds.color, 2.8, 10);
+        const mag = V3.len(ds.v);
+        ctx.fillStyle = ds.color;
+        ctx.font = 'bold 11px "SF Mono", monospace';
+        ctx.fillText(`${mag.toFixed(0)} u/s`, tip.sx + 8, tip.sy - 6);
+      }
+
+      // 左上角对比卡（textAlign = left，文字清晰不裁边）
+      ctx.fillStyle = 'rgba(9, 14, 28, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 212, 71, 0.35)';
+      ctx.beginPath(); ctx.roundRect(16, 56, 396, 96, 9); ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 11px "SF Mono", monospace';
+      drawSet.forEach((ds, idx) => {
+        ctx.fillStyle = ds.color;
+        ctx.fillText(`${ds.label} → ${V3.len(ds.v).toFixed(0)} u/s`, 28, 79 + idx * 21);
+      });
+      ctx.fillStyle = '#9bb2cf';
+      ctx.font = '10.5px sans-serif';
+      ctx.fillText('拖拽鼠标旋转立方体，看 |vx|,|vy|,|vz| ≤ 3500 如何飙出 4950 / 6062 u/s！', 28, 143);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 7. 底部双实时分析仪渲染
+    // =========================================================================
+    function renderBottomCharts() {
+      const sw = speedCanvas.width, sh = speedCanvas.height;
+      sCtx.clearRect(0, 0, sw, sh);
+
+      const hist = state.speedHist;
+      if (hist.length > 2) {
+        const maxV = Math.max(1000, ...hist, 3500);
+        const y250 = sh - 18 - (250 / maxV) * (sh - 34);
+        sCtx.strokeStyle = 'rgba(255, 212, 71, 0.42)';
+        sCtx.setLineDash([4, 4]);
+        sCtx.beginPath(); sCtx.moveTo(12, y250); sCtx.lineTo(sw - 12, y250); sCtx.stroke();
+        sCtx.setLineDash([]);
+        sCtx.fillStyle = 'rgba(255, 212, 71, 0.82)';
+        sCtx.font = 'bold 10px "SF Mono", monospace';
+        sCtx.fillText('250 u/s 地面跑刀极限', 14, y250 - 5);
+
+        sCtx.beginPath();
+        for (let i = 0; i < hist.length; i++) {
+          const x = 12 + (i / (hist.length - 1)) * (sw - 24);
+          const y = sh - 16 - (hist[i] / maxV) * (sh - 32);
+          if (i === 0) sCtx.moveTo(x, y); else sCtx.lineTo(x, y);
+        }
+        sCtx.strokeStyle = '#38e8ff';
+        sCtx.lineWidth = 2.4;
+        sCtx.stroke();
+
+        sCtx.lineTo(sw - 12, sh - 16);
+        sCtx.lineTo(12, sh - 16);
+        sCtx.closePath();
+        const grad = sCtx.createLinearGradient(0, 0, 0, sh);
+        grad.addColorStop(0, 'rgba(56, 232, 255, 0.25)');
+        grad.addColorStop(1, 'rgba(56, 232, 255, 0.01)');
+        sCtx.fillStyle = grad;
+        sCtx.fill();
+      }
+
+      const pw = projCanvas.width, ph = projCanvas.height;
+      pCtx.clearRect(0, 0, pw, ph);
+
+      const padL = 22, padR = 22;
+      const barW = pw - padL - padR;
+      const barY = ph * 0.46;
+      const valToX = (val) => padL + ((Math.max(-60, Math.min(60, val)) + 60) / 120) * barW;
+
+      const x30 = valToX(30);
+      pCtx.fillStyle = 'rgba(56, 242, 164, 0.14)';
+      pCtx.fillRect(padL, barY - 12, x30 - padL, 24);
+      pCtx.fillStyle = 'rgba(255, 71, 145, 0.16)';
+      pCtx.fillRect(x30, barY - 12, padL + barW - x30, 24);
+
+      pCtx.strokeStyle = '#ff4791';
+      pCtx.lineWidth = 2.5;
+      pCtx.beginPath(); pCtx.moveTo(x30, barY - 18); pCtx.lineTo(x30, barY + 18); pCtx.stroke();
+
+      const x0 = valToX(0);
+      pCtx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      pCtx.setLineDash([3, 3]);
+      pCtx.beginPath(); pCtx.moveTo(x0, barY - 16); pCtx.lineTo(x0, barY + 16); pCtx.stroke();
+      pCtx.setLineDash([]);
+
+      const curProj = state.lastProj;
+      const curX = valToX(curProj);
+      const inSweet = curProj < 30;
+      pCtx.beginPath();
+      pCtx.arc(curX, barY, 7, 0, Math.PI * 2);
+      pCtx.fillStyle = inSweet ? '#38f2a4' : '#ff4791';
+      pCtx.fill();
+      pCtx.strokeStyle = '#fff';
+      pCtx.lineWidth = 2;
+      pCtx.stroke();
+
+      // 上方标尺：0 (正切) 与 30.0 CAP，下方放结论文本，绝不叠字
+      pCtx.font = 'bold 10px "SF Mono", monospace';
+      pCtx.textAlign = 'center';
+      pCtx.fillStyle = '#9db5d4';
+      pCtx.fillText('0 (正切)', x0, barY - 21);
+      pCtx.fillStyle = '#ff4791';
+      pCtx.fillText('30.0 CAP', x30, barY - 21);
+
+      pCtx.fillStyle = inSweet ? '#38f2a4' : '#ff4791';
+      pCtx.textAlign = 'left';
+      pCtx.font = 'bold 11px "SF Mono", monospace';
+      pCtx.fillText(
+        inSweet
+          ? `✅ v·w = ${curProj.toFixed(1)} < 30 → 引擎白送 ${state.lastAddSpeed.toFixed(1)} u/s`
+          : `⛔ v·w = ${curProj.toFixed(1)} ≥ 30 → 加速通道已堵死!`,
+        padL, ph - 10
+      );
+    }
+
+    // =========================================================================
+    // 8. UI 绑定与主动画循环
+    // =========================================================================
+    function updateHUDAndSidebar() {
+      const spd = state.mode === 'strafe'
+        ? Math.hypot(state.strafe2D.vel.x, state.strafe2D.vel.y)
+        : (state.mode === 'cube' ? V3.len(state.cube.vDiag) : V3.len(state.vel));
+
+      document.getElementById('hudSpeed').textContent = Math.round(spd).toLocaleString();
+      const dot = document.getElementById('hudDot');
+      const stTxt = document.getElementById('hudStateText');
+
+      if (state.mode === 'run') {
+        if (state.inBooster) {
+          dot.style.background = '#ffd447';
+          stTxt.textContent = 'BOOSTER · trigger_push';
+        } else if (state.onGround) {
+          dot.style.background = '#ff5c40';
+          stTxt.textContent = `GROUND FRICTION (nz=${state.lastNz.toFixed(2)} > 0.7)`;
+        } else if (state.onRamp) {
+          dot.style.background = '#38f2a4';
+          stTxt.textContent = `SURFING · AirAccelerate (nz=${state.lastNz.toFixed(2)})`;
+        } else {
+          dot.style.background = '#38e8ff';
+          stTxt.textContent = 'AIRBORNE · S-STRAFE';
+        }
+      } else if (state.mode === 'strafe') {
+        dot.style.background = '#38f2a4';
+        stTxt.textContent = '2D AIRACCELERATE VECTOR LAB';
+      } else if (state.mode === 'ramp') {
+        dot.style.background = '#ffd447';
+        stTxt.textContent = `66 vs 100 TICK · ${state.rampAngleDeg.toFixed(1)}°`;
+      } else {
+        dot.style.background = '#ff4791';
+        stTxt.textContent = '3500³ AXIS-CLAMP CUBE';
+      }
+
+      // 按键灯高亮
+      const activeKeys = state.pilot === 'manual' ? state.keys : (state._simInput || {});
+      document.getElementById('kW').classList.toggle('active', !!activeKeys.w);
+      document.getElementById('kA').classList.toggle('active', !!activeKeys.a);
+      document.getElementById('kS').classList.toggle('active', !!activeKeys.s);
+      document.getElementById('kD').classList.toggle('active', !!activeKeys.d);
+
+      // 右栏实时遥测
+      const horiz = state.mode === 'strafe' ? spd : V3.len2D(state.vel);
+      document.getElementById('mHoriz').textContent = `${Math.round(horiz)} u/s`;
+      document.getElementById('mVert').textContent = `${Math.round(state.vel.z)} u/s`;
+      document.getElementById('mProj').textContent = `${state.lastProj.toFixed(1)} u/s`;
+      document.getElementById('mGain').textContent = `${state.lastTickGain >= 0 ? '+' : ''}${state.lastTickGain.toFixed(2)} u/s`;
+      const nzRef = Math.cos((state.rampAngleDeg * Math.PI) / 180);
+      document.getElementById('mNz').textContent = `${nzRef.toFixed(3)} ${nzRef > 0.7 ? '(GROUND)' : '(SURF)'}`;
+      document.getElementById('mSync').textContent = `${Math.round(state.syncScore)}%`;
+
+      document.getElementById('subSpeedInfo').textContent = `PEAK: ${Math.round(state.peakSpeed)} | BASE: 250 u/s`;
+      document.getElementById('subProjInfo').textContent = `v·w = ${state.lastProj.toFixed(1)} | add = ${state.lastAddSpeed.toFixed(1)}`;
+      document.getElementById('topTickChip').textContent = `${state.tickRate} TICK · nz≤0.7`;
+    }
+
+    // 模式切换
+    document.querySelectorAll('.mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.mode = btn.dataset.mode;
+      });
+    });
+
+    // 预设按钮
+    function setPilotMode(p) {
+      state.pilot = p;
+      document.getElementById('btnAutoPilot').classList.toggle('active', p === 'auto');
+      document.getElementById('btnManualPilot').classList.toggle('active', p === 'manual');
+      document.getElementById('btnBadHoldD').classList.toggle('active', p === 'badHoldD');
+      document.getElementById('btnBoostTest').classList.toggle('active', p === 'diag45');
+      const badgeMap = {
+        auto: 'AUTO PILOT',
+        manual: 'MANUAL WASD',
+        badHoldD: 'ANTI-PATTERN (NO TURN)',
+        diag45: '45° DIAG CHALLENGE'
+      };
+      document.getElementById('pilotBadge').textContent = badgeMap[p];
+      document.getElementById('hudHint').innerHTML = p === 'manual'
+        ? '<strong>手动接管中</strong>：用 <strong>W A S D</strong> 移动，拖拽画面转视角顺滑切坡！'
+        : (p === 'badHoldD'
+          ? '<strong>反例锁定</strong>：死按 D 不转头，看速度很快撞死在 30 投影墙！'
+          : '<strong>自动滑手演示中</strong>：按 <strong>WASD</strong> 或拖拽视角即可立刻接管！');
+      resetRun(p);
+    }
+
+    document.getElementById('btnAutoPilot').addEventListener('click', () => setPilotMode('auto'));
+    document.getElementById('btnManualPilot').addEventListener('click', () => setPilotMode('manual'));
+    document.getElementById('btnBadHoldD').addEventListener('click', () => setPilotMode('badHoldD'));
+    document.getElementById('btnBoostTest').addEventListener('click', () => {
+      setPilotMode('diag45');
+      document.querySelectorAll('.mode-pill').forEach(b => b.classList.toggle('active', b.dataset.mode === 'run'));
+      state.mode = 'run';
+    });
+
+    document.getElementById('btnResetRun').addEventListener('click', () => resetRun(state.pilot));
+    document.getElementById('btnTogglePause').addEventListener('click', (e) => {
+      state.paused = !state.paused;
+      e.target.textContent = state.paused ? '▶ 继续物理' : '⏸ 暂停物理';
+    });
+
+    // 滑块事件
+    document.getElementById('slTick').addEventListener('input', (e) => {
+      state.tickRate = Number(e.target.value);
+      document.getElementById('valTick').textContent = `${state.tickRate} tick`;
+    });
+    document.getElementById('slSlope').addEventListener('input', (e) => {
+      state.rampAngleDeg = Number(e.target.value);
+      const nz = Math.cos((state.rampAngleDeg * Math.PI) / 180);
+      document.getElementById('valSlope').textContent = `${state.rampAngleDeg.toFixed(1)}° (nz=${nz.toFixed(3)})`;
+      course = buildCourse();
+    });
+    document.getElementById('slAirAccel').addEventListener('input', (e) => {
+      state.airAccel = Number(e.target.value);
+      document.getElementById('valAirAccel').textContent = `${state.airAccel}`;
+    });
+    document.getElementById('slGravity').addEventListener('input', (e) => {
+      state.gravity = Number(e.target.value);
+      document.getElementById('valGravity').textContent = `${state.gravity}`;
+    });
+    document.getElementById('chkRule07').addEventListener('change', (e) => {
+      state.showRule07 = e.target.checked;
+    });
+    document.getElementById('chkAxisCap').addEventListener('change', (e) => {
+      state.enableAxisCap = e.target.checked;
+    });
+
+    document.getElementById('audioBtn').addEventListener('click', (e) => {
+      state.audioOn = !state.audioOn;
+      audioSys.setEnabled(state.audioOn);
+      e.target.classList.toggle('on', state.audioOn);
+      e.target.textContent = state.audioOn ? '🔊 风切音效: 开' : '🔇 风切音效: 关';
+    });
+
+    // 键盘 & 鼠标视角接管
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k)) {
+        if (state.pilot !== 'manual') setPilotMode('manual');
+        if (k === 'w' || k === 'arrowup') state.keys.w = true;
+        if (k === 's' || k === 'arrowdown') state.keys.s = true;
+        if (k === 'a' || k === 'arrowleft') state.keys.a = true;
+        if (k === 'd' || k === 'arrowright') state.keys.d = true;
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || k === 'arrowup') state.keys.w = false;
+      if (k === 's' || k === 'arrowdown') state.keys.s = false;
+      if (k === 'a' || k === 'arrowleft') state.keys.a = false;
+      if (k === 'd' || k === 'arrowright') state.keys.d = false;
+    });
+
+    const vp = document.getElementById('viewport');
+    vp.addEventListener('mousedown', (e) => {
+      state.dragging = true;
+      state.dragLastX = e.clientX;
+      state.dragLastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { state.dragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!state.dragging) return;
+      const dx = e.clientX - state.dragLastX;
+      const dy = e.clientY - state.dragLastY;
+      state.dragLastX = e.clientX;
+      state.dragLastY = e.clientY;
+      if (state.mode === 'cube') {
+        state.cube.rotYaw += dx * 0.008;
+        state.cube.rotPitch = Math.max(-1.2, Math.min(1.2, state.cube.rotPitch + dy * 0.008));
+      } else if (state.mode === 'strafe') {
+        if (state.pilot !== 'manual') setPilotMode('manual');
+        state.strafe2D.yaw -= dx * 0.007;
+      } else {
+        if (state.pilot !== 'manual') setPilotMode('manual');
+        state.yaw -= dx * 0.006;
+        state.pitch = Math.max(-0.55, Math.min(0.45, state.pitch - dy * 0.005));
+      }
+    });
+
+    // 主循环（固定物理 dt + 平滑渲染）
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+    resetRun('auto');
+
+    let lastTs = performance.now();
+    let tickAcc = 0;
+
+    function frame(now) {
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (!state.paused) {
+        const stepDt = 1 / state.tickRate;
+        tickAcc += rawDt;
+        let subSteps = 0;
+        while (tickAcc >= stepDt && subSteps < 6) {
+          state.simTime += stepDt;
+          if (state.mode === 'run') {
+            stepMode1(stepDt);
+          } else if (state.mode === 'strafe') {
+            stepMode2(stepDt);
+          } else if (state.mode === 'ramp') {
+            stepMode3(stepDt);
+          } else {
+            stepMode4(stepDt);
+          }
+          tickAcc -= stepDt;
+          subSteps++;
+        }
+
+        const recSpeed = state.mode === 'strafe'
+          ? Math.hypot(state.strafe2D.vel.x, state.strafe2D.vel.y)
+          : (state.mode === 'cube' ? V3.len(state.cube.vDiag) : V3.len(state.vel));
+        state.speedHist.push(recSpeed);
+        if (state.speedHist.length > 160) state.speedHist.shift();
+
+        audioSys.updateWind(recSpeed, state.onRamp);
+      }
+
+      const w = mainCanvas.width, h = mainCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      if (state.mode === 'run') renderMode1(w, h);
+      else if (state.mode === 'strafe') renderMode2(w, h);
+      else if (state.mode === 'ramp') renderMode3(w, h);
+      else renderMode4(w, h);
+
+      renderBottomCharts();
+      updateHUDAndSidebar();
+
+      requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>

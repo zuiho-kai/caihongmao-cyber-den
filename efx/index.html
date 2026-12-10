@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 50: ⚖️💥 EFX 公平分配反例粉碎与次模逼近实验室 (arXiv:2604.18216)</title>
+  <style>
+    :root {
+      --bg-dark: #060912;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --card-bg: rgba(17, 25, 46, 0.88);
+      --border: rgba(251, 191, 36, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #eef4ff;
+      --text-muted: #94a8c9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: radial-gradient(circle at 50% 30%, #151b33 0%, #070b17 65%, #04060c 100%);
+      color: var(--text-main);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      width: 100%;
+      border-bottom: 1px solid rgba(251, 191, 36, 0.26);
+      background: rgba(7, 11, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #fbbf24, #fb7185, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--accent-amber);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(15, 22, 40, 0.94);
+      color: var(--text-main);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-amber); color: var(--accent-amber); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(251, 113, 133, 0.24));
+      border-color: var(--accent-amber);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.26);
+    }
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 14, 26, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--text-muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--font-mono); font-weight: 800; font-size: 12.5px; color: var(--accent-cyan); }
+    .kpi-val.mint { color: var(--accent-mint); }
+    .kpi-val.amber { color: var(--accent-amber); }
+    .kpi-val.rose { color: var(--accent-rose); }
+
+    .split-m1 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 455px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .split-equal {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .split-m2 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+    .card-title { font-size: 12.5px; font-weight: 800; color: #f0f5ff; display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); }
+
+    .scroll-col { overflow-y: auto; min-height: 0; flex: 1; padding-right: 3px; }
+    .scroll-col::-webkit-scrollbar { width: 5px; }
+    .scroll-col::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; flex-shrink: 0; }
+    .chip-btn {
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      background: rgba(19, 28, 52, 0.92);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .chip-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .chip-btn.active { background: rgba(251, 191, 36, 0.2); border-color: var(--accent-amber); color: #fde68a; }
+    .chip-btn.cyan.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent-cyan); color: #bae6fd; }
+    .chip-btn.mint.active { background: rgba(52, 211, 153, 0.2); border-color: var(--accent-mint); color: #a7f3d0; }
+    .chip-btn.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--accent-rose); color: #fecdd3; }
+
+    /* M1 Token Assignment Matrix */
+    .item-grid { display: flex; flex-direction: column; gap: 4px; margin-bottom: 7px; }
+    .item-row {
+      display: grid;
+      grid-template-columns: 58px 1fr;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 7px;
+      border-radius: 8px;
+      background: rgba(16, 24, 44, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .item-tag {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 11.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .item-tag.tA { color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .item-tag.tB { color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+    .item-tag.tC { color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35); }
+    .item-tag.tx { color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.14); }
+    .item-tag.ty { color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.45); background: rgba(167, 139, 250, 0.14); }
+
+    .owner-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .own-pill {
+      padding: 3px 4px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(8, 12, 24, 0.75);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.12s;
+      text-align: center;
+    }
+    .own-pill:hover { color: #fff; border-color: rgba(255,255,255,0.3); }
+    .own-pill.sel-0 { background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; color: #e0f2fe; }
+    .own-pill.sel-1 { background: rgba(52, 211, 153, 0.24); border-color: #34d399; color: #d1fae5; }
+    .own-pill.sel-2 { background: rgba(251, 191, 36, 0.24); border-color: #fbbf24; color: #fef3c7; }
+    .own-pill.sel--1 { background: rgba(167, 139, 250, 0.22); border-color: #a78bfa; color: #ede9fe; }
+
+    .bundle-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; }
+    .b-card {
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: rgba(15, 22, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .b-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; }
+    .b-val { font-family: var(--font-mono); font-size: 13px; font-weight: 800; }
+    .b-tokens { font-family: var(--font-mono); font-size: 11px; color: #fff; font-weight: 700; min-height: 16px; }
+    .b-reason { font-size: 10px; color: var(--text-muted); line-height: 1.35; }
+
+    /* M1 Right: Envy Grid + Heatmap */
+    .m1-right { display: grid; grid-template-rows: 1.02fr 0.98fr; gap: 10px; min-height: 0; overflow: hidden; }
+    .envy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; overflow-y: auto; min-height: 0; }
+    .envy-card {
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: rgba(14, 21, 38, 0.9);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 10.5px;
+    }
+    .envy-card.bad {
+      border-color: rgba(251, 113, 133, 0.72);
+      background: rgba(52, 14, 28, 0.55);
+      box-shadow: 0 0 12px rgba(251, 113, 133, 0.16);
+    }
+    .envy-top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; }
+    .envy-drops { display: flex; flex-wrap: wrap; gap: 3px; }
+    .drop-pill {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+    }
+    .drop-pill.fail {
+      background: rgba(251, 113, 133, 0.24);
+      border-color: #fb7185;
+      color: #ffe4e6;
+      font-weight: 800;
+    }
+
+    .heatmap-wrap { display: grid; grid-template-columns: 270px 1fr; gap: 10px; min-height: 0; flex: 1; align-items: center; }
+    canvas.hm-canvas {
+      width: 243px;
+      height: 243px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      image-rendering: pixelated;
+      cursor: crosshair;
+      background: #080d1a;
+      justify-self: center;
+    }
+    .stats-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--font-mono); }
+    .stats-table th, .stats-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      text-align: left;
+    }
+    .stats-table th { color: var(--text-muted); font-size: 10px; }
+
+    /* M2 Proof & Place-Y */
+    .proof-step {
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(15, 23, 42, 0.78);
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: all 0.14s;
+    }
+    .proof-step.active {
+      border-color: var(--accent-amber);
+      background: rgba(251, 191, 36, 0.1);
+    }
+    .proof-step-title { font-size: 11.5px; font-weight: 800; color: #f8fafc; margin-bottom: 3px; }
+    .proof-step-body { font-size: 11px; color: var(--text-muted); line-height: 1.45; }
+
+    .rank-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--font-mono); margin-top: 6px; }
+    .rank-table th, .rank-table td {
+      padding: 5px 6px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      text-align: center;
+    }
+    .rank-table th { background: rgba(255, 255, 255, 0.05); color: var(--accent-cyan); }
+
+    .verdict-box {
+      padding: 9px 11px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      line-height: 1.48;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(15, 23, 44, 0.9);
+      margin-top: 7px;
+    }
+    .verdict-box.danger {
+      border-color: rgba(251, 113, 133, 0.6);
+      background: rgba(66, 16, 32, 0.45);
+      color: #ffe4e6;
+    }
+    .verdict-box.ok {
+      border-color: rgba(52, 211, 153, 0.6);
+      background: rgba(12, 54, 42, 0.45);
+      color: #d1fae5;
+    }
+
+    /* M3 Feature Matrix & Barriers */
+    .feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin: 6px 0; }
+    .feat-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      border-radius: 7px;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(12, 18, 34, 0.72);
+      color: var(--text-muted);
+    }
+    .feat-pill.hit {
+      border-color: rgba(52, 211, 153, 0.6);
+      background: rgba(16, 62, 48, 0.55);
+      color: #d1fae5;
+      font-weight: 700;
+    }
+    canvas.chart-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 8px;
+      background: rgba(8, 12, 24, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* M4 */
+    .charity-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+    .charity-item-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      background: rgba(19, 25, 48, 0.9);
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s;
+    }
+    .charity-item-btn.active {
+      background: rgba(52, 211, 153, 0.24);
+      border-color: var(--accent-mint);
+      color: #d1fae5;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    .sample-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      margin: 2px;
+      border-radius: 6px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .sample-chip:hover { background: rgba(52, 211, 153, 0.26); color: #fff; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-left">
+      <span class="badge-title">⚖️💥 Lab 50 · EFX 公平分配反例粉碎与次模逼近实验室</span>
+      <span class="badge-sub">arXiv:2604.18216 · 第50座半百里程碑</span>
+    </div>
+    <div class="top-right">
+      <button class="pill-btn active" data-mod="m1">1. 6,561分赃扫雷</button>
+      <button class="pill-btn" data-mod="m2">2. x/y互锁绝杀</button>
+      <button class="pill-btn" data-mod="m3">3. 次模覆盖 λ* 悬崖</button>
+      <button class="pill-btn" data-mod="m4">4. 7/8边界与SAT取证</button>
+      <a class="pill-btn" href="../index.html">🏠 返回猫窝</a>
+    </div>
+  </header>
+
+  <!-- MODULE 1 -->
+  <section id="mod-m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">估值体系:</span><span id="m1-hud-mode" class="kpi-val amber">单调反例 v</span></div>
+        <div class="kpi"><span class="kpi-lbl">当前分法:</span><span id="m1-hud-shape" class="kpi-val">Ay | BCCx | AB</span></div>
+        <div class="kpi"><span class="kpi-lbl">EFX 判定:</span><span id="m1-hud-efx" class="kpi-val rose">FAIL (0/6561)</span></div>
+        <div class="kpi"><span class="kpi-lbl">EF1 / EF2X:</span><span id="m1-hud-ef1" class="kpi-val mint">YES / YES</span></div>
+        <div class="kpi"><span class="kpi-lbl">最紧近似比 α:</span><span id="m1-hud-alpha" class="kpi-val amber">0.8571</span></div>
+      </div>
+      <div id="m1-hud-note" style="color:var(--text-muted);font-size:11px;">点选 8 件宝藏归属或下方 81×81 全局热力图任意像素，实时穷举检验全部 3⁸ = 6,561 种分配！</div>
+    </div>
+
+    <div class="split-m1">
+      <!-- Left: Controls + 8-good matrix + 3 bundles -->
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">🎁 8件宝藏分赃台 (M = A₁A₂B₁B₂C₁C₂xy)</div>
+          <div class="card-sub" id="m1-charity-tag">全分配 8/8</div>
+        </div>
+        <div class="scroll-col">
+          <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">切换估值公理（开关三元特例 / 缩放验证）：</div>
+          <div class="btn-row" id="m1-mode-btns"></div>
+
+          <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">加载论文经典构造预设：</div>
+          <div class="btn-row" id="m1-preset-btns"></div>
+
+          <div class="item-grid" id="m1-item-grid"></div>
+
+          <div id="m1-preset-desc" style="font-size:10.8px;color:#cbd5e1;background:rgba(15,23,44,0.75);padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);margin-bottom:6px;line-height:1.4;"></div>
+
+          <div class="bundle-cards" id="m1-bundle-cards"></div>
+        </div>
+      </div>
+
+      <!-- Right: 6-way audit + 81x81 Heatmap -->
+      <div class="m1-right">
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-title">🔍 六向单删嫉妒审计 (i 嫉妒 j \ {g} 吗？)</div>
+            <div class="card-sub" id="m1-audit-verdict">检测 6 对 (i, j)</div>
+          </div>
+          <div class="envy-grid" id="m1-envy-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <div class="card-title">🗺️ 全空间 81×81 穷举扫雷热力图 (3⁸ = 6,561 种分配)</div>
+            <div class="card-sub" id="m1-scan-meta">遍历耗时 &lt; 5 ms</div>
+          </div>
+          <div class="heatmap-wrap">
+            <canvas id="m1-heatmap" class="hm-canvas" width="81" height="81"></canvas>
+            <div class="scroll-col" style="height:100%;">
+              <div id="m1-scan-summary" style="font-size:11px;line-height:1.45;margin-bottom:6px;"></div>
+              <table class="stats-table" id="m1-size-table">
+                <thead><tr><th>包裹尺寸</th><th>数量</th><th>EFX</th><th>最高 α</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULE 2 -->
+  <section id="mod-m2" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">对子构造 (u):</span><span class="kpi-val mint">唯一强迫 Ay | BCCx | AB</span></div>
+        <div class="kpi"><span class="kpi-lbl">特例爆破 (v):</span><span class="kpi-val rose">BCx / ACx / ABx = 7</span></div>
+        <div class="kpi"><span class="kpi-lbl">引理 3.3 封喉:</span><span class="kpi-val amber">x 与 y 互锁无容身之地</span></div>
+      </div>
+      <div style="color:var(--text-muted);font-size:11px;">为什么 2016–2026 十年猜想会在这里崩塌？点按步骤拆解手推证明！</div>
+    </div>
+
+    <div class="split-m2">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">📜 第 3.1 节五步手推反例证明链</div>
+          <div class="card-sub">Symmetry + Six-Good Lemma</div>
+        </div>
+        <div class="scroll-col">
+          <div id="m2-steps"></div>
+          <div style="font-size:11px;font-weight:800;color:var(--accent-cyan);margin-top:6px;">三名玩家的对称对子偏好矩阵 u_i（表 2 · 无特例）：</div>
+          <table class="rank-table">
+            <thead>
+              <tr><th>玩家 \ 分值</th><th>6 分</th><th>5 分</th><th>4 分</th><th>3 分</th><th>2 分</th><th>1 分</th></tr>
+            </thead>
+            <tbody>
+              <tr><td style="color:#38bdf8;font-weight:800;">Alice (A)</td><td><b>Ay</b></td><td>BC</td><td>Ax</td><td>By, Cy</td><td>AB, AC</td><td>AA,BB,CC,Bx,Cx,xy</td></tr>
+              <tr><td style="color:#34d399;font-weight:800;">Bob (B)</td><td><b>By</b></td><td>AC</td><td>Bx</td><td>Ay, Cy</td><td>BA, BC</td><td>AA,BB,CC,Ax,Cx,xy</td></tr>
+              <tr><td style="color:#fbbf24;font-weight:800;">Carol (C)</td><td><b>Cy</b></td><td>AB</td><td>Cx</td><td>Ay, By</td><td>CA, CB</td><td>AA,BB,CC,Ax,Bx,xy</td></tr>
+            </tbody>
+          </table>
+          <div style="font-size:10.8px;color:#fda4af;margin-top:6px;background:rgba(251,113,133,0.1);padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,0.3);">
+            💣 <b>致命升阶 (公式 3)</b>：仅把每人“另两型 + x”的三件套从对子最大值升至 <b>7 分</b>——即 Alice 视 <code>BCx=7</code>、Bob 视 <code>ACx=7</code>、Carol 视 <code>ABx=7</code>。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">🔒 引理 3.3 沙盘：试试给“神物 y”找个落脚处！</div>
+          <div class="card-sub">x 与 y 的绝命互锁</div>
+        </div>
+        <div class="scroll-col">
+          <div style="font-size:11.2px;color:#cbd5e1;line-height:1.5;margin-bottom:8px;">
+            假设某个分配居然允许 <b>Alice 拿到它的特例三件套 <code>BCx (=7)</code></b>。因为唯一的 <code>x</code> 被 Alice 吞掉，Bob 和 Carol 绝不可能拿到自己的 <code>Bx/Cx</code> 或特例，为了满足至少 5 分不嫉妒 <code>BCx</code>（删 C 剩 Bx=4 / 删 B 剩 Cx=4），他们唯一出路就是各抢一对 <code>AC (=5)</code> 与 <code>AB (=5)</code>。此时 7 件物品刚好耗尽：
+            <br><code style="color:#fde68a;">Alice: {B₁,C₁,x} | Bob: {A₁,C₂} | Carol: {A₂,B₂}</code> —— <b>只剩 <code>y</code> 悬在半空！</b>
+          </div>
+
+          <div class="btn-row" id="m2-place-btns">
+            <button class="chip-btn cyan active" data-y="0">把 y 塞给 Alice (BCxy)</button>
+            <button class="chip-btn mint" data-y="1">把 y 塞给 Bob (ACy)</button>
+            <button class="chip-btn" data-y="2">把 y 塞给 Carol (ABy)</button>
+          </div>
+
+          <svg id="m2-svg" viewBox="0 0 520 215" style="width:100%;height:215px;background:rgba(8,12,24,0.85);border-radius:10px;border:1px solid rgba(255,255,255,0.09);margin-top:4px;"></svg>
+
+          <div id="m2-verdict" class="verdict-box danger"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULE 3 -->
+  <section id="mod-m3" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">次模反例:</span><span class="kpi-val amber">λ* ≈ 0.9575</span></div>
+        <div class="kpi"><span class="kpi-lbl">四次方程:</span><span class="kpi-val">4z⁴+4z³−3z−4=0</span></div>
+        <div class="kpi"><span class="kpi-lbl">边际递减验证:</span><span id="m3-submod-check" class="kpi-val mint">17,496 / 17,496 = 0 违例</span></div>
+        <div class="kpi"><span class="kpi-lbl">次加性界:</span><span class="kpi-val rose">η = 2⁻¹/⁶ ≈ 0.8909</span></div>
+      </div>
+      <div style="color:var(--text-muted);font-size:11px;">证明“收益递减”也救不了 EFX！点选特征查看 6 组正权如何卡死 6,561 种分配！</div>
+    </div>
+
+    <div class="split-equal">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">🧬 加权覆盖次模估值剖析器 w_a(S) (附录 A)</div>
+          <div class="card-sub">10 个集合指示器 · 全正权重 θ₁..θ₆</div>
+        </div>
+        <div class="scroll-col">
+          <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">点选经典包裹或手动勾选元素类型，观察“重复盖章不加分”的边际递减机制：</div>
+          <div class="btn-row" id="m3-bundle-presets"></div>
+          <div class="btn-row" id="m3-type-toggles"></div>
+          <div id="m3-bundle-score" style="font-family:var(--font-mono);font-size:12px;font-weight:800;color:var(--accent-amber);margin-bottom:5px;"></div>
+          <div class="feat-grid" id="m3-feat-grid"></div>
+          <div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;">
+            两条等比链锁定同一瓶颈 <b>λ*</b>：
+            <code>w(Bx) = λ*·w(AB) = λ*²·w(By) = λ*³·w(Ax)</code> 且
+            <code>w(ABx) = λ*·w(BC) = λ*²·w(Ay) = λ*³·w(BCx)</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">📊 α-EFX 近似边界全谱系与四次方程 λ* 求解图</div>
+          <div class="card-sub">定理 4.1 · 4.2 · 1.4 汇总</div>
+        </div>
+        <div style="flex:1;min-height:0;display:grid;grid-template-rows:1.15fr 0.85fr;gap:8px;">
+          <canvas id="m3-barrier-canvas" class="chart-canvas" width="580" height="270"></canvas>
+          <div class="scroll-col" id="m3-barrier-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODULE 4 -->
+  <section id="mod-m4" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">3人精确相变阈值:</span><span class="kpi-val mint">m ≤ 7 恒有 EFX ⇄ m ≥ 8 可能无解</span></div>
+        <div class="kpi"><span class="kpi-lbl">通用扩展尺度:</span><span class="kpi-val amber">∀ n ≥ 3, m ≥ n+5</span></div>
+        <div class="kpi"><span class="kpi-lbl">7物 DRAT 证明:</span><span class="kpi-val rose">35 GB (SPASS) / 37 GB (CaDiCaL)</span></div>
+      </div>
+      <div style="color:var(--text-muted);font-size:11px;">为什么只差 1 件物品就是“必然存在”与“反例崩塌”的分水岭？</div>
+    </div>
+
+    <div class="split-equal">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">🕊️ 公益保留 1 件 (8→7物)：定理 1.2 瞬间生效！</div>
+          <div class="card-sub">任意抽走 1 件必得精确 EFX</div>
+        </div>
+        <div class="scroll-col">
+          <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">
+            由 <b>定理 1.2</b>，任何 3 人 ≤ 7 物的单调估值分配<b>必然存在 EFX</b>（且 Mahara 定理保证 3 人最多留 1 件未分配即实现 EFX）。点击任意 1 件丢进公益篮，立刻穷举余下 2,187 种分配：
+          </div>
+          <div class="charity-grid" id="m4-charity-btns"></div>
+          <div id="m4-charity-result" class="verdict-box ok" style="margin-bottom:8px;"></div>
+          <div style="font-size:10.5px;color:var(--text-muted);margin-bottom:4px;">点选任意救活解，直接一键送回 M1 擂台审计：</div>
+          <div id="m4-charity-samples"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">📈 引理 3.5 (n 人, n+5 物) 扩充器 &amp; SAT/Lean4 战报</div>
+          <div class="card-sub">SPASS-SAT + CaDiCaL + Lean 4</div>
+        </div>
+        <div class="scroll-col">
+          <div style="background:rgba(15,23,44,0.85);padding:8px 10px;border-radius:9px;border:1px solid rgba(56,189,248,0.25);margin-bottom:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+              <span style="font-size:11.5px;font-weight:800;color:var(--accent-cyan);">🔧 任意人数扩充生成器 (Lemma 3.5)</span>
+              <span id="m4-ext-badge" style="font-family:var(--font-mono);font-size:11px;color:var(--accent-amber);font-weight:800;">n=5, m=10</span>
+            </div>
+            <div style="display:flex;gap:14px;align-items:center;font-size:11px;margin-bottom:6px;">
+              <label>人数 n: <input id="m4-n-slider" type="range" min="3" max="9" value="5" style="vertical-align:middle;"></label>
+              <label>目标 α: <input id="m4-a-slider" type="range" min="50" max="100" value="100" style="vertical-align:middle;"></label>
+              <span id="m4-a-val" style="font-family:var(--font-mono);color:var(--accent-mint);">1.00</span>
+            </div>
+            <div id="m4-ext-output" style="font-size:10.8px;line-height:1.45;color:#dbeafe;"></div>
+          </div>
+
+          <div style="font-size:11.5px;font-weight:800;color:var(--accent-amber);margin-bottom:4px;">💻 论文附录 F · SAT/SMT 形式化探索实录 (EPYC 9754 128核 2TB)：</div>
+          <table class="stats-table" id="m4-sat-table">
+            <thead><tr><th>物数</th><th>变量 / 化简后子句</th><th>求解器与耗时</th><th>结论</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div style="font-size:10.5px;color:var(--text-muted);margin-top:6px;line-height:1.45;">
+            先用 <b>Lean 4</b> 形式化证明 CNF 编码等价性，再由 SPASS-SAT 对 m=7 跑 30 小时吐出 35 GB UNSAT 证明并用 <code>DRAT-trim</code> 验证（核心仅 82,417 条子句）；把前 7 条单元子句线索外推到 m=8 后，CaDiCaL 3 小时 / SPASS-SAT 20 小时直接撞出首个可满足反例模型，最后才反推出第 3.1 节的对称手算构造与全对称 <b>3人8物</b>！
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module">
+    import {
+      AGENTS, GOODS, GOOD_TYPES, LAMBDA_STAR, ETA_SUBADD, ALPHA_THM14, THETAS, MODES,
+      TABLES, verifySubmodularityAllPairs, auditAllocation, exhaustiveScan,
+      analyzePlaceY, buildExtendedInstance, APPROX_BARRIERS, SAT_BENCHMARKS, PRESETS,
+    } from './efx_engine.mjs';
+
+    const state = {
+      mode: 'v',
+      assign: [...PRESETS.forced_u.assign],
+      presetKey: 'forced_u',
+      scanCache: {},
+      m2Step: 0,
+      m2Y: 0,
+      m3BundleMask: 0b01010100, // BCx -> B1(4)+C1(16)+x(64)
+      m4CharityGood: 6, // x
+    };
+
+    function getScan(mode, charityIdx = -1) {
+      const key = `${mode}:${charityIdx}`;
+      if (!state.scanCache[key]) state.scanCache[key] = exhaustiveScan(mode, charityIdx);
+      return state.scanCache[key];
+    }
+
+    // Tab switching
+    document.querySelectorAll('[data-mod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.mod;
+        document.querySelectorAll('[data-mod]').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.mod-pane').forEach((p) => p.classList.toggle('active', p.id === `mod-${target}`));
+        if (target === 'm2') renderM2();
+        if (target === 'm3') renderM3();
+        if (target === 'm4') renderM4();
+      });
+    });
+
+    // ================= MODULE 1 =================
+    function renderM1Controls() {
+      const modeWrap = document.getElementById('m1-mode-btns');
+      modeWrap.innerHTML = '';
+      for (const k of ['v', 'u', 'subadditive', 'submodular']) {
+        const b = document.createElement('button');
+        b.className = `chip-btn ${k === 'u' ? 'mint' : k === 'v' ? 'rose' : 'cyan'} ${state.mode === k ? 'active' : ''}`;
+        b.textContent = MODES[k].shortName;
+        b.title = MODES[k].summary;
+        b.onclick = () => { state.mode = k; renderM1(); };
+        modeWrap.appendChild(b);
+      }
+
+      const preWrap = document.getElementById('m1-preset-btns');
+      preWrap.innerHTML = '';
+      for (const [k, pr] of Object.entries(PRESETS)) {
+        const b = document.createElement('button');
+        b.className = `chip-btn ${state.presetKey === k ? 'active' : ''}`;
+        b.textContent = pr.name;
+        b.onclick = () => {
+          state.presetKey = k;
+          state.assign = [...pr.assign];
+          if (k === 'forced_u') state.mode = state.mode === 'u' ? 'u' : state.mode;
+          if (k === 'submodular_peak') state.mode = 'submodular';
+          if (k === 'subadditive_peak') state.mode = 'subadditive';
+          if (k === 'charity_drop_x' || k === 'charity_drop_y') {
+            if (state.mode === 'u') state.mode = 'v';
+          }
+          renderM1();
+        };
+        preWrap.appendChild(b);
+      }
+    }
+
+    function renderM1() {
+      renderM1Controls();
+      const audit = auditAllocation(state.assign, state.mode);
+      const charityIdx = state.assign.indexOf(-1);
+      const charityCount = state.assign.filter((x) => x === -1).length;
+      const singleCharity = charityCount === 1 ? charityIdx : -1;
+      const scan = charityCount <= 1 ? getScan(state.mode, singleCharity) : getScan(state.mode, -1);
+
+      // HUD
+      document.getElementById('m1-hud-mode').textContent = MODES[state.mode].shortName;
+      document.getElementById('m1-hud-shape').textContent = audit.labels.join(' | ');
+      const efxEl = document.getElementById('m1-hud-efx');
+      if (audit.isEFX) {
+        efxEl.textContent = `PASS (${scan.efxCount}/${scan.total})`;
+        efxEl.className = 'kpi-val mint';
+      } else {
+        efxEl.textContent = `FAIL (${scan.efxCount}/${scan.total})`;
+        efxEl.className = 'kpi-val rose';
+      }
+      document.getElementById('m1-hud-ef1').textContent = `${audit.isEF1 ? 'YES' : 'NO'} / ${audit.isEF2X ? 'YES' : 'NO'}`;
+      document.getElementById('m1-hud-alpha').textContent = audit.minAlpha.toFixed(4);
+      document.getElementById('m1-charity-tag').textContent =
+        charityCount === 0 ? '全分配 8/8' : `公益池留 ${charityCount} 件 (${audit.charity.join(',')})`;
+
+      // Preset desc
+      const descEl = document.getElementById('m1-preset-desc');
+      if (state.presetKey && PRESETS[state.presetKey]) {
+        descEl.textContent = PRESETS[state.presetKey].desc;
+      } else {
+        descEl.textContent = MODES[state.mode].summary;
+      }
+
+      // 8-good rows
+      const itemGrid = document.getElementById('m1-item-grid');
+      itemGrid.innerHTML = '';
+      GOODS.forEach((g, idx) => {
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        const tag = document.createElement('div');
+        tag.className = `item-tag t${GOOD_TYPES[idx]}`;
+        tag.textContent = g;
+        row.appendChild(tag);
+
+        const pills = document.createElement('div');
+        pills.className = 'owner-pills';
+        const opts = [
+          { owner: 0, label: 'Alice a' },
+          { owner: 1, label: 'Bob b' },
+          { owner: 2, label: 'Carol c' },
+          { owner: -1, label: '🕊️公益' },
+        ];
+        opts.forEach((o) => {
+          const btn = document.createElement('button');
+          btn.className = `own-pill ${state.assign[idx] === o.owner ? `sel-${o.owner}` : ''}`;
+          btn.textContent = o.label;
+          btn.onclick = () => {
+            state.assign[idx] = o.owner;
+            state.presetKey = null;
+            renderM1();
+          };
+          pills.appendChild(btn);
+        });
+        row.appendChild(pills);
+        itemGrid.appendChild(row);
+      });
+
+      // Bundle cards
+      const bWrap = document.getElementById('m1-bundle-cards');
+      bWrap.innerHTML = '';
+      AGENTS.forEach((ag, i) => {
+        const card = document.createElement('div');
+        card.className = 'b-card';
+        card.style.borderColor = `${ag.color}55`;
+        const vStr = Number.isInteger(audit.values[i]) ? audit.values[i] : audit.values[i].toFixed(4);
+        card.innerHTML = `
+          <div class="b-head" style="color:${ag.color};">
+            <span>${ag.label}</span>
+            <span class="b-val">${vStr}</span>
+          </div>
+          <div class="b-tokens">{ ${audit.tokens[i].join(', ') || '∅'} }</div>
+          <div class="b-reason">${audit.explanations[i].reason}</div>
+        `;
+        bWrap.appendChild(card);
+      });
+
+      // 6-way Envy Grid
+      const eGrid = document.getElementById('m1-envy-grid');
+      eGrid.innerHTML = '';
+      document.getElementById('m1-audit-verdict').textContent = audit.isEFX
+        ? '✅ 全部 6 组单删检查零嫉妒！'
+        : `💥 ${audit.worstViolation.agentI} 嫉妒 ${audit.worstViolation.agentJ} (删 ${audit.worstViolation.droppedGood} 仍超额)`;
+
+      audit.checks.forEach((ck) => {
+        const ai = AGENTS[ck.i];
+        const aj = AGENTS[ck.j];
+        const card = document.createElement('div');
+        card.className = `envy-card ${ck.efxOk ? '' : 'bad'}`;
+        const ownStr = Number.isInteger(ck.ownVal) ? ck.ownVal : ck.ownVal.toFixed(4);
+        const maxStr = Number.isInteger(ck.worstRemVal) ? ck.worstRemVal : ck.worstRemVal.toFixed(4);
+        const dropsHtml = ck.perDrop.length === 0
+          ? `<span class="drop-pill">对方空包裹 (0)</span>`
+          : ck.perDrop.map((d) => {
+              const rv = Number.isInteger(d.remVal) ? d.remVal : d.remVal.toFixed(3);
+              return `<span class="drop-pill ${d.violatesEFX ? 'fail' : ''}">-${d.good}→${rv}</span>`;
+            }).join('');
+
+        card.innerHTML = `
+          <div class="envy-top">
+            <span><b style="color:${ai.color}">${ai.id}</b>(${ownStr}) vs <b style="color:${aj.color}">${aj.id}</b>\\g</span>
+            <span style="font-family:var(--font-mono);color:${ck.efxOk ? 'var(--accent-mint)' : 'var(--accent-rose)'};">
+              ${ck.efxOk ? '✓' : '✗'} α=${ck.alphaIJ.toFixed(3)}
+            </span>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);">对方最狠单删残余: <b>${maxStr}</b> (EF1:${ck.ef1Ok ? '✓' : '✗'})</div>
+          <div class="envy-drops">${dropsHtml}</div>
+        `;
+        eGrid.appendChild(card);
+      });
+
+      // Heatmap
+      drawHeatmap(scan, charityCount === 0 ? encodeAssign(state.assign) : -1);
+      document.getElementById('m1-scan-meta').textContent =
+        charityCount === 1
+          ? `丢弃 ${GOODS[singleCharity]} 后 3⁷ = 2,187 穷举`
+          : `全 3⁸ = 6,561 穷举 (最紧 max α = ${scan.maxAlpha.toFixed(6)})`;
+
+      const sumEl = document.getElementById('m1-scan-summary');
+      sumEl.innerHTML = `
+        <div>• <b>${MODES[state.mode].shortName}</b>${charityCount === 1 ? `（丢弃 ${GOODS[singleCharity]}）` : ''}：EFX 解 = <b style="color:${scan.efxCount > 0 ? 'var(--accent-mint)' : 'var(--accent-rose)'}">${scan.efxCount} / ${scan.total}</b></div>
+        <div>• EF1 满足率：<b>${scan.ef1Count}</b>/${scan.total} · EF2X 满足率：<b>${scan.ef2xCount}</b>/${scan.total}</div>
+        <div>• 全场极限近似比：<b>${scan.maxAlpha.toFixed(6)}</b> ${
+          scan.efxCount > 0
+            ? `<button class="sample-chip" id="m1-jump-efx">⚡ 跳入 EFX 解</button>`
+            : `<button class="sample-chip" id="m1-jump-best">🎯 跳入最接近 α=${scan.maxAlpha.toFixed(4)}</button>`
+        }</div>
+      `;
+      const jumpBtn = document.getElementById(scan.efxCount > 0 ? 'm1-jump-efx' : 'm1-jump-best');
+      if (jumpBtn) {
+        jumpBtn.onclick = () => {
+          state.assign = scan.efxCount > 0 ? [...scan.sampleEFX[0].assign] : [...scan.bestAssign];
+          state.presetKey = null;
+          renderM1();
+        };
+      }
+
+      const tbody = document.querySelector('#m1-size-table tbody');
+      tbody.innerHTML = scan.sizeStats.slice(0, 6).map((s) => `
+        <tr>
+          <td>(${s.pattern})</td>
+          <td>${s.count}</td>
+          <td style="color:${s.efx > 0 ? 'var(--accent-mint)' : 'var(--accent-rose)'};font-weight:700;">${s.efx}</td>
+          <td>${s.maxAlpha.toFixed(4)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function encodeAssign(assign) {
+      let code = 0;
+      for (let k = 0; k < 8; k++) {
+        if (assign[k] < 0) return -1;
+        code = code * 3 + assign[k];
+      }
+      return code;
+    }
+
+    function decodeAssign(code, charityGoodIdx = -1) {
+      const assign = new Int8Array(8).fill(-1);
+      const active = [];
+      for (let k = 0; k < 8; k++) if (k !== charityGoodIdx) active.push(k);
+      let tmp = code;
+      for (let pos = active.length - 1; pos >= 0; pos--) {
+        assign[active[pos]] = tmp % 3;
+        tmp = (tmp / 3) | 0;
+      }
+      return Array.from(assign);
+    }
+
+    function drawHeatmap(scan, activeCode) {
+      const canvas = document.getElementById('m1-heatmap');
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(81, 81);
+      const d = img.data;
+      for (let i = 0; i < 6561; i++) {
+        const off = i * 4;
+        if (i >= scan.total) {
+          d[off] = 10; d[off + 1] = 14; d[off + 2] = 24; d[off + 3] = 255;
+          continue;
+        }
+        if (scan.efxFlags[i]) {
+          // Bright gold/mint for exact EFX
+          d[off] = 52; d[off + 1] = 245; d[off + 2] = 175; d[off + 3] = 255;
+        } else {
+          const a = scan.grid[i];
+          if (a === 0) {
+            d[off] = 48; d[off + 1] = 18; d[off + 2] = 35; d[off + 3] = 255;
+          } else {
+            // Heat ramp from crimson -> amber -> sky
+            const t = Math.max(0, Math.min(1, (a - 0.3) / 0.7));
+            d[off] = Math.round(140 + 110 * t);
+            d[off + 1] = Math.round(35 + 145 * t * t);
+            d[off + 2] = Math.round(70 + 80 * (1 - t));
+            d[off + 3] = 255;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      if (activeCode >= 0 && activeCode < scan.total) {
+        const cx = activeCode % 81;
+        const cy = (activeCode / 81) | 0;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(Math.max(0, cx - 2), Math.max(0, cy - 2), 5, 5);
+      }
+      if (scan.efxCount > 0 && scan.efxCount <= 128) {
+        for (let i = 0; i < scan.total; i++) {
+          if (!scan.efxFlags[i]) continue;
+          const ex = i % 81;
+          const ey = (i / 81) | 0;
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(Math.max(0, ex - 0.5), Math.max(0, ey - 0.5), 2, 2);
+        }
+      }
+    }
+
+    document.getElementById('m1-heatmap').addEventListener('click', (e) => {
+      const rect = e.target.getBoundingClientRect();
+      const x = Math.min(80, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * 81)));
+      const y = Math.min(80, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * 81)));
+      const code = y * 81 + x;
+      const charityCount = state.assign.filter((v) => v === -1).length;
+      const singleCharity = charityCount === 1 ? state.assign.indexOf(-1) : -1;
+      const maxCode = singleCharity >= 0 ? 2187 : 6561;
+      if (code < maxCode) {
+        state.assign = decodeAssign(code, singleCharity);
+        state.presetKey = null;
+        renderM1();
+      }
+    });
+
+    // ================= MODULE 2 =================
+    const M2_STEPS = [
+      {
+        title: '① 最小尺度封锁：每人必须 ≥ 2 件（仅剩 (2,3,3) 与 (2,2,4)）',
+        body: '若某人拿 ≤1 件（价值 ≤1），另至少 1 人拿 ≥4 件；任何 4 件套必含两个不同大写字母或 TTxy，删去 1 件后仍留下价值 ≥2 的对子，直接触发 EFX 违约！因此包裹大小只剩 (2,3,3) 和 (2,2,4)。',
+      },
+      {
+        title: '② 锁死 y 所在包裹：必为双件套 Ay（不能是 3 件、xy 或他型）',
+        body: '设 Alice 拿走 y（记为 Y）。若 |Y|≥3，绝不能含 B/C（否则 Bob/Carol 拿到首选对子 By/Cy=6 而自身无 y 最多 5），于是 Y⊆{A,A,x,y}，会耗尽 Ax/AC/AB 所需关键零件；同理 xy 或 By/Cy 都由引理 3.1 六物互锁直接击穿，故 Y 必为精确双件 Ay！',
+      },
+      {
+        title: '③ 引理 3.1 六物观察 → u 下唯一强迫型 (Ay | BCCx | AB)',
+        body: '余下 6 物 B,B,C,C,A,x 必须同时满足 Bob(Bx 或 AC) 与 Carol(Cx 或 AB)，一个占唯一 x、另一个占唯一 A：互换令 Bob 拿 Bx、Carol 拿 AB。最后 2 枚 C 都不能进 Ay(尺寸锁2) 也不能进 AB(删 B 剩 AC=5>4)，全归 Bob，得出唯一 EFX 解 Ay | BCCx | AB（共 24 个全对称标记）。',
+      },
+      {
+        title: '④ 精准投毒（公式 3）：将三件套 UVx 升至 7 分击穿强迫解！',
+        body: '在强迫解 Ay | BCCx | AB 中，Bob 的包裹删去 1 枚 C 后剩下 BCx。一旦把 Alice 对 BCx 的估值升到 7（大于其自持 Ay=6），强迫解当场阵亡！同理对 Bob(ACx=7) 和 Carol(ABx=7) 保持完全对称。',
+      },
+      {
+        title: '⑤ 引理 3.3 终极绝杀：拿到特例三件套就必无处安放 y！',
+        body: '由于 x 唯一，最多 1 人（设为 Alice）能拿到含 BCx 的包裹；但 BCx 删去 C 剩 Bx=4、删去 B 剩 Cx=4，迫使无 x 的 Bob 与 Carol 只能去抢 AC(=5) 与 AB(=5)，恰好吃光全部 7 件物品（除 y 外），此时无论把 y 塞给谁都会立刻制造出值 6 分的 By 或 Cy 违约！（见右侧沙盘演示）',
+      },
+    ];
+
+    function renderM2() {
+      const wrap = document.getElementById('m2-steps');
+      wrap.innerHTML = '';
+      M2_STEPS.forEach((st, idx) => {
+        const el = document.createElement('div');
+        el.className = `proof-step ${state.m2Step === idx ? 'active' : ''}`;
+        el.innerHTML = `<div class="proof-step-title">${st.title}</div><div class="proof-step-body">${st.body}</div>`;
+        el.onclick = () => { state.m2Step = idx; renderM2(); };
+        wrap.appendChild(el);
+      });
+
+      document.querySelectorAll('#m2-place-btns [data-y]').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.y) === state.m2Y);
+        b.onclick = () => { state.m2Y = Number(b.dataset.y); renderM2(); };
+      });
+
+      const res = analyzePlaceY(state.m2Y);
+      const svg = document.getElementById('m2-svg');
+      const boxCoords = [
+        { x: 24,  y: 78, w: 145, h: 110, name: 'Alice (a)', color: '#38bdf8', base: 'B₁, C₁, x', val: 'v=7' },
+        { x: 187, y: 78, w: 145, h: 110, name: 'Bob (b)',   color: '#34d399', base: 'A₁, C₂',    val: 'v=5' },
+        { x: 350, y: 78, w: 145, h: 110, name: 'Carol (c)', color: '#fbbf24', base: 'A₂, B₂',    val: 'v=5' },
+      ];
+      const tgt = boxCoords[state.m2Y];
+      const yTokenX = tgt.x + tgt.w / 2;
+      const yTokenY = tgt.y + 84;
+
+      let errEdges = '';
+      res.audit.checks.filter((c) => !c.efxOk).forEach((ck, idx) => {
+        const fromBox = boxCoords[ck.i];
+        const toBox = boxCoords[ck.j];
+        const x1 = fromBox.x + fromBox.w / 2;
+        const x2 = toBox.x + toBox.w / 2;
+        const ctrlY = idx === 0 ? 10 : 48;
+        const lblY = idx === 0 ? 22 : 52;
+        const midX = (x1 + x2) / 2;
+        const lbl = `${AGENTS[ck.i].id}(${ck.ownVal}) 嫉妒 -${ck.worstDropGood}→${ck.worstRemVal}`;
+        errEdges += `
+          <path d="M ${x1} 76 Q ${midX} ${ctrlY} ${x2} 76" fill="none" stroke="#fb7185" stroke-width="2.2" stroke-dasharray="4 3"/>
+          <rect x="${midX - 66}" y="${lblY - 11}" width="132" height="15" rx="4" fill="#160a14" stroke="rgba(251,113,133,0.45)" stroke-width="0.8"/>
+          <text x="${midX}" y="${lblY}" text-anchor="middle" fill="#ffe4e6" font-size="10" font-family="monospace" font-weight="bold">
+            ${lbl}
+          </text>
+        `;
+      });
+
+      svg.innerHTML = `
+        ${errEdges}
+        ${boxCoords.map((b, i) => `
+          <rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="10"
+                fill="${i === state.m2Y ? 'rgba(251,113,133,0.14)' : 'rgba(15,23,44,0.92)'}"
+                stroke="${i === state.m2Y ? '#fb7185' : b.color}" stroke-width="${i === state.m2Y ? 2 : 1.4}" />
+          <text x="${b.x + 10}" y="${b.y + 20}" fill="${b.color}" font-size="12" font-weight="bold">${b.name} (${b.val})</text>
+          <text x="${b.x + 10}" y="${b.y + 44}" fill="#e2e8f0" font-size="13" font-family="monospace" font-weight="bold">{ ${b.base}${i === state.m2Y ? ', y' : ''} }</text>
+        `).join('')}
+        <rect x="${yTokenX - 38}" y="${yTokenY - 13}" width="76" height="22" rx="11" fill="#a78bfa" />
+        <text x="${yTokenX}" y="${yTokenY + 2}" text-anchor="middle" fill="#090d16" font-size="11.5" font-weight="bold">+ y 落入!</text>
+      `;
+
+      document.getElementById('m2-verdict').innerHTML = `<b>💥 无处可逃：</b>${res.summary}`;
+    }
+
+    // ================= MODULE 3 =================
+    const M3_PRESETS = [
+      { label: 'Bx (λt)', mask: 0b01000100 },
+      { label: 'AB (t)', mask: 0b00000101 },
+      { label: 'By (t/λ)', mask: 0b10000100 },
+      { label: 'Ax (t/λ²)', mask: 0b01000001 },
+      { label: 'ABx (λ)', mask: 0b01000101 },
+      { label: 'BC (1)', mask: 0b00010100 },
+      { label: 'Ay (1/λ)', mask: 0b10000001 },
+      { label: 'BCx (1/λ²)', mask: 0b01010100 },
+    ];
+    const M3_TYPES = [
+      { label: 'A', bit: 1 << 0 },
+      { label: 'B', bit: 1 << 2 },
+      { label: 'C', bit: 1 << 4 },
+      { label: 'x', bit: 1 << 6 },
+      { label: 'y', bit: 1 << 7 },
+    ];
+
+    function renderM3() {
+      const subChk = verifySubmodularityAllPairs();
+      document.getElementById('m3-submod-check').textContent =
+        `${subChk.checked.toLocaleString()} / ${subChk.checked.toLocaleString()} = ${subChk.violations} 违例`;
+
+      const pWrap = document.getElementById('m3-bundle-presets');
+      pWrap.innerHTML = '';
+      M3_PRESETS.forEach((p) => {
+        const b = document.createElement('button');
+        b.className = `chip-btn ${state.m3BundleMask === p.mask ? 'active' : ''}`;
+        b.textContent = p.label;
+        b.onclick = () => { state.m3BundleMask = p.mask; renderM3(); };
+        pWrap.appendChild(b);
+      });
+
+      const tWrap = document.getElementById('m3-type-toggles');
+      tWrap.innerHTML = '';
+      M3_TYPES.forEach((tp) => {
+        const has = !!(state.m3BundleMask & tp.bit);
+        const b = document.createElement('button');
+        b.className = `chip-btn cyan ${has ? 'active' : ''}`;
+        b.textContent = `${has ? '✓' : '+'} 含 ${tp.label}`;
+        b.onclick = () => { state.m3BundleMask ^= tp.bit; renderM3(); };
+        tWrap.appendChild(b);
+      });
+
+      const exp = auditAllocation(
+        GOODS.map((_, idx) => (state.m3BundleMask & (1 << idx) ? 0 : 1)),
+        'submodular'
+      ).explanations[0];
+      document.getElementById('m3-bundle-score').textContent = `Alice 当前包裹 w_a = ${exp.value.toFixed(6)}  (${exp.reason})`;
+
+      const fGrid = document.getElementById('m3-feat-grid');
+      fGrid.innerHTML = exp.features.map((f) => `
+        <div class="feat-pill ${f.hit ? 'hit' : ''}">
+          <span>${f.hit ? '●' : '○'} ${f.label}</span>
+          <span>+${f.w.toFixed(5)}</span>
+        </div>
+      `).join('');
+
+      drawM3Chart();
+      const bList = document.getElementById('m3-barrier-list');
+      bList.innerHTML = APPROX_BARRIERS.map((b) => `
+        <div style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:rgba(15,22,42,0.85);margin-bottom:5px;font-size:10.8px;">
+          <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:2px;">
+            <span style="color:#f8fafc;">${b.label}</span>
+            <span style="font-family:var(--font-mono);color:var(--accent-amber);">${b.status}</span>
+          </div>
+          <div style="color:var(--text-muted);">${b.detail}</div>
+        </div>
+      `).join('');
+    }
+
+    function drawM3Chart() {
+      const canvas = document.getElementById('m3-barrier-canvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Left half: Approximation intervals [0, 1]
+      const padL = 16;
+      const barX = 140;
+      const barW = 195;
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#94a8c9';
+      ctx.fillText('α-EFX 未知区间 [下界, 上界]', padL, 20);
+
+      // Axis ticks (clean non-overlapping spacing)
+      [0, 0.25, 0.5, 0.75, 1.0].forEach((t) => {
+        const x = barX + t * barW;
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, H - 24); ctx.stroke();
+        ctx.fillStyle = '#94a8c9';
+        ctx.font = '9.5px monospace';
+        ctx.fillText(t.toFixed(2), x - 11, H - 9);
+      });
+
+      const rows = [
+        { name: '一般单调', lo: 0, hi: 0, col: '#fb7185' },
+        { name: '次加性 (4.1)', lo: 0.5, hi: ETA_SUBADD, col: '#fbbf24' },
+        { name: '次模覆盖 (4.2)', lo: 0.5, hi: LAMBDA_STAR, col: '#38bdf8' },
+        { name: '3人次加性 (1.4)', lo: ALPHA_THM14, hi: 1.0, col: '#a78bfa' },
+        { name: '加性 n≤3', lo: 1.0, hi: 1.0, col: '#34d399' },
+      ];
+      rows.forEach((r, idx) => {
+        const y = 52 + idx * 40;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 10.5px sans-serif';
+        ctx.fillText(r.name, padL, y + 4);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(barX, y); ctx.lineTo(barX + barW, y); ctx.stroke();
+
+        const x1 = barX + r.lo * barW;
+        const x2 = barX + r.hi * barW;
+        ctx.strokeStyle = r.col;
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(Math.max(x1 + 4, x2), y); ctx.stroke();
+
+        ctx.fillStyle = r.col;
+        ctx.beginPath(); ctx.arc(x2, y, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = 'bold 10px monospace';
+        const lbl = r.hi.toFixed(3);
+        ctx.fillText(lbl, Math.min(barX + barW - 30, x2 + 6), y - 8);
+      });
+
+      // Right half: Quartic polynomial f(z) = 4z^4 + 4z^3 - 3z - 4 on z in [0.88, 1.00]
+      const qx0 = 368;
+      const qw = 195;
+      const qy0 = 32;
+      const qh = 205;
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(qx0, qy0, qw, qh);
+      ctx.fillStyle = '#94a8c9';
+      ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText('4z⁴ + 4z³ − 3z − 4 = 0 根图', qx0 + 6, 20);
+
+      // z from 0.88 to 1.00, f(0.88)=-1.52, f(1.00)=+1.00 -> map [-1.8, 1.4] smoothly inside box
+      const mapX = (z) => qx0 + ((z - 0.88) / 0.12) * qw;
+      const mapY = (f) => qy0 + ((1.4 - f) / 3.2) * qh;
+
+      // Zero line
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.beginPath(); ctx.moveTo(qx0, mapY(0)); ctx.lineTo(qx0 + qw, mapY(0)); ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.font = '9px monospace';
+      ctx.fillText('0.88', qx0, H - 9);
+      ctx.fillText('0.96', mapX(0.96) - 10, H - 9);
+      ctx.fillText('1.00', qx0 + qw - 22, H - 9);
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let s = 0; s <= 100; s++) {
+        const z = 0.88 + (s / 100) * 0.12;
+        const f = 4 * z ** 4 + 4 * z ** 3 - 3 * z - 4;
+        const px = mapX(z);
+        const py = mapY(f);
+        if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      const rx = mapX(LAMBDA_STAR);
+      const ry = mapY(0);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 10.5px monospace';
+      ctx.fillText(`λ*=${LAMBDA_STAR.toFixed(5)}`, rx - 82, ry - 10);
+    }
+
+    // ================= MODULE 4 =================
+    function renderM4() {
+      const btns = document.getElementById('m4-charity-btns');
+      btns.innerHTML = '';
+      GOODS.forEach((g, idx) => {
+        const b = document.createElement('button');
+        b.className = `charity-item-btn ${state.m4CharityGood === idx ? 'active' : ''}`;
+        b.textContent = `丢弃 ${g}`;
+        b.onclick = () => { state.m4CharityGood = idx; renderM4(); };
+        btns.appendChild(b);
+      });
+
+      const scanV = getScan('v', state.m4CharityGood);
+      const scanW = getScan('submodular', state.m4CharityGood);
+      const gName = GOODS[state.m4CharityGood];
+
+      document.getElementById('m4-charity-result').innerHTML = `
+        <b>✅ 抽走 <code>${gName}</code> 留给公益后（剩余 7 件物品）：</b><br>
+        • 单调估值 <b>v</b>：涌现 <b style="color:#fde68a;">${scanV.efxCount} / 2,187</b> 个精确 EFX 分配（${scanV.sampleEFX.length} 种类型构型）<br>
+        • 加权覆盖次模 <b>w</b>：同样涌现 <b style="color:#7dd3fc;">${scanW.efxCount} / 2,187</b> 个精确 EFX 分配（${scanW.sampleEFX.length} 种构型）！
+      `;
+
+      const sampWrap = document.getElementById('m4-charity-samples');
+      sampWrap.innerHTML = '';
+      scanV.sampleEFX.slice(0, 12).forEach((s) => {
+        const chip = document.createElement('button');
+        chip.className = 'sample-chip';
+        chip.textContent = `▶ ${s.shape}`;
+        chip.onclick = () => {
+          state.assign = [...s.assign];
+          state.mode = 'v';
+          state.presetKey = null;
+          document.querySelector('[data-mod="m1"]').click();
+          renderM1();
+        };
+        sampWrap.appendChild(chip);
+      });
+
+      const nVal = Number(document.getElementById('m4-n-slider').value);
+      const aVal = Number(document.getElementById('m4-a-slider').value) / 100;
+      document.getElementById('m4-a-val').textContent = aVal.toFixed(2);
+      const ext = buildExtendedInstance(nVal, aVal);
+      document.getElementById('m4-ext-badge').textContent = `n=${ext.n}, m=${ext.m}, L=${ext.L}`;
+      document.getElementById('m4-ext-output').textContent = ext.proofChain;
+
+      document.querySelector('#m4-sat-table tbody').innerHTML = SAT_BENCHMARKS.map((r) => `
+        <tr>
+          <td>m=${r.m}</td>
+          <td>${r.vars} / ${r.clausesRed}</td>
+          <td>${r.solver}<br><span style="color:var(--text-muted);font-size:9.5px;">${r.time} · ${r.mem}</span></td>
+          <td style="color:${r.m === 8 ? 'var(--accent-amber)' : 'var(--accent-mint)'};font-weight:700;">${r.result}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('m4-n-slider').addEventListener('input', renderM4);
+    document.getElementById('m4-a-slider').addEventListener('input', renderM4);
+
+    // Boot
+    renderM1();
+  </script>
+</body>
+</html>

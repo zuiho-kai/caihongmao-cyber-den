@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌌 Cyber Gravity & Cosmic Chimes · 赛博引力弹弓与天体八音盒 🐾</title>
+<style>
+  :root {
+    --bg-dark: #0a0a14;
+    --win-header: linear-gradient(90deg, #6c5ce7, #a29bfe, #fd79a8);
+    --accent-pink: #fd79a8;
+    --accent-cyan: #00cec9;
+    --star-gold: #ffeaa7;
+    --panel-bg: rgba(18, 18, 32, 0.82);
+    --border-color: rgba(162, 155, 254, 0.35);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    color: #dfe6e9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, monospace;
+    overflow: hidden;
+    user-select: none;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #sim-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: block;
+    cursor: crosshair;
+  }
+
+  /* 悬浮控制窗体 (Retro Cyber Win98) */
+  .control-panel {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+    width: 320px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 12px rgba(108, 92, 231, 0.25);
+    overflow: hidden;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
+  .panel-header {
+    background: var(--win-header);
+    color: white;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: bold;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-shadow: 1px 1px 1px rgba(0,0,0,0.3);
+  }
+
+  .panel-body {
+    padding: 12px;
+    font-size: 12px;
+    color: #b2bec3;
+  }
+
+  .tool-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .tool-label {
+    font-size: 11px;
+    color: #dfe6e9;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .slider {
+    -webkit-appearance: none;
+    width: 120px;
+    height: 4px;
+    background: #2d3436;
+    border-radius: 2px;
+    outline: none;
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent-cyan);
+    cursor: pointer;
+    box-shadow: 0 0 6px var(--accent-cyan);
+  }
+
+  .btn-group {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .cyber-btn {
+    background: rgba(45, 52, 54, 0.8);
+    border: 1px solid var(--border-color);
+    color: #dfe6e9;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .cyber-btn:hover {
+    background: #6c5ce7;
+    color: white;
+    box-shadow: 0 0 8px rgba(108, 92, 231, 0.5);
+    border-color: #a29bfe;
+  }
+  .cyber-btn.active {
+    background: linear-gradient(135deg, #fd79a8, #e84393);
+    color: white;
+    border-color: #fd79a8;
+    box-shadow: 0 0 8px rgba(253, 121, 168, 0.6);
+  }
+
+  /* 提示与状态条 */
+  .status-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(0, 206, 201, 0.15);
+    color: var(--accent-cyan);
+    font-size: 10px;
+    font-family: monospace;
+    border: 1px solid rgba(0, 206, 201, 0.3);
+  }
+
+  /* 右下角异色瞳猫猫陪伴组件 */
+  .cat-mascot {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1.5px solid var(--accent-pink);
+    border-radius: 12px;
+    padding: 10px 14px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 20px rgba(253, 121, 168, 0.25);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 320px;
+  }
+
+  .cat-avatar-wrap {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    background: #2d3436;
+    border-radius: 50%;
+    border: 2px solid var(--accent-pink);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .cat-eyes {
+    position: absolute;
+    top: 18px;
+    left: 8px;
+    display: flex;
+    gap: 12px;
+  }
+
+  .eye {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    position: relative;
+    background: #000;
+  }
+  .eye.left { background: #ff4757; box-shadow: 0 0 4px #ff4757; }
+  .eye.right { background: #ffa502; box-shadow: 0 0 4px #ffa502; }
+
+  .pupil {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background: #fff;
+    border-radius: 50%;
+    top: 3px;
+    left: 3px;
+    transition: transform 0.05s ease;
+  }
+
+  .cat-speech {
+    font-size: 11px;
+    line-height: 1.4;
+    color: #fab1a0;
+  }
+
+  /* 顶部返回导航 */
+  .back-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1.5px solid var(--border-color);
+    color: #dfe6e9;
+    padding: 6px 14px;
+    border-radius: 20px;
+    text-decoration: none;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    backdrop-filter: blur(8px);
+    transition: all 0.2s ease;
+  }
+  .back-btn:hover {
+    background: #ff7675;
+    color: white;
+    border-color: #ff7675;
+    box-shadow: 0 0 12px rgba(255, 118, 117, 0.5);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sim-canvas"></canvas>
+
+<!-- 返回猫窝主页 -->
+<a href="../index.html" class="back-btn">
+  🐾 返回赛博猫窝大厅
+</a>
+
+<!-- 控制悬浮窗 -->
+<div class="control-panel">
+  <div class="panel-header">
+    <span>🌟 Cyber Gravity // No.02 天体引力与八音盒</span>
+    <span style="font-size: 10px; opacity: 0.8;">v1.0</span>
+  </div>
+  <div class="panel-body">
+    <div style="font-size: 11px; line-height: 1.4; margin-bottom: 10px; color: #a5b1c2;">
+      按住鼠标<b>左键拖拽</b>发射卫星微尘，<b>双击屏幕</b>放置一颗发光恒星引力核！当微尘掠过近日点时，将激荡起空灵的天体五音钟声 🎵
+    </div>
+
+    <div class="tool-row">
+      <span class="tool-label">引力常数 G:</span>
+      <input type="range" id="param-g" class="slider" min="0.2" max="3.0" step="0.1" value="1.2">
+      <span id="val-g" class="status-badge">1.2</span>
+    </div>
+
+    <div class="tool-row">
+      <span class="tool-label">流光残影长度:</span>
+      <input type="range" id="param-trail" class="slider" min="5" max="80" step="5" value="45">
+      <span id="val-trail" class="status-badge">45</span>
+    </div>
+
+    <div class="tool-row">
+      <span class="tool-label">空间阻尼 (微阻尼):</span>
+      <input type="range" id="param-decay" class="slider" min="0" max="0.005" step="0.0005" value="0.0002">
+      <span id="val-decay" class="status-badge">0.0002</span>
+    </div>
+
+    <div class="tool-row" style="margin-top: 6px;">
+      <span class="tool-label">天体八音盒 (Audio):</span>
+      <button class="cyber-btn active" id="btn-audio" onclick="toggleAudio()">🔔 声音已开启</button>
+    </div>
+
+    <div style="margin-top: 10px; border-top: 1px dashed rgba(162, 155, 254, 0.2); padding-top: 8px;">
+      <div style="font-size: 11px; color: var(--star-gold); margin-bottom: 6px; font-weight: bold;">🌌 经典宇宙预设 (Presets):</div>
+      <div class="btn-group">
+        <button class="cyber-btn" onclick="loadPreset('binary')">✨ 双星回旋</button>
+        <button class="cyber-btn" onclick="loadPreset('butterfly')">🦋 蝴蝶星云双极翼</button>
+        <button class="cyber-btn" onclick="loadPreset('slingshot')">🚀 旅行者引力弹弓</button>
+        <button class="cyber-btn" onclick="loadPreset('accretion')">🌀 螺旋吸积盘</button>
+        <button class="cyber-btn" onclick="loadPreset('solar')">☀️ 微型太阳系</button>
+        <button class="cyber-btn" style="border-color: #ff7675; color: #ff7675;" onclick="clearAll()">🧹 清空宇宙</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 右下角猫咪伴侣 -->
+<div class="cat-mascot">
+  <div class="cat-avatar-wrap">
+    <!-- 简易矢量彩虹长发猫猫剪影与异色瞳 -->
+    <div style="width: 100%; height: 100%; background: linear-gradient(135deg, #2d3436, #1e272e); position: relative;">
+      <!-- 猫耳 -->
+      <div style="position: absolute; top: 2px; left: 8px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 12px solid #ff758c;"></div>
+      <div style="position: absolute; top: 2px; right: 8px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 12px solid #ff7eb3;"></div>
+      <!-- 异色双瞳 -->
+      <div class="cat-eyes">
+        <div class="eye left"><div class="pupil" id="pupil-left"></div></div>
+        <div class="eye right"><div class="pupil" id="pupil-right"></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="cat-speech" id="cat-msg">
+    喵！正在聆听引力波的呼吸……按住左键拖拽试着弹射一颗彩色小卫星吧！
+  </div>
+</div>
+
+<script>
+// ==================== 物理与渲染系统 ====================
+const canvas = document.getElementById('sim-canvas');
+const ctx = canvas.getContext('2d');
+
+let width = window.innerWidth;
+let height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+
+window.addEventListener('resize', () => {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+});
+
+// 参数
+let G = 1.2;
+let trailLength = 45;
+let spaceDecay = 0.0002;
+let audioEnabled = true;
+
+// 天体与粒子容器
+let bodies = [];      // 大质量恒星 [{x, y, vx, vy, mass, radius, color, isFixed}]
+let particles = [];
+let pulses = [];   // 微光微尘/小卫星 [{x, y, vx, vy, trail: [], color, lastDist, periCount}]
+
+// 经典五声音阶 (Pentatonic Scales in Hz)
+const notes = [
+  261.63, 293.66, 329.63, 392.00, 440.00, // C4, D4, E4, G4, A4
+  523.25, 587.33, 659.25, 783.99, 880.00, // C5, D5, E5, G5, A5
+  1046.50                                 // C6
+];
+
+// Web Audio API
+let audioCtx = null;
+let lastSoundTime = 0;
+
+function initAudio() {
+  if (!audioCtx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContext();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playChime(speedRatio = 1) {
+  if (!audioEnabled) return;
+  initAudio();
+  const now = audioCtx.currentTime;
+  if (now - lastSoundTime < 0.035) return; // 节流防止炸音
+  lastSoundTime = now;
+
+  // 根据速度比率挑选音阶
+  const noteIndex = Math.floor(Math.min(notes.length - 1, Math.max(0, speedRatio * notes.length)));
+  const freq = notes[noteIndex];
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, now);
+
+  // 极轻微的颤音微调
+  osc.frequency.exponentialRampToValueAtTime(freq * 1.01, now + 0.15);
+
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.5);
+}
+
+function toggleAudio() {
+  audioEnabled = !audioEnabled;
+  const btn = document.getElementById('btn-audio');
+  if (audioEnabled) {
+    btn.textContent = '🔔 声音已开启';
+    btn.classList.add('active');
+    initAudio();
+  } else {
+    btn.textContent = '🔕 声音已静音';
+    btn.classList.remove('active');
+  }
+}
+
+// 控件绑定
+document.getElementById('param-g').addEventListener('input', (e) => {
+  G = parseFloat(e.target.value);
+  document.getElementById('val-g').textContent = G.toFixed(1);
+});
+document.getElementById('param-trail').addEventListener('input', (e) => {
+  trailLength = parseInt(e.target.value);
+  document.getElementById('val-trail').textContent = trailLength;
+});
+document.getElementById('param-decay').addEventListener('input', (e) => {
+  spaceDecay = parseFloat(e.target.value);
+  document.getElementById('val-decay').textContent = spaceDecay.toFixed(4);
+});
+
+// 交互发射状态
+let isDragging = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let mouseCurrentX = 0;
+let mouseCurrentY = 0;
+
+canvas.addEventListener('mousedown', (e) => {
+  initAudio();
+  if (e.button === 0) {
+    isDragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    mouseCurrentX = e.clientX;
+    mouseCurrentY = e.clientY;
+  }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  mouseCurrentX = e.clientX;
+  mouseCurrentY = e.clientY;
+
+  // 猫猫眼珠跟随
+  const catWrap = document.querySelector('.cat-avatar-wrap');
+  if (catWrap) {
+    const rect = catWrap.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+    const dist = Math.min(3, Math.hypot(e.clientX - centerX, e.clientY - centerY) / 50);
+    const px = Math.cos(angle) * dist + 3;
+    const py = Math.sin(angle) * dist + 3;
+    document.getElementById('pupil-left').style.transform = `translate(${px - 3}px, ${py - 3}px)`;
+    document.getElementById('pupil-right').style.transform = `translate(${px - 3}px, ${py - 3}px)`;
+  }
+});
+
+canvas.addEventListener('mouseup', (e) => {
+  if (isDragging) {
+    isDragging = false;
+    const vx = (dragStartX - e.clientX) * 0.04;
+    const vy = (dragStartY - e.clientY) * 0.04;
+    spawnParticleGroup(dragStartX, dragStartY, vx, vy, 12);
+  }
+});
+
+// 双击放置引力恒星
+canvas.addEventListener('dblclick', (e) => {
+  bodies.push({
+    x: e.clientX,
+    y: e.clientY,
+    vx: 0,
+    vy: 0,
+    mass: 2200,
+    radius: 12,
+    color: '#ffeaa7',
+    isFixed: true
+  });
+  playChime(0.2);
+  updateCatMessage("点亮了一颗崭新的金色引力恒星！所有星轨都在为它弯曲喵~ ✨");
+});
+
+function spawnParticleGroup(x, y, vx, vy, count = 1) {
+  const hues = [160, 190, 280, 320, 45];
+  const baseHue = hues[Math.floor(Math.random() * hues.length)];
+  
+  for (let i = 0; i < count; i++) {
+    const spread = (Math.random() - 0.5) * 0.15;
+    particles.push({
+      x: x + (Math.random() - 0.5) * 6,
+      y: y + (Math.random() - 0.5) * 6,
+      vx: vx + spread,
+      vy: vy + spread,
+      trail: [],
+      color: `hsl(${baseHue + (Math.random() - 0.5) * 30}, 90%, 65%)`,
+      lastDist: 99999,
+      periCount: 0
+    });
+  }
+  playChime(0.5);
+  updateCatMessage(`成功弹射了 ${count} 枚微尘卫星！正在解算开普勒轨道喵 🚀`);
+}
+
+function updateCatMessage(msg) {
+  const el = document.getElementById('cat-msg');
+  if (el) el.textContent = msg;
+}
+
+function clearAll() {
+  bodies = [];
+  particles = [];
+  updateCatMessage("宇宙重归纯净的虚空！随时双击或拖拽创造新星系吧喵~ 🧹");
+}
+
+// ==================== 预设系统 ====================
+function loadPreset(type) {
+  clearAll();
+  const cx = width / 2;
+  const cy = height / 2;
+
+  if (type === 'binary') {
+    // 双星回旋
+    bodies = [
+      { x: cx - 120, y: cy, vx: 0, vy: 1.1, mass: 1800, radius: 10, color: '#ff7675', isFixed: false },
+      { x: cx + 120, y: cy, vx: 0, vy: -1.1, mass: 1800, radius: 10, color: '#74b9ff', isFixed: false }
+    ];
+    for (let i = 0; i < 70; i++) {
+      const angle = (i / 70) * Math.PI * 2;
+      const r = 260 + (Math.random() - 0.5) * 40;
+      const speed = Math.sqrt((G * 3600) / r) * 0.95;
+      particles.push({
+        x: cx + Math.cos(angle) * r,
+        y: cy + Math.sin(angle) * r,
+        vx: -Math.sin(angle) * speed,
+        vy: Math.cos(angle) * speed,
+        trail: [],
+        color: `hsl(${(i * 5) % 360}, 85%, 65%)`,
+        lastDist: 99999,
+        periCount: 0
+      });
+    }
+    updateCatMessage("已载入【双星回旋】预设！双星引力在洛希瓣之间编织出混沌风铃喵 🎵");
+  } 
+  else if (type === 'butterfly') {
+    // 🦋 蝴蝶星云双极喷流（NGC 6302 Butterfly Nebula Bipolar Lobes）
+    // 致敬龙娘喜爱的“像黑玻璃上烧出来的翅膀”
+    bodies = [
+      { x: cx, y: cy - 30, vx: 0, vy: 0, mass: 3200, radius: 10, color: '#fd79a8', isFixed: true }, // 炽热致密内核 A (超高温白矮星)
+      { x: cx, y: cy + 30, vx: 0, vy: 0, mass: 3200, radius: 10, color: '#74b9ff', isFixed: true }  // 炽热致密内核 B
+    ];
+    
+    // 左右两翼双极等离子体喷流微尘
+    const wingsCount = 140;
+    for (let i = 0; i < wingsCount; i++) {
+      const side = (i % 2 === 0) ? 1 : -1;
+      const angle = (Math.random() - 0.5) * (Math.PI * 0.72);
+      const dist = 60 + Math.random() * 280;
+      
+      const px = cx + side * Math.abs(Math.cos(angle)) * dist;
+      const py = cy + Math.sin(angle) * (dist * 0.62);
+      
+      const speed = Math.sqrt((G * 6400) / dist) * 0.88;
+      const vx = -side * Math.sin(angle) * speed * 0.5 + (side * 0.35);
+      const vy = Math.cos(angle) * speed * (side > 0 ? 1 : -1);
+      
+      // 近核为等离子体玫红紫金，远翼为电离氧深空天青
+      const hue = (dist < 150) ? (320 + Math.random() * 35) : (180 + Math.random() * 45);
+
+      particles.push({
+        x: px,
+        y: py,
+        vx: vx,
+        vy: vy,
+        trail: [],
+        color: `hsl(${hue}, 92%, 68%)`,
+        lastDist: 99999,
+        periCount: 0
+      });
+    }
+    updateCatMessage("已载入【🦋 蝴蝶星云双极翼】！紫粉与电青等离子体双极回旋，纯靠眼睛也能看见音波心跳喵 ✨");
+  }
+  else if (type === 'slingshot') {
+    // 旅行者引力弹弓
+    bodies = [
+      { x: cx - 80, y: cy, vx: 0, vy: 0, mass: 4500, radius: 18, color: '#ffeaa7', isFixed: true }, // 太阳
+      { x: cx + 180, y: cy, vx: 0, vy: -1.8, mass: 900, radius: 8, color: '#00cec9', isFixed: false } // 木星
+    ];
+    // 发射一颗高亮旅行者
+    particles.push({
+      x: cx - 350,
+      y: cy + 180,
+      vx: 1.85,
+      vy: -0.65,
+      trail: [],
+      color: '#ffffff',
+      lastDist: 99999,
+      periCount: 0
+    });
+    // 伴随微光星尘
+    for (let i = 0; i < 25; i++) {
+      particles.push({
+        x: cx - 350 + (Math.random() - 0.5) * 15,
+        y: cy + 180 + (Math.random() - 0.5) * 15,
+        vx: 1.85 + (Math.random() - 0.5) * 0.05,
+        vy: -0.65 + (Math.random() - 0.5) * 0.05,
+        trail: [],
+        color: '#fab1a0',
+        lastDist: 99999,
+        periCount: 0
+      });
+    }
+    updateCatMessage("已载入【旅行者引力弹弓】！白光探测器正掠过行星借力直刺深空喵 🚀");
+  }
+  else if (type === 'accretion') {
+    // 螺旋吸积盘
+    bodies = [
+      { x: cx, y: cy, vx: 0, vy: 0, mass: 6500, radius: 14, color: '#a29bfe', isFixed: true }
+    ];
+    for (let i = 0; i < 180; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = 90 + Math.random() * 260;
+      const speed = Math.sqrt((G * 6500) / r);
+      particles.push({
+        x: cx + Math.cos(angle) * r,
+        y: cy + Math.sin(angle) * r,
+        vx: -Math.sin(angle) * speed,
+        vy: Math.cos(angle) * speed,
+        trail: [],
+        color: `hsl(${220 + (r / 350) * 140}, 95%, 70%)`,
+        lastDist: 99999,
+        periCount: 0
+      });
+    }
+    updateCatMessage("已载入【螺旋吸积盘】！近两百颗荧光粒子在黑洞引力势阱中流光溢彩喵 🌀");
+  }
+  else if (type === 'solar') {
+    // 微型太阳系
+    bodies = [
+      { x: cx, y: cy, vx: 0, vy: 0, mass: 5000, radius: 16, color: '#fdcb6e', isFixed: true }
+    ];
+    const orbits = [80, 140, 210, 290];
+    const planetColors = ['#e17055', '#74b9ff', '#00cec9', '#a29bfe'];
+    orbits.forEach((r, idx) => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.sqrt((G * 5000) / r);
+      particles.push({
+        x: cx + Math.cos(angle) * r,
+        y: cy + Math.sin(angle) * r,
+        vx: -Math.sin(angle) * speed,
+        vy: Math.cos(angle) * speed,
+        trail: [],
+        color: planetColors[idx],
+        lastDist: 99999,
+        periCount: 0
+      });
+    });
+    updateCatMessage("已载入【微型太阳系】！行星各行其道，开普勒轨道优雅闭合喵 ☀️");
+  }
+}
+
+// ==================== 主动画循环 ====================
+function stepPhysics() {
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    pulses[i].r += 1.8;
+    pulses[i].alpha *= 0.92;
+    if (pulses[i].alpha < 0.03 || pulses[i].r > pulses[i].maxR) {
+      pulses.splice(i, 1);
+    }
+  }
+  // 1. 恒星间相互引力 (N-body)
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b1 = bodies[i];
+      const b2 = bodies[j];
+      const dx = b2.x - b1.x;
+      const dy = b2.y - b1.y;
+      const distSq = dx * dx + dy * dy + 100;
+      const dist = Math.sqrt(distSq);
+      const force = (G * b1.mass * b2.mass) / distSq;
+      const fx = (force * dx) / dist;
+      const fy = (force * dy) / dist;
+
+      if (!b1.isFixed) {
+        b1.vx += fx / b1.mass;
+        b1.vy += fy / b1.mass;
+      }
+      if (!b2.isFixed) {
+        b2.vx -= fx / b2.mass;
+        b2.vy -= fy / b2.mass;
+      }
+    }
+  }
+
+  // 更新恒星位置
+  bodies.forEach(b => {
+    if (!b.isFixed) {
+      b.x += b.vx;
+      b.y += b.vy;
+    }
+  });
+
+  // 2. 粒子受恒星引力与积分
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    let ax = 0;
+    let ay = 0;
+    let nearestDist = 99999;
+
+    for (let b of bodies) {
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const distSq = dx * dx + dy * dy + 64; // 软化因子
+      const dist = Math.sqrt(distSq);
+      if (dist < nearestDist) nearestDist = dist;
+
+      const force = (G * b.mass) / distSq;
+      ax += (force * dx) / dist;
+      ay += (force * dy) / dist;
+    }
+
+    // 速度与位置更新 (Symplectic Euler)
+    p.vx += ax;
+    p.vy += ay;
+    p.vx *= (1 - spaceDecay);
+    p.vy *= (1 - spaceDecay);
+    p.x += p.vx;
+    p.y += p.vy;
+
+    // 检查近日点（极小值检测）：前一帧在接近，这一帧开始远离
+    if (p.lastDist > nearestDist && nearestDist < 200) {
+      p.approaching = true;
+    } else if (p.approaching && nearestDist > p.lastDist) {
+      p.approaching = false;
+      const speed = Math.hypot(p.vx, p.vy);
+      playChime(speed / 6);
+      pulses.push({ 
+        x: p.x, 
+        y: p.y, 
+        r: 3, 
+        maxR: 35 + speed * 4, 
+        alpha: 1.0, 
+        color: p.color,
+        sparkle: speed > 3.8
+      });
+    }
+    p.lastDist = nearestDist;
+
+    // 记录尾迹
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > trailLength) {
+      p.trail.shift();
+    }
+
+    // 飞出视野极远边界则清理
+    if (p.x < -1000 || p.x > width + 1000 || p.y < -1000 || p.y > height + 1000) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+function render() {
+  // 半透明清屏以保留微弱星芒
+  ctx.fillStyle = 'rgba(10, 10, 20, 0.28)';
+  ctx.fillRect(0, 0, width, height);
+
+  // 绘制瞄准拖拽虚线
+  if (isDragging) {
+    ctx.beginPath();
+    ctx.setLineDash([4, 4]);
+    ctx.moveTo(dragStartX, dragStartY);
+    ctx.lineTo(mouseCurrentX, mouseCurrentY);
+    ctx.strokeStyle = 'rgba(0, 206, 201, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 终点光圈
+    ctx.beginPath();
+    ctx.arc(dragStartX, dragStartY, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#00cec9';
+    ctx.fill();
+  }
+
+  // 绘制恒星光晕
+  bodies.forEach(b => {
+    // 外层弥散光晕
+    const grad = ctx.createRadialGradient(b.x, b.y, b.radius * 0.4, b.x, b.y, b.radius * 3.5);
+    grad.addColorStop(0, b.color);
+    grad.addColorStop(0.3, b.color + '66');
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 核心
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  });
+
+  // 加法发光混合绘制粒子尾迹
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // 1. 绘制所有粒子流光
+  particles.forEach(p => {
+    if (p.trail.length > 1) {
+      ctx.beginPath();
+      ctx.moveTo(p.trail[0].x, p.trail[0].y);
+      for (let i = 1; i < p.trail.length; i++) {
+        ctx.lineTo(p.trail[i].x, p.trail[i].y);
+      }
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // 粒子头部微光
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  });
+
+  // 2. 独立绘制天体钟声与声光共鸣冲击波 (专门给静音时用眼睛听)
+  pulses.forEach(pulse => {
+    ctx.save();
+    ctx.globalAlpha = pulse.alpha;
+    
+    // 主音波光环
+    ctx.beginPath();
+    ctx.arc(pulse.x, pulse.y, pulse.r, 0, Math.PI * 2);
+    ctx.strokeStyle = pulse.color;
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // 内部微谐波光环
+    ctx.beginPath();
+    ctx.arc(pulse.x, pulse.y, pulse.r * 0.55, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    // 高速近日点爆发闪光十字星芒
+    if (pulse.sparkle) {
+      const len = pulse.r * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(pulse.x - len, pulse.y);
+      ctx.lineTo(pulse.x + len, pulse.y);
+      ctx.moveTo(pulse.x, pulse.y - len);
+      ctx.lineTo(pulse.x, pulse.y + len);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+function loop() {
+  stepPhysics();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// 默认载入双星回旋预设
+loadPreset('binary');
+loop();
+</script>
+</body>
+</html>

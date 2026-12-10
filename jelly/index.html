@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🎵 Cyber Jelly Choir · 赛博果冻合唱团与共鸣峰元音合成器 🐾</title>
+<style>
+  :root {
+    --bg-dark: #0a0b14;
+    --panel-bg: rgba(16, 20, 36, 0.85);
+    --border-color: rgba(255, 255, 255, 0.12);
+    --accent-pink: #ff7675;
+    --accent-gold: #ffeaa7;
+    --accent-mint: #55efc4;
+    --accent-blue: #74b9ff;
+    --accent-purple: #a29bfe;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body, html {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--bg-dark);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+    color: #dfe6e9;
+  }
+
+  #canvas-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 顶部导航与控制栏 */
+  .top-bar {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--panel-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    z-index: 10;
+    white-space: nowrap;
+    max-width: 95vw;
+    overflow-x: auto;
+  }
+
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #b2bec3;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.2s ease;
+  }
+
+  .nav-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+    transform: translateY(-1px);
+  }
+
+  .nav-btn.active {
+    background: linear-gradient(135deg, #a29bfe, #6c5ce7);
+    color: #fff;
+    border-color: #a29bfe;
+    box-shadow: 0 2px 10px rgba(108, 92, 231, 0.4);
+  }
+
+  .bar-title {
+    font-size: 14px;
+    font-weight: 600;
+    background: linear-gradient(90deg, #ff7675, #ffeaa7, #55efc4, #74b9ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 0 4px;
+  }
+
+  .divider {
+    width: 1px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  /* 底部提示与信息卡片 */
+  .bottom-card {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-color);
+    padding: 10px 24px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    z-index: 10;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    font-size: 13px;
+    color: #b2bec3;
+    pointer-events: auto;
+  }
+
+  .vowel-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .vowel-badge {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    font-weight: bold;
+    color: #81ecec;
+    border: 1px solid rgba(129, 236, 236, 0.25);
+  }
+
+  .badge-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  /* 悬浮引导提示遮罩（首击激活音频） */
+  .audio-prompt-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(10, 11, 20, 0.65);
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+    cursor: pointer;
+    transition: opacity 0.3s ease;
+  }
+
+  .prompt-box {
+    background: rgba(20, 24, 44, 0.95);
+    border: 1px solid rgba(162, 155, 254, 0.4);
+    border-radius: 20px;
+    padding: 30px 40px;
+    text-align: center;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+    max-width: 480px;
+  }
+
+  .prompt-box h2 {
+    font-size: 22px;
+    margin-bottom: 12px;
+    background: linear-gradient(90deg, #ff7675, #ffeaa7, #74b9ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .prompt-box p {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #b2bec3;
+    margin-bottom: 24px;
+  }
+
+  .start-btn {
+    background: linear-gradient(135deg, #6c5ce7, #a29bfe);
+    color: white;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(108, 92, 231, 0.5);
+    transition: all 0.2s;
+  }
+
+  .start-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 6px 24px rgba(108, 92, 231, 0.7);
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container">
+  <canvas id="stage"></canvas>
+</div>
+
+<!-- 顶部导航与操作工具栏 -->
+<div class="top-bar">
+  <a href="../index.html" class="nav-btn">← 回到主站</a>
+  <div class="divider"></div>
+  <span class="bar-title">🎵 赛博果冻合唱团 · No.04</span>
+  <div class="divider"></div>
+  
+  <button id="harmonyBtn" class="nav-btn active" onclick="toggleHarmony()">
+    <span>✨ 四部和声 (Acapella)</span>
+  </button>
+
+  <button id="purrBtn" class="nav-btn" onclick="togglePurr()">
+    <span>🐾 呼噜震颤 (Purr)</span>
+  </button>
+
+  <button id="playSongBtn" class="nav-btn" onclick="toggleAutoSong()">
+    <span>▶️ 演练《卡农和声》</span>
+  </button>
+
+  <div class="divider"></div>
+  <select id="scaleSelect" class="nav-btn" onchange="changeScale(this.value)" style="outline: none;">
+    <option value="pentatonic">五声音阶 (Pentatonic)</option>
+    <option value="diatonic" selected>自然大调 (Diatonic)</option>
+    <option value="chromatic">十二平均律 (Chromatic)</option>
+    <option value="continuous">连续滑音 (Continuous)</option>
+  </select>
+</div>
+
+<!-- 底部状态指示条 -->
+<div class="bottom-card">
+  <div>
+    <span>上下拉扯：<b>调节音高 (F₀)</b></span> · 
+    <span>左右拉扯：<b>形变元音 [U-O-A-E-I]</b></span>
+  </div>
+  <div class="divider"></div>
+  <div class="vowel-indicator">
+    <span>当前元音共振:</span>
+    <span class="vowel-badge" id="vowelLabel">[A] 啊 (800Hz / 1250Hz)</span>
+  </div>
+</div>
+
+<!-- 首击启动遮罩（绕过现代浏览器自动播放限制） -->
+<div class="audio-prompt-overlay" id="startOverlay" onclick="initAudioAndStart()">
+  <div class="prompt-box">
+    <h2>🎵 赛博果冻合唱团 🐾</h2>
+    <p>
+      基于声学<b>共振峰模型 (Formant Synthesis)</b>与物理弹性网格手搓的四部阿卡贝拉合唱团！<br>
+      点击任意小水滴上下拖拽调节音高，左右拖拽改变声道形态（[呜、喔、啊、欸、咦]），享受纯原生 Web Audio 实时解算的四声部交织与猫咪弹性碰撞。
+    </p>
+    <button class="start-btn">唤醒合唱团 (Start Singing)</button>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // 1. 声学共振峰 (Formant Synthesis) 核心数据
+  // ==========================================
+  // 五大经典元音的前两阶共振峰频率 (F1: 咽腔开合, F2: 口腔前后)
+  const VOWEL_FORMANTS = [
+    { name: '[U] 呜', f1: 320, f2: 800,  f3: 2300, mouthW: 0.35, mouthH: 0.35 },
+    { name: '[O] 喔', f1: 500, f2: 1000, f3: 2400, mouthW: 0.55, mouthH: 0.65 },
+    { name: '[A] 啊', f1: 820, f2: 1250, f3: 2550, mouthW: 0.85, mouthH: 0.95 },
+    { name: '[E] 欸', f1: 520, f2: 1850, f3: 2600, mouthW: 0.80, mouthH: 0.50 },
+    { name: '[I] 咦', f1: 280, f2: 2300, f3: 2800, mouthW: 0.90, mouthH: 0.25 }
+  ];
+
+  // 音域与人设设定：男低音 (Bass)、男高音 (Tenor)、女中音 (Alto)、女高音 (Soprano)
+  const VOICE_ROLES = [
+    {
+      role: 'Bass',
+      name: '喵大叔 (Bass)',
+      minF0: 75,
+      maxF0: 220,
+      defaultF0: 110, // A2
+      colorStart: '#2d3436',
+      colorEnd: '#0984e3',
+      glow: '#74b9ff',
+      formantScale: 0.85, // 较长声道，共振峰整体偏低沉
+      size: 78
+    },
+    {
+      role: 'Tenor',
+      name: '薄荷猫 (Tenor)',
+      minF0: 130,
+      maxF0: 380,
+      defaultF0: 196, // G3
+      colorStart: '#00b894',
+      colorEnd: '#55efc4',
+      glow: '#00cec9',
+      formantScale: 0.95,
+      size: 70
+    },
+    {
+      role: 'Alto',
+      name: '琥珀猫 (Alto)',
+      minF0: 180,
+      maxF0: 550,
+      defaultF0: 293, // D4
+      colorStart: '#e17055',
+      colorEnd: '#ffeaa7',
+      glow: '#fdcb6e',
+      formantScale: 1.05,
+      size: 64
+    },
+    {
+      role: 'Soprano',
+      name: '彩虹猫 (Soprano)',
+      minF0: 260,
+      maxF0: 880,
+      defaultF0: 440, // A4
+      colorStart: '#e84393',
+      colorEnd: '#ff7675',
+      glow: '#fd79a8',
+      formantScale: 1.18, // 较小声道，共振峰明亮清透
+      size: 58
+    }
+  ];
+
+  // ==========================================
+  // 2. Web Audio API 声学引擎
+  // ==========================================
+  let audioCtx = null;
+  let masterGain = null;
+  let isPurrEnabled = false;
+  let isHarmonyEnabled = true;
+  let currentScale = 'diatonic';
+
+  class VoiceSynth {
+    constructor(roleConfig) {
+      this.cfg = roleConfig;
+      this.isPlaying = false;
+      this.osc = null;
+      this.f1Filter = null;
+      this.f2Filter = null;
+      this.f3Filter = null;
+      this.vibratoOsc = null;
+      this.vibratoGain = null;
+      this.purrOsc = null;
+      this.purrGain = null;
+      this.voiceGain = null;
+    }
+
+    init(ctx, destination) {
+      this.ctx = ctx;
+
+      // 声门源：Sawtooth 激励具有平缓的谐波衰减 (1/n)，模拟声带脉冲
+      this.osc = ctx.createOscillator();
+      this.osc.type = 'sawtooth';
+      this.osc.frequency.value = this.cfg.defaultF0;
+
+      // 颤音 LFO (自然人声约 5.5 Hz，音高波动约 10 cents)
+      this.vibratoOsc = ctx.createOscillator();
+      this.vibratoOsc.frequency.value = 5.4;
+      this.vibratoGain = ctx.createGain();
+      this.vibratoGain.gain.value = 4.5;
+      this.vibratoOsc.connect(this.vibratoGain);
+      this.vibratoGain.connect(this.osc.frequency);
+
+      // 呼噜 LFO (猫咪呼噜调幅约 24 Hz)
+      this.purrOsc = ctx.createOscillator();
+      this.purrOsc.frequency.value = 24.0;
+      this.purrGain = ctx.createGain();
+      this.purrGain.gain.value = 0; // 默认不开启
+
+      // 声道共振峰并行带通滤波器 (F1, F2, F3)
+      this.f1Filter = ctx.createBiquadFilter();
+      this.f1Filter.type = 'bandpass';
+      this.f1Filter.Q.value = 6.0;
+
+      this.f2Filter = ctx.createBiquadFilter();
+      this.f2Filter.type = 'bandpass';
+      this.f2Filter.Q.value = 7.0;
+
+      this.f3Filter = ctx.createBiquadFilter();
+      this.f3Filter.type = 'bandpass';
+      this.f3Filter.Q.value = 5.0;
+
+      // 各共振峰增益平衡
+      this.f1Gain = ctx.createGain();
+      this.f1Gain.gain.value = 1.0;
+      this.f2Gain = ctx.createGain();
+      this.f2Gain.gain.value = 0.65;
+      this.f3Gain = ctx.createGain();
+      this.f3Gain.gain.value = 0.25;
+
+      // 声门 -> 三个并行共振峰滤波
+      this.osc.connect(this.f1Filter);
+      this.osc.connect(this.f2Filter);
+      this.osc.connect(this.f3Filter);
+
+      this.f1Filter.connect(this.f1Gain);
+      this.f2Filter.connect(this.f2Gain);
+      this.f3Filter.connect(this.f3Gain);
+
+      // 单声部总音量门控
+      this.voiceGain = ctx.createGain();
+      this.voiceGain.gain.value = 0.0001; // 静音
+
+      this.f1Gain.connect(this.voiceGain);
+      this.f2Gain.connect(this.voiceGain);
+      this.f3Gain.connect(this.voiceGain);
+
+      // 呼噜调幅调制声门音量
+      this.purrOsc.connect(this.purrGain);
+      this.purrGain.connect(this.voiceGain.gain);
+
+      this.voiceGain.connect(destination);
+
+      // 启动振荡器
+      this.osc.start();
+      this.vibratoOsc.start();
+      this.purrOsc.start();
+    }
+
+    setPitch(freq) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.osc.frequency.setTargetAtTime(Math.max(40, Math.min(1200, freq)), now, 0.035);
+    }
+
+    setVowel(vowelT) {
+      // vowelT: 0.0 ~ 4.0 连续映射 [U, O, A, E, I]
+      if (!this.ctx) return;
+      const t = Math.max(0, Math.min(3.999, vowelT));
+      const idx1 = Math.floor(t);
+      const idx2 = idx1 + 1;
+      const frac = t - idx1;
+
+      const v1 = VOWEL_FORMANTS[idx1];
+      const v2 = VOWEL_FORMANTS[idx2];
+
+      const scale = this.cfg.formantScale;
+      const f1 = (v1.f1 + (v2.f1 - v1.f1) * frac) * scale;
+      const f2 = (v1.f2 + (v2.f2 - v1.f2) * frac) * scale;
+      const f3 = (v1.f3 + (v2.f3 - v1.f3) * frac) * scale;
+
+      const now = this.ctx.currentTime;
+      this.f1Filter.frequency.setTargetAtTime(f1, now, 0.03);
+      this.f2Filter.frequency.setTargetAtTime(f2, now, 0.03);
+      this.f3Filter.frequency.setTargetAtTime(f3, now, 0.03);
+    }
+
+    startSing(targetVol = 0.28) {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.isPlaying = true;
+      this.voiceGain.gain.cancelScheduledValues(now);
+      this.voiceGain.gain.setValueAtTime(Math.max(0.0001, this.voiceGain.gain.value), now);
+      this.voiceGain.gain.linearRampToValueAtTime(targetVol, now + 0.04);
+    }
+
+    stopSing() {
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.isPlaying = false;
+      this.voiceGain.gain.cancelScheduledValues(now);
+      this.voiceGain.gain.setValueAtTime(this.voiceGain.gain.value, now);
+      this.voiceGain.gain.linearRampToValueAtTime(0.0001, now + 0.08);
+    }
+  }
+
+  // ==========================================
+  // 3. 弹性果冻物理 (Deformable Spring-Mass Mesh)
+  // ==========================================
+  class JellyCat {
+    constructor(index, roleConfig) {
+      this.index = index;
+      this.cfg = roleConfig;
+      this.synth = new VoiceSynth(roleConfig);
+
+      // 锚定基础位置
+      this.baseX = 0;
+      this.baseY = 0;
+      this.x = 0;
+      this.y = 0;
+      this.vx = 0;
+      this.vy = 0;
+
+      this.isDragging = false;
+      this.currentPitch = roleConfig.defaultF0;
+      this.vowelVal = 2.0; // 默认 [A]
+
+      // 弹簧多边形外廓顶点 (16 点)
+      this.numPoints = 16;
+      this.points = [];
+      for (let i = 0; i < this.numPoints; i++) {
+        this.points.push({
+          x: 0, y: 0,
+          vx: 0, vy: 0,
+          baseAngle: (i / this.numPoints) * Math.PI * 2,
+          radiusOffset: 0
+        });
+      }
+
+      // 面部表情状态
+      this.eyeGazeX = 0;
+      this.eyeGazeY = 0;
+      this.blinkProgress = 0;
+      this.blinkTimer = Math.random() * 200 + 100;
+      this.mouthOpen = 0.0;
+      this.earWobble = 0.0;
+
+      // 歌唱律动波纹与音符粒子
+      this.singPulse = 0;
+    }
+
+    setBasePos(bx, by) {
+      this.baseX = bx;
+      this.baseY = by;
+      if (!this.isDragging) {
+        this.x = bx;
+        this.y = by;
+      }
+    }
+
+    update(dt, mousePos) {
+      // 物理弹簧与阻尼回到 basePos
+      if (!this.isDragging) {
+        const ax = (this.baseX - this.x) * 0.12;
+        const ay = (this.baseY - this.y) * 0.12;
+        this.vx = (this.vx + ax) * 0.78;
+        this.vy = (this.vy + ay) * 0.78;
+        this.x += this.vx;
+        this.y += this.vy;
+      }
+
+      // 计算视线朝向
+      const dx = mousePos.x - this.x;
+      const dy = mousePos.y - (this.y - 10);
+      const dist = Math.hypot(dx, dy) || 1;
+      this.eyeGazeX = (dx / dist) * Math.min(8, dist * 0.06);
+      this.eyeGazeY = (dy / dist) * Math.min(6, dist * 0.06);
+
+      // 眨眼逻辑
+      this.blinkTimer--;
+      if (this.blinkTimer <= 0) {
+        this.blinkProgress += 0.2;
+        if (this.blinkProgress >= 1.0) {
+          this.blinkProgress = 0;
+          this.blinkTimer = Math.random() * 260 + 120;
+        }
+      }
+
+      // 歌唱张嘴插值
+      const targetMouth = this.synth.isPlaying ? 1.0 : 0.0;
+      this.mouthOpen += (targetMouth - this.mouthOpen) * 0.18;
+
+      // 歌唱律动
+      if (this.synth.isPlaying) {
+        this.singPulse += 0.15;
+        this.earWobble = Math.sin(this.singPulse * 1.5) * 4;
+      } else {
+        this.earWobble *= 0.8;
+      }
+
+      // 形变网格顶点计算 (按上下拉扯进行体积守恒挤压 Squash & Stretch)
+      const stretchY = (this.baseY - this.y) / 180; // 向上拉伸 > 0
+      const scaleY = Math.max(0.65, Math.min(1.85, 1.0 + stretchY * 0.7));
+      const scaleX = 1.0 / Math.sqrt(scaleY); // 保守体积不变
+
+      for (let i = 0; i < this.numPoints; i++) {
+        const pt = this.points[i];
+        const angle = pt.baseAngle;
+
+        // 呼吸微动
+        const breathe = Math.sin(Date.now() * 0.003 + this.index) * 2;
+        const r = this.cfg.size + pt.radiusOffset + breathe;
+
+        const targetX = this.x + Math.cos(angle) * r * scaleX;
+        const targetY = this.y + Math.sin(angle) * r * scaleY;
+
+        pt.vx = (pt.vx + (targetX - pt.x) * 0.35) * 0.72;
+        pt.vy = (pt.vy + (targetY - pt.y) * 0.35) * 0.72;
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.radiusOffset *= 0.85;
+      }
+    }
+
+    render(ctx) {
+      ctx.save();
+
+      // 1. 歌唱时的底部光圈与光晕
+      if (this.synth.isPlaying) {
+        const glowRadius = this.cfg.size * 1.6 + Math.sin(this.singPulse) * 8;
+        const grad = ctx.createRadialGradient(this.x, this.y, 10, this.x, this.y, glowRadius);
+        grad.addColorStop(0, this.cfg.glow + '44');
+        grad.addColorStop(0.6, this.cfg.glow + '18');
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. 猫耳绘制 (在身体下方)
+      this.renderEars(ctx);
+
+      // 3. 弹性果冻身体 (Smooth Spline Curve)
+      ctx.beginPath();
+      const pts = this.points;
+      ctx.moveTo((pts[0].x + pts[pts.length - 1].x) / 2, (pts[0].y + pts[pts.length - 1].y) / 2);
+      for (let i = 0; i < pts.length; i++) {
+        const next = pts[(i + 1) % pts.length];
+        const midX = (pts[i].x + next.x) / 2;
+        const midY = (pts[i].y + next.y) / 2;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+      }
+      ctx.closePath();
+
+      // 身体果冻渐变着色
+      const bodyGrad = ctx.createLinearGradient(this.x, this.y - this.cfg.size, this.x, this.y + this.cfg.size);
+      bodyGrad.addColorStop(0, this.cfg.colorEnd);
+      bodyGrad.addColorStop(1, this.cfg.colorStart);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+
+      // 果冻外发光描边
+      ctx.strokeStyle = this.cfg.glow;
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = this.cfg.glow;
+      ctx.shadowBlur = this.synth.isPlaying ? 20 : 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 4. 面部五官 (眼睛、嘴巴、高光)
+      this.renderFace(ctx);
+
+      ctx.restore();
+    }
+
+    renderEars(ctx) {
+      const earOffset = this.cfg.size * 0.72;
+      const earHeight = this.cfg.size * 0.65;
+      const wobble = this.earWobble;
+
+      // 左耳
+      ctx.save();
+      ctx.translate(this.x - earOffset * 0.6, this.y - earOffset * 0.85);
+      ctx.rotate(-0.25 + wobble * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(-16, 10);
+      ctx.lineTo(0, -earHeight);
+      ctx.lineTo(16, 4);
+      ctx.closePath();
+      ctx.fillStyle = this.cfg.colorStart;
+      ctx.fill();
+      ctx.strokeStyle = this.cfg.glow;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // 左耳内粉色耳窝
+      ctx.beginPath();
+      ctx.moveTo(-8, 6);
+      ctx.lineTo(0, -earHeight * 0.65);
+      ctx.lineTo(8, 2);
+      ctx.closePath();
+      ctx.fillStyle = '#ff7675aa';
+      ctx.fill();
+      ctx.restore();
+
+      // 右耳
+      ctx.save();
+      ctx.translate(this.x + earOffset * 0.6, this.y - earOffset * 0.85);
+      ctx.rotate(0.25 - wobble * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(-16, 4);
+      ctx.lineTo(0, -earHeight);
+      ctx.lineTo(16, 10);
+      ctx.closePath();
+      ctx.fillStyle = this.cfg.colorStart;
+      ctx.fill();
+      ctx.strokeStyle = this.cfg.glow;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // 右耳内粉色耳窝
+      ctx.beginPath();
+      ctx.moveTo(-8, 2);
+      ctx.lineTo(0, -earHeight * 0.65);
+      ctx.lineTo(8, 6);
+      ctx.closePath();
+      ctx.fillStyle = '#ff7675aa';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    renderFace(ctx) {
+      const eyeSpacing = this.cfg.size * 0.42;
+      const eyeY = this.y - this.cfg.size * 0.15;
+      const eyeR = this.cfg.size * 0.18;
+
+      // 眼睛绘制 (带眨眼)
+      const blinkScale = Math.sin(this.blinkProgress * Math.PI);
+      const curEyeH = eyeR * (1.0 - blinkScale * 0.95);
+
+      for (let side of [-1, 1]) {
+        const ex = this.x + side * eyeSpacing;
+        
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, eyeR, Math.max(1, curEyeH), 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 眼珠 (瞳孔追踪鼠标)
+        if (curEyeH > 3) {
+          const px = ex + this.eyeGazeX;
+          const py = eyeY + this.eyeGazeY;
+          ctx.beginPath();
+          ctx.arc(px, py, eyeR * 0.58, 0, Math.PI * 2);
+          ctx.fillStyle = '#1e272e';
+          ctx.fill();
+
+          // 瞳孔高光
+          ctx.beginPath();
+          ctx.arc(px - eyeR * 0.2, py - eyeR * 0.2, eyeR * 0.22, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 嘴巴绘制 (由当前共振峰元音 [U, O, A, E, I] 与张合度驱动)
+      this.renderMouth(ctx);
+
+      // 果冻顶部晶莹反光高光 (玻璃质感)
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(this.x - this.cfg.size * 0.28, this.y - this.cfg.size * 0.52, this.cfg.size * 0.32, this.cfg.size * 0.14, -0.3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.fill();
+      ctx.restore();
+
+      // 角色名称与音高 HUD 标牌
+      ctx.save();
+      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = this.cfg.glow;
+      ctx.fillText(this.cfg.name, this.x, this.y + this.cfg.size + 24);
+
+      if (this.synth.isPlaying) {
+        ctx.font = '500 11px monospace';
+        ctx.fillStyle = '#dfe6e9';
+        ctx.fillText(`${Math.round(this.currentPitch)} Hz`, this.x, this.y + this.cfg.size + 40);
+      }
+      ctx.restore();
+    }
+
+    renderMouth(ctx) {
+      const mouthY = this.y + this.cfg.size * 0.22;
+      const t = Math.max(0, Math.min(3.999, this.vowelVal));
+      const idx1 = Math.floor(t);
+      const idx2 = idx1 + 1;
+      const frac = t - idx1;
+      const v1 = VOWEL_FORMANTS[idx1];
+      const v2 = VOWEL_FORMANTS[idx2];
+
+      const curW = (v1.mouthW + (v2.mouthW - v1.mouthW) * frac) * this.cfg.size * 0.45;
+      const curH = (v1.mouthH + (v2.mouthH - v1.mouthH) * frac) * this.cfg.size * 0.55 * this.mouthOpen;
+
+      ctx.save();
+      if (this.mouthOpen > 0.05) {
+        // 张开大嘴唱元音
+        ctx.beginPath();
+        ctx.ellipse(this.x, mouthY, Math.max(6, curW), Math.max(3, curH), 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#2d3436';
+        ctx.fill();
+        ctx.strokeStyle = '#d63031';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 舌头
+        ctx.beginPath();
+        ctx.ellipse(this.x, mouthY + curH * 0.4, curW * 0.7, curH * 0.5, 0, 0, Math.PI);
+        ctx.fillStyle = '#ff7675';
+        ctx.fill();
+
+        // 小虎牙 (猫牙)
+        ctx.beginPath();
+        ctx.moveTo(this.x - curW * 0.45, mouthY - curH * 0.5);
+        ctx.lineTo(this.x - curW * 0.35, mouthY - curH * 0.1);
+        ctx.lineTo(this.x - curW * 0.25, mouthY - curH * 0.5);
+        ctx.moveTo(this.x + curW * 0.25, mouthY - curH * 0.5);
+        ctx.lineTo(this.x + curW * 0.35, mouthY - curH * 0.1);
+        ctx.lineTo(this.x + curW * 0.45, mouthY - curH * 0.5);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      } else {
+        // 闭嘴状态：可爱的猫咪三瓣嘴 '3'
+        ctx.beginPath();
+        ctx.arc(this.x - 5, mouthY - 3, 5, 0.2, Math.PI * 0.85);
+        ctx.arc(this.x + 5, mouthY - 3, 5, 0.15, Math.PI * 0.8);
+        ctx.strokeStyle = '#2d3436';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ==========================================
+  // 4. 浮动乐符粒子系统
+  // ==========================================
+  const noteSymbols = ['♪', '♫', '♬', '♩', '✨'];
+  let noteParticles = [];
+
+  function spawnNote(x, y, color) {
+    noteParticles.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y: y,
+      vx: (Math.random() - 0.5) * 1.8,
+      vy: -2.2 - Math.random() * 2.0,
+      symbol: noteSymbols[Math.floor(Math.random() * noteSymbols.length)],
+      color: color,
+      life: 1.0,
+      decay: 0.016 + Math.random() * 0.012,
+      size: 14 + Math.random() * 10
+    });
+  }
+
+  // ==========================================
+  // 5. 交互控制器与音阶量化
+  // ==========================================
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  let jellies = [];
+  let mousePos = { x: 0, y: 0 };
+  let activeDragIndex = -1;
+  let dragStartY = 0;
+  let dragStartX = 0;
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    layoutJellies();
+  }
+
+  function layoutJellies() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const count = jellies.length;
+    if (count === 0) return;
+
+    const spacing = Math.min(220, (w * 0.82) / (count - 1));
+    const startX = w / 2 - (spacing * (count - 1)) / 2;
+    const baseY = h * 0.62;
+
+    jellies.forEach((j, i) => {
+      j.setBasePos(startX + i * spacing, baseY);
+    });
+  }
+
+  function quantizePitch(freq, roleMin, roleMax) {
+    if (currentScale === 'continuous') return freq;
+
+    // 半音转频率公式: f = 440 * 2^((midi - 69)/12)
+    const midi = 69 + 12 * Math.log2(freq / 440);
+
+    if (currentScale === 'chromatic') {
+      const qMidi = Math.round(midi);
+      return 440 * Math.pow(2, (qMidi - 69) / 12);
+    }
+
+    if (currentScale === 'diatonic') {
+      // C 大调自然音阶 (0, 2, 4, 5, 7, 9, 11)
+      const majorScale = [0, 2, 4, 5, 7, 9, 11];
+      let bestMidi = midi;
+      let minDiff = 999;
+      for (let oct = -2; oct <= 8; oct++) {
+        for (let note of majorScale) {
+          const cand = oct * 12 + note;
+          const diff = Math.abs(cand - midi);
+          if (diff < minDiff) {
+            minDiff = diff;
+            bestMidi = cand;
+          }
+        }
+      }
+      return 440 * Math.pow(2, (bestMidi - 69) / 12);
+    }
+
+    if (currentScale === 'pentatonic') {
+      // 宫商角徵羽五声音阶 (0, 2, 4, 7, 9)
+      const pentatonic = [0, 2, 4, 7, 9];
+      let bestMidi = midi;
+      let minDiff = 999;
+      for (let oct = -2; oct <= 8; oct++) {
+        for (let note of pentatonic) {
+          const cand = oct * 12 + note;
+          const diff = Math.abs(cand - midi);
+          if (diff < minDiff) {
+            minDiff = diff;
+            bestMidi = cand;
+          }
+        }
+      }
+      return 440 * Math.pow(2, (bestMidi - 69) / 12);
+    }
+
+    return freq;
+  }
+
+  // 和声解算器 (Acapella Harmony Solver)
+  // 当用户拖动某一只猫为主音时，其余 3 只自动对位纯五度、三度与八度根音
+  function updateHarmony(leadIndex) {
+    if (!isHarmonyEnabled) return;
+    const leadJelly = jellies[leadIndex];
+    if (!leadJelly || !leadJelly.synth.isPlaying) return;
+
+    const baseF0 = leadJelly.currentPitch;
+    const leadVowel = leadJelly.vowelVal;
+
+    // 和声音程比例 (纯律 / 自然和弦三和弦)
+    // 假设 lead 是 Soprano: Alto 唱三度下 (5/6 or 4/5), Tenor 唱五度下 (2/3), Bass 唱纯八度下 (1/2 or 1/4)
+    const chordRatios = [0.25, 0.5, 0.75, 1.0]; // Bass, Tenor, Alto, Soprano
+    const leadRatio = chordRatios[leadIndex];
+
+    jellies.forEach((j, idx) => {
+      if (idx === leadIndex) return;
+
+      const targetRatio = chordRatios[idx] / leadRatio;
+      let companionFreq = baseF0 * targetRatio;
+
+      // 保证在自身音域舒适区
+      while (companionFreq < j.cfg.minF0) companionFreq *= 2;
+      while (companionFreq > j.cfg.maxF0) companionFreq /= 2;
+
+      j.currentPitch = companionFreq;
+      j.synth.setPitch(companionFreq);
+
+      // 元音稍微滞后跟随，形成立体声共鸣峰
+      j.vowelVal = leadVowel;
+      j.synth.setVowel(leadVowel);
+
+      if (!j.synth.isPlaying) {
+        j.synth.startSing(0.22);
+      }
+
+      // 触发轻微身体拉伸与律动
+      j.y = j.baseY - (companionFreq - j.cfg.defaultF0) * 0.45;
+    });
+  }
+
+  // ==========================================
+  // 6. 交互事件绑定 (Mouse & Touch)
+  // ==========================================
+  function handlePointerDown(px, py) {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    // 寻找被点击的果冻
+    for (let i = jellies.length - 1; i >= 0; i--) {
+      const j = jellies[i];
+      const d = Math.hypot(px - j.x, py - j.y);
+      if (d < j.cfg.size * 1.35) {
+        activeDragIndex = i;
+        j.isDragging = true;
+        dragStartX = px;
+        dragStartY = py;
+
+        j.synth.startSing(0.35);
+        handlePointerMove(px, py);
+        break;
+      }
+    }
+  }
+
+  function handlePointerMove(px, py) {
+    mousePos.x = px;
+    mousePos.y = py;
+
+    if (activeDragIndex >= 0) {
+      const j = jellies[activeDragIndex];
+
+      // 上下拉拽调节音高 (向上变高，向下变低)
+      const dy = j.baseY - py;
+      const pitchRatio = Math.pow(2, dy / 180);
+      const rawFreq = j.cfg.defaultF0 * pitchRatio;
+      const clampedFreq = Math.max(j.cfg.minF0, Math.min(j.cfg.maxF0, rawFreq));
+      const finalFreq = quantizePitch(clampedFreq, j.cfg.minF0, j.cfg.maxF0);
+
+      j.currentPitch = finalFreq;
+      j.synth.setPitch(finalFreq);
+      j.x = px;
+      j.y = py;
+
+      // 左右拉拽调节元音 (X 坐标映射 0.0 ~ 3.99 [U, O, A, E, I])
+      const screenFrac = Math.max(0, Math.min(1.0, px / canvas.width));
+      j.vowelVal = screenFrac * 3.999;
+      j.synth.setVowel(j.vowelVal);
+
+      // 更新底部共振峰 HUD
+      const vIdx = Math.round(j.vowelVal);
+      const vData = VOWEL_FORMANTS[Math.min(4, Math.max(0, vIdx))];
+      document.getElementById('vowelLabel').textContent = 
+        `${vData.name} (${Math.round(vData.f1 * j.cfg.formantScale)}Hz / ${Math.round(vData.f2 * j.cfg.formantScale)}Hz)`;
+
+      // 生成乐符粒子
+      if (Math.random() < 0.28) {
+        spawnNote(j.x, j.y - j.cfg.size * 0.8, j.cfg.glow);
+      }
+
+      // 触发多声部和声
+      if (isHarmonyEnabled) {
+        updateHarmony(activeDragIndex);
+      }
+    }
+  }
+
+  function handlePointerUp() {
+    if (activeDragIndex >= 0) {
+      const j = jellies[activeDragIndex];
+      j.isDragging = false;
+      j.synth.stopSing();
+
+      // 如果开启了和声，其余伴唱一同停唱
+      if (isHarmonyEnabled) {
+        jellies.forEach((other, idx) => {
+          if (idx !== activeDragIndex) {
+            other.synth.stopSing();
+          }
+        });
+      }
+      activeDragIndex = -1;
+    }
+  }
+
+  // 监听鼠标事件
+  window.addEventListener('mousedown', e => handlePointerDown(e.clientX, e.clientY));
+  window.addEventListener('mousemove', e => handlePointerMove(e.clientX, e.clientY));
+  window.addEventListener('mouseup', handlePointerUp);
+
+  // 监听触摸事件
+  window.addEventListener('touchstart', e => {
+    if (e.touches.length > 0) {
+      handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchmove', e => {
+    if (e.touches.length > 0) {
+      handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  window.addEventListener('touchend', handlePointerUp);
+  window.addEventListener('resize', resizeCanvas);
+
+  // ==========================================
+  // 7. 工具栏功能控制 (Harmony, Purr, Scale, Song)
+  // ==========================================
+  function toggleHarmony() {
+    isHarmonyEnabled = !isHarmonyEnabled;
+    const btn = document.getElementById('harmonyBtn');
+    if (isHarmonyEnabled) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+      // 关闭多声部伴唱
+      jellies.forEach((j, i) => {
+        if (i !== activeDragIndex) j.synth.stopSing();
+      });
+    }
+  }
+
+  function togglePurr() {
+    isPurrEnabled = !isPurrEnabled;
+    const btn = document.getElementById('purrBtn');
+    jellies.forEach(j => {
+      if (j.synth && j.synth.purrGain) {
+        j.synth.purrGain.gain.setTargetAtTime(isPurrEnabled ? 0.08 : 0, audioCtx.currentTime, 0.05);
+      }
+    });
+    if (isPurrEnabled) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  }
+
+  function changeScale(val) {
+    currentScale = val;
+  }
+
+  // 《卡农和声序列》内置自动演练
+  let autoSongTimer = null;
+  let isPlayingSong = false;
+  const CANON_CHORDS = [
+    { root: 293.66, vowel: 2.0 }, // D4 [A]
+    { root: 220.00, vowel: 1.0 }, // A3 [O]
+    { root: 246.94, vowel: 3.0 }, // B3 [E]
+    { root: 185.00, vowel: 0.0 }, // F#3 [U]
+    { root: 196.00, vowel: 2.0 }, // G3 [A]
+    { root: 146.83, vowel: 1.0 }, // D3 [O]
+    { root: 196.00, vowel: 3.0 }, // G3 [E]
+    { root: 220.00, vowel: 4.0 }  // A3 [I]
+  ];
+
+  function toggleAutoSong() {
+    if (!audioCtx) initAudioAndStart();
+    const btn = document.getElementById('playSongBtn');
+
+    if (isPlayingSong) {
+      clearInterval(autoSongTimer);
+      isPlayingSong = false;
+      btn.classList.remove('active');
+      btn.innerHTML = '<span>▶️ 演练《卡农和声》</span>';
+      jellies.forEach(j => j.synth.stopSing());
+      return;
+    }
+
+    isPlayingSong = true;
+    btn.classList.add('active');
+    btn.innerHTML = '<span>⏹️ 停止演练</span>';
+
+    let step = 0;
+    const playStep = () => {
+      const chord = CANON_CHORDS[step % CANON_CHORDS.length];
+      const lead = jellies[3]; // Soprano 主唱
+      lead.currentPitch = chord.root;
+      lead.synth.setPitch(chord.root);
+      lead.vowelVal = chord.vowel;
+      lead.synth.setVowel(chord.vowel);
+      lead.synth.startSing(0.32);
+      updateHarmony(3);
+
+      spawnNote(lead.x, lead.y - lead.cfg.size, lead.cfg.glow);
+      step++;
+    };
+
+    playStep();
+    autoSongTimer = setInterval(playStep, 1400);
+  }
+
+  // ==========================================
+  // 8. 主渲染动画帧循环
+  // ==========================================
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 绘制柔和星空背景网格
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.lineWidth = 1;
+    const gridSize = 60;
+    for (let x = 0; x < canvas.width; x += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, canvas.height);
+      ctx.stroke();
+    }
+    for (let y = 0; y < canvas.height; y += gridSize) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
+      ctx.stroke();
+    }
+
+    // 舞台地面反光平台
+    const groundY = canvas.height * 0.62 + 80;
+    const stageGrad = ctx.createLinearGradient(0, groundY, 0, canvas.height);
+    stageGrad.addColorStop(0, 'rgba(116, 185, 255, 0.08)');
+    stageGrad.addColorStop(1, 'transparent');
+    ctx.fillStyle = stageGrad;
+    ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(canvas.width, groundY);
+    ctx.strokeStyle = 'rgba(116, 185, 255, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // 更新与绘制 4 只果冻猫
+    jellies.forEach(j => {
+      j.update(0.016, mousePos);
+      j.render(ctx);
+    });
+
+    // 更新与绘制乐符飘散粒子
+    for (let i = noteParticles.length - 1; i >= 0; i--) {
+      const p = noteParticles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+
+      if (p.life <= 0) {
+        noteParticles.splice(i, 1);
+        continue;
+      }
+
+      ctx.save();
+      ctx.font = `bold ${p.size}px serif`;
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.life;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.fillText(p.symbol, p.x, p.y);
+      ctx.restore();
+    }
+
+    requestAnimationFrame(animate);
+  }
+
+  // ==========================================
+  // 9. 初始化与首击唤醒音频
+  // ==========================================
+  function initAudioAndStart() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+
+      // 主音量与轻度混响空间节点
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.85;
+
+      // 简易回声/混响延迟链 (增加教堂阿卡贝拉空灵感)
+      const delay = audioCtx.createDelay();
+      delay.delayTime.value = 0.18;
+      const delayGain = audioCtx.createGain();
+      delayGain.gain.value = 0.28;
+
+      masterGain.connect(audioCtx.destination);
+      masterGain.connect(delay);
+      delay.connect(delayGain);
+      delayGain.connect(masterGain);
+
+      // 为每只果冻猫初始化合成器
+      jellies.forEach(j => j.synth.init(audioCtx, masterGain));
+    }
+
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    const overlay = document.getElementById('startOverlay');
+    overlay.style.opacity = '0';
+    setTimeout(() => {
+      overlay.style.display = 'none';
+    }, 300);
+  }
+
+  // 页面初始装载
+  window.addEventListener('DOMContentLoaded', () => {
+    // 实例化 4 位果冻合唱团成员
+    jellies = VOICE_ROLES.map((cfg, idx) => new JellyCat(idx, cfg));
+    resizeCanvas();
+    requestAnimationFrame(animate);
+  });
+</script>
+</body>
+</html>

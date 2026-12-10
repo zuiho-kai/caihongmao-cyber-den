@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 15: 💠⚡ Cherenkov Optical Sonic Boom Lab | 切伦科夫幽蓝光锥与光学音爆实验室</title>
+  <style>
+    :root {
+      --bg-dark: #040711;
+      --panel-bg: rgba(9, 15, 28, 0.92);
+      --panel-border: rgba(80, 200, 255, 0.32);
+      --accent-cyan: #38e8ff;
+      --accent-blue: #4f7cff;
+      --accent-violet: #a882ff;
+      --text-main: #edf4ff;
+      --text-muted: #849bb8;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: radial-gradient(circle at 42% 48%, #091836 0%, #040917 60%, #02040a 100%);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: wrap;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(12, 22, 42, 0.86);
+      border: 1px solid rgba(56, 232, 255, 0.38);
+      color: var(--accent-cyan);
+      padding: 7px 13px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: rgba(56, 232, 255, 0.16);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 16px rgba(56, 232, 255, 0.32);
+    }
+
+    .lab-badge {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: #030712;
+      background: linear-gradient(90deg, #38e8ff, #8c7bff);
+      padding: 5px 10px;
+      border-radius: 6px;
+      box-shadow: 0 0 14px rgba(56, 232, 255, 0.45);
+    }
+
+    .status-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(8, 14, 28, 0.85);
+      color: #8ea6c5;
+      transition: all 0.25s;
+    }
+    .status-pill.active {
+      color: #70f7ff;
+      border-color: rgba(56, 232, 255, 0.65);
+      background: rgba(14, 52, 102, 0.65);
+      box-shadow: 0 0 18px rgba(56, 232, 255, 0.35);
+    }
+
+    .telemetry-hud {
+      display: flex;
+      gap: 14px;
+      background: rgba(8, 14, 28, 0.86);
+      border: 1px solid rgba(90, 180, 255, 0.2);
+      border-radius: 10px;
+      padding: 7px 14px;
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+    }
+
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 62px;
+    }
+    .hud-label {
+      font-size: 9px;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+    }
+    .hud-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #63f5ff;
+    }
+    .hud-value.muted {
+      color: #697a94;
+    }
+
+    .bottom-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      display: grid;
+      grid-template-columns: 1fr 220px;
+      gap: 12px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: rgba(8, 14, 28, 0.9);
+      border: 1px solid rgba(90, 180, 255, 0.2);
+      border-radius: 12px;
+      padding: 10px 14px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .hud-card-title {
+      font-weight: 700;
+      color: #74d9ff;
+    }
+    .hud-card-hint {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    canvas#spectrumCanvas {
+      width: 100%;
+      height: 54px;
+      border-radius: 6px;
+      background: #020409;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: block;
+    }
+
+    .ring-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas#ringCanvas {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #061229 0%, #02040a 100%);
+      border: 1px solid rgba(90, 180, 255, 0.25);
+      flex-shrink: 0;
+    }
+    .ring-meta {
+      font-size: 10px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .ring-meta strong {
+      color: #a4b8ff;
+      display: block;
+      font-size: 11px;
+    }
+
+    .control-panel {
+      width: 372px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 16px;
+      gap: 14px;
+      overflow-y: auto;
+      z-index: 30;
+      box-shadow: -6px 0 30px rgba(0, 0, 0, 0.55);
+    }
+    .control-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(56, 232, 255, 0.28);
+      border-radius: 3px;
+    }
+
+    .panel-header {
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .panel-title {
+      font-size: 16px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #52f2ff, #9b8bff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .panel-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin-top: 3px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #5ee7ff;
+      letter-spacing: 0.5px;
+      margin-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .mode-btn, .toggle-btn, .preset-chip {
+      background: rgba(16, 26, 46, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #9cb0c9;
+      border-radius: 8px;
+      padding: 8px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+      text-align: left;
+    }
+    .mode-btn:hover, .toggle-btn:hover, .preset-chip:hover {
+      background: rgba(26, 42, 72, 0.85);
+      color: var(--text-main);
+      border-color: rgba(88, 210, 255, 0.35);
+    }
+    .mode-btn.active, .toggle-btn.active {
+      background: rgba(56, 232, 255, 0.14);
+      border-color: #38e8ff;
+      color: #70f7ff;
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.22);
+    }
+
+    .slider-box {
+      background: rgba(13, 21, 38, 0.76);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: #63f5ff;
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38e8ff;
+      cursor: pointer;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .preset-chip {
+      padding: 5px 8px;
+      font-size: 10px;
+      font-family: var(--font-mono);
+    }
+
+    .medium-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .medium-card {
+      background: rgba(15, 23, 40, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 7px 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.18s;
+      font-size: 12px;
+    }
+    .medium-card:hover {
+      border-color: rgba(130, 170, 255, 0.4);
+      background: rgba(24, 37, 64, 0.85);
+    }
+    .medium-card.active {
+      background: rgba(79, 124, 255, 0.2);
+      border-color: #63b3ff;
+    }
+    .medium-meta {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #7eeeff;
+      background: rgba(56, 232, 255, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .formula-card {
+      background: rgba(9, 16, 32, 0.9);
+      border: 1px solid rgba(138, 120, 255, 0.25);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.55;
+      color: #b7c8e0;
+    }
+    .formula-eq {
+      font-family: var(--font-mono);
+      color: #a8b7ff;
+      font-weight: 700;
+      margin-bottom: 4px;
+      font-size: 11px;
+    }
+
+    .action-btn {
+      background: linear-gradient(90deg, #1b6dff, #00d0ff);
+      color: #030712;
+      font-weight: 800;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s;
+    }
+    .action-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 18px rgba(0, 208, 255, 0.4);
+    }
+
+    @media (max-width: 920px) {
+      body {
+        flex-direction: column;
+        overflow-y: auto;
+        height: auto;
+      }
+      .viewport {
+        height: 62vh;
+        min-height: 400px;
+      }
+      .bottom-hud {
+        grid-template-columns: 1fr;
+      }
+      .control-panel {
+        width: 100%;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--panel-border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport" id="viewport">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">← 返回猫窝主页</a>
+        <span class="lab-badge">LAB 15 · CHERENKOV</span>
+        <span class="status-pill" id="statusPill">检测中...</span>
+      </div>
+      <div class="telemetry-hud">
+        <div class="hud-stat">
+          <span class="hud-label">介质光速 c/n</span>
+          <span class="hud-value" id="hudCn">0.750 c</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">粒子速度 β</span>
+          <span class="hud-value" id="hudBeta">0.920 c</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">光锥夹角 θc</span>
+          <span class="hud-value" id="hudTheta">35.4°</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">电子动能 Ke</span>
+          <span class="hud-value" id="hudEnergy">0.79 MeV</span>
+        </div>
+      </div>
+    </div>
+
+    <canvas id="mainCanvas"></canvas>
+
+    <div class="bottom-hud">
+      <div class="hud-card">
+        <div class="hud-card-header">
+          <span class="hud-card-title">📊 Frank–Tamm 辐射能谱 d²E/dxdλ ∝ 1/λ²</span>
+          <span class="hud-card-hint" id="spectrumNote">短波紫蓝段光强剧增，造就标志性幽蓝辉光</span>
+        </div>
+        <canvas id="spectrumCanvas"></canvas>
+      </div>
+      <div class="hud-card">
+        <div class="hud-card-header">
+          <span class="hud-card-title">🎯 PMT 环形投影</span>
+          <span class="hud-card-hint" id="ringRadiusLabel">R ∝ tan θc</span>
+        </div>
+        <div class="ring-wrap">
+          <canvas id="ringCanvas" width="116" height="116"></canvas>
+          <div class="ring-meta">
+            <strong id="ringTitle">清晰 μ 子环</strong>
+            <span id="ringDesc">点击画布任意位置可沿方向发射新粒子</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="control-panel">
+    <div class="panel-header">
+      <div class="panel-title">💠 切伦科夫光学音爆实验室</div>
+      <div class="panel-subtitle">Cherenkov Radiation · v &gt; c/n Mach Cone</div>
+    </div>
+
+    <div>
+      <div class="section-label"><span>实验室场景</span><span>4 MODES</span></div>
+      <div class="grid-2" id="sceneGrid">
+        <button class="mode-btn active" data-scene="huygens">🌊 惠更斯波前池</button>
+        <button class="mode-btn" data-scene="reactor">☢️ 反应堆冷却池</button>
+        <button class="mode-btn" data-scene="superk">🌌 超级神冈探测环</button>
+        <button class="mode-btn" data-scene="sandbox">🎯 自由点击发射台</button>
+      </div>
+    </div>
+
+    <div class="slider-box">
+      <div class="slider-top">
+        <span>粒子速度比 β = v / c</span>
+        <span class="slider-val" id="betaVal">0.920 c</span>
+      </div>
+      <input type="range" id="betaSlider" min="0.400" max="0.998" step="0.002" value="0.920">
+      <div class="chip-row">
+        <button class="preset-chip" data-beta="0.680">0.68c 亚阈值</button>
+        <button class="preset-chip" data-beta="0.752">0.752c 刚破水阈</button>
+        <button class="preset-chip" data-beta="0.900">0.90c 裂变β</button>
+        <button class="preset-chip" data-beta="0.994">0.994c 极限</button>
+      </div>
+    </div>
+
+    <div class="slider-box">
+      <div class="slider-top">
+        <span>介质折射率 n</span>
+        <span class="slider-val" id="nVal">1.333</span>
+      </div>
+      <input type="range" id="nSlider" min="1.000" max="2.420" step="0.005" value="1.333">
+      <div class="medium-list" id="mediumList">
+        <div class="medium-card active" data-n="1.333">
+          <span>💧 纯水冷却池 (H₂O)</span>
+          <span class="medium-meta">n=1.333 · β≥0.750</span>
+        </div>
+        <div class="medium-card" data-n="1.310">
+          <span>🧊 南极冰立方 (IceCube)</span>
+          <span class="medium-meta">n=1.310 · β≥0.763</span>
+        </div>
+        <div class="medium-card" data-n="1.050">
+          <span>☁️ 二氧化硅气凝胶 (Aerogel)</span>
+          <span class="medium-meta">n=1.050 · β≥0.952</span>
+        </div>
+        <div class="medium-card" data-n="1.650">
+          <span>🔮 铅玻璃量能器</span>
+          <span class="medium-meta">n=1.650 · β≥0.606</span>
+        </div>
+        <div class="medium-card" data-n="2.417">
+          <span>💎 金刚石晶体</span>
+          <span class="medium-meta">n=2.417 · β≥0.414</span>
+        </div>
+        <div class="medium-card" data-n="1.000">
+          <span>🌌 绝对真空 (无切伦科夫)</span>
+          <span class="medium-meta">n=1.000 · 无法超光速</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label"><span>观测辅助开关</span><span>VISUAL &amp; AUDIO</span></div>
+      <div class="grid-2">
+        <button class="toggle-btn active" id="toggleWavelets">⭕ 惠更斯波前圆</button>
+        <button class="toggle-btn active" id="togglePhotons">↗️ 光子矢量 θc</button>
+        <button class="toggle-btn" id="toggleSlow">🐢 慢动作 0.35x</button>
+        <button class="toggle-btn" id="toggleAudio">🔇 音爆声效 (关)</button>
+      </div>
+    </div>
+
+    <div id="superkExtra" style="display: none;">
+      <div class="section-label"><span>神冈探测器粒子类型</span><span>RING SHAPE</span></div>
+      <div class="grid-2">
+        <button class="mode-btn active" data-flavor="muon">μ 子 · 锐利圆环</button>
+        <button class="mode-btn" data-flavor="electron">e⁻ 电子 · 簇射毛边</button>
+      </div>
+    </div>
+
+    <button class="action-btn" id="burstBtn">⚡ 发射高能粒子脉冲</button>
+
+    <div class="formula-card">
+      <div class="formula-eq">cos θc = 1 / (n · β) &nbsp;|&nbsp; v &gt; c / n</div>
+      相对论不允许任何物体超过真空光速 <strong>c</strong>，但光进入水（n≈1.333）会慢到约 <strong>0.75c</strong>。当带电粒子在水里“跑赢光”，每一步激起的电磁波前就会堆成类似超音速音爆的幽蓝马赫锥！1934 年 Cherenkov 观测证实、1937 年 Frank 与 Tamm 给出理论，三人于 1958 年共获诺贝尔物理学奖。
+    </div>
+  </aside>
+
+  <script>
+    const mainCanvas = document.getElementById('mainCanvas');
+    const ctx = mainCanvas.getContext('2d');
+    const specCanvas = document.getElementById('spectrumCanvas');
+    const specCtx = specCanvas.getContext('2d');
+    const ringCanvas = document.getElementById('ringCanvas');
+    const ringCtx = ringCanvas.getContext('2d');
+
+    const state = {
+      scene: 'huygens',
+      beta: 0.920,
+      n: 1.333,
+      showWavelets: true,
+      showPhotons: true,
+      slowMo: false,
+      audioOn: false,
+      flavor: 'muon',
+      cPixelsPerSec: 175,
+      particles: [],
+      wavelets: [],
+      reactorTracks: [],
+      ambientDust: [],
+      lastTime: performance.now(),
+      waveEmitAcc: 0,
+      reactorAcc: 0,
+      pointerDown: false,
+      dragStart: null,
+      dragCurr: null
+    };
+
+    // Web Audio 音爆与共振合成器（默认关闭，用户点击再初始化）
+    let audioCtx = null;
+    let humOsc = null;
+    let humGain = null;
+    let humFilter = null;
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      humOsc = audioCtx.createOscillator();
+      humOsc.type = 'triangle';
+      humOsc.frequency.value = 180;
+      humFilter = audioCtx.createBiquadFilter();
+      humFilter.type = 'bandpass';
+      humFilter.frequency.value = 420;
+      humFilter.Q.value = 2.4;
+      humGain = audioCtx.createGain();
+      humGain.gain.value = 0;
+      humOsc.connect(humFilter);
+      humFilter.connect(humGain);
+      humGain.connect(audioCtx.destination);
+      humOsc.start();
+    }
+
+    function pingCherenkov(active, thetaDeg) {
+      if (!state.audioOn || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = active ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(active ? 520 + thetaDeg * 9 : 190, now);
+      osc.frequency.exponentialRampToValueAtTime(active ? 1180 + thetaDeg * 6 : 130, now + 0.14);
+      g.gain.setValueAtTime(active ? 0.08 : 0.03, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    function updateContinuousHum() {
+      if (!audioCtx || !humGain) return;
+      const nb = state.n * state.beta;
+      const active = state.audioOn && nb > 1.0;
+      const targetGain = active ? Math.min(0.055, 0.015 + (nb - 1) * 0.045) : 0;
+      const thetaRad = active ? Math.acos(1 / nb) : 0;
+      humGain.gain.setTargetAtTime(targetGain, audioCtx.currentTime, 0.08);
+      if (active) {
+        humOsc.frequency.setTargetAtTime(160 + (thetaRad * 180 / Math.PI) * 3.8, audioCtx.currentTime, 0.08);
+        humFilter.frequency.setTargetAtTime(340 + (thetaRad * 180 / Math.PI) * 14, audioCtx.currentTime, 0.08);
+      }
+    }
+
+    function resize() {
+      const rect = mainCanvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      mainCanvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      mainCanvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const sr = specCanvas.getBoundingClientRect();
+      specCanvas.width = Math.max(200, Math.floor(sr.width * dpr));
+      specCanvas.height = Math.max(40, Math.floor(sr.height * dpr));
+      specCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      initDust(rect.width, rect.height);
+    }
+
+    function initDust(w, h) {
+      state.ambientDust = [];
+      for (let i = 0; i < 65; i++) {
+        state.ambientDust.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 0.7 + Math.random() * 1.6,
+          vy: -6 - Math.random() * 12,
+          alpha: 0.12 + Math.random() * 0.25
+        });
+      }
+    }
+
+    function spawnBeamParticle(x, y, angle = 0, betaOverride = null) {
+      const beta = betaOverride ?? state.beta;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(angle),
+        vy: Math.sin(angle),
+        angle,
+        beta,
+        age: 0,
+        trail: [],
+        flavor: state.flavor
+      });
+    }
+
+    function spawnReactorBurst() {
+      const w = mainCanvas.clientWidth;
+      const h = mainCanvas.clientHeight;
+      const rodX = w * 0.5;
+      const rodY = h * 0.62;
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.random() - 0.5) * Math.PI * 1.6 - Math.PI * 0.5;
+        const b = Math.min(0.985, Math.max(0.68, state.beta - 0.08 + Math.random() * 0.14));
+        state.reactorTracks.push({
+          x: rodX + (Math.random() - 0.5) * 140,
+          y: rodY + (Math.random() - 0.5) * 60,
+          ang,
+          beta: b,
+          life: 0,
+          maxLife: 1.1 + Math.random() * 0.9,
+          pts: []
+        });
+      }
+    }
+
+    function resetSceneObjects() {
+      state.wavelets = [];
+      state.particles = [];
+      state.reactorTracks = [];
+      const w = mainCanvas.clientWidth || 800;
+      const h = mainCanvas.clientHeight || 550;
+      if (state.scene === 'huygens' || state.scene === 'superk') {
+        spawnBeamParticle(w * 0.12, h * 0.48, 0);
+      } else if (state.scene === 'sandbox') {
+        spawnBeamParticle(w * 0.14, h * 0.45, -0.08);
+      } else if (state.scene === 'reactor') {
+        for (let i = 0; i < 4; i++) spawnReactorBurst();
+      }
+    }
+
+    function updateTelemetry() {
+      const beta = state.beta;
+      const n = state.n;
+      const cn = 1 / n;
+      const nb = n * beta;
+      const active = nb > 1.0001;
+      const thetaRad = active ? Math.acos(1 / nb) : 0;
+      const thetaDeg = thetaRad * 180 / Math.PI;
+      const gamma = 1 / Math.sqrt(Math.max(1e-6, 1 - beta * beta));
+      const keMeV = (gamma - 1) * 0.511;
+
+      document.getElementById('betaVal').textContent = beta.toFixed(3) + ' c';
+      document.getElementById('nVal').textContent = n.toFixed(3);
+      document.getElementById('hudCn').textContent = cn.toFixed(3) + ' c';
+      document.getElementById('hudBeta').textContent = beta.toFixed(3) + ' c';
+
+      const thetaEl = document.getElementById('hudTheta');
+      thetaEl.textContent = active ? thetaDeg.toFixed(1) + '°' : '未触发';
+      thetaEl.classList.toggle('muted', !active);
+
+      document.getElementById('hudEnergy').textContent =
+        keMeV >= 10 ? keMeV.toFixed(1) + ' MeV' : keMeV.toFixed(2) + ' MeV';
+
+      const pill = document.getElementById('statusPill');
+      if (active) {
+        pill.textContent = `⚡ CHERENKOV ACTIVE · v = ${(nb).toFixed(2)}×(c/n)`;
+        pill.classList.add('active');
+      } else {
+        pill.textContent = `亚阈值 · 需 β > ${cn.toFixed(3)} c 才发光`;
+        pill.classList.remove('active');
+      }
+
+      document.getElementById('superkExtra').style.display =
+        state.scene === 'superk' ? 'block' : 'none';
+
+      drawSpectrum(active, nb);
+      drawRing(active, thetaRad, thetaDeg);
+      updateContinuousHum();
+    }
+
+    function wavelengthToRGB(wl) {
+      let r = 0, g = 0, b = 0;
+      if (wl < 440) { r = -(wl - 440) / 60; g = 0; b = 1; }
+      else if (wl < 490) { r = 0; g = (wl - 440) / 50; b = 1; }
+      else if (wl < 510) { r = 0; g = 1; b = -(wl - 510) / 20; }
+      else if (wl < 580) { r = (wl - 510) / 70; g = 1; b = 0; }
+      else if (wl < 645) { r = 1; g = -(wl - 645) / 65; b = 0; }
+      else { r = 1; g = 0; b = 0; }
+      const factor = wl < 420 ? 0.35 + 0.65 * (wl - 380) / 40 : wl > 700 ? 0.35 + 0.65 * (750 - wl) / 50 : 1;
+      return [Math.round(r * factor * 255), Math.round(g * factor * 255), Math.round(b * factor * 255)];
+    }
+
+    function drawSpectrum(active, nb) {
+      const w = specCanvas.clientWidth;
+      const h = specCanvas.clientHeight;
+      specCtx.clearRect(0, 0, w, h);
+
+      // 背景微弱光谱色带
+      for (let x = 0; x < w; x++) {
+        const wl = 380 + (x / w) * 370;
+        const [r, g, b] = wavelengthToRGB(wl);
+        const factor = active ? Math.max(0, 1 - 1 / (nb * nb)) : 0;
+        // Frank-Tamm 1 / lambda^2 归一化 (380nm -> 1.0)
+        const rel = Math.pow(380 / wl, 2);
+        const intensity = active ? Math.min(1, rel * (0.45 + 0.9 * factor)) : 0.04;
+        specCtx.fillStyle = `rgba(${r},${g},${b},${0.1 + 0.78 * intensity})`;
+        const barH = active ? Math.max(2, intensity * (h - 12)) : 3;
+        specCtx.fillRect(x, h - barH, 1.5, barH);
+      }
+
+      // 白色曲线轮廓
+      if (active) {
+        specCtx.beginPath();
+        const factor = Math.max(0, 1 - 1 / (nb * nb));
+        for (let x = 0; x <= w; x += 2) {
+          const wl = 380 + (x / w) * 370;
+          const rel = Math.pow(380 / wl, 2);
+          const intensity = Math.min(1, rel * (0.45 + 0.9 * factor));
+          const y = h - Math.max(2, intensity * (h - 12));
+          if (x === 0) specCtx.moveTo(x, y);
+          else specCtx.lineTo(x, y);
+        }
+        specCtx.strokeStyle = 'rgba(210, 248, 255, 0.92)';
+        specCtx.lineWidth = 1.6;
+        specCtx.stroke();
+      }
+
+      specCtx.fillStyle = 'rgba(180, 210, 240, 0.75)';
+      specCtx.font = '10px monospace';
+      specCtx.fillText('380nm 紫蓝峰值', 6, 12);
+      specCtx.fillText('550nm 绿', w * 0.45, 12);
+      specCtx.fillText('700nm 红', w - 54, 12);
+    }
+
+    function drawRing(active, thetaRad, thetaDeg) {
+      const cw = ringCanvas.width;
+      const ch = ringCanvas.height;
+      const cx = cw / 2;
+      const cy = ch / 2;
+      ringCtx.clearRect(0, 0, cw, ch);
+
+      // 网格参考圈
+      ringCtx.strokeStyle = 'rgba(90, 170, 255, 0.14)';
+      ringCtx.lineWidth = 1;
+      for (const rr of [16, 32, 48]) {
+        ringCtx.beginPath();
+        ringCtx.arc(cx, cy, rr, 0, Math.PI * 2);
+        ringCtx.stroke();
+      }
+
+      const titleEl = document.getElementById('ringTitle');
+      const descEl = document.getElementById('ringDesc');
+      if (!active) {
+        titleEl.textContent = '无环形信号';
+        descEl.textContent = '粒子慢于介质光速 c/n';
+        return;
+      }
+
+      const maxR = 46;
+      const r = Math.min(maxR, Math.max(5, Math.tan(thetaRad) * 33));
+      const isElectronFuzzy = state.scene === 'superk' && state.flavor === 'electron';
+
+      // 光环外晕
+      const grad = ringCtx.createRadialGradient(cx, cy, Math.max(1, r - 10), cx, cy, r + 10);
+      grad.addColorStop(0, 'rgba(56, 232, 255, 0)');
+      grad.addColorStop(0.5, isElectronFuzzy ? 'rgba(65, 195, 255, 0.55)' : 'rgba(95, 242, 255, 0.9)');
+      grad.addColorStop(1, 'rgba(70, 110, 255, 0)');
+      ringCtx.strokeStyle = grad;
+      ringCtx.lineWidth = isElectronFuzzy ? 14 : 6;
+      ringCtx.beginPath();
+      ringCtx.arc(cx, cy, r, 0, Math.PI * 2);
+      ringCtx.stroke();
+
+      // 模拟 PMT 触发亮点
+      const dots = isElectronFuzzy ? 48 : 32;
+      for (let i = 0; i < dots; i++) {
+        const a = (i / dots) * Math.PI * 2 + (isElectronFuzzy ? Math.sin(i * 9.7) * 0.12 : 0);
+        const dr = isElectronFuzzy ? (Math.sin(i * 13.3) * 6.5) : (Math.sin(i * 7.1) * 1.1);
+        ringCtx.fillStyle = isElectronFuzzy ? 'rgba(130, 235, 255, 0.72)' : 'rgba(205, 252, 255, 0.95)';
+        ringCtx.beginPath();
+        ringCtx.arc(cx + Math.cos(a) * (r + dr), cy + Math.sin(a) * (r + dr), isElectronFuzzy ? 2.1 : 1.7, 0, Math.PI * 2);
+        ringCtx.fill();
+      }
+
+      if (state.scene === 'superk') {
+        titleEl.textContent = isElectronFuzzy ? 'e⁻ 簇射毛边环' : 'μ 子锐利圆环';
+        descEl.textContent = isElectronFuzzy ? '电子多次散射形成弥散环' : `θc=${thetaDeg.toFixed(1)}° 边界清晰`;
+      } else {
+        titleEl.textContent = `锥环 θc=${thetaDeg.toFixed(1)}°`;
+        descEl.textContent = '速度越快，辐射张角越大';
+      }
+    }
+
+    function stepAndRender(now) {
+      const rawDt = Math.min(0.05, (now - state.lastTime) / 1000);
+      state.lastTime = now;
+      const dt = rawDt * (state.slowMo ? 0.35 : 1.0);
+
+      const w = mainCanvas.clientWidth;
+      const h = mainCanvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      // 背景水中微粒与网格
+      drawTankBackground(w, h, dt);
+
+      if (state.scene === 'reactor') {
+        drawReactorScene(w, h, dt);
+      } else {
+        drawParticleAndWavelets(w, h, dt);
+      }
+
+      // 拖拽瞄准线
+      if (state.pointerDown && state.dragStart && state.dragCurr) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(112, 247, 255, 0.85)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(state.dragStart.x, state.dragStart.y);
+        ctx.lineTo(state.dragCurr.x, state.dragCurr.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      requestAnimationFrame(stepAndRender);
+    }
+
+    function drawTankBackground(w, h, dt) {
+      // 柔和的切伦科夫池背景光晕
+      const nb = state.n * state.beta;
+      if (nb > 1) {
+        const strength = Math.min(0.28, (nb - 1) * 0.28);
+        const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.48, Math.max(w, h) * 0.65);
+        bg.addColorStop(0, `rgba(28, 130, 255, ${strength})`);
+        bg.addColorStop(0.55, `rgba(20, 65, 190, ${strength * 0.45})`);
+        bg.addColorStop(1, 'rgba(4, 7, 17, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 轻微网格标尺
+      ctx.strokeStyle = 'rgba(90, 155, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < w; gx += 60) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = 0; gy < h; gy += 60) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      // 悬浮气泡/微粒
+      for (const p of state.ambientDust) {
+        p.y += p.vy * dt;
+        if (p.y < -5) { p.y = h + 5; p.x = Math.random() * w; }
+        ctx.fillStyle = `rgba(140, 215, 255, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 超级神冈模式右侧光电倍增管(PMT)探测器壁
+      if (state.scene === 'superk') {
+        const wallX = w - 42;
+        ctx.fillStyle = 'rgba(18, 28, 52, 0.9)';
+        ctx.fillRect(wallX, 75, 26, h - 180);
+        ctx.strokeStyle = 'rgba(80, 190, 255, 0.35)';
+        ctx.strokeRect(wallX, 75, 26, h - 180);
+        for (let py = 88; py < h - 115; py += 20) {
+          ctx.fillStyle = nb > 1 ? 'rgba(90, 225, 255, 0.35)' : 'rgba(180, 160, 110, 0.25)';
+          ctx.beginPath();
+          ctx.arc(wallX + 6, py, 6, Math.PI * 0.5, Math.PI * 1.5);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawParticleAndWavelets(w, h, dt) {
+      const cLight = state.cPixelsPerSec / state.n;
+      state.waveEmitAcc += dt;
+      const emitInterval = 0.085;
+      const shouldEmit = state.waveEmitAcc >= emitInterval;
+      if (shouldEmit) state.waveEmitAcc %= emitInterval;
+
+      // 更新粒子位置
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        const vPx = p.beta * state.cPixelsPerSec;
+        const stepX = p.vx * vPx * dt;
+        const stepY = p.vy * vPx * dt;
+        p.x += stepX;
+        p.y += stepY;
+        p.age += dt;
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 90) p.trail.shift();
+
+        if (shouldEmit) {
+          state.wavelets.push({
+            x: p.x,
+            y: p.y,
+            r: 0,
+            cMedium: cLight,
+            alpha: 0.72
+          });
+        }
+
+        // 出界循环（在 huygens 和 superk 模式自动从左侧重新入场）
+        if (p.x > w + 80 || p.x < -80 || p.y > h + 80 || p.y < -80) {
+          if (state.scene === 'huygens' || state.scene === 'superk') {
+            p.x = w * 0.08;
+            p.y = h * 0.48;
+            p.trail = [];
+            state.wavelets = [];
+          } else {
+            state.particles.splice(i, 1);
+          }
+        }
+      }
+
+      if (state.particles.length === 0 && (state.scene === 'huygens' || state.scene === 'superk')) {
+        spawnBeamParticle(w * 0.08, h * 0.48, 0);
+      }
+
+      // 绘制并扩展惠更斯波前圆
+      for (let i = state.wavelets.length - 1; i >= 0; i--) {
+        const wv = state.wavelets[i];
+        wv.r += wv.cMedium * dt;
+        wv.alpha -= dt * 0.22;
+        if (wv.alpha <= 0.01 || wv.r > Math.max(w, h) * 0.9) {
+          state.wavelets.splice(i, 1);
+          continue;
+        }
+        if (state.showWavelets) {
+          ctx.strokeStyle = `rgba(95, 210, 255, ${wv.alpha * 0.55})`;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // 绘制每个粒子的马赫锥 + 轨迹 + 光子矢量
+      for (const p of state.particles) {
+        const nb = state.n * p.beta;
+        const active = nb > 1.0001;
+
+        // 粒子轨迹
+        if (p.trail.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(p.trail[0].x, p.trail[0].y);
+          for (const pt of p.trail) ctx.lineTo(pt.x, pt.y);
+          ctx.strokeStyle = active ? 'rgba(180, 248, 255, 0.9)' : 'rgba(160, 175, 200, 0.45)';
+          ctx.lineWidth = active ? 2.5 : 1.6;
+          ctx.stroke();
+        }
+
+        if (active) {
+          const sinAlpha = 1 / nb;
+          const alpha = Math.asin(Math.min(1, sinAlpha)); // 锥面与运动方向夹角
+          const thetaC = Math.PI / 2 - alpha;            // 光子发射角
+          const coneLen = Math.min(540, p.age * p.beta * state.cPixelsPerSec + 40);
+
+          const backAngle = p.angle + Math.PI;
+          const upperA = backAngle - alpha;
+          const lowerA = backAngle + alpha;
+
+          const ux = p.x + Math.cos(upperA) * coneLen;
+          const uy = p.y + Math.sin(upperA) * coneLen;
+          const lx = p.x + Math.cos(lowerA) * coneLen;
+          const ly = p.y + Math.sin(lowerA) * coneLen;
+
+          // 幽蓝光锥体积辉光
+          const coneGrad = ctx.createLinearGradient(p.x, p.y, (ux + lx) / 2, (uy + ly) / 2);
+          coneGrad.addColorStop(0, 'rgba(110, 245, 255, 0.45)');
+          coneGrad.addColorStop(0.35, 'rgba(38, 150, 255, 0.25)');
+          coneGrad.addColorStop(1, 'rgba(72, 70, 255, 0.02)');
+          ctx.fillStyle = coneGrad;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(ux, uy);
+          ctx.lineTo(lx, ly);
+          ctx.closePath();
+          ctx.fill();
+
+          // 锐利马赫锥波前包络线
+          ctx.save();
+          ctx.shadowColor = '#38e8ff';
+          ctx.shadowBlur = 14;
+          ctx.strokeStyle = '#9cf6ff';
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(ux, uy);
+          ctx.lineTo(p.x, p.y);
+          ctx.lineTo(lx, ly);
+          ctx.stroke();
+          ctx.restore();
+
+          // 垂直于波前的切伦科夫光子矢量 θc
+          if (state.showPhotons) {
+            for (const frac of [0.25, 0.55, 0.82]) {
+              const dist = coneLen * frac;
+              if (dist < 28) continue;
+              for (const sign of [-1, 1]) {
+                const edgeA = backAngle + sign * alpha;
+                const sx = p.x + Math.cos(edgeA) * dist;
+                const sy = p.y + Math.sin(edgeA) * dist;
+                const rayA = p.angle + sign * thetaC;
+                const ex = sx + Math.cos(rayA) * 32;
+                const ey = sy + Math.sin(rayA) * 32;
+                ctx.strokeStyle = 'rgba(170, 145, 255, 0.88)';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(ex, ey);
+                ctx.stroke();
+                // 小箭头
+                ctx.fillStyle = '#c2a8ff';
+                ctx.beginPath();
+                ctx.arc(ex, ey, 2.3, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+
+          // 超级神冈电子簇射抖动火花
+          if (state.scene === 'superk' && state.flavor === 'electron') {
+            for (let k = 0; k < 4; k++) {
+              const jx = p.x - Math.random() * 55;
+              const jy = p.y + (Math.random() - 0.5) * 44;
+              ctx.fillStyle = 'rgba(130, 235, 255, 0.65)';
+              ctx.beginPath();
+              ctx.arc(jx, jy, 1.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // 粒子核心发光点
+        ctx.save();
+        ctx.shadowColor = active ? '#63f5ff' : '#94a3b8';
+        ctx.shadowBlur = active ? 20 : 6;
+        ctx.fillStyle = active ? '#ffffff' : '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, active ? 5.5 : 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawReactorScene(w, h, dt) {
+      const rodX = w * 0.5;
+      const rodY = h * 0.62;
+      const nb = state.n * state.beta;
+      const active = nb > 1.0001;
+
+      state.reactorAcc += dt;
+      if (state.reactorAcc > 0.14) {
+        state.reactorAcc = 0;
+        spawnReactorBurst();
+      }
+
+      // 反应堆堆芯幽蓝辐射光晕
+      if (active) {
+        const coreGlow = ctx.createRadialGradient(rodX, rodY, 15, rodX, rodY, 270);
+        coreGlow.addColorStop(0, 'rgba(90, 240, 255, 0.65)');
+        coreGlow.addColorStop(0.35, 'rgba(26, 125, 255, 0.34)');
+        coreGlow.addColorStop(0.75, 'rgba(42, 45, 200, 0.10)');
+        coreGlow.addColorStop(1, 'rgba(4, 7, 17, 0)');
+        ctx.fillStyle = coreGlow;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // 燃料棒束结构
+      for (let r = -3; r <= 3; r++) {
+        const rx = rodX + r * 22;
+        ctx.fillStyle = active ? '#153a6e' : '#1b2436';
+        ctx.fillRect(rx - 4, rodY - 68, 8, 136);
+        ctx.strokeStyle = active ? 'rgba(110, 245, 255, 0.8)' : 'rgba(120, 140, 170, 0.35)';
+        ctx.strokeRect(rx - 4, rodY - 68, 8, 136);
+      }
+
+      // 高能 β 粒子减速轨迹（降到 c/n 以下时不再发切伦科夫光）
+      for (let i = state.reactorTracks.length - 1; i >= 0; i--) {
+        const tr = state.reactorTracks[i];
+        tr.life += dt;
+        tr.beta -= dt * 0.22; // 水中电离减速
+        tr.ang += (Math.random() - 0.5) * 1.4 * dt; // 多次散射
+        const v = Math.max(0.15, tr.beta) * state.cPixelsPerSec * 1.3;
+        tr.x += Math.cos(tr.ang) * v * dt;
+        tr.y += Math.sin(tr.ang) * v * dt;
+        tr.pts.push({ x: tr.x, y: tr.y, glow: tr.beta * state.n > 1 });
+
+        if (tr.pts.length > 1) {
+          for (let j = 1; j < tr.pts.length; j++) {
+            const a = tr.pts[j - 1], b = tr.pts[j];
+            ctx.strokeStyle = b.glow ? 'rgba(95, 240, 255, 0.85)' : 'rgba(120, 135, 165, 0.2)';
+            ctx.lineWidth = b.glow ? 2.2 : 1;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+
+        if (tr.life >= tr.maxLife || tr.pts.length > 60) {
+          state.reactorTracks.splice(i, 1);
+        }
+      }
+    }
+
+    // UI 事件绑定
+    document.querySelectorAll('#sceneGrid .mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sceneGrid .mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.scene = btn.dataset.scene;
+        resetSceneObjects();
+        updateTelemetry();
+      });
+    });
+
+    document.querySelectorAll('#superkExtra .mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#superkExtra .mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.flavor = btn.dataset.flavor;
+        updateTelemetry();
+      });
+    });
+
+    const betaSlider = document.getElementById('betaSlider');
+    betaSlider.addEventListener('input', e => {
+      state.beta = parseFloat(e.target.value);
+      for (const p of state.particles) p.beta = state.beta;
+      updateTelemetry();
+    });
+
+    document.querySelectorAll('.preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        state.beta = parseFloat(chip.dataset.beta);
+        betaSlider.value = state.beta;
+        for (const p of state.particles) p.beta = state.beta;
+        updateTelemetry();
+      });
+    });
+
+    const nSlider = document.getElementById('nSlider');
+    nSlider.addEventListener('input', e => {
+      state.n = parseFloat(e.target.value);
+      document.querySelectorAll('.medium-card').forEach(c => {
+        c.classList.toggle('active', Math.abs(parseFloat(c.dataset.n) - state.n) < 0.002);
+      });
+      updateTelemetry();
+    });
+
+    document.querySelectorAll('.medium-card').forEach(card => {
+      card.addEventListener('click', () => {
+        document.querySelectorAll('.medium-card').forEach(c => c.classList.remove('active'));
+        card.classList.add('active');
+        state.n = parseFloat(card.dataset.n);
+        nSlider.value = state.n;
+        updateTelemetry();
+      });
+    });
+
+    document.getElementById('toggleWavelets').addEventListener('click', function () {
+      state.showWavelets = !state.showWavelets;
+      this.classList.toggle('active', state.showWavelets);
+    });
+    document.getElementById('togglePhotons').addEventListener('click', function () {
+      state.showPhotons = !state.showPhotons;
+      this.classList.toggle('active', state.showPhotons);
+    });
+    document.getElementById('toggleSlow').addEventListener('click', function () {
+      state.slowMo = !state.slowMo;
+      this.classList.toggle('active', state.slowMo);
+    });
+    document.getElementById('toggleAudio').addEventListener('click', function () {
+      state.audioOn = !state.audioOn;
+      if (state.audioOn) {
+        initAudio();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      }
+      this.classList.toggle('active', state.audioOn);
+      this.textContent = state.audioOn ? '🔊 音爆声效 (开)' : '🔇 音爆声效 (关)';
+      updateContinuousHum();
+    });
+
+    document.getElementById('burstBtn').addEventListener('click', () => {
+      const w = mainCanvas.clientWidth;
+      const h = mainCanvas.clientHeight;
+      const nb = state.n * state.beta;
+      const thetaDeg = nb > 1 ? Math.acos(1 / nb) * 180 / Math.PI : 0;
+      pingCherenkov(nb > 1, thetaDeg);
+      if (state.scene === 'reactor') {
+        spawnReactorBurst();
+        spawnReactorBurst();
+      } else {
+        if (state.scene === 'huygens' || state.scene === 'superk') {
+          state.particles = [];
+          state.wavelets = [];
+        }
+        spawnBeamParticle(w * 0.08, h * (0.38 + Math.random() * 0.2), (Math.random() - 0.5) * 0.22);
+      }
+    });
+
+    // 画布点击或拖拽发射任意方向粒子
+    mainCanvas.addEventListener('pointerdown', e => {
+      const rect = mainCanvas.getBoundingClientRect();
+      state.pointerDown = true;
+      state.dragStart = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      state.dragCurr = { ...state.dragStart };
+    });
+    mainCanvas.addEventListener('pointermove', e => {
+      if (!state.pointerDown) return;
+      const rect = mainCanvas.getBoundingClientRect();
+      state.dragCurr = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    });
+    mainCanvas.addEventListener('pointerup', () => {
+      if (!state.pointerDown || !state.dragStart) return;
+      const dx = state.dragCurr.x - state.dragStart.x;
+      const dy = state.dragCurr.y - state.dragStart.y;
+      const dist = Math.hypot(dx, dy);
+      const ang = dist > 10 ? Math.atan2(dy, dx) : (Math.random() - 0.5) * 0.35;
+      if (state.scene === 'huygens' || state.scene === 'superk') {
+        state.particles = [];
+        state.wavelets = [];
+      }
+      spawnBeamParticle(state.dragStart.x, state.dragStart.y, ang);
+      const nb = state.n * state.beta;
+      pingCherenkov(nb > 1, nb > 1 ? Math.acos(1 / nb) * 180 / Math.PI : 0);
+      state.pointerDown = false;
+      state.dragStart = null;
+      state.dragCurr = null;
+    });
+
+    window.addEventListener('resize', resize);
+    resize();
+    resetSceneObjects();
+    updateTelemetry();
+    requestAnimationFrame(stepAndRender);
+  </script>
+</body>
+</html>

@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 33: 📼🧲 Universal QIC Flux &amp; 50 ips Read-Channel Lab · 磁带盲扫解码与感应物理实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 45%, #111830 0%, #070b16 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+    canvas#mainCanvas.ew { cursor: ew-resize; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover {
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 340px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 342px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-blue);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+    }
+    .ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      color: #ffffff;
+    }
+    .ctrl-btn.amber.active {
+      background: rgba(251, 146, 60, 0.22);
+      border-color: var(--accent-amber);
+      color: #ffffff;
+    }
+    .ctrl-btn.rose.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #ffffff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-mint);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 6px;
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 5px;
+    }
+    .kv-k { color: var(--text-muted); white-space: nowrap; }
+    .kv-v {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-main);
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .code-note {
+      font-family: var(--font-mono);
+      font-size: 10.2px;
+      line-height: 1.46;
+      color: #cbd5e1;
+      background: rgba(4, 8, 18, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 7px;
+      padding: 7px 8px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .panel-section { display: none; flex-direction: column; gap: 9px; }
+    .panel-section.active { display: flex; }
+
+    .badge-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent-blue);
+    }
+    .badge-pill.mint { background: rgba(52, 211, 153, 0.15); color: var(--accent-mint); }
+    .badge-pill.amber { background: rgba(251, 146, 60, 0.16); color: var(--accent-amber); }
+    .badge-pill.rose { background: rgba(251, 113, 133, 0.16); color: var(--accent-rose); }
+  </style>
+</head>
+<body>
+
+<div class="main-area">
+  <div class="viewport">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="pill-btn">← 猫窝</a>
+        <button class="pill-btn active" data-mode="m1">M1 50 ips 甜蜜谷</button>
+        <button class="pill-btn" data-mode="m2">M2 磁头微步蛇形</button>
+        <button class="pill-btn" data-mode="m3">M3 GF(256) MDS 修复</button>
+        <button class="pill-btn" data-mode="m4">M4 C/H/R 与内存残影</button>
+      </div>
+      <div class="top-right">
+        <div class="hud-chip" id="topHudChip">U2 Pin22 · 50.0 ips · CRC 99.9%</div>
+      </div>
+    </div>
+    <canvas id="mainCanvas"></canvas>
+  </div>
+
+  <div class="bottom-strip">
+    <div class="readout-box">
+      <div class="readout-label" id="rLabel0">2T BIT CELL &amp; HEADROOM</div>
+      <div class="readout-val" id="rVal0">2000 ns · 4.40×</div>
+    </div>
+    <div class="readout-box">
+      <div class="readout-label" id="rLabel1">HEAD EMF (dΦ/dt)</div>
+      <div class="readout-val" id="rVal1" style="color: var(--accent-mint);">0.96× · 稳越阈值</div>
+    </div>
+    <div class="readout-box">
+      <div class="readout-label" id="rLabel2">ILLEGAL VS DROPPED (≥5T)</div>
+      <div class="readout-val" id="rVal2" style="color: var(--accent-gold);">0.11% · 丢脉 0.47%</div>
+    </div>
+    <div class="readout-box">
+      <div class="readout-label" id="rLabel3">1024B DATA CRC PASS RATE</div>
+      <div class="readout-val" id="rVal3" style="color: var(--accent-mint);">99.9% · 甜蜜谷中心</div>
+    </div>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div class="brand-hdr">
+    <div class="brand-badge">CYBER DEN LAB NO.33 · DC2000 &amp; QIC-80 FLUX</div>
+    <div class="brand-title">📼🧲 Universal QIC Flux &amp; 50 ips Lab</div>
+    <div class="brand-sub">还原 Dmitry Brant 用 $5 逻辑分析仪 + 8051 ROM 劫持抢救神秘 1994 DC2000 死带的物理极值、微步蛇形雷达与 GF(256) 0x163 MDS 纠删码喵！</div>
+  </div>
+
+  <!-- M1 Panel -->
+  <div class="panel-section active" id="panel-m1">
+    <div class="card">
+      <div class="card-title"><span>🎛️ ROM 0x234B 速度档位预设</span><span class="badge-pill mint" id="m1ProfileTag">P3 · 0385</span></div>
+      <div class="btn-grid">
+        <button class="ctrl-btn rose" data-ips="89.9" data-prof="6">P6 · 89.9 ips 盲转</button>
+        <button class="ctrl-btn mint active" data-ips="50.0" data-prof="3">P3 · 50.0 ips 甜蜜点</button>
+        <button class="ctrl-btn" data-ips="34.0" data-prof="2">P2 · 34.0 ips QIC-80</button>
+        <button class="ctrl-btn amber" data-ips="26.0" data-prof="0">P0 · 26.0 ips 过慢</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>磁带走带速度 (ips)</span><span class="slider-val" id="m1IpsTxt">50.0 ips</span></div>
+        <input type="range" id="m1Ips" min="15" max="105" step="0.5" value="50.0">
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>U2 单稳态死区 (ns)</span><span class="slider-val" id="m1DeadTxt">455 ns</span></div>
+        <input type="range" id="m1Dead" min="250" max="650" step="5" value="455">
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>记录密度 (bpi)</span><span class="slider-val" id="m1BpiTxt">10,000 bpi</span></div>
+        <input type="range" id="m1Bpi" min="8000" max="16000" step="100" value="10000">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" id="m1AnimBtn">⏸ 冻结波形</button>
+        <button class="ctrl-btn" id="m1ResetBtn">↺ 还原实测默认</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>🔬 为什么「更慢」反而更致命？</span><span class="badge-pill amber">法拉第定律</span></div>
+      <div class="code-note" id="m1ExplainBox">• 90 ips (Profile 6): 2T=1111ns 仅 2.4× 死区，脉冲拥挤炸到 6.4% 非法间隔，整段仅首扇区进 ±25ms 清洁窗！
+• 26 ips (Profile 0): 死区够宽但感应电动势 dΦ/dt 减半，峰检漏掉脉冲！两个 2T 坍缩成合法 4T，非法率看似低却只剩 27% 扇区过 CRC！
+• 50 ips (Profile 3): 4.4× 死区与充沛幅度交汇，数据 CRC 飙升至 99.9%！</div>
+    </div>
+  </div>
+
+  <!-- M2 Panel -->
+  <div class="panel-section" id="panel-m2">
+    <div class="card">
+      <div class="card-title"><span>🧲 磁道蛇形布局与微步扫掠</span><span class="badge-pill" id="m2FmtTag">dc2000f1</span></div>
+      <div class="btn-grid">
+        <button class="ctrl-btn mint active" data-fmt="dc2000f1">dc2000f1 · 顺序蛇形</button>
+        <button class="ctrl-btn" data-fmt="qic80">QIC-40/80 · 中心外扩</button>
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn mint active" data-hack="50">✅ ROM 骗速 50 ips</button>
+        <button class="ctrl-btn rose" data-hack="90">❌ 原盲转 90 ips</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>磁头微步进位置 (STEP D1)</span><span class="slider-val" id="m2StepTxt">Step 36 · Track 4</span></div>
+        <input type="range" id="m2Step" min="0" max="95" step="1" value="36">
+      </div>
+      <div class="btn-grid">
+        <button class="ctrl-btn" id="m2SweepBtn">▶ 自动 1.088s/步扫描</button>
+        <button class="ctrl-btn" id="m2NextTrkBtn">⏭ 跳到下一磁道中心</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>🏴‍☠️ 8051 固件劫持指令链</span><span class="badge-pill violet">IRAM 27h.3</span></div>
+      <div class="code-note">1) 进 Diag 模式 → cmd 33 (1E92h) 强置 bit5 Referenced 并移动磁头(轮轴不动)
+2) Peek/Poke 改写 IRAM 27h.3 (QIC-40 vs QIC-80 标志) 与 25h.7
+3) 退回 Primary Mode (bit5 保留!) → 执行 cmd 10 Logical Fwd 锁定 Profile 3 (50 ips)</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>📊 当前步进遥测</span><span class="badge-pill mint" id="m2DirTag">FWD 正向</span></div>
+      <div class="kv-list" id="m2Kv"></div>
+    </div>
+  </div>
+
+  <!-- M3 Panel -->
+  <div class="panel-section" id="panel-m3">
+    <div class="card">
+      <div class="card-title"><span>🧩 GF(256) 0x163 MDS 擦除修复台</span><span class="badge-pill mint" id="m3RankTag">MDS 满秩</span></div>
+      <div class="code-note">点击画布中任意 18 个扇区方块（16 数据 + 2 ECC）进行“物理刮花擦除”，或用下方预设检验 GF(256) (x⁸+x⁶+x⁵+x+1) 精确恢复能力！</div>
+      <div class="btn-grid">
+        <button class="ctrl-btn mint" id="m3Preset2Data">⚡ 擦除 #1 与 #9</button>
+        <button class="ctrl-btn" id="m3PresetDataEcc">🛡️ 擦 #4 与 ECC#18</button>
+        <button class="ctrl-btn rose" id="m3Preset3Fail">💥 擦 3 块(超界)</button>
+        <button class="ctrl-btn" id="m3ClearBtn">✨ 恢复全部完好</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>📐 MFM 地址标记 &amp; 多项式核验</span><span class="badge-pill">CCITT 0x5A35</span></div>
+      <div class="kv-list">
+        <div class="kv-row"><span class="kv-k">缺时钟同步字</span><span class="kv-v" style="color:var(--accent-gold);">A1* = 0x4489 (×3)</span></div>
+        <div class="kv-row"><span class="kv-k">ID 字段原样</span><span class="kv-v">FE 13 00 01 03</span></div>
+        <div class="kv-row"><span class="kv-k">实测 CCITT CRC</span><span class="kv-v" style="color:var(--accent-mint);" id="m3CrcReadout">0x5A35 ✓</span></div>
+        <div class="kv-row"><span class="kv-k">GF(256) 模多项式</span><span class="kv-v">0x163 (MDS d=3)</span></div>
+        <div class="kv-row"><span class="kv-k">矩阵行列式 det</span><span class="kv-v" id="m3DetReadout">0x01</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>🧾 校验子方程与还原状态</span></div>
+      <div class="code-note" id="m3StatusBox">A16 = 4B C8 33 BD 85 3E A9 DE 51 8E 92 E6 5F 52 B2 6B
+A17 = C8 33 BD 85 3E A9 DE 51 8E 92 E6 5F 52 B2 6B 01</div>
+    </div>
+  </div>
+
+  <!-- M4 Panel -->
+  <div class="panel-section" id="panel-m4">
+    <div class="card">
+      <div class="card-title"><span>🧭 C / H / R 线性段号投影反演</span><span class="badge-pill" id="m4GeoTag">QIC-80</span></div>
+      <div class="btn-grid">
+        <button class="ctrl-btn active" data-m4geo="qic80">QIC-80 (H=0..2)</button>
+        <button class="ctrl-btn mint" data-m4geo="dc2000f1">dc2000f1 (seg=C)</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>柱面 C (Cylinder)</span><span class="slider-val" id="m4CTxt">0</span></div>
+        <input type="range" id="m4C" min="0" max="149" step="1" value="0">
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>磁头 H (Head — 高位地址!)</span><span class="slider-val" id="m4HTxt">2</span></div>
+        <input type="range" id="m4H" min="0" max="2" step="1" value="2">
+      </div>
+      <div class="slider-row">
+        <div class="slider-hdr"><span>扇区 R (Sector 1..128)</span><span class="slider-val" id="m4RTxt">1</span></div>
+        <input type="range" id="m4R" min="1" max="128" step="1" value="1">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>🗂️ 1994 CAD 卷头内存泄露 &amp; DXF</span><span class="badge-pill mint" id="m4EccTag">ECC 已剥离</span></div>
+      <div class="btn-grid">
+        <button class="ctrl-btn mint active" id="m4StripEccOn">✂️ 剥离 16..17 ECC</button>
+        <button class="ctrl-btn rose" id="m4StripEccOff">⚠️ 保留 ECC 混入正文</button>
+      </div>
+      <div class="code-note" id="m4NoteBox">• QIC-80 中 H 并非物理面号，而是线性段号的高位: seg = 600H + 4C + (R-1)/32。若忽视 H=2，seg 1200 会被错误写回偏移 0 处！
+• 卷头 Sectors 10..15 暴露未清零画图缓冲泄露的 1994 AutoCAD AC2.10 齿轮/轴承 CAD 实体残影！</div>
+    </div>
+  </div>
+</aside>
+
+<script type="module">
+import {
+  ROM_PROFILES,
+  A16,
+  A17,
+  computeChannelStats,
+  crc16Ccitt,
+  encodeMfmIntervals,
+  decodeMfmHalfCells,
+  buildSampleDc2000Segment,
+  repairDc2000Segment,
+  chrToSegDc2000f1,
+  chrToSegQic80,
+} from './qicflux_engine.mjs';
+
+const MONO = '"SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace';
+const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+let W = 900, H = 700, DPR = 1;
+
+const state = {
+  mode: 'm1',
+  t: 0,
+  animRunning: true,
+  // M1
+  speedIps: 50.0,
+  deadTimeNs: 455,
+  bpi: 10000,
+  degradation: 0.08,
+  activeProfile: 3,
+  // M2
+  m2Fmt: 'dc2000f1',
+  m2HackIps: 50,
+  m2Step: 36,
+  m2AutoSweep: false,
+  m2SweepAcc: 0,
+  // M3
+  erasedSectors: new Set([0, 8]),
+  sectorHits: [],
+  // M4
+  m4Geo: 'qic80',
+  m4C: 0,
+  m4H: 2,
+  m4R: 1,
+  m4StripEcc: true,
+};
+
+// Precompute M3 real segment & MFM sample
+const sampleSegment = buildSampleDc2000Segment();
+const mfmTokens = [0x00, 0x00, 0x00, 0x00, 'A1*', 'A1*', 'A1*', 0xFE, 0x13, 0x00, 0x01, 0x03, 0x5A, 0x35];
+const mfmEncoded = encodeMfmIntervals(mfmTokens);
+const mfmDecoded = decodeMfmHalfCells(mfmEncoded.halfCells);
+const realIdCrc = crc16Ccitt([0xA1, 0xA1, 0xA1, 0xFE, 0x13, 0x00, 0x01, 0x03]);
+
+// Precompute M2 synthetic track sweep telemetry (96 micro-steps across 10 tracks for crisp view)
+function buildSweepData(fmt, hackIps) {
+  const steps = 96;
+  const trackCenters = [];
+  const pitch = 8.87; // FLUX_ANALYSIS §11 exact measured track pitch!
+  for (let tr = 0; tr < 10; tr++) {
+    const pos = 6 + tr * pitch;
+    let dir;
+    if (fmt === 'dc2000f1') {
+      dir = (tr % 2 === 0) ? 'FWD' : 'REV'; // sequential serpentine
+    } else {
+      // QIC-40/80: even tracks in upper half (0..4), odd tracks in lower half (5..9)
+      dir = tr < 5 ? 'FWD' : 'REV';
+    }
+    const ftkLabel = fmt === 'dc2000f1'
+      ? (tr % 2 === 0 ? `FTK ${tr * 6}..${tr * 6 + 5}` : `FTK ${tr * 6 + 5}..${tr * 6}`)
+      : (tr < 5 ? `Trk ${tr * 2} (Even)` : `Trk ${(tr - 5) * 2 + 1} (Odd)`);
+    trackCenters.push({ tr, pos, dir, ftkLabel });
+  }
+
+  const rows = [];
+  for (let s = 0; s < steps; s++) {
+    let bestFwd = 0, bestRev = 0, nearestTr = 0, nearestDist = 999;
+    for (const tc of trackCenters) {
+      const d = Math.abs(s - tc.pos);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestTr = tc.tr;
+      }
+      const sig = Math.exp(-0.5 * (d / 1.55) ** 2);
+      if (tc.dir === 'FWD') bestFwd = Math.max(bestFwd, sig);
+      else bestRev = Math.max(bestRev, sig);
+    }
+    const domDir = bestFwd >= bestRev ? 'FWD' : 'REV';
+    const strength = Math.max(bestFwd, bestRev);
+    // 3 nested tiers: marks -> ID CRC -> data CRC
+    const marks = Math.min(1, strength * 1.12);
+    const idCrc = hackIps >= 85
+      ? Math.max(0, strength * 0.14) // only Sector 1 inside ±25ms clean window!
+      : Math.max(0, Math.pow(strength, 1.35) * 0.98);
+    const dataCrc = hackIps >= 85
+      ? 0.0 // pulse crowding wipes 1024B data fields at 90 ips!
+      : Math.max(0, Math.pow(Math.max(0, strength - 0.25) / 0.75, 1.5) * 0.99);
+
+    rows.push({
+      step: s,
+      fwd: bestFwd,
+      rev: bestRev,
+      domDir,
+      nearestTr,
+      nearestDist,
+      marks,
+      idCrc,
+      dataCrc,
+    });
+  }
+  return { trackCenters, rows, pitch };
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(320, Math.floor(rect.width));
+  H = Math.max(300, Math.floor(rect.height));
+  canvas.width = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+// =====================================================================
+// Canvas Drawing Helpers
+// =====================================================================
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function drawPanelBox(x, y, w, h, title, accent = '#38bdf8', badge = '') {
+  ctx.save();
+  roundRect(x, y, w, h, 10);
+  ctx.fillStyle = 'rgba(10, 16, 32, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  if (title) {
+    ctx.fillStyle = accent;
+    ctx.font = `800 12px ${SANS}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, x + 13, y + 18);
+  }
+  if (badge) {
+    ctx.font = `700 10.5px ${MONO}`;
+    const bw = ctx.measureText(badge).width + 14;
+    roundRect(x + w - bw - 10, y + 8, bw, 20, 6);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.fillText(badge, x + w - 10 - bw / 2, y + 18);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+// =====================================================================
+// M1: 50 ips Read-Channel Sweet Spot & Dead-Time Oscilloscope
+// =====================================================================
+function renderM1() {
+  const st = computeChannelStats({
+    speedIps: state.speedIps,
+    deadTimeNs: state.deadTimeNs,
+    bpi: state.bpi,
+    degradation: state.degradation,
+  });
+
+  const pad = 14;
+  const topY = 52;
+  const availH = H - topY - pad;
+  const oscH = Math.floor(availH * 0.44);
+  const botY = topY + oscH + 12;
+  const botH = availH - oscH - 12;
+  const leftW = Math.floor((W - pad * 3) * 0.48);
+  const rightX = pad * 2 + leftW;
+  const rightW = W - rightX - pad;
+
+  // --- Top Oscilloscope ---
+  const scopeTag = `${st.speedIps.toFixed(1)} ips · 2T=${st.cell2TNs.toFixed(0)}ns (${st.headroomRatio.toFixed(2)}× dead time)`;
+  drawPanelBox(pad, topY, W - pad * 2, oscH, '📡 感应磁头模拟波形 (dΦ/dt) & U2 Pin22 单稳态数字脉冲', '#38bdf8', scopeTag);
+
+  const sx = pad + 18, sy = topY + 38, sw = W - pad * 2 - 36, sh = oscH - 52;
+  const anaMidY = sy + sh * 0.34;
+  const anaAmpMax = sh * 0.27;
+  const digHighY = sy + sh * 0.72;
+  const digLowY = sy + sh * 0.90;
+
+  // Grid & threshold lines
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx.lineWidth = 1;
+  for (let g = 0; g <= 10; g++) {
+    const gx = sx + (sw * g) / 10;
+    ctx.beginPath();
+    ctx.moveTo(gx, sy);
+    ctx.lineTo(gx, sy + sh);
+    ctx.stroke();
+  }
+  const threshOff = (0.36 / 1.15) * anaAmpMax;
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.65)';
+  ctx.beginPath();
+  ctx.moveTo(sx, anaMidY - threshOff);
+  ctx.lineTo(sx + sw, anaMidY - threshOff);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(6, 10, 20, 0.85)';
+  roundRect(sx + sw - 102, anaMidY - threshOff - 16, 98, 15, 4);
+  ctx.fill();
+  ctx.fillStyle = '#fb923c';
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillText('V_th 峰检阈值', sx + sw - 96, anaMidY - threshOff - 5);
+
+  // Build MFM transition stream across a 16000 ns window
+  const winNs = 18000;
+  const cell2T = st.cell2TNs;
+  const patternT = [2, 2, 3, 2, 4, 2, 2, 2, 3, 4, 2, 3, 2, 2, 4, 2, 2, 3, 2, 2, 3, 4, 2, 2];
+  const scrollNs = (state.t * 1400) % (winNs * 0.6);
+  const pulses = [];
+  let accT = -scrollNs;
+  let idx = 0;
+  while (accT < winNs + 3000) {
+    const tMult = patternT[idx % patternT.length];
+    accT += (tMult / 2) * cell2T;
+    if (accT >= -2000 && accT <= winNs + 2000) {
+      // Deterministic tiny amplitude variation so slow speeds expose threshold drops!
+      const jitter = 0.85 + 0.30 * Math.sin(idx * 2.17 + 0.7);
+      const amp = st.ampNorm * jitter;
+      pulses.push({ tNs: accT, amp, idx });
+    }
+    idx++;
+  }
+
+  // Draw analog dΦ/dt Gaussian-derivative pulse train
+  ctx.beginPath();
+  const samples = 420;
+  const sigmaNs = Math.max(150, cell2T * 0.22);
+  for (let i = 0; i <= samples; i++) {
+    const u = i / samples;
+    const tNs = u * winNs;
+    let yVal = 0;
+    for (const p of pulses) {
+      const dt = tNs - p.tNs;
+      if (Math.abs(dt) > sigmaNs * 4.5) continue;
+      // Peak positive pulse scaled by dPhi/dt amplitude
+      yVal += p.amp * Math.exp(-0.5 * (dt / sigmaNs) ** 2);
+    }
+    // Slight baseline noise
+    yVal += 0.03 * Math.sin(tNs * 0.025 + state.t * 6);
+    const px = sx + u * sw;
+    const py = anaMidY - Math.min(1.25, yVal) * anaAmpMax;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.1;
+  ctx.stroke();
+
+  // Compute U2 Pin 22 digital one-shot output (active low!) respecting deadTimeNs & threshold!
+  const fired = [];
+  let lastFireNs = -1e9;
+  for (const p of pulses) {
+    const aboveThresh = p.amp >= 0.36;
+    const inDead = (p.tNs - lastFireNs) < state.deadTimeNs;
+    if (aboveThresh && !inDead) {
+      fired.push({ tNs: p.tNs, status: 'ok' });
+      lastFireNs = p.tNs;
+    } else if (!aboveThresh) {
+      fired.push({ tNs: p.tNs, status: 'dropped' });
+    } else {
+      fired.push({ tNs: p.tNs, status: 'crowded' });
+    }
+  }
+
+  // Draw U2 Pin 22 waveform trace
+  ctx.beginPath();
+  ctx.moveTo(sx, digHighY);
+  const okPulses = fired.filter((f) => f.status === 'ok' && f.tNs >= 0 && f.tNs <= winNs);
+  for (const f of okPulses) {
+    const x0 = sx + (f.tNs / winNs) * sw;
+    const x1 = sx + (Math.min(winNs, f.tNs + state.deadTimeNs) / winNs) * sw;
+    ctx.lineTo(x0, digHighY);
+    ctx.lineTo(x0, digLowY);
+    ctx.lineTo(x1, digLowY);
+    ctx.lineTo(x1, digHighY);
+  }
+  ctx.lineTo(sx + sw, digHighY);
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+
+  // Annotate dropped or crowded transitions directly on trace!
+  let nDrop = 0, nCrowd = 0;
+  for (const f of fired) {
+    if (f.tNs < 80 || f.tNs > winNs - 80) continue;
+    const px = sx + (f.tNs / winNs) * sw;
+    if (f.status === 'dropped') {
+      nDrop++;
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(px, digHighY + 6, 4, 0, Math.PI * 2);
+      ctx.fill();
+      if (nDrop <= 2) {
+        ctx.font = `700 9.5px ${MONO}`;
+        ctx.fillText('MISS(幅弱)', px - 22, digLowY + 13);
+      }
+    } else if (f.status === 'crowded') {
+      nCrowd++;
+      ctx.fillStyle = '#fb7185';
+      ctx.beginPath();
+      ctx.arc(px, digLowY, 4, 0, Math.PI * 2);
+      ctx.fill();
+      if (nCrowd <= 2) {
+        ctx.font = `700 9.5px ${MONO}`;
+        ctx.fillText('CROWD(死区)', px - 26, digLowY + 13);
+      }
+    }
+  }
+  ctx.fillStyle = '#93aac9';
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillText(`U2 Pin22 (Active-Low 一拍脉宽 = ${state.deadTimeNs} ns)`, sx + 6, digHighY - 8);
+  ctx.restore();
+
+  // --- Bottom Left: Interval Histogram (2T : 3T : 4T Lattice) ---
+  drawPanelBox(pad, botY, leftW, botH, '📊 脉冲间隔直方图 · 2T : 3T : 4T MFM 晶格', '#34d399', '0.5T..6.5T');
+  const hx = pad + 32, hy = botY + 40, hw = leftW - 48, hh = botH - 72;
+  ctx.save();
+  // Reference lines at 2T, 3T, 4T
+  for (const tMark of [2, 3, 4]) {
+    const mx = hx + ((tMark - 0.5) / 6.0) * hw;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(mx, hy);
+    ctx.lineTo(mx, hy + hh);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#34d399';
+    ctx.font = `800 10.5px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${tMark}T`, mx, hy + hh + 14);
+  }
+  ctx.textAlign = 'left';
+  const bw = hw / st.normBins.length;
+  for (let i = 0; i < st.normBins.length; i++) {
+    const tCenter = 0.5 + (i + 0.5) * 0.1;
+    const val = st.normBins[i];
+    const barH = Math.max(1, val * hh);
+    const bx = hx + i * bw;
+    const by = hy + hh - barH;
+    const isLegal =
+      Math.abs(tCenter - 2.0) < 0.34 ||
+      Math.abs(tCenter - 3.0) < 0.34 ||
+      Math.abs(tCenter - 4.0) < 0.34;
+    if (tCenter < 1.55) ctx.fillStyle = '#fb7185';
+    else if (tCenter >= 4.45) ctx.fillStyle = '#fbbf24';
+    else if (isLegal) ctx.fillStyle = Math.abs(tCenter - 4.0) < 0.34 && st.droppedRate > 0.007 ? '#fb923c' : '#38bdf8';
+    else ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(bx, by, Math.max(1.5, bw - 1), barH);
+  }
+  // X-axis & warning note
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.beginPath();
+  ctx.moveTo(hx, hy + hh);
+  ctx.lineTo(hx + hw, hy + hh);
+  ctx.stroke();
+  ctx.fillStyle = '#fb923c';
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillText('⚠️ 丢脉把 2T+2T 并成合法 4T 假象!', hx + hw * 0.42, hy + 10);
+  ctx.restore();
+
+  // --- Bottom Right: Speed vs Data CRC Sweet Spot vs Misleading Illegal Rate ---
+  drawPanelBox(rightX, botY, rightW, botH, '📈 速度甜蜜谷: 真实 CRC 通过率 vs 误导性合法间隔率', '#fbbf24', '15..105 ips');
+  const cx = rightX + 38, cy = botY + 56, cw = rightW - 56, ch = botH - 84;
+  ctx.save();
+  ctx.fillStyle = '#34d399';
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillText('━ 实测 Data CRC%', cx + 2, botY + 41);
+  ctx.fillStyle = '#fb923c';
+  ctx.fillText('╌ 合法间隔(会骗人)', cx + 116, botY + 41);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  for (let r = 0; r <= 4; r++) {
+    const gy = cy + (ch * r) / 4;
+    ctx.beginPath();
+    ctx.moveTo(cx, gy);
+    ctx.lineTo(cx + cw, gy);
+    ctx.stroke();
+    ctx.fillStyle = '#93aac9';
+    ctx.font = `700 9.5px ${MONO}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${100 - r * 25}%`, cx - 5, gy + 3);
+  }
+  ctx.textAlign = 'left';
+
+  // Sweet-spot band (44..58 ips)
+  const x44 = cx + ((44 - 15) / 90) * cw;
+  const x58 = cx + ((58 - 15) / 90) * cw;
+  ctx.fillStyle = 'rgba(52, 211, 153, 0.10)';
+  ctx.fillRect(x44, cy, x58 - x44, ch);
+
+  // Curve 1: Legal Interval % (1 - illegalRate) [dashed amber]
+  ctx.beginPath();
+  for (let k = 0; k <= 90; k++) {
+    const spd = 15 + k;
+    const p = computeChannelStats({ speedIps: spd, deadTimeNs: state.deadTimeNs, bpi: state.bpi, degradation: state.degradation });
+    const px = cx + (k / 90) * cw;
+    const py = cy + (1 - Math.max(0, 1 - p.illegalRate * 4)) * ch; // scaled for visibility: 0..25% illegal
+    if (k === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = '#fb923c';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Curve 2: True Data Field CRC Pass Rate [solid mint]
+  ctx.beginPath();
+  for (let k = 0; k <= 90; k++) {
+    const spd = 15 + k;
+    const p = computeChannelStats({ speedIps: spd, deadTimeNs: state.deadTimeNs, bpi: state.bpi, degradation: state.degradation });
+    const px = cx + (k / 90) * cw;
+    const py = cy + (1 - p.dataCrcPassRate) * ch;
+    if (k === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+
+  // Current speed vertical marker
+  const curX = cx + ((state.speedIps - 15) / 90) * cw;
+  const curY = cy + (1 - st.dataCrcPassRate) * ch;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(curX, cy);
+  ctx.lineTo(curX, cy + ch);
+  ctx.stroke();
+  ctx.fillStyle = st.dataCrcPassRate > 0.8 ? '#34d399' : '#fb7185';
+  ctx.beginPath();
+  ctx.arc(curX, curY, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#060a14';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // X ticks
+  for (const sTick of [25, 34, 50, 68, 90]) {
+    const tx = cx + ((sTick - 15) / 90) * cw;
+    ctx.fillStyle = sTick === 50 ? '#34d399' : '#93aac9';
+    ctx.font = `700 10px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${sTick}`, tx, cy + ch + 14);
+  }
+  ctx.textAlign = 'left';
+  ctx.restore();
+
+  // Update Readouts
+  document.getElementById('topHudChip').textContent =
+    `U2 Pin22 · ${st.speedIps.toFixed(1)} ips · CRC ${(st.dataCrcPassRate * 100).toFixed(1)}%`;
+  document.getElementById('rLabel0').textContent = '2T BIT CELL & DEAD-TIME HEADROOM';
+  document.getElementById('rVal0').textContent = `${st.cell2TNs.toFixed(0)} ns · ${st.headroomRatio.toFixed(2)}× 死区`;
+  document.getElementById('rLabel1').textContent = 'HEAD EMF (dΦ/dt RELATIVE)';
+  document.getElementById('rVal1').textContent = `${st.ampNorm.toFixed(2)}× · ${st.ampNorm > 0.65 ? '信号充沛' : '逼近阈值丢脉'}`;
+  document.getElementById('rVal1').style.color = st.ampNorm > 0.65 ? '#34d399' : '#fb923c';
+  document.getElementById('rLabel2').textContent = 'ILLEGAL INTERVALS VS DROPPED ≥5T';
+  document.getElementById('rVal2').textContent = `非法 ${(st.illegalRate * 100).toFixed(2)}% · 漏脉 ${(st.droppedRate * 100).toFixed(2)}%`;
+  document.getElementById('rLabel3').textContent = '1024B DATA FIELD CRC PASS';
+  document.getElementById('rVal3').textContent = `${(st.dataCrcPassRate * 100).toFixed(1)}%`;
+  document.getElementById('rVal3').style.color = st.dataCrcPassRate > 0.85 ? '#34d399' : (st.dataCrcPassRate > 0.2 ? '#fbbf24' : '#fb7185');
+}
+
+// =====================================================================
+// M2: Micro-Step Head Sweep & Serpentine Track Heatmap
+// =====================================================================
+function renderM2() {
+  const { trackCenters, rows, pitch } = buildSweepData(state.m2Fmt, state.m2HackIps);
+  const curRow = rows[state.m2Step];
+
+  const pad = 14;
+  const topY = 52;
+  const availH = H - topY - pad;
+  const tapeH = Math.floor(availH * 0.37);
+  const heatY = topY + tapeH + 12;
+  const heatH = availH - tapeH - 12;
+
+  // --- Top: 1/4-inch Magnetic Tape & Sliding Read Head ---
+  const fmtBadge = state.m2Fmt === 'dc2000f1'
+    ? '10道代表段 · 顺序蛇形 · pitch 8.87 micro-steps'
+    : 'QIC-40/80 · 偶道在上 / 奇道在下中心外扩';
+  drawPanelBox(pad, topY, W - pad * 2, tapeH, '📼 1/4 英寸磁带横截面 & 微步进磁头实时位置', '#38bdf8', fmtBadge);
+
+  const tx = pad + 95, ty = topY + 38, tw = W - pad * 2 - 125, th = tapeH - 54;
+  ctx.save();
+  // Tape backing
+  roundRect(tx, ty, tw, th, 6);
+  ctx.fillStyle = '#0d1526';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+  ctx.stroke();
+
+  // Draw tracks horizontally (top to bottom mapped across steps 0..95)
+  const trackBandH = Math.max(8, (th / 95) * 4.5);
+  for (const tc of trackCenters) {
+    const cy = ty + (tc.pos / 95) * th;
+    const isFwd = tc.dir === 'FWD';
+    ctx.fillStyle = isFwd ? 'rgba(52, 211, 153, 0.22)' : 'rgba(251, 146, 60, 0.22)';
+    ctx.fillRect(tx + 2, cy - trackBandH / 2, tw - 4, trackBandH);
+
+    // Write-splice blank gap on dc2000f1! (FLUX_ANALYSIS §4.3: 8ms bare tape ahead of index mark!)
+    if (state.m2Fmt === 'dc2000f1') {
+      ctx.fillStyle = 'rgba(2, 6, 15, 0.85)';
+      ctx.fillRect(tx + tw * 0.19, cy - trackBandH / 2, tw * 0.04, trackBandH);
+      ctx.fillRect(tx + tw * 0.72, cy - trackBandH / 2, tw * 0.04, trackBandH);
+    }
+
+    // Track arrows
+    ctx.fillStyle = isFwd ? '#34d399' : '#fb923c';
+    ctx.font = `700 9.5px ${MONO}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(`${isFwd ? '→' : '←'} ${tc.ftkLabel}`, tx - 8, cy + 3);
+  }
+  ctx.textAlign = 'left';
+
+  // Head cursor at state.m2Step
+  const headY = ty + (state.m2Step / 95) * th;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(tx - 4, headY);
+  ctx.lineTo(tx + tw + 4, headY);
+  ctx.stroke();
+
+  // Read head block on the right
+  roundRect(tx + tw - 54, headY - 12, 48, 24, 5);
+  ctx.fillStyle = curRow.domDir === 'FWD' ? '#059669' : '#ea580c';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 10px ${MONO}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(curRow.domDir, tx + tw - 30, headY + 4);
+  ctx.textAlign = 'left';
+  if (state.m2Fmt === 'dc2000f1') {
+    ctx.fillStyle = '#93aac9';
+    ctx.font = `700 9.5px ${MONO}`;
+    ctx.fillText('▲ 写电流关断擦除缝 (4,601 B 段隙)', tx + tw * 0.19, ty - 6);
+  }
+  ctx.restore();
+
+  // --- Bottom: Two-panel qicsweep Heatmap (Direction Exclusivity + 3-Tier Degradation) ---
+  drawPanelBox(
+    pad, heatY, W - pad * 2, heatH,
+    '📊 qicsweep.py 微步扫掠热图: 正/反互斥轨道 & 三层退化 (Marks → ID CRC → Data CRC)',
+    '#34d399',
+    `${state.m2HackIps} ips`
+  );
+
+  const gx = pad + 58, gy = heatY + 38, gw = W - pad * 2 - 74;
+  const subH1 = (heatH - 86) * 0.38;
+  const subY2 = gy + subH1 + 22;
+  const subH2 = (heatH - 86) * 0.54;
+  const colW = gw / 96;
+
+  ctx.save();
+  // Sub-panel 1: Forward vs Reverse tracks (never light up together!)
+  ctx.fillStyle = '#93aac9';
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillText('FORWARD', gx - 50, gy + subH1 * 0.28);
+  ctx.fillText('REVERSE', gx - 50, gy + subH1 * 0.78);
+
+  for (let s = 0; s < 96; s++) {
+    const r = rows[s];
+    const x = gx + s * colW;
+    ctx.fillStyle = `rgba(52, 211, 153, ${0.06 + r.fwd * 0.90})`;
+    ctx.fillRect(x, gy, Math.max(1, colW - 1), subH1 * 0.45);
+    ctx.fillStyle = `rgba(251, 146, 60, ${0.06 + r.rev * 0.90})`;
+    ctx.fillRect(x, gy + subH1 * 0.52, Math.max(1, colW - 1), subH1 * 0.45);
+  }
+
+  // Sub-panel 2: 3 nested bars (Marks / ID CRC / Data CRC)
+  ctx.fillStyle = '#93aac9';
+  ctx.fillText('100%', gx - 36, subY2 + 8);
+  ctx.fillText('0%', gx - 24, subY2 + subH2);
+
+  for (let s = 0; s < 96; s++) {
+    const r = rows[s];
+    const x = gx + s * colW;
+    const isFwd = r.domDir === 'FWD';
+    const cLight = isFwd ? 'rgba(52, 211, 153, 0.25)' : 'rgba(251, 146, 60, 0.25)';
+    const cMid = isFwd ? 'rgba(52, 211, 153, 0.58)' : 'rgba(251, 146, 60, 0.58)';
+    const cDark = isFwd ? '#10b981' : '#f97316';
+
+    const hm = r.marks * subH2;
+    const hi = r.idCrc * subH2;
+    const hd = r.dataCrc * subH2;
+
+    ctx.fillStyle = cLight;
+    ctx.fillRect(x, subY2 + subH2 - hm, Math.max(1, colW - 1), hm);
+    ctx.fillStyle = cMid;
+    ctx.fillRect(x, subY2 + subH2 - hi, Math.max(1, colW - 1), hi);
+    ctx.fillStyle = cDark;
+    ctx.fillRect(x, subY2 + subH2 - hd, Math.max(1, colW - 1), hd);
+  }
+
+  // Step highlight across both charts
+  const curX = gx + state.m2Step * colW;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(curX - 1, gy - 2, colW + 2, (subY2 + subH2) - gy + 4);
+
+  // X ticks
+  for (let s = 0; s < 96; s += 10) {
+    ctx.fillStyle = '#93aac9';
+    ctx.font = `700 9.5px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${s}`, gx + s * colW, subY2 + subH2 + 13);
+  }
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('浅=Address Marks   中=10B ID CRC   深=1024B Data CRC', gx + 4, subY2 - 6);
+  ctx.restore();
+
+  // Update UI readouts
+  document.getElementById('m2StepTxt').textContent = `Step ${state.m2Step} · Track ${curRow.nearestTr}`;
+  document.getElementById('m2DirTag').textContent = `${curRow.domDir} (${curRow.domDir === 'FWD' ? '正向' : '反向'})`;
+  document.getElementById('m2FmtTag').textContent = state.m2Fmt;
+  document.getElementById('topHudChip').textContent =
+    `Step ${state.m2Step}/95 · ${curRow.domDir} · Data CRC ${(curRow.dataCrc * 100).toFixed(0)}%`;
+
+  document.getElementById('m2Kv').innerHTML = `
+    <div class="kv-row"><span class="kv-k">磁道距 (实测)</span><span class="kv-v">${pitch} micro-steps</span></div>
+    <div class="kv-row"><span class="kv-k">地址标记 Marks</span><span class="kv-v">${(curRow.marks * 100).toFixed(0)}%</span></div>
+    <div class="kv-row"><span class="kv-k">10B ID CRC</span><span class="kv-v" style="color:var(--accent-gold);">${(curRow.idCrc * 100).toFixed(0)}%</span></div>
+    <div class="kv-row"><span class="kv-k">1024B Data CRC</span><span class="kv-v" style="color:${curRow.dataCrc > 0.7 ? 'var(--accent-mint)' : 'var(--accent-rose)'};">${(curRow.dataCrc * 100).toFixed(0)}%</span></div>
+  `;
+
+  document.getElementById('rLabel0').textContent = 'HEAD STEP & NEAREST TRACK';
+  document.getElementById('rVal0').textContent = `Step ${state.m2Step} · Track ${curRow.nearestTr}`;
+  document.getElementById('rLabel1').textContent = 'EXCLUSIVE READ DIRECTION';
+  document.getElementById('rVal1').textContent = curRow.domDir === 'FWD' ? 'FWD 正向单通' : 'REV 反向单通';
+  document.getElementById('rVal1').style.color = curRow.domDir === 'FWD' ? '#34d399' : '#fb923c';
+  document.getElementById('rLabel2').textContent = 'SERPENTINE LAYOUT';
+  document.getElementById('rVal2').textContent = state.m2Fmt === 'dc2000f1' ? '从上到下顺序蛇形' : 'QIC 中心奇偶蛇形';
+  document.getElementById('rLabel3').textContent = 'STEP DATA YIELD';
+  document.getElementById('rVal3').textContent = `${(curRow.dataCrc * 100).toFixed(0)}% (${state.m2HackIps} ips)`;
+  document.getElementById('rVal3').style.color = curRow.dataCrc > 0.7 ? '#34d399' : '#fb7185';
+}
+
+// =====================================================================
+// M3: IBM System-34 MFM & GF(256) 0x163 MDS Erasure Repair
+// =====================================================================
+function renderM3() {
+  const erasures = [...state.erasedSectors].sort((a, b) => a - b);
+  const corrupted = sampleSegment.map((s, idx) =>
+    state.erasedSectors.has(idx) ? new Uint8Array(1024) : s
+  );
+  const repair = repairDc2000Segment(corrupted, erasures);
+
+  const pad = 14;
+  const topY = 52;
+  const availH = H - topY - pad;
+  const mfmH = Math.floor(availH * 0.25);
+  const eccY = topY + mfmH + 12;
+  const eccH = availH - mfmH - 12;
+
+  // --- Top: Real MFM Sync + ID Field Decoded ---
+  drawPanelBox(
+    pad, topY, W - pad * 2, mfmH,
+    '🔓 IBM System-34 MFM 缺时钟同步解调 (实测 FLUX_ANALYSIS §4.1 扇区头)',
+    '#fbbf24',
+    `CRC-16 = 0x${realIdCrc.toString(16).toUpperCase()} ✓`
+  );
+
+  ctx.save();
+  const mx = pad + 18, my = topY + 42, mw = W - pad * 2 - 36;
+  const fields = [
+    { label: '12× 00 Sync', val: '00 00 ... 00 (全 2T)', color: '#93aac9', flex: 2.0 },
+    { label: '3× A1* 缺时钟', val: '4489 4489 4489', color: '#fbbf24', flex: 2.2 },
+    { label: 'ID Mark', val: 'FE', color: '#fb7185', flex: 0.9 },
+    { label: 'FTK (C)', val: '13 (19)', color: '#38bdf8', flex: 1.0 },
+    { label: 'Side (H)', val: '00', color: '#38bdf8', flex: 0.8 },
+    { label: 'FSC (R)', val: '01', color: '#38bdf8', flex: 0.8 },
+    { label: 'Size (N)', val: '03 (1KB)', color: '#a78bfa', flex: 1.0 },
+    { label: 'CCITT CRC', val: '5A 35 ✓', color: '#34d399', flex: 1.3 },
+  ];
+  const totalFlex = fields.reduce((a, b) => a + b.flex, 0);
+  let fx = mx;
+  const fh = Math.max(46, mfmH - 58);
+  for (const f of fields) {
+    const fw = (f.flex / totalFlex) * mw - 4;
+    roundRect(fx, my, fw, fh, 6);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = f.color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.fillStyle = f.color;
+    ctx.font = `800 10px ${SANS}`;
+    ctx.fillText(f.label, fx + 7, my + 16);
+    ctx.fillStyle = '#edf4ff';
+    ctx.font = `700 10.5px ${MONO}`;
+    ctx.fillText(f.val, fx + 7, my + fh - 12);
+    fx += fw + 4;
+  }
+  ctx.restore();
+
+  // --- Bottom: 18-Sector MDS Erasure Grid + Byte-Level Recovery Diff ---
+  drawPanelBox(
+    pad, eccY, W - pad * 2, eccH,
+    '🛡️ dc2000f1 段结构 (16 数据 + 2 ECC) · 点击任意扇区模拟刮花擦除 & GF(256) 实时重建',
+    '#34d399',
+    repair.ok ? '100% EXACT RECOVERY' : 'ERASURE LIMIT EXCEEDED (>2)'
+  );
+
+  ctx.save();
+  const gx = pad + 18, gy = eccY + 42, gw = W - pad * 2 - 36;
+  const gap = 5;
+  const cols = 9;
+  const cellW = (gw - gap * (cols - 1)) / cols;
+  const cellH = Math.min(54, Math.floor((eccH - 56) * 0.23));
+
+  state.sectorHits = [];
+  for (let i = 0; i < 18; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const bx = gx + c * (cellW + gap);
+    const by = gy + r * (cellH + 8);
+    const isEcc = i >= 16;
+    const isErased = state.erasedSectors.has(i);
+    const isRebuilt = isErased && repair.ok;
+
+    state.sectorHits.push({ i, x: bx, y: by, w: cellW, h: cellH });
+
+    roundRect(bx, by, cellW, cellH, 7);
+    if (isErased && !repair.ok) {
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.24)';
+      ctx.strokeStyle = '#fb7185';
+    } else if (isRebuilt) {
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.24)';
+      ctx.strokeStyle = '#34d399';
+    } else if (isEcc) {
+      ctx.fillStyle = 'rgba(167, 139, 250, 0.18)';
+      ctx.strokeStyle = '#a78bfa';
+    } else {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.13)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    }
+    ctx.fill();
+    ctx.lineWidth = isErased ? 2 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = isErased && !repair.ok ? '#fb7185' : (isRebuilt ? '#34d399' : (isEcc ? '#c4b5fd' : '#edf4ff'));
+    ctx.font = `800 11px ${MONO}`;
+    ctx.fillText(isEcc ? `ECC #${i + 1}` : `SEC #${String(i + 1).padStart(2, '0')}`, bx + 7, by + 18);
+
+    ctx.font = `700 9.5px ${MONO}`;
+    ctx.fillStyle = isRebuilt ? '#34d399' : (isErased ? '#fb7185' : '#93aac9');
+    const stText = isRebuilt ? 'REBUILT ✓' : (isErased ? 'LOST ✗' : (isEcc ? `A${i} parity` : 'CRC OK'));
+    ctx.fillText(stText, bx + 7, by + cellH - 10);
+  }
+
+  // Byte-by-byte verification panel underneath the 18 boxes!
+  const diffY = gy + 2 * (cellH + 8) + 12;
+  const diffH = eccY + eccH - diffY - 12;
+  const targetIdx = erasures.length > 0 ? erasures[0] : 0;
+  const colW2 = (gw - 12) / 2;
+
+  // Left: Corrupted bytes (all 0x00 if erased)
+  roundRect(gx, diffY, colW2, diffH, 8);
+  ctx.fillStyle = 'rgba(4, 8, 18, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = erasures.length > 0 ? 'rgba(251, 113, 133, 0.45)' : 'rgba(56, 189, 248, 0.25)';
+  ctx.stroke();
+
+  ctx.fillStyle = erasures.length > 0 ? '#fb7185' : '#38bdf8';
+  ctx.font = `800 11px ${SANS}`;
+  ctx.fillText(
+    erasures.length > 0
+      ? `💥 擦除后现场扇区 #${targetIdx + 1} (CRC 丢弃 → 全 00 空洞)`
+      : `📦 当前无擦除 · 查看扇区 #${targetIdx + 1} 原文`,
+    gx + 10, diffY + 19
+  );
+
+  // Right: GF(256) Rebuilt bytes vs original
+  const rx = gx + colW2 + 12;
+  roundRect(rx, diffY, colW2, diffH, 8);
+  ctx.fillStyle = 'rgba(4, 8, 18, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = repair.ok ? 'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)';
+  ctx.stroke();
+
+  ctx.fillStyle = repair.ok ? '#34d399' : '#fb7185';
+  ctx.font = `800 11px ${SANS}`;
+  ctx.fillText(
+    repair.ok
+      ? `✨ GF(256) 0x163 矩阵求逆精确还原扇区 #${targetIdx + 1} (0 字节误差)`
+      : `⛔ 擦除数 = ${erasures.length} > 2，校验方程欠定无法恢复`,
+    rx + 10, diffY + 19
+  );
+
+  // Print hex + ASCII preview lines inside both boxes (10 bytes/line so ASCII fits comfortably)
+  const renderHexLines = (bytesArr, boxX, colorHex, colorAsc) => {
+    const startOff = 0x00;
+    const rowsToShow = Math.max(3, Math.floor((diffH - 36) / 17));
+    ctx.font = `600 10.5px ${MONO}`;
+    for (let line = 0; line < rowsToShow; line++) {
+      const off = startOff + (line === 0 ? 0 : (targetIdx === 0 ? 0x80 + (line - 1) * 10 : line * 10));
+      if (off + 10 > bytesArr.length) break;
+      let hexStr = `${off.toString(16).padStart(3, '0').toUpperCase()}: `;
+      let ascStr = '';
+      for (let b = 0; b < 10; b++) {
+        const v = bytesArr[off + b];
+        hexStr += v.toString(16).padStart(2, '0').toUpperCase() + ' ';
+        ascStr += (v >= 32 && v <= 126) ? String.fromCharCode(v) : '.';
+      }
+      const ly = diffY + 38 + line * 17;
+      ctx.fillStyle = colorHex;
+      ctx.fillText(hexStr, boxX + 10, ly);
+      ctx.fillStyle = colorAsc;
+      ctx.fillText('| ' + ascStr, boxX + 240, ly);
+    }
+  };
+
+  renderHexLines(corrupted[targetIdx], gx, erasures.length ? '#fb7185' : '#93aac9', '#cbd5e1');
+  if (repair.ok) {
+    renderHexLines(repair.repaired[targetIdx], rx, '#34d399', '#fef08a');
+  } else {
+    ctx.fillStyle = '#fb7185';
+    ctx.font = `700 11px ${MONO}`;
+    ctx.fillText('线性方程组仅有 2 个校验方程 (A16, A17)，', rx + 12, diffY + 48);
+    ctx.fillText(`无法同时求解 ${erasures.length} 个未知扇区列字节。`, rx + 12, diffY + 68);
+  }
+  ctx.restore();
+
+  // Verify byte-exact equality against ground truth
+  let mismatch = 0;
+  if (repair.ok) {
+    for (let k = 0; k < 18; k++) {
+      for (let j = 0; j < 1024; j++) {
+        if (repair.repaired[k][j] !== sampleSegment[k][j]) mismatch++;
+      }
+    }
+  }
+
+  document.getElementById('m3RankTag').textContent = repair.ok ? 'MDS 可解 ✓' : '超界不可解 ✗';
+  document.getElementById('m3RankTag').className = `badge-pill ${repair.ok ? 'mint' : 'rose'}`;
+  document.getElementById('m3DetReadout').textContent = `0x${repair.det.toString(16).toUpperCase().padStart(2, '0')}`;
+  document.getElementById('m3StatusBox').textContent = `${repair.method}\n实测 18×1024 B 比对误差 = ${repair.ok ? mismatch + ' bytes ✓' : '不可解'}`;
+  document.getElementById('topHudChip').textContent =
+    `Erased ${erasures.length}/18 · ${repair.ok ? '0 B 误差重建 ✓' : '超 MDS(2) 上界'}`;
+
+  document.getElementById('rLabel0').textContent = 'SEGMENT GEOMETRY';
+  document.getElementById('rVal0').textContent = '18 = 16 Data + 2 ECC (18 KB)';
+  document.getElementById('rLabel1').textContent = 'ERASED SECTORS';
+  document.getElementById('rVal1').textContent = erasures.length ? erasures.map(e => '#' + (e + 1)).join(', ') : 'None (完好)';
+  document.getElementById('rVal1').style.color = erasures.length > 2 ? '#fb7185' : '#fbbf24';
+  document.getElementById('rLabel2').textContent = 'GF(256) DET(H_E)';
+  document.getElementById('rVal2').textContent = `0x${repair.det.toString(16).toUpperCase().padStart(2, '0')} · poly 0x163`;
+  document.getElementById('rLabel3').textContent = 'RECOVERY VERIFICATION';
+  document.getElementById('rVal3').textContent = repair.ok ? `18/18 扇区 · ${mismatch} 字节误差 ✓` : '超过 MDS d=3 极限';
+  document.getElementById('rVal3').style.color = repair.ok ? '#34d399' : '#fb7185';
+}
+
+// =====================================================================
+// M4: C/H/R Linear Segment Projection + Allocation Map & CAD Leak
+// =====================================================================
+function renderM4() {
+  const isQic80 = state.m4Geo === 'qic80';
+  const C = isQic80 ? state.m4C : Math.min(123, state.m4C);
+  const Hval = isQic80 ? state.m4H : 0;
+  const R = isQic80 ? state.m4R : Math.min(18, state.m4R);
+
+  const proj = isQic80 ? chrToSegQic80(C, Hval, R) : chrToSegDc2000f1(C, Hval, R);
+  const wrongSegNoH = isQic80 ? chrToSegQic80(C, 0, R).seg : proj.seg;
+  const totalSegs = isQic80 ? 1800 : 2480;
+
+  const pad = 14;
+  const topY = 52;
+  const availH = H - topY - pad;
+  const projH = Math.floor(availH * 0.42);
+  const botY = topY + projH + 12;
+  const botH = availH - projH - 12;
+  const halfW = Math.floor((W - pad * 3) / 2);
+
+  // --- Top: C/H/R Linear Projection Bar ---
+  drawPanelBox(
+    pad, topY, W - pad * 2, projH,
+    '🧭 IBM System-34 (C/H/R) 假柱面坐标 → 真实线性段号反转',
+    '#38bdf8',
+    isQic80 ? 'seg = 600H + 4C + (R-1)/32' : 'dc2000f1: seg = C (H=0)'
+  );
+
+  ctx.save();
+  const lx = pad + 20, ly = topY + 48, lw = W - pad * 2 - 40;
+  // Formula banner
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = `700 12px ${MONO}`;
+  ctx.fillText(
+    isQic80
+      ? `C=${C}  H=${Hval}  R=${R}  ⇒  正确 seg = 600×${Hval} + 4×${C} + ${Math.floor((R - 1) / 32)} = ${proj.seg}   (若漏算 H ⇒ 错放回 seg ${wrongSegNoH}!)`
+      : `C=${C}  H=0  R=${R}  ⇒  seg = ${proj.seg}  (1段/柱面, 18扇区/段, 全局数据偏移 ${(proj.seg * 16).toLocaleString()} KB)`,
+    lx, ly
+  );
+
+  // Linear tape timeline
+  const barY = ly + 52;
+  const barH = 34;
+  roundRect(lx, barY, lw, barH, 6);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.stroke();
+
+  if (isQic80) {
+    // 3 H-regions (H=0: 0..599, H=1: 600..1199, H=2: 1200..1799)
+    for (let hh = 0; hh < 3; hh++) {
+      const rx = lx + (hh / 3) * lw;
+      const rw = lw / 3;
+      ctx.fillStyle = hh === Hval ? 'rgba(56, 189, 248, 0.22)' : 'rgba(148, 163, 184, 0.06)';
+      ctx.fillRect(rx + 1, barY + 1, rw - 2, barH - 2);
+      ctx.fillStyle = '#93aac9';
+      ctx.font = `700 10.5px ${MONO}`;
+      ctx.fillText(`H=${hh} (seg ${hh * 600}..${hh * 600 + 599})`, rx + 8, barY + 21);
+    }
+  } else {
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+    ctx.fillRect(lx + 1, barY + 1, lw - 2, barH - 2);
+    ctx.fillStyle = '#34d399';
+    ctx.font = `700 10.5px ${MONO}`;
+    ctx.fillText('20 物理磁道 × 124 段/道 = 2,480 段 (总可用 40.6 MB · ECC 占 11.1%)', lx + 10, barY + 21);
+  }
+
+  // Correct segment marker
+  const okX = lx + Math.min(1, proj.seg / totalSegs) * lw;
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath();
+  ctx.arc(okX, barY + barH / 2, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#34d399';
+  ctx.font = `800 11px ${MONO}`;
+  ctx.fillText(`✓ 真实位置 seg ${proj.seg}`, Math.min(lx + lw - 140, Math.max(lx, okX - 45)), barY + barH + 18);
+
+  // Buggy H=0 marker if H > 0 in QIC-80!
+  if (isQic80 && Hval > 0) {
+    const badX = lx + Math.min(1, wrongSegNoH / totalSegs) * lw;
+    ctx.fillStyle = '#fb7185';
+    ctx.beginPath();
+    ctx.arc(badX, barY + barH / 2, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#fb7185';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(badX, barY - 3);
+    ctx.quadraticCurveTo((badX + okX) / 2, barY - 26, okX, barY - 3);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#fb7185';
+    ctx.font = `800 10.5px ${MONO}`;
+    ctx.fillText(`✗ 若忽略 H ⇒ 错写回 seg ${wrongSegNoH} (整盘乱序!)`, badX, barY - 28);
+  }
+  ctx.restore();
+
+  // --- Bottom Left: 0x400..0x2AC0 2-bit Allocation Map (39,680 sectors) ---
+  drawPanelBox(pad, botY, halfW, botH, '🗺️ 卷头 0x400..0x2AC0 · 2-bit 全局扇区分配图', '#a78bfa', '39,680 格');
+  ctx.save();
+  const ax = pad + 16, ay = botY + 40, aw = halfW - 32, ah = botH - 76;
+  const colsA = 62, rowsA = 20; // 1240 cells representing 2480 half-segments or 20 tracks × 62 columns
+  const cwA = aw / colsA, chA = ah / rowsA;
+  for (let tr = 0; tr < rowsA; tr++) {
+    for (let col = 0; col < colsA; col++) {
+      // Deterministic visual map reflecting §10.4 real stats:
+      // 331 file headers (0b01 gold), 56 skipped whole segments (0b11 rose), rest data (0b10 blue)
+      const segIdx = tr * 124 + col * 2;
+      const isSkipped = (tr === 19 && col >= 22 && col < 38) || (segIdx % 79 === 17 && tr > 2);
+      const isHeader = !isSkipped && ((tr * 61 + col * 19) % 13 === 0);
+      ctx.fillStyle = isSkipped ? '#fb7185' : (isHeader ? '#fbbf24' : 'rgba(56, 189, 248, 0.45)');
+      ctx.fillRect(ax + col * cwA, ay + tr * chA, Math.max(1, cwA - 1), Math.max(1, chA - 1));
+    }
+  }
+  ctx.font = `700 10px ${MONO}`;
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('■ 0b01 文件头(331)', ax, ay + ah + 16);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('■ 0b10 数据(38453)', ax + 122, ay + ah + 16);
+  ctx.fillStyle = '#fb7185';
+  ctx.fillText('■ 0b11 跳过整段(56)', ax + 245, ay + ah + 16);
+  ctx.restore();
+
+  // --- Bottom Right: 1994 AutoCAD AC2.10 Leaked Memory Buffer & ECC Strip Check ---
+  const rx = pad * 2 + halfW;
+  drawPanelBox(
+    rx, botY, halfW, botH,
+    '📐 卷头 S10..15 未清零泄露的 1994 AutoCAD 图纸残影',
+    state.m4StripEcc ? '#34d399' : '#fb7185',
+    state.m4StripEcc ? 'DXF 100.00% ✓' : 'DXF 90.8% ✗'
+  );
+  ctx.save();
+  const dx = rx + 18, dy = botY + 42, dw = halfW - 36, dh = botH - 78;
+  roundRect(dx, dy, dw, dh, 8);
+  ctx.fillStyle = '#040710';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.25)';
+  ctx.stroke();
+
+  // Render leaked CAD mechanical gear/bearing wireframe from D06484.2D / 01.DXF
+  const gcx = dx + dw * 0.42, gcy = dy + dh * 0.50;
+  const gR = Math.min(dw, dh) * 0.34;
+  ctx.strokeStyle = state.m4StripEcc ? '#34d399' : 'rgba(251, 113, 133, 0.55)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(gcx, gcy, gR * 0.46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  const teeth = 16;
+  for (let i = 0; i < teeth * 2; i++) {
+    const a = (i / (teeth * 2)) * Math.PI * 2 + state.t * 0.08;
+    const rad = i % 2 === 0 ? gR : gR * 0.80;
+    const px = gcx + Math.cos(a) * rad;
+    const py = gcy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // If ECC sectors 16..17 are NOT stripped, visualize the 11.1% high-entropy corruption slices!
+  if (!state.m4StripEcc) {
+    ctx.fillStyle = 'rgba(251, 113, 133, 0.32)';
+    for (let band = 0; band < 4; band++) {
+      const by = dy + 16 + band * (dh * 0.22);
+      ctx.fillRect(dx + 6, by, dw - 12, 12);
+    }
+    ctx.fillStyle = '#fb7185';
+    ctx.font = `800 10.5px ${MONO}`;
+    ctx.fillText('✗ 跨越段边界混入 Sectors 16..17 ECC 乱码!', dx + 12, dy + 26);
+    ctx.fillText('  可打印字符 12,125 / 13,357 (90.8%) · 断尾于坐标中途', dx + 12, dy + dh - 14);
+  } else {
+    ctx.fillStyle = '#34d399';
+    ctx.font = `700 10.5px ${MONO}`;
+    ctx.fillText('✓ $ACADVER = AC2.10 · \\DRAW\\01.DXF', dx + 12, dy + 22);
+    ctx.fillText('  剥离 ECC 后 13,357 / 13,357 (100.00%) 完美闭合 EOF', dx + 12, dy + dh - 12);
+  }
+  ctx.restore();
+
+  document.getElementById('topHudChip').textContent =
+    `${isQic80 ? 'QIC-80' : 'dc2000f1'} · seg ${proj.seg} · ${state.m4StripEcc ? '100% DXF ✓' : '90.8% ECC 混入'}`;
+  document.getElementById('rLabel0').textContent = 'LINEAR SEGMENT INDEX';
+  document.getElementById('rVal0').textContent = `seg = ${proj.seg} (sector +${proj.sectorInSeg})`;
+  document.getElementById('rLabel1').textContent = 'IF H-REGISTER IGNORED';
+  document.getElementById('rVal1').textContent = isQic80 && Hval > 0 ? `错退回 seg ${wrongSegNoH} (-${proj.seg - wrongSegNoH})` : '无偏差 (H=0)';
+  document.getElementById('rVal1').style.color = isQic80 && Hval > 0 ? '#fb7185' : '#34d399';
+  document.getElementById('rLabel2').textContent = 'ALLOCATION MAP (0x400..0x2AC0)';
+  document.getElementById('rVal2').textContent = '331 文件 · 56 跳过 · 40.6 MB';
+  document.getElementById('rLabel3').textContent = 'DXF EXTRACTION INTEGRITY';
+  document.getElementById('rVal3').textContent = state.m4StripEcc ? '13,357 / 13,357 (100.00%)' : '12,125 / 13,357 (90.8%)';
+  document.getElementById('rVal3').style.color = state.m4StripEcc ? '#34d399' : '#fb7185';
+}
+
+// =====================================================================
+// Event Wiring & Loop
+// =====================================================================
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === m);
+  });
+  document.querySelectorAll('.panel-section').forEach((p) => {
+    p.classList.toggle('active', p.id === `panel-${m}`);
+  });
+}
+
+document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach((b) => {
+  b.addEventListener('click', () => setMode(b.dataset.mode));
+});
+
+// M1 controls
+const m1Ips = document.getElementById('m1Ips');
+const m1Dead = document.getElementById('m1Dead');
+const m1Bpi = document.getElementById('m1Bpi');
+
+function updateM1Controls() {
+  document.getElementById('m1IpsTxt').textContent = `${state.speedIps.toFixed(1)} ips`;
+  document.getElementById('m1DeadTxt').textContent = `${state.deadTimeNs} ns`;
+  document.getElementById('m1BpiTxt').textContent = `${state.bpi.toLocaleString()} bpi`;
+  m1Ips.value = state.speedIps;
+  m1Dead.value = state.deadTimeNs;
+  m1Bpi.value = state.bpi;
+  const match = ROM_PROFILES.find((p) => Math.abs(p.ips - state.speedIps) < 0.3);
+  document.getElementById('m1ProfileTag').textContent = match ? `P${match.id} · ${match.hex}` : 'CUSTOM';
+  document.querySelectorAll('[data-ips]').forEach((b) => {
+    b.classList.toggle('active', Math.abs(parseFloat(b.dataset.ips) - state.speedIps) < 0.3);
+  });
+}
+
+document.querySelectorAll('[data-ips]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.speedIps = parseFloat(b.dataset.ips);
+    updateM1Controls();
+  });
+});
+m1Ips.addEventListener('input', () => { state.speedIps = parseFloat(m1Ips.value); updateM1Controls(); });
+m1Dead.addEventListener('input', () => { state.deadTimeNs = parseInt(m1Dead.value, 10); updateM1Controls(); });
+m1Bpi.addEventListener('input', () => { state.bpi = parseInt(m1Bpi.value, 10); updateM1Controls(); });
+document.getElementById('m1AnimBtn').addEventListener('click', (e) => {
+  state.animRunning = !state.animRunning;
+  e.target.textContent = state.animRunning ? '⏸ 冻结波形' : '▶ 恢复走带';
+  e.target.classList.toggle('active', state.animRunning);
+});
+document.getElementById('m1ResetBtn').addEventListener('click', () => {
+  state.speedIps = 50.0;
+  state.deadTimeNs = 455;
+  state.bpi = 10000;
+  state.animRunning = true;
+  document.getElementById('m1AnimBtn').textContent = '⏸ 冻结波形';
+  updateM1Controls();
+});
+
+// M2 controls
+const m2Step = document.getElementById('m2Step');
+document.querySelectorAll('[data-fmt]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.m2Fmt = b.dataset.fmt;
+    document.querySelectorAll('[data-fmt]').forEach((x) => x.classList.toggle('active', x === b));
+  });
+});
+document.querySelectorAll('[data-hack]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.m2HackIps = parseInt(b.dataset.hack, 10);
+    document.querySelectorAll('[data-hack]').forEach((x) => x.classList.toggle('active', x === b));
+  });
+});
+m2Step.addEventListener('input', () => { state.m2Step = parseInt(m2Step.value, 10); });
+document.getElementById('m2SweepBtn').addEventListener('click', (e) => {
+  state.m2AutoSweep = !state.m2AutoSweep;
+  e.target.textContent = state.m2AutoSweep ? '⏸ 停止扫描' : '▶ 自动 1.088s/步扫描';
+  e.target.classList.toggle('active', state.m2AutoSweep);
+});
+document.getElementById('m2NextTrkBtn').addEventListener('click', () => {
+  const next = Math.round((Math.floor((state.m2Step - 6) / 8.87) + 1) * 8.87 + 6);
+  state.m2Step = next > 90 ? 6 : Math.min(95, next);
+  m2Step.value = state.m2Step;
+});
+
+// M3 controls & canvas click for sector erasure
+document.getElementById('m3Preset2Data').addEventListener('click', () => { state.erasedSectors = new Set([0, 8]); });
+document.getElementById('m3PresetDataEcc').addEventListener('click', () => { state.erasedSectors = new Set([3, 17]); });
+document.getElementById('m3Preset3Fail').addEventListener('click', () => { state.erasedSectors = new Set([0, 5, 11]); });
+document.getElementById('m3ClearBtn').addEventListener('click', () => { state.erasedSectors = new Set(); });
+
+canvas.addEventListener('mousemove', (e) => {
+  if (state.mode !== 'm3') {
+    canvas.className = '';
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const hit = state.sectorHits.some((b) => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+  canvas.className = hit ? 'pointer' : '';
+});
+
+canvas.addEventListener('click', (e) => {
+  if (state.mode !== 'm3') return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  for (const b of state.sectorHits) {
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      if (state.erasedSectors.has(b.i)) state.erasedSectors.delete(b.i);
+      else state.erasedSectors.add(b.i);
+      break;
+    }
+  }
+});
+
+// M4 controls
+const m4C = document.getElementById('m4C');
+const m4H = document.getElementById('m4H');
+const m4R = document.getElementById('m4R');
+function syncM4UI() {
+  const isQ80 = state.m4Geo === 'qic80';
+  m4C.max = isQ80 ? 149 : 123;
+  m4H.disabled = !isQ80;
+  m4R.max = isQ80 ? 128 : 18;
+  state.m4C = Math.min(state.m4C, parseInt(m4C.max, 10));
+  state.m4R = Math.min(state.m4R, parseInt(m4R.max, 10));
+  if (!isQ80) state.m4H = 0;
+  m4C.value = state.m4C;
+  m4H.value = state.m4H;
+  m4R.value = state.m4R;
+  document.getElementById('m4CTxt').textContent = state.m4C;
+  document.getElementById('m4HTxt').textContent = state.m4H;
+  document.getElementById('m4RTxt').textContent = state.m4R;
+  document.getElementById('m4GeoTag').textContent = isQ80 ? 'QIC-80' : 'dc2000f1';
+}
+document.querySelectorAll('[data-m4geo]').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.m4Geo = b.dataset.m4geo;
+    if (state.m4Geo === 'qic80') { state.m4H = 2; state.m4C = 0; state.m4R = 1; }
+    else { state.m4H = 0; state.m4C = 42; state.m4R = 1; }
+    document.querySelectorAll('[data-m4geo]').forEach((x) => x.classList.toggle('active', x === b));
+    syncM4UI();
+  });
+});
+m4C.addEventListener('input', () => { state.m4C = parseInt(m4C.value, 10); syncM4UI(); });
+m4H.addEventListener('input', () => { state.m4H = parseInt(m4H.value, 10); syncM4UI(); });
+m4R.addEventListener('input', () => { state.m4R = parseInt(m4R.value, 10); syncM4UI(); });
+document.getElementById('m4StripEccOn').addEventListener('click', () => {
+  state.m4StripEcc = true;
+  document.getElementById('m4StripEccOn').classList.add('active');
+  document.getElementById('m4StripEccOff').classList.remove('active');
+  document.getElementById('m4EccTag').textContent = 'ECC 已剥离';
+  document.getElementById('m4EccTag').className = 'badge-pill mint';
+});
+document.getElementById('m4StripEccOff').addEventListener('click', () => {
+  state.m4StripEcc = false;
+  document.getElementById('m4StripEccOff').classList.add('active');
+  document.getElementById('m4StripEccOn').classList.remove('active');
+  document.getElementById('m4EccTag').textContent = 'ECC 混入报错';
+  document.getElementById('m4EccTag').className = 'badge-pill rose';
+});
+
+// Expose debug hook for headless testing
+window.__qicflux = { state, setMode, updateM1Controls, syncM4UI };
+
+let lastTs = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (state.animRunning) state.t += dt;
+  if (state.mode === 'm2' && state.m2AutoSweep) {
+    state.m2SweepAcc += dt;
+    if (state.m2SweepAcc > 0.14) {
+      state.m2SweepAcc = 0;
+      state.m2Step = (state.m2Step + 1) % 96;
+      m2Step.value = state.m2Step;
+    }
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  if (state.mode === 'm1') renderM1();
+  else if (state.mode === 'm2') renderM2();
+  else if (state.mode === 'm3') renderM3();
+  else renderM4();
+
+  requestAnimationFrame(loop);
+}
+
+resize();
+updateM1Controls();
+syncM4UI();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

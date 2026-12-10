@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 19: 🧮⚠️ Knuth Algorithm D · 长除法 31 年奇进制 Bug 实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050814;
+      --panel-bg: rgba(10, 15, 30, 0.94);
+      --panel-border: rgba(56, 232, 255, 0.24);
+      --accent-cyan: #38e8ff;
+      --accent-pink: #ff4791;
+      --accent-gold: #ffd447;
+      --accent-mint: #38f2a4;
+      --accent-orange: #ff8a3d;
+      --accent-purple: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #8ea4c2;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 44% 40%, #0d1836 0%, #060a18 68%, #03050c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(11, 17, 34, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 232, 255, 0.6);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 232, 255, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(56, 232, 255, 0.22), rgba(255, 71, 145, 0.18));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.25);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(56, 242, 164, 0.6);
+      color: var(--accent-mint);
+      background: rgba(16, 48, 42, 0.86);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.88);
+      border: 1px solid rgba(255, 212, 71, 0.35);
+      color: var(--accent-gold);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.danger {
+      border-color: rgba(255, 71, 145, 0.65);
+      color: var(--accent-pink);
+    }
+    .hud-chip.ok {
+      border-color: rgba(56, 242, 164, 0.55);
+      color: var(--accent-mint);
+    }
+
+    .bottom-strip {
+      height: 122px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.25fr 1.05fr 1.05fr;
+      gap: 10px;
+      padding: 9px 12px;
+      background: rgba(6, 10, 22, 0.96);
+      border-top: 1px solid rgba(56, 232, 255, 0.2);
+    }
+
+    .strip-card {
+      background: rgba(13, 20, 40, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); }
+    .reg-v { color: #f5f9ff; font-weight: 700; }
+    .reg-v.err { color: var(--accent-pink); }
+    .reg-v.ok { color: var(--accent-mint); }
+
+    .inv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .inv-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+    }
+    .badge {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge.pass { background: rgba(56, 242, 164, 0.16); color: var(--accent-mint); border: 1px solid rgba(56, 242, 164, 0.4); }
+    .badge.fail { background: rgba(255, 71, 145, 0.18); color: var(--accent-pink); border: 1px solid rgba(255, 71, 145, 0.45); }
+    .badge.warn { background: rgba(255, 212, 71, 0.15); color: var(--accent-gold); border: 1px solid rgba(255, 212, 71, 0.4); }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d6e4f8;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 320px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 14px 12px;
+      gap: 11px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--accent-gold);
+    }
+    .brand-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      line-height: 1.28;
+      background: linear-gradient(90deg, #ffffff, #38e8ff, #ff4791);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .ctrl-box {
+      background: rgba(16, 24, 48, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .preset-btn {
+      background: rgba(10, 15, 32, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      color: #cfe0f5;
+      padding: 7px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+    .preset-btn.active {
+      border-color: var(--accent-pink);
+      background: rgba(255, 71, 145, 0.14);
+      color: #fff;
+    }
+    .preset-btn small {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-gold);
+      margin-top: 2px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #d7e5fb;
+    }
+    .slider-head span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(8, 12, 26, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .toggle-row:hover { border-color: rgba(56, 232, 255, 0.45); }
+    .toggle-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(56, 232, 255, 0.16);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(56, 232, 255, 0.4);
+      white-space: nowrap;
+    }
+    .toggle-pill.danger {
+      background: rgba(255, 71, 145, 0.16);
+      color: var(--accent-pink);
+      border-color: rgba(255, 71, 145, 0.45);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .stat-cell {
+      background: rgba(8, 12, 26, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .stat-k {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .stat-v {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      margin-top: 2px;
+    }
+    .stat-v.pink { color: var(--accent-pink); }
+    .stat-v.mint { color: var(--accent-mint); }
+    .stat-v.gold { color: var(--accent-gold); }
+
+    .step-controls {
+      display: flex;
+      gap: 5px;
+    }
+    .step-controls button {
+      flex: 1;
+      background: rgba(56, 232, 255, 0.12);
+      border: 1px solid rgba(56, 232, 255, 0.35);
+      color: #eaf4ff;
+      padding: 6px 4px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .step-controls button:hover {
+      background: rgba(56, 232, 255, 0.24);
+    }
+
+    .setun-input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .setun-input-row input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(5, 8, 18, 0.9);
+      border: 1px solid rgba(56, 232, 255, 0.4);
+      border-radius: 7px;
+      color: #fff;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      user-select: text;
+    }
+
+    .notes-box {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #b7c8e3;
+      background: rgba(9, 14, 28, 0.72);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 9px;
+      padding: 9px;
+    }
+    .notes-box strong { color: var(--accent-gold); }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 返回猫窝</a>
+          <button class="pill-btn active" data-mode="trace">① 1995 反例追踪</button>
+          <button class="pill-btn" data-mode="radar">② 奇偶进制相图</button>
+          <button class="pill-btn" data-mode="llvm">③ LLVM 截断台</button>
+          <button class="pill-btn" data-mode="history">④ 0x$1.00 支票与 Setun</button>
+        </div>
+        <div class="top-right">
+          <span id="hudStatus" class="hud-chip danger">q̂=3 溢出双字 · BUG!</span>
+          <button id="playBtn" class="pill-btn">⏸ 暂停</button>
+          <button id="soundBtn" class="pill-btn">🔇 芯片音</button>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📟 实时算术寄存器与真值对照</span>
+          <span id="stripBaseTag" class="tag">BASE b = 3</span>
+        </div>
+        <div class="reg-grid">
+          <div class="reg-row"><span class="reg-k">被除数 u</span><span id="regU" class="reg-v">(1,2,0,0)₃ = 45</span></div>
+          <div class="reg-row"><span class="reg-k">除数 v</span><span id="regV" class="reg-v">(1,2,1)₃ = 16</span></div>
+          <div class="reg-row"><span class="reg-k">D3 试商 q̂</span><span id="regQhat" class="reg-v err">5 → 4 → 3 (2-limb!)</span></div>
+          <div class="reg-row"><span class="reg-k">真商 / 实测</span><span id="regResult" class="reg-v err">真 q=2 | D4 得 0</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🛡️ Algorithm D 数学不变量监控</span>
+          <span class="tag">TAOCP §4.3.1</span>
+        </div>
+        <div class="inv-list">
+          <div class="inv-item">
+            <span>归一化 v_{n-1} ≥ ⌊b/2⌋</span>
+            <span id="invNorm" class="badge pass">PASS (1 ≥ 1)</span>
+          </div>
+          <div class="inv-item">
+            <span>单字商上界 u/b &lt; v</span>
+            <span id="invBound" class="badge pass">PASS (15 &lt; 16)</span>
+          </div>
+          <div class="inv-item">
+            <span>D3 出口 q̂ &lt; b (单字容纳)</span>
+            <span id="invSingle" class="badge fail">FAIL (q̂ = 3 ≥ 3)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🐱 彩虹猫数学侦探笔记</span>
+          <span id="stripEpochTag" class="tag">1995 MMIX 改版遗漏</span>
+        </div>
+        <div id="insightCopy" class="insight-copy">
+          1995 年 Knuth 改用不饱和 2/1 试商，却漏改 Theorem B，使奇数进制下 q̂ 可达 b+2。两轮减 1 后 q̂ 仍等于 b，单字乘截断为 0，算出 45÷16 商 0 余 45！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-head">
+      <div class="brand-eyebrow">CYBER CAT LAB · No.19</div>
+      <div class="brand-title">Knuth Algorithm D<br>31 年奇进制大除法 Bug 实验室</div>
+      <div class="brand-sub">还原 1969 MIX → 1995 MMIX → 2026 Kolja 勘误获 0x$1.00 支票与冠名定理的数学现场</div>
+    </div>
+
+    <div id="ctrlTrace" class="ctrl-box">
+      <div class="ctrl-label">
+        <span>⚡ 经典反例与推演控制</span>
+        <span id="stepLabel" style="font-family: var(--font-mono); color: var(--accent-gold);">STEP 6/6</span>
+      </div>
+      <div class="preset-grid">
+        <button class="preset-btn active" data-preset="b3min">45 ÷ 16 (b=3)<small>最小反例 · q̂=5→3</small></button>
+        <button class="preset-btn" data-preset="b5min">350 ÷ 71 (b=5)<small>五进制推广反例</small></button>
+        <button class="preset-btn" data-preset="b65mix">MIX b=65<small>字节奇基最小失败</small></button>
+        <button class="preset-btn" data-preset="fn17">365 ÷ 74 (Fn17)<small>b=5 双字乘溢出绝杀</small></button>
+      </div>
+      <div class="step-controls">
+        <button id="prevStepBtn">◀ 上一步</button>
+        <button id="replayBtn">⟲ 重放</button>
+        <button id="nextStepBtn">下一步 ▶</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>奇数进制微调 (验证通式 t·b²)</span><span id="traceBaseVal" class="val">b = 3 (t = 1)</span></div>
+        <input id="traceBaseSlider" type="range" min="3" max="15" step="2" value="3">
+      </div>
+    </div>
+
+    <div id="ctrlRadar" class="ctrl-box hidden">
+      <div class="ctrl-label">
+        <span>📡 进制相空间扫描仪</span>
+        <span id="radarFailTag" style="font-family: var(--font-mono); color: var(--accent-pink);">9 失败</span>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>切换机器字进制 b (奇 vs 偶)</span><span id="radarBaseVal" class="val">b = 3 (奇数)</span></div>
+        <input id="radarBaseSlider" type="range" min="2" max="13" step="1" value="3">
+      </div>
+      <div class="preset-grid">
+        <button class="preset-btn" data-rbase="3">b = 3 (Setun)<small>t·b² = 9 失败</small></button>
+        <button class="preset-btn" data-rbase="4">b = 4 (偶数)<small>0 失败 (绝对安全)</small></button>
+        <button class="preset-btn" data-rbase="5">b = 5 (奇数)<small>t·b² = 50 失败</small></button>
+        <button class="preset-btn" data-rbase="8">b = 8 (偶数)<small>0 失败 · LLVM 兜底</small></button>
+      </div>
+    </div>
+
+    <div id="ctrlLlvm" class="ctrl-box hidden">
+      <div class="ctrl-label">
+        <span>🔬 LLVM APInt.cpp 逻辑门开关</span>
+        <span style="font-family: var(--font-mono); color: var(--accent-mint);">LIVE</span>
+      </div>
+      <div class="toggle-list">
+        <div class="toggle-row" id="togEqB">
+          <span>溢出判据</span>
+          <span id="valEqB" class="toggle-pill danger">q̂ == b (LLVM 旧版)</span>
+        </div>
+        <div class="toggle-row" id="togLoop">
+          <span>D3 修正次数</span>
+          <span id="valLoop" class="toggle-pill danger">2× if (TAOCP 书版)</span>
+        </div>
+        <div class="toggle-row" id="tog2Limb">
+          <span>q̂·v_{n-2} 位宽</span>
+          <span id="val2Limb" class="toggle-pill">3-limb 全精度</span>
+        </div>
+        <div class="toggle-row" id="togBaseParity">
+          <span>机器字进制</span>
+          <span id="valBaseParity" class="toggle-pill danger">b = 3 (奇数)</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="ctrlHistory" class="ctrl-box hidden">
+      <div class="ctrl-label">
+        <span>🏛️ Setun 三进制 → 十六进制现场</span>
+        <span style="font-family: var(--font-mono); color: var(--accent-gold);">MOD 16</span>
+      </div>
+      <div class="setun-input-row">
+        <input id="setunInput" type="number" min="1" max="9999" value="45">
+        <button id="setunApplyBtn" class="pill-btn" style="border-color: var(--accent-cyan);">转写</button>
+      </div>
+      <div class="preset-grid">
+        <button class="preset-btn" data-sval="45">45 → 0x2d<small>直接命中最小 Bug!</small></button>
+        <button class="preset-btn" data-sval="350">350 → 0x15e<small>多层迭代对比</small></button>
+        <button class="preset-btn" data-sval="2026">2026 → 0x7ea<small>今年勘误年份</small></button>
+        <button class="preset-btn" data-sval="730">730 → 0x2da<small>三进制全1数测试</small></button>
+      </div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-cell">
+        <div class="stat-k">试商初值 q̂₀</div>
+        <div id="statQ0" class="stat-v gold">5 (b+2)</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">过冲差 q̂₀ − q</div>
+        <div id="statDelta" class="stat-v pink">+3</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">奇进制 4÷3 失败数</div>
+        <div id="statFailCount" class="stat-v pink">9 (t·b²)</div>
+      </div>
+      <div class="stat-cell">
+        <div class="stat-k">当前流水线判定</div>
+        <div id="statVerdict" class="stat-v pink">BUG · 商错误</div>
+      </div>
+    </div>
+
+    <div id="sideNotes" class="notes-box">
+      <strong>为什么 31 年没人发现？</strong><br>
+      ① 现代计算机全用偶数进制（b = 2⁶⁴），过冲上限只有 +2；<br>
+      ② 多数工程师把书里模糊的 “repeat if r̂ &lt; b” 写成了 <code>while</code> 循环，多砍了第 3 刀。<br>
+      直到 2026 年 5 月 Kolja 在手推 Theorem B 时卡壳，用 <code>45 ÷ 16</code>（三进制）把这只幽灵揪了出来！
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. 纯数学内核：统一大整数、Algorithm D 变体与全空间扫描（无重复逻辑）
+    // =========================================================================
+    function toDigits(n, b, minLen = 1) {
+      const out = [];
+      let v = Math.max(0, Math.floor(n));
+      while (v > 0) {
+        out.unshift(v % b);
+        v = Math.floor(v / b);
+      }
+      while (out.length < minLen) out.unshift(0);
+      return out;
+    }
+
+    function fromDigits(arr, b) {
+      return arr.reduce((acc, d) => acc * b + d, 0);
+    }
+
+    function fmtDigits(arr, b) {
+      if (b <= 16) {
+        return '(' + arr.map(d => d.toString()).join(',') + ')_' + b;
+      }
+      return '(' + arr.join(',') + ')_' + b;
+    }
+
+    function runAlgoD(u, v, b, opts = {}) {
+      const {
+        mode = 'mmix1995', // 'mmix1995' | 'mix1969' | 'while' | 'custom'
+        useEqB = false,
+        useWhile = false,
+        twoLimbMulOverflow = false,
+        wrapSingleLimb = true
+      } = opts;
+
+      const uVal = fromDigits(u, b);
+      const vVal = fromDigits(v, b);
+      const trueQ = Math.floor(uVal / vVal);
+      const trueR = uVal % vVal;
+      const un = u[0], un1 = u[1], un2 = u[2];
+      const vn1 = v[0], vn2 = v[1];
+      const num = un * b + un1;
+
+      const steps = [];
+      let qhat, rhat;
+
+      if (mode === 'mix1969') {
+        qhat = (un === vn1) ? (b - 1) : Math.floor(num / vn1);
+        rhat = num - qhat * vn1;
+        steps.push({ phase: 'init', label: un === vn1 ? 'MIX 饱和截断 u_n=v_{n-1} → q̂=b-1' : 'MIX 2/1 除法', qhat, rhat, reason: un === vn1 ? 'saturated' : 'div' });
+        let iter = 0;
+        while (qhat * vn2 > b * rhat + un2 && iter < 4) {
+          qhat -= 1;
+          rhat += vn1;
+          iter++;
+          steps.push({ phase: `fix${iter}`, label: `MIX D3 修正 #${iter}`, qhat, rhat, reason: 'vn2' });
+        }
+      } else {
+        qhat = Math.floor(num / vn1);
+        rhat = num % vn1;
+        steps.push({ phase: 'init', label: 'MMIX 不饱和 2/1 DIV', qhat, rhat, reason: 'div' });
+
+        const check = (q, r) => {
+          const c1 = useEqB ? (q === b) : (q >= b);
+          const lhs = twoLimbMulOverflow ? ((q * vn2) % (b * b)) : (q * vn2);
+          const rhs = b * r + un2;
+          const c2 = lhs > rhs;
+          return { pass: c1 || c2, c1, c2, lhs, rhs };
+        };
+
+        const allowLoop = mode === 'while' || useWhile;
+        const maxFixes = allowLoop ? 6 : 2;
+        for (let k = 1; k <= maxFixes; k++) {
+          if (k > 1 && rhat >= b) break;
+          const res = check(qhat, rhat);
+          if (!res.pass) break;
+          qhat -= 1;
+          rhat += vn1;
+          const tags = [res.c1 ? (useEqB ? 'q̂==b' : 'q̂≥b') : null, res.c2 ? 'q̂·v_{n-2}>b·r̂+u_{n-2}' : null].filter(Boolean).join(' & ');
+          steps.push({ phase: `fix${k}`, label: `D3 修正 #${k} (${tags})`, qhat, rhat, reason: tags, detail: res });
+        }
+      }
+
+      const qAfterD3 = qhat;
+      const overflowLimb = qAfterD3 >= b;
+      const qMul = wrapSingleLimb ? (qAfterD3 % b) : qAfterD3;
+      const subProd = qMul * vVal;
+      let rem = uVal - subProd;
+      let didD5 = false;
+      steps.push({
+        phase: 'd4',
+        label: overflowLimb && wrapSingleLimb ? `D4 单字乘截断 q̂ mod ${b} = ${qMul}` : `D4 乘减 u - ${qMul}·v`,
+        qhat: qAfterD3,
+        qMul,
+        subProd,
+        rem
+      });
+
+      let qFinal = qMul;
+      if (rem < 0) {
+        didD5 = true;
+        qFinal -= 1;
+        rem += vVal;
+        steps.push({ phase: 'd5', label: 'D5 负余数回加 +v, q̂-1', qhat: qFinal, rem });
+      } else {
+        steps.push({ phase: 'final', label: rem >= vVal ? 'D5 未触发 (余数已超 v!)' : 'D5 完成校验', qhat: qFinal, rem });
+      }
+
+      const ok = (qFinal === trueQ && rem === trueR);
+      return {
+        u, v, b, uVal, vVal, trueQ, trueR,
+        q0: steps[0].qhat,
+        qAfterD3, rhatAfterD3: rhat,
+        overflowLimb, qMul, qFinal, rem, didD5, ok, steps
+      };
+    }
+
+    // 扫描任意进制 b 下 4-by-3 算法 D 矩阵投影 (按 (v_hi, u_hi) 聚合，兼顾精确计数与秒切)
+    const radarCache = new Map();
+    function scanBaseRadar(b) {
+      if (radarCache.has(b)) return radarCache.get(b);
+      const t = Math.floor(b / 2);
+      const isOdd = (b % 2 === 1);
+      const vHiList = [];
+      for (let vn1 = t; vn1 < b; vn1++) {
+        for (let vn2 = 0; vn2 < b; vn2++) {
+          vHiList.push([vn1, vn2]);
+        }
+      }
+      const uHiList = [];
+      for (let u3 = 1; u3 <= b - 1; u3++) {
+        for (let u2 = 0; u2 < b; u2++) {
+          uHiList.push([u3, u2]);
+        }
+      }
+
+      // 构建稀疏网格 cell[uIdx][vIdx] = { maxDelta, failCount, sample }
+      const grid = new Map();
+      let totalFails = 0;
+      let totalValid = 0;
+      let maxDeltaSeen = 0;
+
+      for (let vn1 = t; vn1 < b; vn1++) {
+        for (let vn2 = 0; vn2 < b; vn2++) {
+          for (let v0 = 0; v0 < b; v0++) {
+            const vVal = vn1 * b * b + vn2 * b + v0;
+            const vIdx = (vn1 - t) * b + vn2;
+            for (let u3 = 1; u3 <= vn1; u3++) {
+              for (let u2 = 0; u2 < b; u2++) {
+                const uIdx = (u3 - 1) * b + u2;
+                const qhat0 = Math.floor((u3 * b + u2) / vn1);
+                for (let u1 = 0; u1 < b; u1++) {
+                  if (u3 * b * b + u2 * b + u1 >= vVal) break;
+                  // u0 取极值 0 和 b-1 就能覆盖 min/max trueQ，而失败精确计数只需乘算或遍历
+                  // 在 b <= 13 时，若只对代表或直接解析 u0：u0 只影响 trueQ 当且仅当余数跨过界；
+                  // 实际上 D3 结果完全不依赖 u0！D4/D5 在 qAfterD3 >= b 时恒错，不依赖 u0！
+                  const r0 = runAlgoD([u3, u2, u1, 0], [vn1, vn2, v0], b, { mode: 'mmix1995' });
+                  totalValid += b;
+                  const delta = r0.q0 - r0.trueQ;
+                  if (delta > maxDeltaSeen) maxDeltaSeen = delta;
+                  const failHere = !r0.ok ? b : 0;
+                  totalFails += failHere;
+
+                  const key = uIdx * 1000 + vIdx;
+                  const prev = grid.get(key);
+                  if (!prev || delta > prev.maxDelta || (failHere > 0 && prev.failCount === 0)) {
+                    grid.set(key, {
+                      uIdx, vIdx, u3, u2, vn1, vn2,
+                      maxDelta: Math.max(prev ? prev.maxDelta : 0, delta),
+                      failCount: (prev ? prev.failCount : 0) + failHere,
+                      sample: (!prev || failHere > 0) ? { u: [u3, u2, u1, 0], v: [vn1, vn2, v0] } : prev.sample
+                    });
+                  } else if (failHere > 0) {
+                    prev.failCount += failHere;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const res = { b, t, isOdd, vHiList, uHiList, grid, totalFails, totalValid, maxDeltaSeen };
+      radarCache.set(b, res);
+      return res;
+    }
+
+    function buildPreset(key, overrideOddBase) {
+      if (key === 'b3min' || key === 'b5min' || key === 'b65mix') {
+        const b = overrideOddBase || (key === 'b3min' ? 3 : key === 'b5min' ? 5 : 65);
+        const t = (b - 1) / 2;
+        return {
+          key,
+          title: key === 'b65mix' ? `MIX b=${b} 奇基最小反例` : `${(t*b*b*b + 2*t*b*b)} ÷ ${(t*b*b + 2*t*b + 1)} (b=${b})`,
+          b,
+          u: [t, 2 * t, 0, 0],
+          v: [t, 2 * t, 1],
+          useEqB: false,
+          twoLimbOv: false
+        };
+      }
+      // Fn17: double-limb vn2 overflow + qhat == b (b>=5 avoids (b+2)%b == b-1)
+      const b = overrideOddBase && overrideOddBase >= 5 ? overrideOddBase : 5;
+      const t = (b - 1) / 2;
+      return {
+        key: 'fn17',
+        title: `Fn17 双字乘溢出陷阱 (b=${b})`,
+        b,
+        u: [t, 2 * t, 2 * t - 1, 0],
+        v: [t, 2 * t, 2 * t],
+        useEqB: true,
+        twoLimbOv: true
+      };
+    }
+
+    function convertBase3ToHex(decVal) {
+      let cur = Math.max(0, Math.floor(decVal));
+      const steps = [];
+      let safety = 0;
+      while (cur > 0 && safety < 12) {
+        const uDigits = toDigits(cur, 3, 4);
+        const vDigits = [1, 2, 1]; // 16 in base 3 = 1*9 + 2*3 + 1
+        const q = Math.floor(cur / 16);
+        const r = cur % 16;
+        // 检查最后一次 4-by-3 (即最开始顶 4 位) 是否刚好是 AlgoD bug 反例
+        let bugHit = false;
+        if (uDigits.length === 4 && fromDigits(uDigits.slice(0, 3), 3) < 16) {
+          const check = runAlgoD(uDigits, vDigits, 3, { mode: 'mmix1995' });
+          bugHit = !check.ok;
+        } else if (uDigits.length > 4) {
+          // 模拟长除法高4位首次除以 16
+          const padded = [0, ...uDigits];
+          const top4 = padded.slice(0, 4);
+          if (fromDigits(top4.slice(0, 3), 3) < 16) {
+            const check = runAlgoD(top4, vDigits, 3, { mode: 'mmix1995' });
+            bugHit = !check.ok;
+          }
+        }
+        steps.push({ cur, uDigits, q, r, hexChar: r.toString(16), bugHit });
+        cur = q;
+        safety++;
+      }
+      return steps;
+    }
+
+    // =========================================================================
+    // 2. Web Audio 低调芯片脉冲声效（墙钟门控，不阻塞无头浏览器）
+    // =========================================================================
+    class ChipAudio {
+      constructor() {
+        this.enabled = false;
+        this.ctx = null;
+        this.lastAt = 0;
+      }
+      toggle() {
+        this.enabled = !this.enabled;
+        if (this.enabled && !this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.enabled;
+      }
+      beep(freq = 520, dur = 0.06, type = 'triangle', gainVal = 0.06) {
+        if (!this.enabled || !this.ctx) return;
+        const nowMs = performance.now();
+        if (nowMs - this.lastAt < 45) return;
+        this.lastAt = nowMs;
+        try {
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t);
+          gain.gain.setValueAtTime(gainVal, t);
+          gain.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + dur);
+        } catch (_) {}
+      }
+    }
+    const audio = new ChipAudio();
+
+    // =========================================================================
+    // 3. 全局交互状态与 DOM 引用
+    // =========================================================================
+    const state = {
+      mode: 'trace', // 'trace' | 'radar' | 'llvm' | 'history'
+      playing: true,
+      t: 0,
+      presetKey: 'b3min',
+      traceBaseOverride: 3,
+      customSample: null, // from radar click
+      traceStep: 5, // 0..5 (auto animates 0..5)
+      stepTimer: 0,
+      radarBase: 3,
+      radarHover: null,
+      llvmOpts: {
+        useEqB: true,
+        useWhile: false,
+        twoLimbMulOverflow: false,
+        oddBase: true
+      },
+      historyNode: 3, // 0..4
+      setunValue: 45,
+      mouseX: -1,
+      mouseY: -1,
+      hitTargets: [] // clickable regions inside canvas
+    };
+
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function getCurrentTraceConfig() {
+      if (state.customSample) {
+        return {
+          key: 'custom',
+          title: `相图选中反例 (b=${state.customSample.b})`,
+          b: state.customSample.b,
+          u: state.customSample.u,
+          v: state.customSample.v,
+          useEqB: false,
+          twoLimbOv: false
+        };
+      }
+      const override = (state.presetKey === 'b65mix') ? 65 : state.traceBaseOverride;
+      return buildPreset(state.presetKey, override);
+    }
+
+    // =========================================================================
+    // 4. 绘制辅助原语
+    // =========================================================================
+    function roundRect(x, y, w, h, r = 10) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function drawGridBg(w, h) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.045)';
+      ctx.lineWidth = 1;
+      const step = 36;
+      for (let x = (state.t * 10) % step; x < w; x += step) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += step) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawLimbBoxes(x, y, digits, b, label, accent = '#38e8ff', highlightCount = 0, overflowIndex = -1) {
+      const boxW = Math.min(44, Math.max(30, 180 / digits.length));
+      const boxH = 34;
+      const gap = 6;
+      ctx.save();
+      ctx.font = '700 11px -apple-system, sans-serif';
+      ctx.fillStyle = '#8ea4c2';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, x, y - 8);
+
+      digits.forEach((d, idx) => {
+        const bx = x + idx * (boxW + gap);
+        const isHi = idx < highlightCount;
+        const isOv = idx === overflowIndex;
+        roundRect(bx, y, boxW, boxH, 7);
+        ctx.fillStyle = isOv ? 'rgba(255, 71, 145, 0.24)' : (isHi ? 'rgba(56, 232, 255, 0.16)' : 'rgba(13, 21, 42, 0.92)');
+        ctx.fill();
+        ctx.lineWidth = isOv || isHi ? 1.8 : 1;
+        ctx.strokeStyle = isOv ? '#ff4791' : (isHi ? accent : 'rgba(255, 255, 255, 0.16)');
+        ctx.stroke();
+
+        ctx.font = '800 15px "SF Mono", Monaco, Consolas, monospace';
+        ctx.fillStyle = isOv ? '#ff79b0' : '#f4f8ff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(d), bx + boxW / 2, y + boxH / 2 + 1);
+      });
+
+      const totalW = digits.length * (boxW + gap) - gap;
+      ctx.font = '600 11px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#ffd447';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(`₍${b}₎ = ${fromDigits(digits, b)}`, x + totalW + 8, y + boxH / 2 + 4);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 5. 四大模式渲染器
+    // =========================================================================
+    function renderTraceMode(w, h) {
+      const cfg = getCurrentTraceConfig();
+      const b = cfg.b;
+      const mmix = runAlgoD(cfg.u, cfg.v, b, {
+        mode: cfg.useEqB ? 'custom' : 'mmix1995',
+        useEqB: cfg.useEqB,
+        twoLimbMulOverflow: cfg.twoLimbOv
+      });
+      const mix = runAlgoD(cfg.u, cfg.v, b, { mode: 'mix1969' });
+      const whileRes = runAlgoD(cfg.u, cfg.v, b, { mode: 'while' });
+
+      const padX = 24;
+      const topY = 58;
+      const laneW = w - padX * 2;
+      const maxSteps = Math.max(mmix.steps.length, mix.steps.length);
+      const curStep = Math.min(state.traceStep, maxSteps - 1);
+
+      // 顶部：被除数 u 与除数 v 内存条
+      const headerH = 92;
+      roundRect(padX, topY, laneW, headerH, 12);
+      ctx.fillStyle = 'rgba(11, 18, 38, 0.84)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      drawLimbBoxes(padX + 18, topY + 34, cfg.u, b, '被除数 u (n+1 limbs) · 高两位送入 2/1 DIV', '#38e8ff', 2);
+      drawLimbBoxes(padX + laneW * 0.50, topY + 34, cfg.v, b, '除数 v (n limbs) · 最高位 v_{n-1} ≥ ⌊b/2⌋', '#38f2a4', 1);
+
+      // 轨道 1：1995 MMIX (2× if, 无饱和)
+      const lane1Y = topY + headerH + 14;
+      const laneH = Math.max(150, (h - lane1Y - 22) * 0.50 - 8);
+      drawAlgoLane(padX, lane1Y, laneW, laneH, '轨道 A · 1995 TAOCP 第 3 版印刷版 (MMIX 不饱和 DIV + 仅 2 次 if)', mmix, curStep, true, b, cfg.twoLimbOv);
+
+      // 轨道 2：1969 MIX 饱和版 vs while 循环对比
+      const lane2Y = lane1Y + laneH + 14;
+      const useWhileLabel = state.traceStep >= 2 && mix.steps.length < whileRes.steps.length
+        ? '轨道 B · 1969 MIX 饱和 DIV (u_n=v_{n-1} 直接锁顶 b−1) vs while 第3刀'
+        : '轨道 B · 1969 MIX 饱和版 (旧定理 B 成立) & while 循环版对比';
+      drawAlgoLane(padX, lane2Y, laneW, laneH, useWhileLabel, mix, curStep, false, b, false, whileRes);
+
+      updateBottomAndStatsTrace(cfg, mmix, curStep);
+    }
+
+    function drawAlgoLane(x, y, w, h, title, res, stepIdx, isBugLane, b, twoLimbOv, whileAlt) {
+      const idx = Math.min(stepIdx, res.steps.length - 1);
+      const step = res.steps[idx];
+      const finished = stepIdx >= res.steps.length - 1;
+      const laneFail = finished && !res.ok;
+
+      ctx.save();
+      roundRect(x, y, w, h, 12);
+      ctx.fillStyle = laneFail ? 'rgba(42, 12, 30, 0.84)' : 'rgba(9, 17, 36, 0.86)';
+      ctx.fill();
+      ctx.lineWidth = laneFail ? 2 : 1.3;
+      ctx.strokeStyle = laneFail ? 'rgba(255, 71, 145, 0.78)' : 'rgba(56, 242, 164, 0.36)';
+      ctx.stroke();
+
+      // 标题栏
+      ctx.font = '700 12.5px -apple-system, sans-serif';
+      ctx.fillStyle = laneFail ? '#ff79b0' : (isBugLane ? '#38e8ff' : '#38f2a4');
+      ctx.fillText(title, x + 16, y + 23);
+
+      // 右上状态徽章
+      const statusTxt = finished
+        ? (res.ok ? `PASS · q=${res.trueQ}, r=${res.trueR}` : `BUG! 得 q=${res.qFinal}, r=${res.rem} (真=${res.trueQ},${res.trueR})`)
+        : `执行中: ${step.label}`;
+      ctx.font = '700 11.5px "SF Mono", Monaco, monospace';
+      const sw = ctx.measureText(statusTxt).width + 20;
+      roundRect(x + w - sw - 14, y + 8, sw, 22, 11);
+      ctx.fillStyle = laneFail ? 'rgba(255, 71, 145, 0.24)' : 'rgba(56, 242, 164, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = laneFail ? '#ff4791' : '#38f2a4';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = laneFail ? '#ffb0d0' : '#96ffd2';
+      ctx.textAlign = 'center';
+      ctx.fillText(statusTxt, x + w - sw / 2 - 14, y + 23);
+      ctx.textAlign = 'left';
+
+      // 中部流水线节点（Init -> Fix1 -> Fix2 -> D4 -> D5）
+      const nodeY = y + 48;
+      const nodeH = Math.min(72, h - 66);
+      const count = res.steps.length;
+      const gap = 14;
+      const nodeW = Math.min(185, (w - 32 - gap * (count - 1)) / count);
+      const startX = x + 16;
+
+      for (let i = 0; i < count; i++) {
+        const st = res.steps[i];
+        const nx = startX + i * (nodeW + gap);
+        const active = i <= idx;
+        const isCurrent = i === idx;
+        const qShow = st.qhat !== undefined ? st.qhat : res.qAfterD3;
+        const qLimbs = toDigits(qShow, b, 2);
+        const isOver = qShow >= b && (st.phase === 'init' || st.phase.startsWith('fix') || st.phase === 'd4');
+
+        // 连线脉冲 + 流动数据粒子
+        if (i < count - 1) {
+          const lx1 = nx + nodeW;
+          const lx2 = nx + nodeW + gap;
+          const ly = nodeY + nodeH / 2;
+          const linkColor = i < idx ? (isBugLane && res.overflowLimb ? '#ff4791' : '#38f2a4') : 'rgba(255,255,255,0.14)';
+          ctx.beginPath();
+          ctx.moveTo(lx1, ly);
+          ctx.lineTo(lx2, ly);
+          ctx.strokeStyle = linkColor;
+          ctx.lineWidth = i < idx ? 2.5 : 1.2;
+          ctx.stroke();
+
+          if (i < idx) {
+            const pT = ((state.t * 1.6 + i * 0.27) % 1);
+            const px = lx1 + (lx2 - lx1) * pT;
+            ctx.beginPath();
+            ctx.arc(px, ly, 3, 0, Math.PI * 2);
+            ctx.fillStyle = isBugLane && res.overflowLimb ? '#ffd447' : '#ffffff';
+            ctx.fill();
+          }
+        }
+
+        if (isCurrent) {
+          const glowPulse = 0.25 + 0.2 * Math.sin(state.t * 4.5);
+          ctx.save();
+          roundRect(nx - 3, nodeY - 3, nodeW + 6, nodeH + 6, 11);
+          ctx.strokeStyle = isOver && isBugLane
+            ? `rgba(255, 71, 145, ${glowPulse.toFixed(2)})`
+            : `rgba(56, 232, 255, ${glowPulse.toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        roundRect(nx, nodeY, nodeW, nodeH, 9);
+        ctx.fillStyle = isCurrent
+          ? (isOver && isBugLane ? 'rgba(255, 71, 145, 0.25)' : 'rgba(56, 232, 255, 0.18)')
+          : (active ? 'rgba(17, 28, 56, 0.92)' : 'rgba(10, 16, 32, 0.45)');
+        ctx.fill();
+        ctx.lineWidth = isCurrent ? 2 : 1;
+        ctx.strokeStyle = isCurrent
+          ? (isOver && isBugLane ? '#ff4791' : '#38e8ff')
+          : (active ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)');
+        ctx.stroke();
+
+        ctx.font = '700 10.5px -apple-system, sans-serif';
+        ctx.fillStyle = active ? '#b9cde8' : '#536785';
+        const shortLbl = st.phase === 'init' ? 'D3 初试商'
+          : st.phase.startsWith('fix') ? `D3 修正 #${st.phase.slice(3)}`
+          : st.phase === 'd4' ? 'D4 单字乘减'
+          : 'D5 结算';
+        ctx.fillText(shortLbl, nx + 10, nodeY + 18);
+
+        // 展示试商双 limb 拆解
+        ctx.font = '800 13.5px "SF Mono", Monaco, monospace';
+        if (st.phase === 'd4') {
+          const txt = isOver ? `截断: ${qShow}→${st.qMul}` : `乘 ${st.qMul}·v`;
+          ctx.fillStyle = isOver ? '#ff79b0' : '#38f2a4';
+          ctx.fillText(txt, nx + 10, nodeY + 41);
+          ctx.font = '600 10.5px "SF Mono", Monaco, monospace';
+          ctx.fillStyle = '#ffd447';
+          ctx.fillText(`余 ${st.rem}`, nx + 10, nodeY + 59);
+        } else if (st.phase === 'final' || st.phase === 'd5') {
+          ctx.fillStyle = res.ok ? '#38f2a4' : '#ff4791';
+          ctx.fillText(`q=${res.qFinal} r=${res.rem}`, nx + 10, nodeY + 41);
+          ctx.font = '600 10.5px -apple-system, sans-serif';
+          ctx.fillStyle = res.ok ? '#8ef5c8' : '#ff98c4';
+          ctx.fillText(res.ok ? '严格正确' : '余数 r ≥ v 崩坏!', nx + 10, nodeY + 59);
+        } else {
+          ctx.fillStyle = isOver ? '#ff79b0' : '#edf4ff';
+          ctx.fillText(`q̂=${qShow} (${qLimbs[0]},${qLimbs[1]})`, nx + 10, nodeY + 41);
+          ctx.font = '600 10.5px "SF Mono", Monaco, monospace';
+          ctx.fillStyle = isOver ? '#ffd447' : '#8ea4c2';
+          ctx.fillText(`r̂=${st.rhat} ${isOver ? '⚠双字!' : '✓单字'}`, nx + 10, nodeY + 59);
+        }
+      }
+
+      // 轨道 B 底部加一行 while 循环对照摘要
+      if (!isBugLane && whileAlt) {
+        const wLast = whileAlt.steps[whileAlt.steps.length - 1];
+        const fixCnt = whileAlt.steps.filter(s => s.phase.startsWith('fix')).length;
+        ctx.font = '600 11px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = '#9ac0e8';
+        ctx.fillText(
+          `while 版实测：初商 ${whileAlt.q0} → 连续修正 ${fixCnt} 次 (比书上多砍第 3 刀) → q̂=${whileAlt.qAfterD3} → 最终 q=${whileAlt.qFinal}, r=${whileAlt.rem} ✓`,
+          x + 16, y + h - 10
+        );
+      } else if (isBugLane) {
+        const msg = twoLimbOv
+          ? `Fn17 双重失守：q̂=${res.q0}≠b 且 (q̂·v_{n-2}) mod b²=${(res.q0*res.v[1])%(b*b)} ≤ b·r̂+u_{n-2}，一步都不减！`
+          : (res.overflowLimb
+            ? `根因定格：2 次 if 用完后 q̂=${res.qAfterD3} 仍等于进制 b (双字 (1,0)_${b})，单字乘法器丢弃高位进位 1，误把 0 当成乘数！`
+            : `此组参数未触发双字截断，q̂=${res.qAfterD3}。`);
+        ctx.font = '600 11px -apple-system, sans-serif';
+        ctx.fillStyle = laneFail ? '#ffb4d4' : '#9ac0e8';
+        ctx.fillText(msg, x + 16, y + h - 10);
+      }
+
+      ctx.restore();
+    }
+
+    function renderRadarMode(w, h) {
+      const data = scanBaseRadar(state.radarBase);
+      const b = data.b;
+      state.hitTargets = [];
+
+      const padX = 24;
+      const topY = 58;
+      const leftW = Math.floor((w - padX * 2) * 0.57);
+      const rightX = padX + leftW + 16;
+      const rightW = w - padX - rightX;
+      const panelH = h - topY - 16;
+
+      // 左面板：二维过冲相图矩阵
+      ctx.save();
+      roundRect(padX, topY, leftW, panelH, 12);
+      ctx.fillStyle = 'rgba(9, 16, 35, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = data.isOdd ? 'rgba(255, 71, 145, 0.4)' : 'rgba(56, 242, 164, 0.35)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText(`b = ${b} (${data.isOdd ? '奇数进制 · 危险' : '偶数进制 · 安全'}) 试商过冲相图 (u_top × v_top)`, padX + 16, topY + 24);
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.fillStyle = '#8ea4c2';
+      ctx.fillText('色阶: 青=+0  金=+1  橙=+2  品红=+3(双字破防!) · 点击品红格可直接载入反例实演', padX + 16, topY + 42);
+
+      const gx0 = padX + 46;
+      const gy0 = topY + 58;
+      const gw = leftW - 64;
+      const gh = panelH - 96;
+      const cols = data.vHiList.length;
+      const rows = data.uHiList.length;
+      const cw = gw / cols;
+      const ch = gh / rows;
+
+      const palette = [
+        'rgba(56, 232, 255, 0.25)',
+        'rgba(255, 212, 71, 0.55)',
+        'rgba(255, 138, 61, 0.78)',
+        '#ff2a85'
+      ];
+
+      let hoverCell = null;
+      data.grid.forEach((cell) => {
+        const cx = gx0 + cell.vIdx * cw;
+        const cy = gy0 + cell.uIdx * ch;
+        const cIdx = Math.min(3, Math.max(0, cell.maxDelta));
+        ctx.fillStyle = cell.failCount > 0 ? '#ff2a85' : palette[cIdx];
+        ctx.fillRect(cx + 0.5, cy + 0.5, Math.max(1.5, cw - 1), Math.max(1.5, ch - 1));
+
+        if (state.mouseX >= cx && state.mouseX <= cx + cw && state.mouseY >= cy && state.mouseY <= cy + ch) {
+          hoverCell = { ...cell, cx, cy };
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx, cy, cw, ch);
+        }
+        if (cell.sample) {
+          state.hitTargets.push({
+            x: cx, y: cy, w: cw, h: ch,
+            onClick: () => {
+              state.customSample = { b, u: cell.sample.u, v: cell.sample.v };
+              switchMode('trace');
+              audio.beep(660, 0.08, 'sine');
+            }
+          });
+        }
+      });
+
+      // 轴标签
+      ctx.font = '600 10.5px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#9bb2d4';
+      ctx.fillText(`v_top (v_{n-1} ∈ [${data.t}..${b-1}]) →`, gx0, gy0 + gh + 16);
+      if (hoverCell) {
+        const hTxt = `悬停: u=(${hoverCell.u3},${hoverCell.u2},..), v=(${hoverCell.vn1},${hoverCell.vn2},..) | 最大过冲 +${hoverCell.maxDelta} | 失败 ${hoverCell.failCount} 组`;
+        ctx.fillStyle = hoverCell.failCount > 0 ? '#ff98c4' : '#ffd447';
+        ctx.fillText(hTxt, gx0, gy0 + gh + 32);
+      } else {
+        ctx.fillStyle = '#738db3';
+        ctx.fillText('滑过网格查看每格过冲，点击任意格可载入轨道演示', gx0, gy0 + gh + 32);
+      }
+
+      // 右面板：b = 2..13 奇偶锯齿柱状图
+      roundRect(rightX, topY, rightW, panelH, 12);
+      ctx.fillStyle = 'rgba(9, 16, 35, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.28)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText('奇偶进制 4÷3 失败反例总数: t·b² 锯齿律', rightX + 16, topY + 24);
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.fillStyle = '#8ea4c2';
+      ctx.fillText('偶数 b (2,4,6,8..) 精确为 0；奇数 b = (b−1)/2 · b²', rightX + 16, topY + 42);
+
+      const bases = [2,3,4,5,6,7,8,9,10,11,12,13];
+      const maxBarVal = 6 * 13 * 13; // 1014
+      const bx0 = rightX + 20;
+      const by0 = topY + 66;
+      const bw = rightW - 40;
+      const bh = panelH - 122;
+      const slotW = bw / bases.length;
+
+      bases.forEach((bb, idx) => {
+        const odd = (bb % 2 === 1);
+        const failN = odd ? ((bb - 1) / 2) * bb * bb : 0;
+        const barH = odd ? Math.max(8, (failN / maxBarVal) * (bh - 30)) : 3;
+        const bx = bx0 + idx * slotW + 4;
+        const by = by0 + bh - barH - 24;
+        const barW = Math.max(8, slotW - 8);
+        const isSel = bb === b;
+
+        ctx.fillStyle = odd ? (isSel ? '#ff4791' : 'rgba(255, 71, 145, 0.65)') : (isSel ? '#38f2a4' : 'rgba(56, 242, 164, 0.35)');
+        roundRect(bx, by, barW, barH, 4);
+        ctx.fill();
+        if (isSel) {
+          ctx.strokeStyle = '#ffd447';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+
+        ctx.font = '700 9.5px "SF Mono", Monaco, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = odd ? '#ffb4d4' : '#7ae8bc';
+        ctx.fillText(String(failN), bx + barW / 2, by - 6);
+        ctx.fillStyle = isSel ? '#ffd447' : '#9bb2d4';
+        ctx.fillText(`b=${bb}`, bx + barW / 2, by0 + bh - 5);
+
+        state.hitTargets.push({
+          x: bx, y: by0, w: barW, h: bh,
+          onClick: () => {
+            state.radarBase = bb;
+            document.getElementById('radarBaseSlider').value = bb;
+            audio.beep(odd ? 380 : 620, 0.05);
+          }
+        });
+      });
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9bb2d4';
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.fillText('提示：点击右侧任意 b 柱子可即时切换扫描进制', rightX + 16, topY + panelH - 14);
+      ctx.restore();
+
+      updateBottomAndStatsRadar(data);
+    }
+
+    function renderLlvmMode(w, h) {
+      const o = state.llvmOpts;
+      const b = o.oddBase ? (o.twoLimbMulOverflow ? 5 : 3) : 4;
+      const t = Math.floor(b / 2);
+      // 选最具戏剧性的测试用例：开启 2-limb 溢出用 b=5 Fn17（避免 b=3 负负得正），否则用 b=3 最小反例或 b=4 偶数安全用例
+      let u, v, caseLabel;
+      if (o.oddBase) {
+        if (o.twoLimbMulOverflow) {
+          u = [2, 4, 3, 0]; v = [2, 4, 4]; // 365 / 74, b=5 Fn17
+          caseLabel = '奇数进制 Fn17 陷阱 (b=5): (2,4,3,0)₅ ÷ (2,4,4)₅ = 365 ÷ 74';
+        } else {
+          u = [1, 2, 0, 0]; v = [1, 2, 1];
+          caseLabel = '奇数进制最小反例 (b=3): (1,2,0,0)₃ ÷ (1,2,1)₃ = 45 ÷ 16';
+        }
+      } else {
+        // b=4 偶数进制下最大的 qhat = b+1 = 5 用例：u=(2,3,0,0)_4=176, v=(2,3,1)_4=45 => q=3, qhat=5=b+1
+        u = [2, 3, 0, 0]; v = [2, 3, 1];
+        caseLabel = '偶数进制 q̂=b+1 测试 (模拟 b=2³²): (2,3,0,0)₄ ÷ (2,3,1)₄ = 176 ÷ 45';
+      }
+
+      const res = runAlgoD(u, v, b, {
+        mode: 'custom',
+        useEqB: o.useEqB,
+        useWhile: o.useWhile,
+        twoLimbMulOverflow: o.twoLimbMulOverflow
+      });
+
+      const padX = 24;
+      const topY = 58;
+      const leftW = Math.floor((w - padX * 2) * 0.56);
+      const rightX = padX + leftW + 16;
+      const rightW = w - padX - rightX;
+      const panelH = h - topY - 16;
+
+      ctx.save();
+      // 左：逻辑门数据流
+      roundRect(padX, topY, leftW, panelH, 12);
+      ctx.fillStyle = 'rgba(9, 16, 35, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = res.ok ? 'rgba(56, 242, 164, 0.4)' : 'rgba(255, 71, 145, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText(caseLabel, padX + 16, topY + 24);
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.fillStyle = res.ok ? '#38f2a4' : '#ff79b0';
+      ctx.fillText(
+        res.ok
+          ? `流水线结果: PASS (q=${res.qFinal}, r=${res.rem})`
+          : `流水线崩溃: BUG! (输出 q=${res.qFinal}, r=${res.rem}, 真商=${res.trueQ})`,
+        padX + 16, topY + 43
+      );
+
+      // 竖向流水节点
+      const stages = [
+        { k: '1. 2/1 DIV 初商', v: `q̂₀ = ${res.q0} (b=${b}, q̂₀=${res.q0 === b+2 ? 'b+2' : res.q0 === b+1 ? 'b+1' : res.q0})`, ok: true },
+        { k: `2. 判据门 (${o.useEqB ? 'q̂ == b' : 'q̂ >= b'})`, v: o.useEqB && res.q0 > b ? `q̂=${res.q0} 未命中 ==b! 全靠右边 v_{n-2} 兜底` : '正常进入边界比对', ok: !(o.useEqB && res.q0 > b) },
+        { k: `3. v_{n-2} 乘比 (${o.twoLimbMulOverflow ? '2-limb 溢出!' : '3-limb 全精度'})`, v: o.twoLimbMulOverflow ? `积被截断 mod b² → 误判 FALSE!` : `未溢出，精准触发修正`, ok: !o.twoLimbMulOverflow },
+        { k: `4. D3 控制 (${o.useWhile ? 'while 循环' : '2× if 语句'})`, v: `出口 q̂ = ${res.qAfterD3}, r̂ = ${res.rhatAfterD3} (${res.overflowLimb ? '依然 ≥ b!' : '< b 单字安全'})`, ok: !res.overflowLimb },
+        { k: '5. D4 单字乘法输出', v: res.ok ? `q=${res.qFinal}, r=${res.rem} ✓` : `高位丢失 → q=${res.qFinal}, r=${res.rem} ✗`, ok: res.ok }
+      ];
+
+      const sy0 = topY + 62;
+      const sGap = 10;
+      const sh = Math.floor((panelH - 78 - sGap * (stages.length - 1)) / stages.length);
+      stages.forEach((st, i) => {
+        const sy = sy0 + i * (sh + sGap);
+        roundRect(padX + 16, sy, leftW - 32, sh, 9);
+        ctx.fillStyle = st.ok ? 'rgba(18, 34, 62, 0.85)' : 'rgba(54, 15, 36, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = st.ok ? 'rgba(56, 232, 255, 0.36)' : '#ff4791';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.font = '700 11.5px -apple-system, sans-serif';
+        ctx.fillStyle = st.ok ? '#38e8ff' : '#ff98c4';
+        ctx.fillText(st.k, padX + 28, sy + sh * 0.40);
+        ctx.font = '600 11.5px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = '#edf4ff';
+        ctx.fillText(st.v, padX + 28, sy + sh * 0.76);
+      });
+
+      // 右：LLVM APInt.cpp 源码解剖面板
+      roundRect(rightX, topY, rightW, panelH, 12);
+      ctx.fillStyle = 'rgba(8, 13, 28, 0.94)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 212, 71, 0.35)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#ffd447';
+      ctx.fillText('LLVM APInt.cpp · 21 年阴差阳错的“护盾”', rightX + 16, topY + 24);
+
+      const codeLines = [
+        { txt: 'uint64_t qp = dividend / v[n-1];', hi: false },
+        { txt: 'uint64_t rp = dividend % v[n-1];', hi: false },
+        { txt: o.useEqB ? 'if (qp == b || qp*v[n-2] > b*rp + u[j+n-2]) {' : 'if (qp >= b || qp*v[n-2] > b*rp + u[j+n-2]) {', hi: true, warn: o.useEqB },
+        { txt: '  qp--;', hi: false },
+        { txt: '  rp += v[n-1];', hi: false },
+        { txt: o.useWhile ? '  // while (...) continue;' : (o.useEqB ? '  if (rp < b && (qp == b || ...)) qp--;' : '  if (rp < b && (qp >= b || ...)) qp--;'), hi: true, warn: !o.useWhile },
+        { txt: '}', hi: false }
+      ];
+
+      const cy0 = topY + 46;
+      codeLines.forEach((ln, i) => {
+        const ly = cy0 + i * 26;
+        if (ln.hi) {
+          roundRect(rightX + 12, ly - 15, rightW - 24, 22, 5);
+          ctx.fillStyle = ln.warn ? 'rgba(255, 71, 145, 0.18)' : 'rgba(56, 242, 164, 0.15)';
+          ctx.fill();
+        }
+        ctx.font = '600 11px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = ln.hi ? (ln.warn ? '#ff98c4' : '#96ffd2') : '#b8cbe6';
+        ctx.fillText(ln.txt, rightX + 18, ly);
+      });
+
+      const explainY = cy0 + codeLines.length * 26 + 14;
+      const explainMaxW = rightW - 32;
+      const lines = [
+        { txt: '• 为什么 LLVM 留着 2005 年前的笔误 qp == b 却在 64 位机器上一直算对？因为 b = 2³² 是偶数，试商顶多到 q̂ = b + 1。', warn: false },
+        { txt: '• Kolja 补出的定理（原书没证）：只要 b 为偶数且不溢出，一旦 q̂ = b + 1，则 (b+1)·v_{n-2} > b·r̂ + u_{n-2} 恒成立！右边不等式就像一道隐形护盾，把 == b 漏掉的 b+1 全兜住了。', warn: false },
+        { txt: '• 但若切到奇数进制并开启右侧「2-limb 截断」开关（Fn17 陷阱）：护盾当场击穿，q̂ = b + 2 一步不减直接逃出循环！', warn: true }
+      ];
+      ctx.font = '500 11.5px -apple-system, sans-serif';
+      let curExplainY = explainY;
+      lines.forEach((item) => {
+        ctx.fillStyle = item.warn ? '#ffb4d4' : '#d5e4fa';
+        curExplainY = wrapText(item.txt, rightX + 16, curExplainY, explainMaxW, 19) + 8;
+      });
+      ctx.restore();
+
+      updateBottomAndStatsLlvm(u, v, b, res, caseLabel);
+    }
+
+    const timelineNodes = [
+      { yr: '1969·1981', tag: 'TAOCP 1-2版', desc: 'MIX 版 D3 采用饱和除法：若 u_n = v_{n-1} 直接置 q̂ = b−1。此时 q̂ ≤ q+2，定理 B 完全成立。' },
+      { yr: '1995-09-28', tag: 'MMIX 改版遗漏', desc: 'Knuth 为适配 MMIX 改成不饱和 2/1 除法，却忘了修改 Theorem B 的证明与限制，埋下 31 年奇进制 Bug。' },
+      { yr: '2005', tag: '== 改 >= 勘误', desc: '书里把 D3 的 q̂ == b 改成 q̂ ≥ b，但 LLVM APInt.cpp 依然留着旧注释和 == b，靠右半边不等式侥幸兜住。' },
+      { yr: '2026-05~06', tag: '0x$1.00 支票', desc: 'Kolja 面试造密码库死磕证明失败，撞出 45÷16 三进制反例！高德纳寄来亲笔回信与十六进制支票，收入第 53 次印刷并冠名定理。' },
+      { yr: '2026-11-25', tag: '勘误暂停公告', desc: '因 LLM 时代读者批量涌来海量重复 bug 报告，高德纳宣布暂停接收新勘误。Kolja 刚巧在关门前接住了最后一批手写荣耀！' }
+    ];
+
+    function renderHistoryMode(w, h) {
+      state.hitTargets = [];
+      const padX = 24;
+      const topY = 58;
+      const leftW = Math.floor((w - padX * 2) * 0.50);
+      const rightX = padX + leftW + 16;
+      const rightW = w - padX - rightX;
+      const panelH = h - topY - 16;
+
+      ctx.save();
+      // 左半：Bank of San Serriffe 0x$1.00 纪念支票 + 时间轴
+      const checkH = Math.min(230, panelH * 0.48);
+      roundRect(padX, topY, leftW, checkH, 14);
+      const grad = ctx.createLinearGradient(padX, topY, padX + leftW, topY + checkH);
+      grad.addColorStop(0, '#182442');
+      grad.addColorStop(0.5, '#222d52');
+      grad.addColorStop(1, '#141d38');
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = '#ffd447';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 支票边框纹饰
+      roundRect(padX + 8, topY + 8, leftW - 16, checkH - 16, 10);
+      ctx.strokeStyle = 'rgba(255, 212, 71, 0.32)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = '800 12.5px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#ffd447';
+      ctx.textAlign = 'left';
+      ctx.fillText('BANK OF SAN SERRIFFE', padX + 20, topY + 32);
+      ctx.font = '700 10px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#9bb2d4';
+      ctx.textAlign = 'right';
+      ctx.fillText('NO. TAOCP-4.3.1-D · 2026-06-09', padX + leftW - 20, topY + 32);
+      ctx.textAlign = 'left';
+
+      ctx.font = '900 32px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#38f2a4';
+      ctx.fillText('0x$1.00', padX + 24, topY + 86);
+      ctx.font = '600 12px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText('Pay to the order of: Kolja (Theorem on Algorithm D)', padX + 24, topY + 118);
+      ctx.fillStyle = '#ffd447';
+      ctx.font = 'italic 11.5px Georgia, serif';
+      ctx.fillText('“Readers of Vol 2 look at Algorithm 4.3.1 D more than any other!”', padX + 24, topY + 148);
+      ctx.font = '700 11.5px "SF Mono", Monaco, monospace';
+      ctx.fillStyle = '#38e8ff';
+      ctx.fillText('Signed: Donald E. Knuth  |  53rd Printing Errata', padX + 24, topY + checkH - 24);
+
+      // 左下：5 个历史时间节点
+      const tlY = topY + checkH + 14;
+      const tlH = panelH - checkH - 14;
+      roundRect(padX, tlY, leftW, tlH, 12);
+      ctx.fillStyle = 'rgba(9, 16, 35, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.font = '700 12.5px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText('57 年时间轴（点击年份切换考据）', padX + 16, tlY + 24);
+
+      const pillW = (leftW - 32 - 24) / timelineNodes.length;
+      timelineNodes.forEach((nd, i) => {
+        const px = padX + 16 + i * (pillW + 6);
+        const py = tlY + 38;
+        const active = state.historyNode === i;
+        roundRect(px, py, pillW, 38, 8);
+        ctx.fillStyle = active ? 'rgba(56, 232, 255, 0.22)' : 'rgba(15, 24, 48, 0.8)';
+        ctx.fill();
+        ctx.strokeStyle = active ? '#38e8ff' : 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = active ? 1.6 : 1;
+        ctx.stroke();
+
+        ctx.font = '700 10.5px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = active ? '#ffd447' : '#c8d8f0';
+        ctx.textAlign = 'center';
+        ctx.fillText(nd.yr, px + pillW / 2, py + 23);
+
+        state.hitTargets.push({
+          x: px, y: py, w: pillW, h: 38,
+          onClick: () => {
+            state.historyNode = i;
+            audio.beep(480 + i * 60, 0.05);
+          }
+        });
+      });
+      ctx.textAlign = 'left';
+
+      const selNd = timelineNodes[state.historyNode];
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#38e8ff';
+      ctx.fillText(`[${selNd.yr}] ${selNd.tag}`, padX + 16, tlY + 104);
+      ctx.font = '500 12px -apple-system, sans-serif';
+      ctx.fillStyle = '#dce8fa';
+      wrapText(selNd.desc, padX + 16, tlY + 128, leftW - 32, 20);
+
+      // 右半：苏联三进制 Setun → 十六进制转换现形机
+      roundRect(rightX, topY, rightW, panelH, 12);
+      ctx.fillStyle = 'rgba(9, 16, 35, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 71, 145, 0.38)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.font = '700 13px -apple-system, sans-serif';
+      ctx.fillStyle = '#edf4ff';
+      ctx.fillText(`Setun 三进制 → 十六进制转化器 (${state.setunValue}₁₀ = 0x${state.setunValue.toString(16)})`, rightX + 16, topY + 24);
+      ctx.font = '600 11px -apple-system, sans-serif';
+      ctx.fillStyle = '#8ea4c2';
+      const subEndY = wrapText('在三进制里反复除以 16 = (1,2,1)₃ 取余写 Hex；45₁₀ 第一刀正巧踩中最小反例！', rightX + 16, topY + 43, rightW - 32, 16);
+
+      const convSteps = convertBase3ToHex(state.setunValue);
+      let cy = Math.max(topY + 66, subEndY + 8);
+      convSteps.forEach((cs, idx) => {
+        const rh = 62;
+        if (cy + rh > topY + panelH - 12) return;
+        roundRect(rightX + 16, cy, rightW - 32, rh, 9);
+        ctx.fillStyle = cs.bugHit ? 'rgba(255, 71, 145, 0.2)' : 'rgba(15, 25, 50, 0.86)';
+        ctx.fill();
+        ctx.strokeStyle = cs.bugHit ? '#ff4791' : 'rgba(56, 232, 255, 0.25)';
+        ctx.lineWidth = cs.bugHit ? 1.8 : 1;
+        ctx.stroke();
+
+        ctx.font = '700 12px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = cs.bugHit ? '#ff98c4' : '#38e8ff';
+        ctx.fillText(`Pass ${idx + 1}: ${fmtDigits(cs.uDigits, 3)} ÷ (1,2,1)₃`, rightX + 28, cy + 23);
+
+        ctx.font = '600 11.5px "SF Mono", Monaco, monospace';
+        ctx.fillStyle = '#ffd447';
+        ctx.fillText(`真商=${cs.q}  余=${cs.r} (0x${cs.hexChar})`, rightX + 28, cy + 45);
+
+        const badgeTxt = cs.bugHit ? '⚠ 命中 Algorithm D Bug!' : '正常通过';
+        ctx.font = '700 11px -apple-system, sans-serif';
+        ctx.fillStyle = cs.bugHit ? '#ff4791' : '#38f2a4';
+        ctx.textAlign = 'right';
+        ctx.fillText(badgeTxt, rightX + rightW - 28, cy + 35);
+        ctx.textAlign = 'left';
+
+        cy += rh + 10;
+      });
+      ctx.restore();
+
+      updateBottomAndStatsHistory(convSteps);
+    }
+
+    function wrapText(text, x, y, maxW, lineH) {
+      let line = '';
+      let cy = y;
+      for (const ch of text) {
+        if (ctx.measureText(line + ch).width > maxW) {
+          ctx.fillText(line, x, cy);
+          line = ch;
+          cy += lineH;
+        } else {
+          line += ch;
+        }
+      }
+      if (line) {
+        ctx.fillText(line, x, cy);
+        cy += lineH;
+      }
+      return cy;
+    }
+
+    // =========================================================================
+    // 6. 底部仪表与右侧读数更新
+    // =========================================================================
+    function setBadge(el, ok, txt) {
+      el.className = 'badge ' + (ok ? 'pass' : 'fail');
+      el.textContent = txt;
+    }
+
+    function updateBottomAndStatsTrace(cfg, mmix, curStep) {
+      const b = cfg.b;
+      document.getElementById('stripBaseTag').textContent = `BASE b = ${b} (${b % 2 ? '奇' : '偶'})`;
+      document.getElementById('regU').textContent = `${fmtDigits(cfg.u, b)} = ${mmix.uVal}`;
+      document.getElementById('regV').textContent = `${fmtDigits(cfg.v, b)} = ${mmix.vVal}`;
+      document.getElementById('regQhat').textContent = mmix.steps.filter(s => s.phase === 'init' || s.phase.startsWith('fix')).map(s => s.qhat).join(' → ') + (mmix.overflowLimb ? ' (双字!)' : '');
+      document.getElementById('regQhat').className = 'reg-v ' + (mmix.overflowLimb ? 'err' : 'ok');
+      document.getElementById('regResult').textContent = `真 q=${mmix.trueQ} | 测=${mmix.qFinal} (r=${mmix.rem})`;
+      document.getElementById('regResult').className = 'reg-v ' + (mmix.ok ? 'ok' : 'err');
+
+      const normOk = cfg.v[0] >= Math.floor(b / 2);
+      setBadge(document.getElementById('invNorm'), normOk, `${normOk ? 'PASS' : 'FAIL'} (${cfg.v[0]} ≥ ${Math.floor(b / 2)})`);
+      const uTop = fromDigits(cfg.u.slice(0, 3), b);
+      setBadge(document.getElementById('invBound'), uTop < mmix.vVal, `PASS (${uTop} < ${mmix.vVal})`);
+      setBadge(document.getElementById('invSingle'), !mmix.overflowLimb, mmix.overflowLimb ? `FAIL (q̂=${mmix.qAfterD3} ≥ ${b})` : `PASS (q̂=${mmix.qAfterD3})`);
+
+      document.getElementById('stepLabel').textContent = `STEP ${curStep + 1}/${mmix.steps.length}`;
+      document.getElementById('statQ0').textContent = `${mmix.q0} (b+${mmix.q0 - b})`;
+      document.getElementById('statDelta').textContent = `+${mmix.q0 - mmix.trueQ}`;
+      const t = (b - 1) / 2;
+      document.getElementById('statFailCount').textContent = b % 2 ? `${t * b * b} (t·b²)` : '0';
+      document.getElementById('statVerdict').textContent = mmix.ok ? 'PASS · 正确' : 'BUG · 商错误';
+      document.getElementById('statVerdict').className = 'stat-v ' + (mmix.ok ? 'mint' : 'pink');
+
+      const hud = document.getElementById('hudStatus');
+      hud.textContent = mmix.ok ? `PASS · q=${mmix.trueQ}, r=${mmix.trueR}` : `q̂=${mmix.qAfterD3} 溢出双字 · BUG!`;
+      hud.className = 'hud-chip ' + (mmix.ok ? 'ok' : 'danger');
+    }
+
+    function updateBottomAndStatsRadar(data) {
+      document.getElementById('stripBaseTag').textContent = `SCAN b = ${data.b}`;
+      document.getElementById('radarFailTag').textContent = `${data.totalFails} 失败`;
+      document.getElementById('regU').textContent = `合法输入共 ${data.totalValid} 组`;
+      document.getElementById('regV').textContent = `归一化 v_{n-1} ∈ [${data.t}..${data.b - 1}]`;
+      document.getElementById('regQhat').textContent = `最大过冲 Δ = +${data.maxDeltaSeen}`;
+      document.getElementById('regQhat').className = 'reg-v ' + (data.maxDeltaSeen >= 3 ? 'err' : 'ok');
+      document.getElementById('regResult').textContent = `失败反例: ${data.totalFails} 组`;
+      document.getElementById('regResult').className = 'reg-v ' + (data.totalFails > 0 ? 'err' : 'ok');
+
+      setBadge(document.getElementById('invNorm'), true, `全部已归一化`);
+      setBadge(document.getElementById('invBound'), true, `全部 u/b < v`);
+      setBadge(document.getElementById('invSingle'), data.totalFails === 0, data.totalFails === 0 ? 'PASS (q̂ < b 恒成立)' : `FAIL (${data.totalFails} 组溢双字)`);
+
+      document.getElementById('statQ0').textContent = `max b+${data.maxDeltaSeen - 1}`;
+      document.getElementById('statDelta').textContent = `+${data.maxDeltaSeen}`;
+      document.getElementById('statFailCount').textContent = String(data.totalFails);
+      document.getElementById('statVerdict').textContent = data.totalFails > 0 ? '奇数危区现形' : '偶数绝对安全';
+      document.getElementById('statVerdict').className = 'stat-v ' + (data.totalFails > 0 ? 'pink' : 'mint');
+
+      const hud = document.getElementById('hudStatus');
+      hud.textContent = data.totalFails > 0 ? `b=${data.b} 检出 ${data.totalFails} 组反例` : `b=${data.b} 零失败 (安全)`;
+      hud.className = 'hud-chip ' + (data.totalFails > 0 ? 'danger' : 'ok');
+    }
+
+    function updateBottomAndStatsLlvm(u, v, b, res, label) {
+      document.getElementById('stripBaseTag').textContent = `LLVM TEST b=${b}`;
+      document.getElementById('regU').textContent = `${fmtDigits(u, b)} = ${res.uVal}`;
+      document.getElementById('regV').textContent = `${fmtDigits(v, b)} = ${res.vVal}`;
+      document.getElementById('regQhat').textContent = `${res.q0} → ${res.qAfterD3}`;
+      document.getElementById('regQhat').className = 'reg-v ' + (res.overflowLimb ? 'err' : 'ok');
+      document.getElementById('regResult').textContent = `真=${res.trueQ} | 输出=${res.qFinal}`;
+      document.getElementById('regResult').className = 'reg-v ' + (res.ok ? 'ok' : 'err');
+      setBadge(document.getElementById('invNorm'), true, `PASS`);
+      setBadge(document.getElementById('invBound'), true, `PASS`);
+      setBadge(document.getElementById('invSingle'), res.ok, res.ok ? 'PASS' : 'FAIL');
+      document.getElementById('statQ0').textContent = `${res.q0}`;
+      document.getElementById('statDelta').textContent = `+${res.q0 - res.trueQ}`;
+      document.getElementById('statFailCount').textContent = state.llvmOpts.oddBase ? '奇数危险' : '偶数安全';
+      document.getElementById('statVerdict').textContent = res.ok ? '护盾兜住 PASS' : '防线击穿 BUG!';
+      document.getElementById('statVerdict').className = 'stat-v ' + (res.ok ? 'mint' : 'pink');
+      const hud = document.getElementById('hudStatus');
+      hud.textContent = res.ok ? 'LLVM 护盾生效 · PASS' : '防线击穿 · BUG!';
+      hud.className = 'hud-chip ' + (res.ok ? 'ok' : 'danger');
+    }
+
+    function updateBottomAndStatsHistory(convSteps) {
+      const hitAny = convSteps.some(s => s.bugHit);
+      document.getElementById('stripBaseTag').textContent = 'SETUN b=3 → HEX';
+      document.getElementById('regU').textContent = `${state.setunValue}₁₀ = 0x${state.setunValue.toString(16)}`;
+      document.getElementById('regV').textContent = `(1,2,1)₃ = 16`;
+      document.getElementById('regQhat').textContent = `${convSteps.length} 轮除法`;
+      document.getElementById('regQhat').className = 'reg-v ' + (hitAny ? 'err' : 'ok');
+      document.getElementById('regResult').textContent = hitAny ? '命中 Algo D Bug!' : '未撞中反例';
+      document.getElementById('regResult').className = 'reg-v ' + (hitAny ? 'err' : 'ok');
+      setBadge(document.getElementById('invNorm'), true, 'TAOCP §4.3.1');
+      setBadge(document.getElementById('invBound'), true, 'San Serriffe');
+      setBadge(document.getElementById('invSingle'), !hitAny, hitAny ? '踩中最小反例' : 'Safe');
+      document.getElementById('statQ0').textContent = '0x$1.00';
+      document.getElementById('statDelta').textContent = '31 年';
+      document.getElementById('statFailCount').textContent = '第53次印刷';
+      document.getElementById('statVerdict').textContent = hitAny ? '45÷16 现场抓包' : '1969→2026';
+      document.getElementById('statVerdict').className = 'stat-v ' + (hitAny ? 'pink' : 'gold');
+      const hud = document.getElementById('hudStatus');
+      hud.textContent = hitAny ? 'Setun 转换当场命中最小 Bug!' : '0x$1.00 · 53rd Printing';
+      hud.className = 'hud-chip ' + (hitAny ? 'danger' : 'ok');
+    }
+
+    // =========================================================================
+    // 7. 交互事件绑定
+    // =========================================================================
+    function switchMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll('[data-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+      document.getElementById('ctrlTrace').classList.toggle('hidden', mode !== 'trace');
+      document.getElementById('ctrlRadar').classList.toggle('hidden', mode !== 'radar');
+      document.getElementById('ctrlLlvm').classList.toggle('hidden', mode !== 'llvm');
+      document.getElementById('ctrlHistory').classList.toggle('hidden', mode !== 'history');
+
+      const copyMap = {
+        trace: '1995 年 Knuth 改用不饱和 2/1 试商，却漏改 Theorem B，使奇数进制下 q̂ 可达 b+2。两轮减 1 后 q̂ 仍等于 b，单字乘截断为 0，算出 45÷16 商 0 余 45！',
+        radar: '遍历合法输入可见：偶数进制（2, 4, 6, 8...）失败数恒为 0；奇数进制 b 的 4÷3 失败总数精确等于 (b−1)/2 · b²，点击品红格可立即载入轨演示。',
+        llvm: 'LLVM APInt.cpp 留着 2005 年前的笔误 qp == b，却因偶数进制下 q̂ = b+1 恒满足 vn-2 判据而 21 年平安无事。拨动右侧开关亲眼看看防线何时会溃败。',
+        history: '赶在 2026-11-25 高德纳暂停收错前，Kolja 凭借手推证明拿到了 0x$1.00 支票，而 Setun 三进制把 45 转十六进制正巧第一步踩中最小 Bug！'
+      };
+      document.getElementById('insightCopy').textContent = copyMap[mode];
+    }
+
+    document.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        switchMode(btn.dataset.mode);
+        audio.beep(560, 0.05);
+      });
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.customSample = null;
+        state.presetKey = btn.dataset.preset;
+        if (state.presetKey === 'b3min') state.traceBaseOverride = 3;
+        if (state.presetKey === 'b5min' || state.presetKey === 'fn17') state.traceBaseOverride = 5;
+        document.getElementById('traceBaseSlider').value = state.traceBaseOverride <= 15 ? state.traceBaseOverride : 3;
+        document.getElementById('traceBaseVal').textContent = `b = ${state.presetKey === 'b65mix' ? 65 : state.traceBaseOverride} (t = ${((state.presetKey === 'b65mix' ? 65 : state.traceBaseOverride) - 1)/2})`;
+        document.querySelectorAll('[data-preset]').forEach(b2 => b2.classList.toggle('active', b2 === btn));
+        state.traceStep = 5;
+        audio.beep(440, 0.06);
+      });
+    });
+
+    document.getElementById('traceBaseSlider').addEventListener('input', (e) => {
+      state.customSample = null;
+      state.traceBaseOverride = Number(e.target.value);
+      if (state.presetKey === 'b65mix') state.presetKey = 'b3min';
+      const t = (state.traceBaseOverride - 1) / 2;
+      document.getElementById('traceBaseVal').textContent = `b = ${state.traceBaseOverride} (t = ${t})`;
+      audio.beep(350 + state.traceBaseOverride * 20, 0.04);
+    });
+
+    document.getElementById('prevStepBtn').addEventListener('click', () => {
+      state.playing = false;
+      document.getElementById('playBtn').textContent = '▶ 播放';
+      state.traceStep = Math.max(0, state.traceStep - 1);
+      audio.beep(480, 0.04);
+    });
+    document.getElementById('nextStepBtn').addEventListener('click', () => {
+      state.playing = false;
+      document.getElementById('playBtn').textContent = '▶ 播放';
+      state.traceStep = (state.traceStep + 1) % 6;
+      audio.beep(580, 0.04);
+    });
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      state.traceStep = 0;
+      state.stepTimer = 0;
+      state.playing = true;
+      document.getElementById('playBtn').textContent = '⏸ 暂停';
+      audio.beep(700, 0.06);
+    });
+
+    document.getElementById('radarBaseSlider').addEventListener('input', (e) => {
+      state.radarBase = Number(e.target.value);
+      document.getElementById('radarBaseVal').textContent = `b = ${state.radarBase} (${state.radarBase % 2 ? '奇数' : '偶数'})`;
+      audio.beep(state.radarBase % 2 ? 360 : 620, 0.04);
+    });
+    document.querySelectorAll('[data-rbase]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.radarBase = Number(btn.dataset.rbase);
+        document.getElementById('radarBaseSlider').value = state.radarBase;
+        document.getElementById('radarBaseVal').textContent = `b = ${state.radarBase} (${state.radarBase % 2 ? '奇数' : '偶数'})`;
+        audio.beep(state.radarBase % 2 ? 360 : 620, 0.05);
+      });
+    });
+
+    function refreshLlvmToggles() {
+      const o = state.llvmOpts;
+      const e1 = document.getElementById('valEqB');
+      e1.textContent = o.useEqB ? 'q̂ == b (LLVM 旧版)' : 'q̂ >= b (2005 勘误)';
+      e1.className = 'toggle-pill ' + (o.useEqB ? 'danger' : '');
+
+      const e2 = document.getElementById('valLoop');
+      e2.textContent = o.useWhile ? 'while 循环 (3刀修复)' : '2× if (TAOCP 书版)';
+      e2.className = 'toggle-pill ' + (o.useWhile ? '' : 'danger');
+
+      const e3 = document.getElementById('val2Limb');
+      e3.textContent = o.twoLimbMulOverflow ? '2-limb 截断 (Fn17 陷阱)' : '3-limb 全精度';
+      e3.className = 'toggle-pill ' + (o.twoLimbMulOverflow ? 'danger' : '');
+
+      const e4 = document.getElementById('valBaseParity');
+      e4.textContent = o.oddBase ? 'b = 3 (奇数)' : 'b = 4 (偶数)';
+      e4.className = 'toggle-pill ' + (o.oddBase ? 'danger' : '');
+    }
+    document.getElementById('togEqB').addEventListener('click', () => { state.llvmOpts.useEqB = !state.llvmOpts.useEqB; refreshLlvmToggles(); audio.beep(520, 0.04); });
+    document.getElementById('togLoop').addEventListener('click', () => { state.llvmOpts.useWhile = !state.llvmOpts.useWhile; refreshLlvmToggles(); audio.beep(560, 0.04); });
+    document.getElementById('tog2Limb').addEventListener('click', () => { state.llvmOpts.twoLimbMulOverflow = !state.llvmOpts.twoLimbMulOverflow; refreshLlvmToggles(); audio.beep(600, 0.04); });
+    document.getElementById('togBaseParity').addEventListener('click', () => { state.llvmOpts.oddBase = !state.llvmOpts.oddBase; refreshLlvmToggles(); audio.beep(640, 0.04); });
+    refreshLlvmToggles();
+
+    document.getElementById('setunApplyBtn').addEventListener('click', () => {
+      state.setunValue = Math.max(1, Math.min(9999, Number(document.getElementById('setunInput').value) || 45));
+      audio.beep(660, 0.05);
+    });
+    document.querySelectorAll('[data-sval]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.setunValue = Number(btn.dataset.sval);
+        document.getElementById('setunInput').value = state.setunValue;
+        audio.beep(540, 0.05);
+      });
+    });
+
+    document.getElementById('playBtn').addEventListener('click', () => {
+      state.playing = !state.playing;
+      document.getElementById('playBtn').textContent = state.playing ? '⏸ 暂停' : '▶ 播放';
+    });
+    document.getElementById('soundBtn').addEventListener('click', () => {
+      const on = audio.toggle();
+      const btn = document.getElementById('soundBtn');
+      btn.textContent = on ? '🔊 芯片音开' : '🔇 芯片音';
+      btn.classList.toggle('sound-on', on);
+      if (on) audio.beep(660, 0.08);
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      state.mouseX = e.clientX - r.left;
+      state.mouseY = e.clientY - r.top;
+    });
+    canvas.addEventListener('click', (e) => {
+      const r = canvas.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      for (const hit of state.hitTargets) {
+        if (mx >= hit.x && mx <= hit.x + hit.w && my >= hit.y && my <= hit.y + hit.h) {
+          hit.onClick();
+          break;
+        }
+      }
+    });
+
+    // =========================================================================
+    // 8. 墙钟驱动动画主循环（100% 脱离 AudioContext 独立运行）
+    // =========================================================================
+    let lastTs = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      state.t += dt;
+
+      if (state.playing && state.mode === 'trace') {
+        state.stepTimer += dt;
+        if (state.stepTimer > 1.35) {
+          state.stepTimer = 0;
+          state.traceStep = (state.traceStep + 1) % 6;
+          if (state.traceStep === 5) {
+            audio.beep(310, 0.09, 'sawtooth', 0.05);
+          } else {
+            audio.beep(480 + state.traceStep * 50, 0.04);
+          }
+        }
+      }
+
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+      drawGridBg(w, h);
+
+      if (state.mode === 'trace') renderTraceMode(w, h);
+      else if (state.mode === 'radar') renderRadarMode(w, h);
+      else if (state.mode === 'llvm') renderLlvmMode(w, h);
+      else renderHistoryMode(w, h);
+
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

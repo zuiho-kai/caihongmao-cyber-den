@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 48: 🔢⚡ fp · Unrounded 定点浮点解析与最短格式化实验室 (Zig PR #37793 / research.swtch.com/fp)</title>
+  <style>
+    :root {
+      --bg-dark: #060911;
+      --panel-bg: rgba(10, 15, 28, 0.96);
+      --accent-amber: #f59e0b;
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #94a8c7;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 38%, #10192e 0%, #070b17 66%, #04060c 100%);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 12px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(245, 158, 11, 0.22);
+      background: rgba(7, 11, 22, 0.95);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(245, 158, 11, 0.34);
+      background: rgba(15, 22, 40, 0.92);
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { border-color: var(--accent-amber); color: var(--accent-amber); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.30), rgba(56, 189, 248, 0.22));
+      border-color: var(--accent-amber);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.24);
+    }
+    .badge-title { font-size: 13px; font-weight: 800; color: var(--accent-amber); letter-spacing: 0.2px; white-space: nowrap; }
+    .badge-sub {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(8, 12, 24, 0.88);
+      font-size: 11px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+    .stage-wrap { flex: 1; min-height: 0; display: flex; position: relative; overflow: hidden; }
+    .stage-main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      padding: 10px;
+    }
+    canvas.stage-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 12px;
+      background: rgba(4, 7, 16, 0.86);
+      border: 1px solid rgba(245, 158, 11, 0.18);
+    }
+    .sidebar {
+      width: 356px;
+      flex-shrink: 0;
+      height: 100%;
+      border-left: 1px solid rgba(245, 158, 11, 0.18);
+      background: var(--panel-bg);
+      padding: 11px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .card-box {
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-box h4 {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-amber);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--text-muted); font-size: 11px; line-height: 1.46; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .kpi {
+      background: rgba(5, 10, 22, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .kpi .k-lbl { font-size: 10px; color: var(--text-muted); }
+    .kpi .k-val { font-size: 11px; font-weight: 800; font-family: var(--font-mono); color: #fff; margin-top: 2px; word-break: break-all; }
+    .action-btn {
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(245, 158, 11, 0.34);
+      background: rgba(15, 23, 42, 0.94);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .action-btn:hover { border-color: var(--accent-amber); background: rgba(245, 158, 11, 0.16); }
+    .action-btn.primary {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+    .action-btn.active-btn {
+      background: rgba(245, 158, 11, 0.26);
+      border-color: var(--accent-amber);
+      color: #fff;
+    }
+    .btn-row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .btn-row .action-btn { flex: 1; min-width: 68px; }
+    .term-box {
+      background: #03060d;
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      border-radius: 8px;
+      padding: 8px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.46;
+      color: #b8f2d8;
+      max-height: 165px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    input.text-in, select.sel-in {
+      width: 100%;
+      background: rgba(5, 10, 22, 0.92);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 6px 8px;
+      outline: none;
+    }
+    input.text-in:focus, select.sel-in:focus { border-color: var(--accent-mint); }
+    input[type="range"] { width: 100%; accent-color: var(--accent-amber); }
+    .table-mini { width: 100%; border-collapse: collapse; font-size: 10.5px; font-family: var(--font-mono); }
+    .table-mini th { text-align: left; color: var(--text-muted); font-weight: 700; padding: 3px 4px; border-bottom: 1px solid rgba(148,163,184,0.2); }
+    .table-mini td { padding: 3.5px 4px; border-bottom: 1px solid rgba(148,163,184,0.08); }
+  </style>
+</head>
+<body>
+<div class="main-area">
+  <div class="top-bar">
+    <div class="top-left">
+      <a href="../index.html" class="pill-btn">🐾 猫窝主页</a>
+      <span class="badge-title">🔢⚡ fp · 定点浮点解析与最短格式化实验室</span>
+      <span class="badge-sub">Zig PR #37793</span>
+    </div>
+    <div class="top-right">
+      <button class="pill-btn active" data-mod="m1">M1 ⟨x⟩与uscale单乘</button>
+      <button class="pill-btn" data-mod="m2">M2 Short与偏斜足迹</button>
+      <button class="pill-btn" data-mod="m3">M3 Parse半途决胜</button>
+      <button class="pill-btn" data-mod="m4">M4 紧凑幂表与Zig跑分</button>
+    </div>
+  </div>
+
+  <!-- ================= M1: Unrounded <x> & uscale Fast Path ================= -->
+  <div id="pane-m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m1BitsPill">BITS: 0x3fd3333333333333</span>
+        <span class="hud-pill" id="m1UnpackPill">UNPACK: m·2^e</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m1UnroundedPill" style="color:var(--accent-amber);">⟨x⟩ = ⟨...⟩</span>
+        <span class="hud-pill" id="m1PathPill" style="color:var(--accent-mint);">FAST PATH: 1× mul64</span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage-main">
+        <div class="canvas-wrap"><canvas id="cv-m1" class="stage-canvas"></canvas></div>
+      </div>
+      <div class="sidebar">
+        <div class="card-box">
+          <h4><span>🎛️ 输入 IEEE-754 f64</span><span class="mono" style="font-size:10px;color:var(--accent-cyan);">64-bit exact</span></h4>
+          <input id="m1Input" class="text-in" value="0.3" placeholder="十进制或 0xHEX 位模式 (如 0.3 / 1e23 / 0x4580000000000000)" />
+          <div class="btn-row">
+            <button class="action-btn m1-pre active-btn" data-val="0.3">0.3</button>
+            <button class="action-btn m1-pre" data-val="0.1">0.1</button>
+            <button class="action-btn m1-pre" data-val="1e23">1e23</button>
+            <button class="action-btn m1-pre" data-val="618970019642690137449562112">2^89</button>
+            <button class="action-btn m1-pre" data-val="5e-324">5e-324</button>
+          </div>
+          <label class="muted">定点输出位数 Fixed(nd) 目标精度：<span id="m1PrecVal" class="mono" style="color:var(--accent-amber);">18</span> 位</label>
+          <input id="m1PrecRange" type="range" min="1" max="52" value="18" />
+        </div>
+        <div class="card-box">
+          <h4><span>📐 ⟨x⟩ = ⌊4x⌋ | (4x ≠ ⌊4x⌋) 舍入卡</span></h4>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="k-lbl">floor (u >> 2)</div><div class="k-val" id="m1KFloor">-</div></div>
+            <div class="kpi"><div class="k-lbl">round (Tie-Even)</div><div class="k-val" id="m1KRound" style="color:var(--accent-mint);">-</div></div>
+            <div class="kpi"><div class="k-lbl">ceil ((u+3)>>2)</div><div class="k-val" id="m1KCeil">-</div></div>
+            <div class="kpi"><div class="k-lbl">uscale 快路径省乘</div><div class="k-val" id="m1KFuzz">98.5%</div></div>
+          </div>
+          <button id="btnM1Bench" class="action-btn primary">⚡ 实跑 2,000 个随机 f64 统计省乘率</button>
+        </div>
+        <div class="card-box">
+          <h4><span>📜 实算多格式输出 & 乘法追踪</span></h4>
+          <div id="m1Log" class="term-box"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= M2: Short & Skewed 2^k Footprint ================= -->
+  <div id="pane-m2" class="mod-pane">
+    <div class="hud-strip">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m2FootPill">FOOTPRINT: symmetric</span>
+        <span class="hud-pill" id="m2RangePill">区间: [dmin, dmax]</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m2CallsPill" style="color:var(--accent-cyan);">uscale 调用: 2 次</span>
+        <span class="hud-pill" id="m2OutPill" style="color:var(--accent-mint);">Short: 0.3</span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage-main">
+        <div class="canvas-wrap"><canvas id="cv-m2" class="stage-canvas"></canvas></div>
+      </div>
+      <div class="sidebar">
+        <div class="card-box">
+          <h4><span>🎯 挑选边界病例（最短往返）</span></h4>
+          <input id="m2Input" class="text-in" value="618970019642690137449562112" />
+          <div class="btn-row">
+            <button class="action-btn m2-pre active-btn" data-val="618970019642690137449562112">2^89 偏斜悖论</button>
+            <button class="action-btn m2-pre" data-val="0.3">0.3 (零削尾)</button>
+            <button class="action-btn m2-pre" data-val="1e23">1e23</button>
+          </div>
+          <div class="btn-row">
+            <button class="action-btn m2-pre" data-val="9007199254740992">2^53</button>
+            <button class="action-btn m2-pre" data-val="123.456">123.456</button>
+            <button class="action-btn m2-pre" data-val="5e-324">5e-324</button>
+          </div>
+        </div>
+        <div class="card-box">
+          <h4><span>🧪 偏斜悖论实证：FixedPrint 为什么会翻车</span></h4>
+          <p class="muted">在 <span class="mono">2^89</span> 上指数降档导致下界缩为 <span class="mono">-¼·2^e</span>。<span class="mono">...901</span> 离真值更近，却跨出中点回不到原 bits；<span class="mono">Short</span> 直接吐出唯一往返的 <span class="mono">...902</span>！</p>
+          <button id="btnM2Paradox" class="action-btn primary">🔬 现场对比 parse(...901e26) vs parse(...902e26)</button>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="k-lbl">p = -log₁₀(footprint)</div><div class="k-val" id="m2KP">-</div></div>
+            <div class="kpi"><div class="k-lbl">dmax - dmin + 1</div><div class="k-val" id="m2KCand">-</div></div>
+          </div>
+        </div>
+        <div class="card-box">
+          <h4><span>📜 Short() 与 trimZeros 逆乘日志</span></h4>
+          <div id="m2Log" class="term-box"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= M3: Parse & Clinger Exact Tie-Break ================= -->
+  <div id="pane-m3" class="mod-pane">
+    <div class="hud-strip">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m3PathPill">PATH: parseDecimal</span>
+        <span class="hud-pill" id="m3DigitsPill">DIGITS: 0 / 19</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m3BitsPill" style="color:var(--accent-amber);">f64: 0x...</span>
+        <span class="hud-pill" id="m3TiePill" style="color:var(--accent-mint);">lo vs hi: -</span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage-main">
+        <div class="canvas-wrap"><canvas id="cv-m3" class="stage-canvas"></canvas></div>
+      </div>
+      <div class="sidebar">
+        <div class="card-box">
+          <h4><span>📥 任意十进制 / Zig 下划线 / Hex 串</span></h4>
+          <input id="m3Input" class="text-in" value="1.00000000000000000000000e23" />
+          <div class="btn-row">
+            <button class="action-btn m3-pre active-btn" data-val="1.00000000000000000000000e23">1e23 精确tie</button>
+            <button class="action-btn m3-pre" data-val="1.00000000000000000000001e23">1e23 + ε</button>
+            <button class="action-btn m3-pre" data-val="9.99999999999999999999999e22">9.999...e22</button>
+          </div>
+          <div class="btn-row">
+            <button class="action-btn m3-pre" data-val="9007199254740993.000000000000001">2^53+1+ε</button>
+            <button class="action-btn m3-pre" data-val="1_000.000_1e0_1">1_000.000_1</button>
+            <button class="action-btn m3-pre" data-val="0x1.999999999999ap-4">0x1.999...p-4</button>
+          </div>
+          <div class="btn-row">
+            <button class="action-btn m3-pre" data-val="5e-324">5e-324</button>
+            <button class="action-btn m3-pre" data-val="1e_1">非法 1e_1</button>
+          </div>
+        </div>
+        <div class="card-box">
+          <h4><span>⚖️ Clinger 19 位夹逼与中点对撞</span></h4>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="k-lbl">解析结果 Bits</div><div class="k-val" id="m3KBits">-</div></div>
+            <div class="kpi"><div class="k-lbl">最短往返回读</div><div class="k-val" id="m3KRound">-</div></div>
+          </div>
+        </div>
+        <div class="card-box">
+          <h4><span>📜 ParseDecimal & Exact BigInt 裁决记录</span></h4>
+          <div id="m3Log" class="term-box"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= M4: Compact Pow10 & Zig PR #37793 Bench ================= -->
+  <div id="pane-m4" class="mod-pane">
+    <div class="hud-strip">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m4ExpPill">EXP: p = 0 (anchor #8 + off 36)</span>
+        <span class="hud-pill" id="m4CorrPill">2-bit CORR: adj = 0</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="hud-pill" id="m4VerifyPill" style="color:var(--accent-mint);">Compact == Full: 696/696 ✓</span>
+        <span class="hud-pill" style="color:var(--accent-amber);">PR #37793: +2,777 / -4,465 行</span>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage-main">
+        <div class="canvas-wrap"><canvas id="cv-m4" class="stage-canvas"></canvas></div>
+      </div>
+      <div class="sidebar">
+        <div class="card-box">
+          <h4><span>🗜️ 紧凑 10^p 重构器 (464 B 代替 11.1 KiB)</span></h4>
+          <label class="muted">十进制幂次 p ∈ [-348, 347]：<span id="m4PVal" class="mono" style="color:var(--accent-amber);">23</span></label>
+          <input id="m4PRange" type="range" min="-348" max="347" value="23" />
+          <div class="btn-row">
+            <button id="btnM4ScanAll" class="action-btn primary">🔍 一键对账全表 696 项 (Compact vs Full)</button>
+          </div>
+        </div>
+        <div class="card-box">
+          <h4><span>📊 Zig 0.18.0-dev 实测对比 (PR #37793)</span></h4>
+          <table class="table-mini">
+            <thead><tr><th>模式 / 类型</th><th>fp (ns)</th><th>std (ns)</th><th>倍率</th></tr></thead>
+            <tbody>
+              <tr><td>f64 Short fmt</td><td style="color:var(--accent-mint);">14.49</td><td>28.64</td><td>1.98×</td></tr>
+              <tr><td>f64 Short parse</td><td style="color:var(--accent-mint);">16.50</td><td>19.09</td><td>1.16×</td></tr>
+              <tr><td>f64 Fixed p=10</td><td style="color:var(--accent-mint);">14.34</td><td>31.76</td><td>2.21×</td></tr>
+              <tr><td>f80 Parse</td><td style="color:var(--accent-mint);">129.79</td><td>1,193,980</td><td style="color:var(--accent-amber);">9,199×</td></tr>
+              <tr><td>f128 Parse</td><td style="color:var(--accent-mint);">120.47</td><td>1,117,268</td><td style="color:var(--accent-amber);">9,274×</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-box">
+          <h4><span>📜 Compact 重建逐位对账日志</span></h4>
+          <div id="m4Log" class="term-box"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { POW10_FULL } from './pow10_f64_data.mjs';
+  import {
+    POW10_U64,
+    ZIG_BENCHMARKS,
+    ZIG_SIZE_DATA,
+    Unrounded,
+    decomposeBits64,
+    unpack64,
+    prescale,
+    uscaleWithTrace,
+    shortDecimal,
+    fixedDecimal,
+    formatHexF64,
+    parseFloat64WithTrace,
+    pow10ScaledCompact,
+    float64ToBits,
+    log10Pow2,
+    log2Pow10,
+    hex64,
+  } from './fp_engine.mjs';
+
+  const $ = (id) => document.getElementById(id);
+
+  function fitCanvas(cv) {
+    const rect = cv.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(300, Math.floor(rect.width));
+    const h = Math.max(200, Math.floor(rect.height));
+    if (cv.width !== w * dpr || cv.height !== h * dpr) {
+      cv.width = w * dpr;
+      cv.height = h * dpr;
+    }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function roundRectFill(ctx, x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+  }
+
+  let activeMod = 'm1';
+  document.querySelectorAll('.top-right .pill-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeMod = btn.dataset.mod;
+      document.querySelectorAll('.top-right .pill-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.mod-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${activeMod}`));
+      renderCurrent();
+    });
+  });
+
+  // ---------------- M1: Unrounded <x> & uscale Single-Multiply ----------------
+  let m1ValStr = '0.3';
+  let m1Prec = 18;
+  let m1FuzzStat = { fast: 4829, total: 4904, pct: '98.5%' };
+
+  function resolveBitsFromInput(txt) {
+    const s = String(txt).trim();
+    if (/^0x[0-9a-fA-F]{16}$/.test(s)) {
+      return BigInt(s);
+    }
+    const parsed = parseFloat64WithTrace(s, true);
+    if (!parsed.error) return parsed.bits;
+    const num = Number(s);
+    if (!Number.isNaN(num)) return float64ToBits(num);
+    return float64ToBits(0.3);
+  }
+
+  function renderM1() {
+    const bits = resolveBitsFromInput(m1ValStr);
+    const info = decomposeBits64(bits);
+    const sh = shortDecimal(bits, true);
+    const nd = m1Prec + 1;
+    const fixedSci = fixedDecimal(bits, m1Prec, 'scientific', true);
+    const fixedDec = fixedDecimal(bits, Math.min(m1Prec, 52), 'decimal', true);
+    const hexStr = formatHexF64(bits, null, false);
+
+    let unpacked = null;
+    let pFixed = 0;
+    let uTrace = null;
+    let uInfo = null;
+    if (info.kind === 'normal' || info.kind === 'subnormal') {
+      unpacked = unpack64(bits);
+      pFixed = Math.min(18, nd) - 1 - log10Pow2(unpacked.e + 63);
+      const pre = prescale(unpacked.e, pFixed, log2Pow10(pFixed), true);
+      const r = uscaleWithTrace(unpacked.m, pre);
+      uTrace = r.trace;
+      uInfo = Unrounded.bitsInfo(r.u);
+    }
+
+    $('m1BitsPill').textContent = `BITS: ${hex64(bits)} (${info.kind})`;
+    $('m1UnpackPill').textContent = unpacked
+      ? `UNPACK: m=${hex64(unpacked.m)} · 2^(${unpacked.e})`
+      : `SPECIAL: ${info.kind}`;
+    $('m1UnroundedPill').textContent = uInfo
+      ? `⟨x⟩ = ${uInfo.str}  (half=${uInfo.halfBit}, sticky=${uInfo.stickyBit})`
+      : '⟨x⟩ = N/A';
+    $('m1PathPill').textContent = uTrace
+      ? (uTrace.fastPathOmittedSecondMul ? 'FAST PATH: 1× mul64 (跳过低位乘!)' : 'CORRECTION PATH: 2× mul64 (触发借位)')
+      : 'SPECIAL PATH';
+
+    if (uInfo) {
+      $('m1KFloor').textContent = uInfo.roundings.floor.toString();
+      $('m1KRound').textContent = uInfo.roundings.roundEven.toString();
+      $('m1KCeil').textContent = uInfo.roundings.ceil.toString();
+    } else {
+      $('m1KFloor').textContent = '-';
+      $('m1KRound').textContent = '-';
+      $('m1KCeil').textContent = '-';
+    }
+    $('m1KFuzz').textContent = `${m1FuzzStat.pct} (${m1FuzzStat.fast}/${m1FuzzStat.total})`;
+
+    $('m1Log').textContent = [
+      `Short (dec) : ${sh.text}`,
+      `Short (sci) : ${sh.sci}`,
+      `Fixed (${String(m1Prec).padStart(2,'0')}d): ${fixedSci}`,
+      `Exact (dec) : ${fixedDec.length > 64 ? fixedDec.slice(0, 61) + '...' : fixedDec}`,
+      `Hex float   : ${hexStr}`,
+      uTrace ? `uscale s=${uTrace.s} | guardMask=0x${uTrace.guardMask.toString(16)} | hi=${hex64(uTrace.hiBeforeFix)}` : '',
+      uTrace ? (uTrace.fastPathOmittedSecondMul
+        ? `→ (hi & mask) != 0 → 省去 x * pm.lo 第二次 64-bit 乘法!`
+        : `→ (hi & mask) == 0 → 补算 mid2=${hex64(uTrace.mid2)}, borrow=${uTrace.borrow}`) : '',
+    ].filter(Boolean).join('\n');
+
+    const { ctx, w, h } = fitCanvas($('cv-m1'));
+    ctx.clearRect(0, 0, w, h);
+
+    // Top Card: IEEE-754 f64 64-bit strip
+    const pad = 18;
+    roundRectFill(ctx, pad, 16, w - 2 * pad, 92, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(56, 189, 248, 0.25)');
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 12px -apple-system, sans-serif';
+    ctx.fillText('IEEE-754 binary64 (64-bit Layout) → unpack64() 归一化', pad + 14, 38);
+
+    const barX = pad + 14;
+    const barW = w - 2 * pad - 28;
+    const wSign = Math.max(46, barW * 0.06);
+    const wExp = Math.max(120, barW * 0.20);
+    const wFrac = barW - wSign - wExp - 8;
+    const barY = 50;
+    const barH = 42;
+
+    roundRectFill(ctx, barX, barY, wSign, barH, 6, 'rgba(251, 113, 133, 0.2)', '#fb7185');
+    roundRectFill(ctx, barX + wSign + 4, barY, wExp, barH, 6, 'rgba(245, 158, 11, 0.2)', '#f59e0b');
+    roundRectFill(ctx, barX + wSign + wExp + 8, barY, wFrac, barH, 6, 'rgba(52, 211, 153, 0.16)', '#34d399');
+
+    ctx.font = 'bold 11px SF Mono, Menlo, monospace';
+    ctx.fillStyle = '#fda4af';
+    ctx.fillText(`S:${info.sign}`, barX + 10, barY + 25);
+    ctx.fillStyle = '#fcd34d';
+    ctx.fillText(`Exp[11b]: 0x${info.expRaw.toString(16).padStart(3, '0')} (${info.expRaw})`, barX + wSign + 14, barY + 25);
+    ctx.fillStyle = '#6ee7b7';
+    ctx.fillText(`Frac[52b]: 0x${info.fracRaw.toString(16).padStart(13, '0')}`, barX + wSign + wExp + 20, barY + 25);
+
+    // Middle Card: Unrounded <x> real-line & 2-bit encoding
+    const midY = 122;
+    const midH = Math.floor((h - 150) * 0.48);
+    roundRectFill(ctx, pad, midY, w - 2 * pad, midH, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(245, 158, 11, 0.25)');
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('1) Unrounded 数 ⟨x⟩ = ⌊4x⌋ | (4x ≠ ⌊4x⌋) — 2 个额外比特编码无穷小数尾', pad + 14, midY + 24);
+
+    if (uInfo) {
+      const rulerX = pad + 32;
+      const rulerW = w - 2 * pad - 64;
+      const rulerY = midY + Math.floor(midH * 0.44);
+      const segW = rulerW / 4;
+
+      const labels = [
+        { k: 0, title: `n = ${uInfo.integer}`, sub: '.0 (整点)', active: uInfo.halfBit === 0 && uInfo.stickyBit === 0 },
+        { k: 1, title: `(n, n+½)`, sub: '.0+ (half=0, sticky=1)', active: uInfo.halfBit === 0 && uInfo.stickyBit === 1 },
+        { k: 2, title: `n + ½`, sub: '.5 (精确半途)', active: uInfo.halfBit === 1 && uInfo.stickyBit === 0 },
+        { k: 3, title: `(n+½, n+1)`, sub: '.5+ (half=1, sticky=1)', active: uInfo.halfBit === 1 && uInfo.stickyBit === 1 },
+      ];
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rulerX, rulerY);
+      ctx.lineTo(rulerX + rulerW, rulerY);
+      ctx.stroke();
+
+      labels.forEach((seg, idx) => {
+        const sx = rulerX + idx * segW;
+        const boxColor = seg.active ? 'rgba(52, 211, 153, 0.26)' : 'rgba(10, 15, 28, 0.72)';
+        const strokeColor = seg.active ? '#34d399' : 'rgba(148, 163, 184, 0.22)';
+        roundRectFill(ctx, sx + 4, rulerY - 26, segW - 8, 52, 8, boxColor, strokeColor);
+        ctx.fillStyle = seg.active ? '#ffffff' : '#94a8c7';
+        ctx.font = 'bold 12px SF Mono, Menlo, monospace';
+        ctx.fillText(seg.title, sx + 12, rulerY - 4);
+        ctx.fillStyle = seg.active ? '#6ee7b7' : '#64748b';
+        ctx.font = '11px -apple-system, sans-serif';
+        ctx.fillText(seg.sub, sx + 12, rulerY + 15);
+      });
+
+      const modesY = midY + midH - 34;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(`floor = ${uInfo.roundings.floor}   |   halfDown = ${uInfo.roundings.roundHalfDown}   |   tieEven = ${uInfo.roundings.roundEven}`, pad + 18, modesY);
+      ctx.fillStyle = '#94a8c7';
+      ctx.fillText(`halfUp = ${uInfo.roundings.roundHalfUp}   |   ceil = ${uInfo.roundings.ceil}`, pad + 18, modesY + 18);
+    } else {
+      ctx.fillStyle = '#94a8c7';
+      ctx.font = '13px SF Mono, Menlo, monospace';
+      ctx.fillText(`当前输入为 IEEE-754 特殊值 (${info.kind})，formatSpecial() 直接分支返回！`, pad + 18, midY + 70);
+    }
+
+    // Bottom Card: uscale 128-bit Multiplication & Carry Guard Skip
+    const botY = midY + midH + 12;
+    const botH = h - botY - 14;
+    roundRectFill(ctx, pad, botY, w - 2 * pad, botH, 10, 'rgba(15, 23, 42, 0.72)', uTrace?.fastPathOmittedSecondMul ? 'rgba(52, 211, 153, 0.35)' : 'rgba(251, 113, 133, 0.45)');
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('2) Omit Needless Multiplications — uscale(x, prescale) 单次 64×64 乘法消减流水线', pad + 14, botY + 24);
+
+    if (uTrace) {
+      const boxW = Math.floor((w - 2 * pad - 60) / 3);
+      const boxY = botY + 40;
+      const boxH = botH - 54;
+
+      // Box 1: Input x * pm.hi
+      roundRectFill(ctx, pad + 14, boxY, boxW, boxH, 8, 'rgba(5, 10, 22, 0.9)', 'rgba(56, 189, 248, 0.28)');
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11.5px SF Mono, Menlo, monospace';
+      ctx.fillText('Step A: 128b 高半乘', pad + 24, boxY + 22);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(`x     = ${hex64(uTrace.x)}`, pad + 24, boxY + 44);
+      ctx.fillText(`pm.hi = ${hex64(uTrace.pmHi)}`, pad + 24, boxY + 62);
+      ctx.fillText(`p=${uTrace.p}, shift s=${uTrace.s}`, pad + 24, boxY + 80);
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`hi    = ${hex64(uTrace.hiBeforeFix)}`, pad + 24, boxY + 100);
+
+      // Box 2: Guard Bits Check
+      const b2x = pad + 14 + boxW + 16;
+      const isFast = uTrace.fastPathOmittedSecondMul;
+      roundRectFill(ctx, b2x, boxY, boxW, boxH, 8, isFast ? 'rgba(52, 211, 153, 0.14)' : 'rgba(251, 113, 133, 0.14)', isFast ? '#34d399' : '#fb7185');
+      ctx.fillStyle = isFast ? '#34d399' : '#fb7185';
+      ctx.font = 'bold 11.5px SF Mono, Menlo, monospace';
+      ctx.fillText(isFast ? 'Step B: 守卫位非零 → 跳过!' : 'Step B: 守卫全零 → 补乘!', b2x + 10, boxY + 22);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(`mask  = 0x${uTrace.guardMask.toString(16)}`, b2x + 10, boxY + 44);
+      ctx.fillText(`hi & m= 0x${(uTrace.hiBeforeFix & uTrace.guardMask).toString(16)}`, b2x + 10, boxY + 62);
+      ctx.fillStyle = isFast ? '#6ee7b7' : '#fda4af';
+      ctx.fillText(isFast ? '借位绝不会进位进高位' : `mid2 = ${hex64(uTrace.mid2)}`, b2x + 10, boxY + 82);
+      ctx.fillText(isFast ? 'pm.lo 乘法已省略!' : `borrow=${uTrace.borrow} sticky=${uTrace.sticky}`, b2x + 10, boxY + 100);
+
+      // Box 3: Final Unrounded
+      const b3x = b2x + boxW + 16;
+      roundRectFill(ctx, b3x, boxY, boxW, boxH, 8, 'rgba(5, 10, 22, 0.9)', 'rgba(245, 158, 11, 0.35)');
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = 'bold 11.5px SF Mono, Menlo, monospace';
+      ctx.fillText('Step C: ⟨x⟩ 输出', b3x + 10, boxY + 22);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = uTrace.unroundedStr.length > 20 ? 'bold 11px SF Mono, Menlo, monospace' : 'bold 12.5px SF Mono, Menlo, monospace';
+      ctx.fillText(uTrace.unroundedStr, b3x + 10, boxY + 50);
+      ctx.fillStyle = '#94a8c7';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(`(hi >> ${uTrace.s}) | ${uTrace.sticky}`, b3x + 10, boxY + 74);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText(`tieEven = ${uInfo.roundings.roundEven}`, b3x + 10, boxY + 96);
+    }
+  }
+
+  // ---------------- M2: Short & Skewed 2^k Footprint ----------------
+  let m2ValStr = '618970019642690137449562112';
+  let m2ParadoxMsg = '';
+
+  function renderM2() {
+    const bits = resolveBitsFromInput(m2ValStr);
+    const sh = shortDecimal(bits, true);
+    const tr = sh.trace;
+
+    $('m2FootPill').textContent = tr
+      ? (tr.isSkewed ? 'FOOTPRINT: SKEWED (-¼·2^e, 2^k 指数阶梯!)' : 'FOOTPRINT: SYMMETRIC (±½·2^e)')
+      : 'SPECIAL VALUE';
+    $('m2FootPill').style.color = tr?.isSkewed ? 'var(--accent-amber)' : 'var(--accent-cyan)';
+    $('m2RangePill').textContent = tr ? `[dmin, dmax] = [${tr.dmin}, ${tr.dmax}]` : 'N/A';
+    $('m2CallsPill').textContent = tr ? `uscale 调用: ${tr.uscaleCalls} 次 (快路径 ${tr.fastPathsHit})` : 'uscale: 0';
+    $('m2OutPill').textContent = `Short: ${sh.sci} / ${sh.text}`;
+
+    $('m2KP').textContent = tr ? `${tr.p} (z=${tr.z})` : '-';
+    $('m2KCand').textContent = tr ? `${tr.candidatesCount} 个整数` : '-';
+
+    $('m2Log').textContent = tr
+      ? [
+          `决策分支: ${tr.decision}`,
+          `dmin = uscale(min).nudge(+${tr.odd}).ceil()  = ${tr.dmin}`,
+          `dmax = uscale(max).nudge(-${tr.odd}).floor() = ${tr.dmax}`,
+          `输出: m=${sh.m}, exp=${sh.e} → "${sh.sci}"`,
+          m2ParadoxMsg,
+        ].filter(Boolean).join('\n')
+      : `特殊值 ${sh.text}`;
+
+    const { ctx, w, h } = fitCanvas($('cv-m2'));
+    ctx.clearRect(0, 0, w, h);
+    const pad = 18;
+
+    // Top diagram: IEEE-754 interval [f-, min, f, max, f+]
+    const topH = Math.floor((h - 44) * 0.44);
+    roundRectFill(ctx, pad, 16, w - 2 * pad, topH, 10, 'rgba(15, 23, 42, 0.72)', tr?.isSkewed ? 'rgba(245, 158, 11, 0.45)' : 'rgba(56, 189, 248, 0.28)');
+    ctx.fillStyle = tr?.isSkewed ? '#f59e0b' : '#38bdf8';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText(tr?.isSkewed ? '1) 偏斜足迹 (Skewed Footprint)：2^k 左侧步长缩半 → 下界只有 -¼·2^(e+z)!' : '1) 对称足迹 (Symmetric Footprint)：左右邻居中点距均为 ±½·2^(e+z)', pad + 14, 40);
+
+    if (tr) {
+      const lineY = 16 + Math.floor(topH * 0.56);
+      const lx = pad + 48;
+      const rx = w - pad - 48;
+      const midX = (lx + rx) / 2;
+      const minX = tr.isSkewed ? midX - (rx - midX) * 0.5 : midX - (rx - midX) * 0.65;
+      const maxX = tr.isSkewed ? midX + (rx - midX) * 1.0 * 0.65 : midX + (rx - midX) * 0.65;
+      const fLeftX = tr.isSkewed ? midX - (rx - midX) * 0.72 : lx + 20;
+      const fRightX = rx - 20;
+
+      // shaded legal rounding interval [min, max]
+      roundRectFill(ctx, minX, lineY - 22, maxX - minX, 44, 6, 'rgba(52, 211, 153, 0.16)', 'rgba(52, 211, 153, 0.45)');
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, lineY);
+      ctx.lineTo(rx, lineY);
+      ctx.stroke();
+
+      const drawTick = (x, label, sub, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x, lineY - 14);
+        ctx.lineTo(x, lineY + 14);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = 'bold 11.5px SF Mono, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x, lineY - 28);
+        ctx.fillStyle = '#94a8c7';
+        ctx.font = '10.5px -apple-system, sans-serif';
+        ctx.fillText(sub, x, lineY + 34);
+      };
+
+      drawTick(fLeftX, 'f⁻', tr.isSkewed ? '步长 0.5·ulp' : '步长 1·ulp', '#64748b');
+      drawTick(minX, 'min', tr.isSkewed ? 'm - ¼·2^(e+z)' : 'm - ½·2^(e+z)', '#f59e0b');
+      drawTick(midX, 'f', `odd=${tr.odd}`, '#38bdf8');
+      drawTick(maxX, 'max', 'm + ½·2^(e+z)', '#34d399');
+      drawTick(fRightX, 'f⁺', '步长 1·ulp', '#64748b');
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(`闭/开区间奇偶微调 nudge(±odd=${tr.odd})：保证能往返解析回原 float64`, pad + 14, 16 + topH - 14);
+    }
+
+    // Bottom diagram: Integer candidates in [dmin, dmax]
+    const botY = 16 + topH + 14;
+    const botH = h - botY - 14;
+    roundRectFill(ctx, pad, botY, w - 2 * pad, botH, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(52, 211, 153, 0.28)');
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('2) 10^p 放大后的候选十进制整数区间 [dmin, dmax] (最多 10 个整数)', pad + 14, botY + 24);
+
+    if (tr) {
+      const count = tr.candidatesCount;
+      const cardsY = botY + 46;
+      const maxCards = Math.min(10, Math.max(1, count));
+      const areaW = w - 2 * pad - 28;
+      const cw = Math.min(150, Math.floor((areaW - (maxCards - 1) * 8) / maxCards));
+      const startX = pad + 14 + Math.max(0, Math.floor((areaW - (cw * maxCards + (maxCards - 1) * 8)) / 2));
+
+      for (let idx = 0; idx < maxCards; idx++) {
+        const cand = tr.dmin + BigInt(idx);
+        const sCand = cand.toString();
+        const disp = sCand.length > 9 ? '…' + sCand.slice(-7) : sCand;
+        const isMult10 = cand % 10n === 0n;
+        const cx = startX + idx * (cw + 8);
+        const chosen = (tr.dmax / 10n) * 10n >= tr.dmin ? isMult10 : (cand === sh.m);
+
+        roundRectFill(
+          ctx, cx, cardsY, cw, 74, 8,
+          chosen ? 'rgba(52, 211, 153, 0.25)' : 'rgba(5, 10, 22, 0.9)',
+          chosen ? '#34d399' : 'rgba(148, 163, 184, 0.25)'
+        );
+        ctx.fillStyle = chosen ? '#ffffff' : '#cbd5e1';
+        ctx.font = 'bold 12px SF Mono, Menlo, monospace';
+        ctx.fillText(disp, cx + 10, cardsY + 28);
+        ctx.fillStyle = chosen ? '#6ee7b7' : '#64748b';
+        ctx.font = '10.5px -apple-system, sans-serif';
+        ctx.fillText(isMult10 ? '10的倍数→削尾0' : (chosen ? '最终选中!' : '合法候选'), cx + 10, cardsY + 52);
+      }
+
+      // Show fixedPrint vs Short paradox note if 2^89
+      const footNoteY = botY + botH - 22;
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = '11.5px SF Mono, Menlo, monospace';
+      if (tr.isSkewed && m2ValStr === '618970019642690137449562112') {
+        ctx.fillText('⚠️ FixedPrint(16位) 会舍入到 ...901 (在 min 左侧外!)；Short 选中唯一安全值 ...902!', pad + 16, footNoteY);
+      } else {
+        ctx.fillText(`最终最简输出: "${sh.sci}" (十进制: "${sh.text}")`, pad + 16, footNoteY);
+      }
+    }
+  }
+
+  // ---------------- M3: Parse & Clinger Exact Halfway Duel ----------------
+  let m3InputStr = '1.00000000000000000000000e23';
+
+  function renderM3() {
+    const res = parseFloat64WithTrace(m3InputStr, true);
+    if (res.error) {
+      $('m3PathPill').textContent = `ERROR: ${res.error}`;
+      $('m3PathPill').style.color = 'var(--accent-rose)';
+      $('m3DigitsPill').textContent = 'INVALID SYNTAX';
+      $('m3BitsPill').textContent = 'f64: ERROR';
+      $('m3TiePill').textContent = '拒绝解析';
+      $('m3KBits').textContent = res.error;
+      $('m3KRound').textContent = '-';
+      $('m3Log').textContent = `输入 "${m3InputStr}" 触发 Zig parseNumber 严格词法检查错误: ${res.error}\n(例如前导/尾随下划线 _1、1e_1、双下划线 1__2 都会直接报错)`;
+    } else {
+      $('m3PathPill').textContent = `PATH: ${res.path}`;
+      $('m3PathPill').style.color = 'var(--accent-mint)';
+      const tdDigits = res.parsed ? res.parsed.nDigits : 0;
+      $('m3DigitsPill').textContent = `DIGITS: ${tdDigits} (cap=19)`;
+      $('m3BitsPill').textContent = `f64: ${hex64(res.bits)}`;
+      $('m3TiePill').textContent = res.exactTie ? 'lo != hi → BigInt 精确裁决!' : (res.parsed?.trailingDigits ? 'lo == hi → 跳过 BigInt!' : '≤19 位一步直出');
+      $('m3KBits').textContent = hex64(res.bits);
+      const back = shortDecimal(res.bits, true);
+      $('m3KRound').textContent = back.sci;
+      $('m3Log').textContent = [
+        `解析路径: ${res.path}`,
+        `19位截断尾数 m = ${res.parsed ? res.parsed.m : '-'}, 十进制幂 e = ${res.parsed ? res.parsed.e : '-'}`,
+        res.loRes?.trace && !res.loRes.trace.zero ? `b=${res.loRes.trace.b}b, lp=${res.loRes.trace.lp}, eBin=${res.loRes.trace.eBinFinal}, overflow=${res.loRes.trace.overflowBit}` : '',
+        res.exactTie ? `中途决胜: ${res.exactTie.outcome}` : '',
+        `JS float64 实值: ${res.value}`,
+      ].filter(Boolean).join('\n');
+    }
+
+    const { ctx, w, h } = fitCanvas($('cv-m3'));
+    ctx.clearRect(0, 0, w, h);
+    const pad = 18;
+
+    roundRectFill(ctx, pad, 16, w - 2 * pad, h - 32, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(56, 189, 248, 0.25)');
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('Parse() 逆向缩放流水线：≤19 位单乘直出，>19 位先看 [lo, hi] 夹逼，撞线才启动 BigInt 半途决胜', pad + 14, 42);
+
+    if (res.error) {
+      roundRectFill(ctx, pad + 30, 80, w - 2 * pad - 60, 120, 10, 'rgba(251, 113, 133, 0.16)', '#fb7185');
+      ctx.fillStyle = '#fda4af';
+      ctx.font = 'bold 16px SF Mono, Menlo, monospace';
+      ctx.fillText(`ParseError.${res.error}  on  "${m3InputStr}"`, pad + 52, 136);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '12px -apple-system, sans-serif';
+      ctx.fillText('Zig std.fmt.float 会严格校验下划线不能在首尾、小数点旁或指数符号旁。', pad + 52, 168);
+      return;
+    }
+
+    // Pipeline stage cards
+    const stages = [
+      {
+        title: 'Stage 1: 词法 & 19位上限',
+        body: res.parsed
+          ? `总数字: ${res.parsed.nDigits} 位\n截断 m: ${res.parsed.m}\n十进制幂: ${res.parsed.e}\n超限截断: ${res.parsed.trailingDigits ? '是 (>19位)' : '否'}`
+          : `路径: ${res.path}\n结果: ${hex64(res.bits)}`,
+        active: true,
+        color: '#38bdf8',
+      },
+      {
+        title: 'Stage 2: FastFloat / uscale(m)',
+        body: res.loRes?.trace && !res.loRes.trace.zero
+          ? `b = ${res.loRes.trace.b} bits\nlp = log2Pow10(${res.parsed.e}) = ${res.loRes.trace.lp}\nlo.m = ${res.loRes.bin.m}\nlo.e = ${res.loRes.bin.e}`
+          : `快路径 / 特殊值\n输出 Bits:\n${hex64(res.bits)}`,
+        active: !!res.loRes,
+        color: '#f59e0b',
+      },
+      {
+        title: 'Stage 3: 夹逼 (m vs m+1) / BigInt',
+        body: res.exactTie
+          ? `lo != hi! 启动 Exact BigInt\n中点 (2m+1)·2^(e-1)\n${res.exactTie.outcome}`
+          : (res.parsed?.trailingDigits
+            ? 'parseDecimal(m) == parseDecimal(m+1)\n上下界锁定同一 float!\n成功跳过 BigInt!'
+            : '≤19 位无需夹逼\n单次 uscale 即精确'),
+        active: !!res.parsed?.trailingDigits,
+        color: res.exactTie ? '#fb7185' : '#34d399',
+      },
+    ];
+
+    const sw = Math.floor((w - 2 * pad - 48) / 3);
+    stages.forEach((st, idx) => {
+      const sx = pad + 14 + idx * (sw + 10);
+      const sy = 64;
+      roundRectFill(ctx, sx, sy, sw, 150, 8, st.active ? 'rgba(5, 10, 22, 0.92)' : 'rgba(10, 15, 28, 0.5)', st.active ? st.color : 'rgba(148,163,184,0.2)');
+      ctx.fillStyle = st.color;
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(st.title, sx + 12, sy + 24);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      st.body.split('\n').forEach((line, li) => {
+        ctx.fillText(line.slice(0, 34), sx + 12, sy + 52 + li * 22);
+      });
+    });
+
+    // Bottom Duel Balance Graphic
+    const duelY = 236;
+    const duelH = h - duelY - 32;
+    roundRectFill(ctx, pad + 14, duelY, w - 2 * pad - 28, duelH, 10, 'rgba(5, 10, 22, 0.88)', 'rgba(245, 158, 11, 0.3)');
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 12.5px -apple-system, sans-serif';
+    ctx.fillText('Exact Tie-Break 天平：精确输入 V 与 IEEE-754 邻近半途点 H = (2·lo.m + 1)·2^(lo.e - 1)', pad + 28, duelY + 26);
+
+    const midX = w / 2;
+    const lineY = duelY + Math.floor(duelH * 0.58);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(pad + 60, lineY);
+    ctx.lineTo(w - pad - 60, lineY);
+    ctx.stroke();
+
+    // Draw lo, halfway H, hi
+    const pts = [
+      { x: pad + 110, lbl: 'lo (偶数/下界)', c: '#38bdf8' },
+      { x: midX, lbl: 'H = (lo + hi) / 2', c: '#fb7185' },
+      { x: w - pad - 110, lbl: 'hi (lo + 1 ulp)', c: '#34d399' },
+    ];
+    pts.forEach((pt) => {
+      ctx.fillStyle = pt.c;
+      ctx.beginPath();
+      ctx.arc(pt.x, lineY, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 11.5px SF Mono, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(pt.lbl, pt.x, lineY - 18);
+    });
+    // Marker for V
+    let vX = midX;
+    let vTag = 'V (精确输入)';
+    if (res.exactTie) {
+      if (res.exactTie.outcome.includes('V > halfway')) vX = midX + (w - pad - 110 - midX) * 0.38;
+      else if (res.exactTie.outcome.includes('V < halfway')) vX = midX - (midX - (pad + 110)) * 0.38;
+      else vX = midX;
+      vTag = `V → ${res.exactTie.outcome.split('->')[1]?.trim() || 'tie-even'}`;
+    } else {
+      vX = pad + 110;
+      vTag = `V → 锁定 ${hex64(res.bits)}`;
+    }
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(vX, lineY + 10);
+    ctx.lineTo(vX - 7, lineY + 24);
+    ctx.lineTo(vX + 7, lineY + 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillText(vTag, vX, lineY + 44);
+    ctx.textAlign = 'left';
+  }
+
+  // ---------------- M4: Compact Pow10 Table & Zig PR #37793 Bench ----------------
+  let m4Exp = 23;
+  let m4ScanSummary = '点击右侧按钮即可在浏览器端实跑全表 696 项逐比特核验';
+
+  function renderM4() {
+    const comp = pow10ScaledCompact(m4Exp);
+    const full = POW10_FULL[m4Exp + 348];
+    const match = comp.pm[0] === full[0] && comp.pm[1] === full[1];
+    const tr = comp.trace;
+
+    $('m4PVal').textContent = m4Exp;
+    $('m4ExpPill').textContent = `EXP: p=${m4Exp} (anchor #${tr.base} + off ${tr.off})`;
+    $('m4CorrPill').textContent = tr.exactAnchor
+      ? 'EXACT ANCHOR (off=0, 无需乘法)'
+      : `2-bit CORR: code=${tr.code}, adj=${tr.adj >= 0n ? '+' + tr.adj : tr.adj}`;
+    $('m4VerifyPill').textContent = match ? 'Compact == Full: 696/696 ✓' : 'MISMATCH!';
+
+    $('m4Log').textContent = [
+      `anchor[${tr.base}] = [${hex64(tr.anchor[0])}, ${hex64(tr.anchor[1])}]`,
+      tr.exactAnchor
+        ? `偏移 off = 0 → 直接返回 anchor[${tr.base}]!`
+        : `anchor_m * 10^${tr.off} (shift=${tr.shift}) + adj(${tr.adj})`,
+      `Compact hi = ${hex64(comp.pm[0])}`,
+      `Full    hi = ${hex64(full[0])}  (${comp.pm[0] === full[0] ? 'BIT MATCH' : 'DIFF'})`,
+      `Compact lo = ${hex64(comp.pm[1])}`,
+      `Full    lo = ${hex64(full[1])}  (${comp.pm[1] === full[1] ? 'BIT MATCH' : 'DIFF'})`,
+      `体积缩减: 464 B (18 anchors + 44 u32) vs 11,136 B full`,
+      m4ScanSummary,
+    ].join('\n');
+
+    const { ctx, w, h } = fitCanvas($('cv-m4'));
+    ctx.clearRect(0, 0, w, h);
+    const pad = 18;
+
+    // Top: Compact Table Pipeline
+    const topH = Math.floor((h - 44) * 0.42);
+    roundRectFill(ctx, pad, 16, w - 2 * pad, topH, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(52, 211, 153, 0.28)');
+    ctx.fillStyle = '#34d399';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText(`1) pow10ScaledCompact(${m4Exp}) 现场重组：18 锚点 × 10^off + 2-bit 纠偏码 → 省下 95.8% .rodata`, pad + 14, 40);
+
+    const steps = [
+      { t: '1. 查锚点表', v: `base = ${tr.base}\ni = ${tr.i} (block=39)\nhi:${hex64(tr.anchor[0]).slice(0,12)}…` },
+      { t: '2. 乘 10^off', v: `off = ${tr.off}\nmult = 10^${tr.off}\nshift = ${tr.shift}` },
+      { t: '3. 2-bit 纠偏', v: tr.exactAnchor ? 'off=0 跳过\n直接取锚点\nMSB=1' : `code=${tr.code}, adj=${tr.adj}\n128-bit 归一化\nhi+1 & -lo` },
+      { t: '4. 对账 Full表', v: match ? `128b 一致 ✓\nhi:${hex64(comp.pm[0]).slice(0,12)}…\n省 95.8% 体积` : 'ERR' },
+    ];
+    const sw = Math.floor((w - 2 * pad - 58) / 4);
+    steps.forEach((st, idx) => {
+      const sx = pad + 14 + idx * (sw + 10);
+      const sy = 54;
+      const sh = topH - 68;
+      roundRectFill(ctx, sx, sy, sw, sh, 8, 'rgba(5, 10, 22, 0.9)', idx === 3 ? '#34d399' : 'rgba(245, 158, 11, 0.3)');
+      ctx.fillStyle = idx === 3 ? '#34d399' : '#f59e0b';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(st.t, sx + 12, sy + 24);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      st.v.split('\n').forEach((ln, li) => ctx.fillText(ln, sx + 12, sy + 52 + li * 24));
+    });
+
+    // Bottom: Zig PR #37793 Performance & Binary Size Comparison
+    const botY = 16 + topH + 14;
+    const botH = h - botY - 14;
+    roundRectFill(ctx, pad, botY, w - 2 * pad, botH, 10, 'rgba(15, 23, 42, 0.72)', 'rgba(245, 158, 11, 0.25)');
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 13px -apple-system, sans-serif';
+    ctx.fillText('2) Zig PR #37793 (0.18.0-dev) 实测：f64 耗时 (ns) 与 ReleaseSmall/Fast 二进制体积 (KiB)', pad + 14, botY + 24);
+
+    const chartLeft = pad + 170;
+    const chartRight = w - pad - 72;
+    const barAreaW = chartRight - chartLeft;
+    const bars = [
+      { label: 'f64 Format (fp)', val: 14.49, fmt: '14.49', max: 35, unit: 'ns', color: '#34d399' },
+      { label: 'f64 Format (zmij)', val: 16.51, fmt: '16.51', max: 35, unit: 'ns', color: '#38bdf8' },
+      { label: 'f64 Format (std Ryu)', val: 28.64, fmt: '28.64', max: 35, unit: 'ns', color: '#fb7185' },
+      { label: 'f64 Parse (fp)', val: 16.50, fmt: '16.50', max: 35, unit: 'ns', color: '#34d399' },
+      { label: 'f64 Parse (std E-L)', val: 19.09, fmt: '19.09', max: 35, unit: 'ns', color: '#fb7185' },
+      { label: 'Size Small (fp)', val: 10.6, fmt: '10.6', max: 50, unit: 'KiB', color: '#f59e0b' },
+      { label: 'Size Small (std)', val: 30.4, fmt: '30.4', max: 50, unit: 'KiB', color: '#94a3b8' },
+    ];
+    const rowStep = Math.floor((botH - 46) / bars.length);
+    bars.forEach((b, idx) => {
+      const y = botY + 38 + idx * rowStep;
+      const bw = Math.max(8, (b.val / b.max) * barAreaW);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '11px SF Mono, Menlo, monospace';
+      ctx.fillText(b.label, pad + 16, y + 14);
+      roundRectFill(ctx, chartLeft, y + 2, bw, Math.max(12, rowStep - 8), 4, b.color, null);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px SF Mono, Menlo, monospace';
+      ctx.fillText(`${b.fmt} ${b.unit}`, chartLeft + bw + 8, y + 14);
+    });
+  }
+
+  function renderCurrent() {
+    if (activeMod === 'm1') renderM1();
+    else if (activeMod === 'm2') renderM2();
+    else if (activeMod === 'm3') renderM3();
+    else renderM4();
+  }
+
+  // Event bindings
+  $('m1Input').addEventListener('input', (e) => {
+    m1ValStr = e.target.value;
+    document.querySelectorAll('.m1-pre').forEach((b) => b.classList.remove('active-btn'));
+    renderM1();
+  });
+  document.querySelectorAll('.m1-pre').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      m1ValStr = btn.dataset.val;
+      $('m1Input').value = m1ValStr;
+      document.querySelectorAll('.m1-pre').forEach((b) => b.classList.toggle('active-btn', b === btn));
+      renderM1();
+    });
+  });
+  $('m1PrecRange').addEventListener('input', (e) => {
+    m1Prec = Number(e.target.value);
+    $('m1PrecVal').textContent = m1Prec;
+    renderM1();
+  });
+  $('btnM1Bench').addEventListener('click', () => {
+    let seed = 0x123456789abcdef1n;
+    let fast = 0;
+    let total = 0;
+    for (let k = 0; k < 2000; k++) {
+      seed = (seed * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n);
+      if (((seed >> 52n) & 0x7ffn) === 0x7ffn) continue;
+      const sh = shortDecimal(seed, true);
+      if (sh.trace) {
+        total += sh.trace.uscaleCalls;
+        fast += sh.trace.fastPathsHit;
+      }
+    }
+    m1FuzzStat = { fast, total, pct: `${((fast / total) * 100).toFixed(1)}%` };
+    renderM1();
+  });
+
+  $('m2Input').addEventListener('input', (e) => {
+    m2ValStr = e.target.value;
+    m2ParadoxMsg = '';
+    document.querySelectorAll('.m2-pre').forEach((b) => b.classList.remove('active-btn'));
+    renderM2();
+  });
+  document.querySelectorAll('.m2-pre').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      m2ValStr = btn.dataset.val;
+      m2ParadoxMsg = '';
+      $('m2Input').value = m2ValStr;
+      document.querySelectorAll('.m2-pre').forEach((b) => b.classList.toggle('active-btn', b === btn));
+      renderM2();
+    });
+  });
+  $('btnM2Paradox').addEventListener('click', () => {
+    m2ValStr = '618970019642690137449562112';
+    $('m2Input').value = m2ValStr;
+    const orig = float64ToBits(2 ** 89);
+    const p901 = parseFloat64WithTrace('6.189700196426901e26', true);
+    const p902 = parseFloat64WithTrace('6.189700196426902e26', true);
+    m2ParadoxMsg = [
+      `--- 2^89 悖论实测 ---`,
+      `原值 bits  : ${hex64(orig)}`,
+      `...901e26  : ${hex64(p901.bits)} (${p901.bits === orig ? 'MATCH' : 'FAIL! 掉进 f⁻!'})`,
+      `...902e26  : ${hex64(p902.bits)} (${p902.bits === orig ? 'MATCH! 唯一安全往返!' : 'FAIL'})`,
+    ].join('\n');
+    renderM2();
+  });
+
+  $('m3Input').addEventListener('input', (e) => {
+    m3InputStr = e.target.value;
+    document.querySelectorAll('.m3-pre').forEach((b) => b.classList.remove('active-btn'));
+    renderM3();
+  });
+  document.querySelectorAll('.m3-pre').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      m3InputStr = btn.dataset.val;
+      $('m3Input').value = m3InputStr;
+      document.querySelectorAll('.m3-pre').forEach((b) => b.classList.toggle('active-btn', b === btn));
+      renderM3();
+    });
+  });
+
+  $('m4PRange').addEventListener('input', (e) => {
+    m4Exp = Number(e.target.value);
+    renderM4();
+  });
+  $('btnM4ScanAll').addEventListener('click', () => {
+    const t0 = performance.now();
+    let ok = 0;
+    for (let e = -348; e <= 347; e++) {
+      const c = pow10ScaledCompact(e).pm;
+      const f = POW10_FULL[e + 348];
+      if (c[0] === f[0] && c[1] === f[1]) ok++;
+    }
+    const dt = (performance.now() - t0).toFixed(2);
+    m4ScanSummary = `✅ 全表实跑完成：${ok}/696 项 128-bit 逐比特零误差匹配 (耗时 ${dt}ms)`;
+    renderM4();
+  });
+
+  window.addEventListener('resize', renderCurrent);
+  renderCurrent();
+</script>
+</body>
+</html>

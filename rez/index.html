@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 16: 💠🎵 Kandinsky Rez Lab | 康定斯基联觉矢量脉冲实验室</title>
+  <style>
+    :root {
+      --bg-dark: #03040b;
+      --panel-bg: rgba(8, 10, 22, 0.94);
+      --panel-border: rgba(0, 240, 255, 0.28);
+      --accent-cyan: #00f0ff;
+      --accent-magenta: #ff2e93;
+      --accent-gold: #ffd447;
+      --text-main: #f0f6ff;
+      --text-muted: #8898b8;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: radial-gradient(circle at 50% 48%, #0a0f26 0%, #03040b 75%, #010205 100%);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(10, 14, 30, 0.88);
+      border: 1px solid rgba(0, 240, 255, 0.4);
+      color: var(--accent-cyan);
+      padding: 6px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: rgba(0, 240, 255, 0.16);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 16px rgba(0, 240, 255, 0.35);
+    }
+
+    .lab-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: #050712;
+      background: linear-gradient(90deg, #00f0ff, #ff2e93);
+      padding: 5px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: 0 0 14px rgba(255, 46, 147, 0.45);
+    }
+
+    .audio-pill {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(10, 14, 30, 0.88);
+      color: #b4c2df;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.22s;
+    }
+    .audio-pill:hover {
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+    }
+    .audio-pill.active {
+      color: #03151e;
+      background: linear-gradient(90deg, #00f0ff, #5effb4);
+      border-color: #82fbff;
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.5);
+    }
+
+    .telemetry-hud {
+      display: flex;
+      gap: 11px;
+      background: rgba(8, 12, 26, 0.88);
+      border: 1px solid rgba(0, 240, 255, 0.24);
+      border-radius: 10px;
+      padding: 5px 11px;
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 46px;
+    }
+    .hud-label {
+      font-size: 9px;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+    }
+    .hud-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+    .hud-value.hot {
+      color: #ff69b4;
+      text-shadow: 0 0 8px rgba(255, 46, 147, 0.6);
+    }
+
+    /* Gindows Debug 浮层 */
+    .gindows-overlay {
+      position: absolute;
+      top: 66px;
+      left: 16px;
+      background: rgba(2, 10, 18, 0.82);
+      border: 1px solid rgba(0, 255, 160, 0.45);
+      border-radius: 6px;
+      padding: 8px 11px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.5;
+      color: #5effb4;
+      pointer-events: none;
+      z-index: 18;
+      display: none;
+      box-shadow: 0 0 16px rgba(0, 255, 160, 0.16);
+      min-width: 245px;
+    }
+    .gindows-overlay.visible {
+      display: block;
+    }
+    .gindows-title {
+      color: #fff;
+      font-weight: 700;
+      border-bottom: 1px dashed rgba(94, 255, 180, 0.35);
+      margin-bottom: 4px;
+      padding-bottom: 2px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .bottom-hud {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      gap: 12px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      background: rgba(8, 12, 26, 0.9);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      border-radius: 12px;
+      padding: 9px 13px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hud-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .hud-card-title {
+      font-weight: 700;
+      color: #7eeeff;
+    }
+    .hud-card-hint {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    canvas#spectrumCanvas {
+      width: 100%;
+      height: 50px;
+      border-radius: 6px;
+      background: #020308;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: block;
+    }
+
+    .beat-strip {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 3px;
+      margin-top: 2px;
+    }
+    .beat-cell {
+      height: 10px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.09);
+      transition: transform 0.06s, background 0.08s;
+    }
+    .beat-cell.downbeat {
+      background: rgba(0, 240, 255, 0.22);
+    }
+    .beat-cell.now {
+      background: #ff2e93;
+      box-shadow: 0 0 10px #ff2e93;
+      transform: scaleY(1.25);
+    }
+
+    .lock-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding-top: 2px;
+    }
+    .lock-slot {
+      flex: 1;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      transition: all 0.12s;
+    }
+    .lock-slot.filled {
+      background: linear-gradient(180deg, rgba(0, 240, 255, 0.45), rgba(255, 46, 147, 0.45));
+      border-color: #00f0ff;
+      color: #fff;
+      font-weight: 800;
+      box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+    }
+
+    /* 控制面板 */
+    .control-panel {
+      width: 374px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 13px;
+      overflow-y: auto;
+      z-index: 30;
+      box-shadow: -6px 0 30px rgba(0, 0, 0, 0.65);
+    }
+    .control-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.3);
+      border-radius: 3px;
+    }
+
+    .panel-header h1 {
+      font-size: 17px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #00f0ff, #ff58b0, #ffd447);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 4px;
+    }
+    .panel-header p {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #7eeeff;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .mode-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #b4c2df;
+      padding: 8px 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .mode-btn:hover {
+      border-color: rgba(0, 240, 255, 0.5);
+      color: #fff;
+    }
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(255, 46, 147, 0.2));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.22);
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .preset-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: 8px;
+      padding: 7px 9px;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .preset-btn:hover {
+      border-color: rgba(255, 46, 147, 0.5);
+      background: rgba(255, 255, 255, 0.07);
+    }
+    .preset-btn.active {
+      border-color: var(--accent-magenta);
+      background: rgba(255, 46, 147, 0.14);
+      box-shadow: 0 0 12px rgba(255, 46, 147, 0.22);
+    }
+    .preset-name {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+    .preset-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .slider-group {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cfd9ee;
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #00f0ff;
+      cursor: pointer;
+    }
+
+    /* 16-step 矩阵 */
+    .seq-box {
+      background: rgba(4, 7, 16, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      border-radius: 10px;
+      padding: 9px 10px;
+    }
+    .seq-row {
+      display: grid;
+      grid-template-columns: 38px repeat(16, 1fr);
+      gap: 2px;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .seq-row:last-child {
+      margin-bottom: 0;
+    }
+    .seq-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .seq-pad {
+      height: 15px;
+      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      transition: all 0.1s;
+    }
+    .seq-pad.group-alt {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .seq-pad.on-kick { background: #ff2e93; border-color: #ff99cc; }
+    .seq-pad.on-hat  { background: #ffd447; border-color: #fff2a6; }
+    .seq-pad.on-bass { background: #00f0ff; border-color: #a8fbff; }
+    .seq-pad.on-arp  { background: #9d6bff; border-color: #d6c2ff; }
+    .seq-pad.playhead {
+      outline: 1.5px solid #ffffff;
+      transform: scale(1.08);
+      z-index: 2;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+    .action-btn {
+      background: rgba(0, 240, 255, 0.1);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      color: #dffbff;
+      padding: 8px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .action-btn:hover {
+      background: rgba(0, 240, 255, 0.22);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.28);
+    }
+    .action-btn.pink {
+      background: rgba(255, 46, 147, 0.14);
+      border-color: rgba(255, 46, 147, 0.42);
+      color: #ffe2f0;
+    }
+    .action-btn.pink:hover {
+      background: rgba(255, 46, 147, 0.26);
+    }
+    .action-btn.active-toggle {
+      background: linear-gradient(90deg, #00f0ff, #5effb4);
+      color: #03121a;
+      border-color: #fff;
+    }
+
+    .lore-box {
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 2.5px solid var(--accent-magenta);
+      border-radius: 6px;
+      padding: 9px 11px;
+      font-size: 11px;
+      color: #a9b8d4;
+      line-height: 1.55;
+    }
+    .lore-box strong {
+      color: #fff;
+    }
+
+    @media (max-width: 960px) {
+      body {
+        flex-direction: column;
+        overflow-y: auto;
+        height: auto;
+      }
+      .viewport {
+        height: 62vh;
+        min-height: 440px;
+      }
+      .control-panel {
+        width: 100%;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--panel-border);
+      }
+      .bottom-hud {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="viewport" id="viewport">
+    <canvas id="mainCanvas"></canvas>
+
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">← 猫窝主页</a>
+        <div class="lab-badge">No.16 · KANDINSKY REZ</div>
+        <button id="audioToggleBtn" class="audio-pill">🔇 开启联觉音轨</button>
+      </div>
+      <div class="telemetry-hud">
+        <div class="hud-stat">
+          <span class="hud-label">BPM/STEP</span>
+          <span class="hud-value" id="hudStep">128 · 01/16</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">LOCK</span>
+          <span class="hud-value" id="hudLock">0 / 8</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">DEREZ SCORE</span>
+          <span class="hud-value hot" id="hudScore">000000</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">COMBO</span>
+          <span class="hud-value" id="hudCombo">x1</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="gindows-overlay" id="gindowsOverlay">
+      <div class="gindows-title">
+        <span>GINDOWS DEBUG · BUILD 876</span>
+        <span id="gindowsModeTag">RAIL</span>
+      </div>
+      <div id="gindowsStats">
+        OBJ_3D: 0 | PARTICLES: 0<br>
+        QUANT_QUEUE: 0 | JITTER: 0.0ms<br>
+        SCALE: C MINOR PENTATONIC<br>
+        CAM: (0.00, 0.00, -Z) · FOV 420
+      </div>
+    </div>
+
+    <div class="bottom-hud">
+      <div class="hud-card">
+        <div class="hud-card-header">
+          <span class="hud-card-title">📊 联觉实时 FFT 频谱与 16 分音符量化拍点</span>
+          <span class="hud-card-hint" id="modeHintText">按住左键扫过线框体连锁，松手后在下一拍点依次引爆！</span>
+        </div>
+        <canvas id="spectrumCanvas"></canvas>
+        <div class="beat-strip" id="beatStrip"></div>
+      </div>
+      <div class="hud-card">
+        <div class="hud-card-header">
+          <span class="hud-card-title">🎯 8 连锁量子槽</span>
+          <span class="hud-card-hint" id="lockStatusHint">READY</span>
+        </div>
+        <div class="lock-bar" id="lockBar"></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="control-panel">
+    <div class="panel-header">
+      <h1>💠🎵 Kandinsky Rez Lab</h1>
+      <p>致敬水口哲也《Rez》最初原型代号 <strong>Kandinsky Project</strong>：让颜色、几何与节奏在 16 分音符拍点上共鸣喵！</p>
+    </div>
+
+    <div>
+      <div class="section-label"><span>🎛️ 联觉实验模式</span></div>
+      <div class="mode-tabs" id="modeTabs">
+        <button class="mode-btn active" data-mode="rail">🚀 轨道锁敌</button>
+        <button class="mode-btn" data-mode="kandinsky">🎨 点线面作曲</button>
+        <button class="mode-btn" data-mode="gindows">💻 矢量步进台</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label"><span>🎨 联觉色域与调式预设</span></div>
+      <div class="preset-grid" id="presetGrid">
+        <button class="preset-btn active" data-preset="shinjuku">
+          <div class="preset-name">🌃 Shinjuku Neon</div>
+          <div class="preset-sub">128 BPM · C Minor · 粉青</div>
+        </button>
+        <button class="preset-btn" data-preset="kandinsky">
+          <div class="preset-name">🟨 Kandinsky 1923</div>
+          <div class="preset-sub">116 BPM · 宫五声 · 红黄蓝</div>
+        </button>
+        <button class="preset-btn" data-preset="build876">
+          <div class="preset-name">⚡ Build 876 Trance</div>
+          <div class="preset-sub">136 BPM · D Dorian · 翠金</div>
+        </button>
+        <button class="preset-btn" data-preset="tron">
+          <div class="preset-name">💠 Tron Derez Core</div>
+          <div class="preset-sub">122 BPM · A Minor · 冰蓝</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-row">
+        <div class="slider-head"><span>🥁 节拍速度 (BPM)</span><span class="slider-val" id="bpmVal">128</span></div>
+        <input type="range" id="bpmSlider" min="90" max="160" value="128">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>🛸 隧道穿行 / 扫描流速</span><span class="slider-val" id="speedVal">1.0x</span></div>
+        <input type="range" id="speedSlider" min="3" max="25" value="10">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>🌌 电子混响延迟反馈</span><span class="slider-val" id="echoVal">36%</span></div>
+        <input type="range" id="echoSlider" min="0" max="75" value="36">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>✨ 粒子残影与霓虹辉光</span><span class="slider-val" id="trailVal">65%</span></div>
+        <input type="range" id="trailSlider" min="10" max="90" value="65">
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">
+        <span>🎹 16-Step 联觉音序器 (点击切换音符)</span>
+      </div>
+      <div class="seq-box" id="seqBox"></div>
+    </div>
+
+    <div class="action-grid">
+      <button class="action-btn" id="autoCruiseBtn">🤖 自动锁敌演示: 关</button>
+      <button class="action-btn" id="gindowsToggleBtn">🧪 Gindows Debug: 关</button>
+      <button class="action-btn pink" id="burstBtn">💥 节拍齐射 (Space)</button>
+      <button class="action-btn" id="resetSceneBtn">🔄 生成新几何拓扑</button>
+    </div>
+
+    <div class="lore-box">
+      <strong>幕后彩蛋：</strong>1999 年美工 Jake Kazdal 在新宿夜店看到 DJ 背后的 Winamp 滤镜后用录像机拍回办公室，结合康定斯基“听见色彩、看见声音”的联觉理论，造就了《Rez》（原名 <em>Kandinsky Project</em>）。片名取自电影《Tron》里程序消除词 <em>derez</em> 的反义词 <em>rez</em>，开发组还把内部 SDK 工具 Nindows 改造成了隐藏菜单 <em>Gindows</em>。
+    </div>
+  </aside>
+
+<script>
+(() => {
+  'use strict';
+
+  // ======= 1. 预设与调式表 =======
+  const PRESETS = {
+    shinjuku: {
+      name: 'Shinjuku Neon',
+      bpm: 128,
+      bg1: '#0a0d24',
+      bg2: '#03040b',
+      grid: 'rgba(0, 240, 255, 0.24)',
+      cPrimary: '#00f0ff',
+      cSecondary: '#ff2e93',
+      cTertiary: '#ffd447',
+      cCore: '#b07bff',
+      scaleName: 'C MINOR PENTATONIC',
+      notes: [261.63, 311.13, 349.23, 392.00, 466.16, 523.25, 622.25, 698.46, 783.99, 932.33],
+      bassNotes: [65.41, 65.41, 77.78, 87.31, 98.00, 116.54]
+    },
+    kandinsky: {
+      name: 'Kandinsky 1923',
+      bpm: 116,
+      bg1: '#191426',
+      bg2: '#090710',
+      grid: 'rgba(255, 212, 71, 0.24)',
+      cPrimary: '#ffd447',
+      cSecondary: '#ff3b5c',
+      cTertiary: '#2eb5ff',
+      cCore: '#ffffff',
+      scaleName: 'C MAJOR PENTATONIC',
+      notes: [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00],
+      bassNotes: [65.41, 73.42, 82.41, 98.00, 110.00]
+    },
+    build876: {
+      name: 'Build 876 Trance',
+      bpm: 136,
+      bg1: '#061c18',
+      bg2: '#020908',
+      grid: 'rgba(94, 255, 180, 0.24)',
+      cPrimary: '#5effb4',
+      cSecondary: '#ffb84d',
+      cTertiary: '#00e5ff',
+      cCore: '#ff5277',
+      scaleName: 'D DORIAN TRANCE',
+      notes: [293.66, 329.63, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 783.99],
+      bassNotes: [73.42, 73.42, 87.31, 98.00, 110.00, 130.81]
+    },
+    tron: {
+      name: 'Tron Derez Core',
+      bpm: 122,
+      bg1: '#041428',
+      bg2: '#01060e',
+      grid: 'rgba(66, 190, 255, 0.28)',
+      cPrimary: '#42beff',
+      cSecondary: '#ffffff',
+      cTertiary: '#ff8a2b',
+      cCore: '#00f0ff',
+      scaleName: 'A MINOR CYBER',
+      notes: [220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99],
+      bassNotes: [55.00, 55.00, 65.41, 73.42, 82.41, 98.00]
+    }
+  };
+
+  // ======= 2. 全局状态 =======
+  const state = {
+    mode: 'rail', // rail | kandinsky | gindows
+    presetKey: 'shinjuku',
+    bpm: 128,
+    speed: 1.0,
+    echoFeedback: 0.36,
+    trailAlpha: 0.35, // 1 - trail
+    gindowsDebug: false,
+    autoCruise: false,
+    audioActive: false,
+    score: 0,
+    combo: 1,
+    comboTimer: 0,
+    currentStep: 0,
+    beatPulse: 0, // 0..1 随拍点衰减
+    mouse: { x: 0, y: 0, down: false, nx: 0, ny: 0 },
+    lockList: [], // 待释放锁敌列表
+    quantQueue: [], // 已释放，等待拍点依次引爆的队列
+    targets: [], // Mode 1 3D 线框体
+    kandinskyNodes: [], // Mode 2 康定斯基节点
+    particles: [],
+    ripples: [],
+    floatingTexts: [],
+    scanAngle: 0,
+    tunnelZ: 0,
+    dragNode: null,
+    lastLockSoundTime: 0,
+    jitterMs: 0,
+    seq: {
+      kick: [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0],
+      hat:  [0,0,1,0, 0,0,1,0, 0,0,1,0, 0,1,1,0],
+      bass: [1,0,1,1, 0,0,1,0, 1,0,1,1, 0,1,0,1],
+      arp:  [1,0,0,1, 0,1,0,0, 1,0,1,0, 0,1,0,1]
+    }
+  };
+
+  // ======= 3. DOM 绑定 =======
+  const viewport = document.getElementById('viewport');
+  const mainCanvas = document.getElementById('mainCanvas');
+  const ctx = mainCanvas.getContext('2d');
+  const spectrumCanvas = document.getElementById('spectrumCanvas');
+  const specCtx = spectrumCanvas.getContext('2d');
+
+  const audioToggleBtn = document.getElementById('audioToggleBtn');
+  const hudStep = document.getElementById('hudStep');
+  const hudLock = document.getElementById('hudLock');
+  const hudScore = document.getElementById('hudScore');
+  const hudCombo = document.getElementById('hudCombo');
+  const gindowsOverlay = document.getElementById('gindowsOverlay');
+  const gindowsModeTag = document.getElementById('gindowsModeTag');
+  const gindowsStats = document.getElementById('gindowsStats');
+  const modeHintText = document.getElementById('modeHintText');
+  const lockStatusHint = document.getElementById('lockStatusHint');
+  const beatStrip = document.getElementById('beatStrip');
+  const lockBar = document.getElementById('lockBar');
+  const seqBox = document.getElementById('seqBox');
+
+  const bpmSlider = document.getElementById('bpmSlider');
+  const bpmVal = document.getElementById('bpmVal');
+  const speedSlider = document.getElementById('speedSlider');
+  const speedVal = document.getElementById('speedVal');
+  const echoSlider = document.getElementById('echoSlider');
+  const echoVal = document.getElementById('echoVal');
+  const trailSlider = document.getElementById('trailSlider');
+  const trailVal = document.getElementById('trailVal');
+  const autoCruiseBtn = document.getElementById('autoCruiseBtn');
+  const gindowsToggleBtn = document.getElementById('gindowsToggleBtn');
+  const burstBtn = document.getElementById('burstBtn');
+  const resetSceneBtn = document.getElementById('resetSceneBtn');
+
+  // 初始化 Beat Strip 和 Lock Slots
+  const beatCells = [];
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('div');
+    d.className = 'beat-cell' + (i % 4 === 0 ? ' downbeat' : '');
+    beatStrip.appendChild(d);
+    beatCells.push(d);
+  }
+  const lockSlots = [];
+  for (let i = 0; i < 8; i++) {
+    const d = document.createElement('div');
+    d.className = 'lock-slot';
+    d.textContent = String(i + 1);
+    lockBar.appendChild(d);
+    lockSlots.push(d);
+  }
+
+  // 构建 16-step UI
+  const seqTracks = [
+    { key: 'kick', label: 'KICK', cls: 'on-kick' },
+    { key: 'hat',  label: 'HAT',  cls: 'on-hat' },
+    { key: 'bass', label: 'BASS', cls: 'on-bass' },
+    { key: 'arp',  label: 'ARP',  cls: 'on-arp' }
+  ];
+  const seqPadEls = { kick: [], hat: [], bass: [], arp: [] };
+
+  seqTracks.forEach(tr => {
+    const row = document.createElement('div');
+    row.className = 'seq-row';
+    const lbl = document.createElement('span');
+    lbl.className = 'seq-label';
+    lbl.textContent = tr.label;
+    row.appendChild(lbl);
+    for (let i = 0; i < 16; i++) {
+      const pad = document.createElement('button');
+      pad.type = 'button';
+      pad.className = 'seq-pad' + ((Math.floor(i / 4) % 2 === 1) ? ' group-alt' : '');
+      if (state.seq[tr.key][i]) pad.classList.add(tr.cls);
+      pad.title = `${tr.label} Step ${i + 1}`;
+      pad.addEventListener('click', () => {
+        ensureAudio();
+        state.seq[tr.key][i] = state.seq[tr.key][i] ? 0 : 1;
+        pad.classList.toggle(tr.cls, !!state.seq[tr.key][i]);
+      });
+      row.appendChild(pad);
+      seqPadEls[tr.key].push(pad);
+    }
+    seqBox.appendChild(row);
+  });
+
+  // ======= 4. Web Audio 合成器 & 拍点量化调度器 =======
+  let audioCtx = null;
+  let masterGain = null;
+  let delayNode = null;
+  let delayFeedbackGain = null;
+  let analyser = null;
+  let freqData = null;
+  let noiseBuffer = null;
+  let nextStepTime = 0;
+  let stepCounter = 0;
+  let synthSpectrumEnvelope = new Float32Array(32);
+
+  function initAudio() {
+    if (audioCtx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.42;
+
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+
+    delayNode = audioCtx.createDelay(1.0);
+    delayNode.delayTime.value = (60 / state.bpm) * 0.75;
+    delayFeedbackGain = audioCtx.createGain();
+    delayFeedbackGain.gain.value = state.echoFeedback;
+
+    const dryGain = audioCtx.createGain();
+    dryGain.gain.value = 0.85;
+
+    masterGain.connect(dryGain);
+    masterGain.connect(delayNode);
+    delayNode.connect(delayFeedbackGain);
+    delayFeedbackGain.connect(delayNode);
+    delayNode.connect(analyser);
+    dryGain.connect(analyser);
+    analyser.connect(audioCtx.destination);
+
+    // 白噪声缓冲
+    const sr = audioCtx.sampleRate;
+    noiseBuffer = audioCtx.createBuffer(1, sr * 0.3, sr);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+    nextStepTime = audioCtx.currentTime + 0.05;
+  }
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      initAudio();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    if (audioCtx && !state.audioActive) {
+      state.audioActive = true;
+      updateAudioBtn();
+    }
+  }
+
+  function toggleAudio() {
+    if (!audioCtx) {
+      initAudio();
+      state.audioActive = true;
+    } else if (state.audioActive) {
+      state.audioActive = false;
+      if (masterGain) masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.03);
+    } else {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      state.audioActive = true;
+      if (masterGain) masterGain.gain.setTargetAtTime(0.42, audioCtx.currentTime, 0.03);
+    }
+    updateAudioBtn();
+  }
+
+  function updateAudioBtn() {
+    audioToggleBtn.classList.toggle('active', state.audioActive);
+    audioToggleBtn.textContent = state.audioActive ? '🔊 联觉音轨运行中' : '🔇 开启联觉音轨';
+  }
+
+  function injectSpectrum(centerBin, energy, spread = 2.6) {
+    for (let i = 0; i < 32; i++) {
+      const dist = Math.abs(i - centerBin);
+      if (dist <= spread * 2.2) {
+        const val = energy * Math.exp(-(dist * dist) / (2 * spread * spread * 0.45));
+        synthSpectrumEnvelope[i] = Math.min(1.0, Math.max(synthSpectrumEnvelope[i], val));
+      }
+    }
+  }
+
+  function playKick(t) {
+    injectSpectrum(2, 0.96, 3.0);
+    if (!audioCtx || !state.audioActive) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+    g.gain.setValueAtTime(0.85, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  }
+
+  function playHat(t) {
+    injectSpectrum(25, 0.85, 3.2);
+    if (!audioCtx || !state.audioActive || !noiseBuffer) return;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const hp = audioCtx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 6800;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(masterGain);
+    src.start(t);
+    src.stop(t + 0.08);
+  }
+
+  function playBass(t, stepIdx) {
+    injectSpectrum(6, 0.88, 2.8);
+    if (!audioCtx || !state.audioActive) return;
+    const p = PRESETS[state.presetKey];
+    const freq = p.bassNotes[(stepIdx + Math.floor(stepIdx / 4)) % p.bassNotes.length];
+    const osc = audioCtx.createOscillator();
+    const flt = audioCtx.createBiquadFilter();
+    const g = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t);
+    flt.type = 'lowpass';
+    flt.Q.value = 5.5;
+    flt.frequency.setValueAtTime(620, t);
+    flt.frequency.exponentialRampToValueAtTime(160, t + 0.15);
+    g.gain.setValueAtTime(0.28, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    osc.connect(flt);
+    flt.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc.stop(t + 0.17);
+  }
+
+  function playSynesthesiaNote(t, shapeType, noteIdx, accent = 1.0) {
+    const bin = 10 + (noteIdx % 16);
+    injectSpectrum(bin, 0.92 * accent, 3.2);
+    if (!audioCtx || !state.audioActive) return;
+    const p = PRESETS[state.presetKey];
+    const freq = p.notes[noteIdx % p.notes.length];
+    const osc = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+
+    if (shapeType === 'tetra') {
+      // 锐角三角形: 清脆 FM/方波 Lead
+      osc.type = 'triangle';
+      osc2.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+      osc2.frequency.setValueAtTime(freq * 1.005, t);
+      g.gain.setValueAtTime(0.22 * accent, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    } else if (shapeType === 'halo') {
+      // 圆环: 温暖钟鸣五声泛音
+      osc.type = 'sine';
+      osc2.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc2.frequency.setValueAtTime(freq * 2, t);
+      g.gain.setValueAtTime(0.25 * accent, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    } else if (shapeType === 'core') {
+      // 防火墙核心: 浑厚双音和弦爆炸
+      osc.type = 'sawtooth';
+      osc2.type = 'square';
+      osc.frequency.setValueAtTime(freq * 0.5, t);
+      osc2.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.26 * accent, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    } else {
+      // 立方体: 短促金属切分
+      osc.type = 'square';
+      osc2.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 1.5, t);
+      osc2.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.16 * accent, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    }
+    osc.connect(g);
+    osc2.connect(g);
+    g.connect(masterGain);
+    osc.start(t);
+    osc2.start(t);
+    osc.stop(t + 0.48);
+    osc2.stop(t + 0.48);
+  }
+
+  function playLockBeep(lockCount) {
+    synthSpectrumEnvelope[14 + (lockCount % 10)] = 0.7;
+    if (!audioCtx || !state.audioActive) return;
+    const now = audioCtx.currentTime;
+    if (now - state.lastLockSoundTime < 0.04) return;
+    state.lastLockSoundTime = now;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    const base = 520 + lockCount * 95;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.18, now + 0.045);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  // 触发某一拍（既处理音频调度也处理量化队列引爆）
+  let lastWallStepTime = performance.now();
+  function processStep(stepIdx, audioTime) {
+    state.currentStep = stepIdx;
+    if (stepIdx % 4 === 0) state.beatPulse = 1.0;
+    else state.beatPulse = Math.max(state.beatPulse, 0.45);
+
+    // 更新 UI 拍点灯
+    beatCells.forEach((el, idx) => el.classList.toggle('now', idx === stepIdx));
+    seqTracks.forEach(tr => {
+      seqPadEls[tr.key].forEach((el, idx) => el.classList.toggle('playhead', idx === stepIdx));
+    });
+    hudStep.textContent = `${state.bpm} · ${String(stepIdx + 1).padStart(2, '0')}/16`;
+
+    const t = audioTime || (audioCtx ? audioCtx.currentTime : 0);
+    if (state.seq.kick[stepIdx]) playKick(t);
+    if (state.seq.hat[stepIdx]) playHat(t);
+    if (state.seq.bass[stepIdx]) playBass(t, stepIdx);
+    if (state.seq.arp[stepIdx]) {
+      playSynesthesiaNote(t, 'cube', stepIdx + (stepIdx % 3), 0.55);
+    }
+
+    // 1) 处理拍点量化锁敌队列：每个 16 分音符严格引爆 1 个！
+    if (state.quantQueue.length > 0) {
+      const item = state.quantQueue.shift();
+      detonateTarget(item, t, stepIdx);
+    }
+
+    // 2) Mode 1 自动巡航演示逻辑
+    if (state.autoCruise && state.mode === 'rail') {
+      if (state.lockList.length < 5 && stepIdx % 2 === 0) {
+        const candidate = state.targets.find(tg => !tg.locked && tg.z > 140 && tg.z < 920);
+        if (candidate) lockTarget(candidate);
+      }
+      if (state.lockList.length >= 4 && stepIdx % 8 === 7) {
+        releaseLockQueue();
+      }
+    }
+  }
+
+  // 双模式时钟：AudioContext 真实前进时用高精度 AudioClock，无音频设备/停滞时自动无缝切回 performance.now()
+  let wallStepAcc = 0;
+  let lastFrameTs = performance.now();
+  let lastAudioCtxTime = -1;
+  let audioStallSec = 0;
+  function tickClock(nowMs) {
+    const dt = Math.min(0.08, (nowMs - lastFrameTs) / 1000);
+    lastFrameTs = nowMs;
+    const stepDur = 60 / state.bpm / 4; // 16分音符时长（秒）
+
+    let useAudioClock = false;
+    if (audioCtx && state.audioActive && audioCtx.state === 'running') {
+      if (audioCtx.currentTime > lastAudioCtxTime + 0.0005) {
+        lastAudioCtxTime = audioCtx.currentTime;
+        audioStallSec = 0;
+        useAudioClock = true;
+      } else {
+        audioStallSec += dt;
+        useAudioClock = audioStallSec < 0.06;
+      }
+    }
+
+    if (useAudioClock) {
+      const lookAhead = 0.10;
+      if (nextStepTime < audioCtx.currentTime - 0.2) {
+        nextStepTime = audioCtx.currentTime + 0.02;
+      }
+      while (nextStepTime < audioCtx.currentTime + lookAhead) {
+        const s = stepCounter % 16;
+        const deltaMs = Math.max(0, (nextStepTime - audioCtx.currentTime) * 1000);
+        state.jitterMs = deltaMs.toFixed(1);
+        processStep(s, nextStepTime);
+        nextStepTime += stepDur;
+        stepCounter++;
+      }
+    } else {
+      wallStepAcc += dt;
+      while (wallStepAcc >= stepDur) {
+        wallStepAcc -= stepDur;
+        const s = stepCounter % 16;
+        state.jitterMs = (wallStepAcc * 1000).toFixed(1);
+        processStep(s, 0);
+        stepCounter++;
+      }
+    }
+    return dt;
+  }
+
+  // ======= 5. 3D 线框体与几何原型生成器 =======
+  const SHAPES = ['tetra', 'halo', 'cube', 'core'];
+  const WORDS = ['REZ!', 'DEREZ!', 'SYNESTHESIA', 'KANDINSKY', 'PULSE', 'QUANTIZED', 'HARMONY'];
+
+  function spawnTarget(zOverride = null) {
+    const p = PRESETS[state.presetKey];
+    const kind = SHAPES[Math.random() < 0.14 ? 3 : Math.floor(Math.random() * 3)];
+    const color = kind === 'tetra' ? p.cTertiary :
+                  kind === 'halo'  ? p.cPrimary :
+                  kind === 'core'  ? p.cSecondary : p.cCore;
+    return {
+      id: Math.random().toString(36).slice(2, 8),
+      kind,
+      x: (Math.random() - 0.5) * 580,
+      y: (Math.random() - 0.5) * 340,
+      z: zOverride !== null ? zOverride : 1100 + Math.random() * 350,
+      radius: kind === 'core' ? 46 : 30 + Math.random() * 14,
+      rx: Math.random() * Math.PI * 2,
+      ry: Math.random() * Math.PI * 2,
+      vrx: (Math.random() - 0.5) * 2.2,
+      vry: (Math.random() - 0.5) * 2.5,
+      color,
+      hp: kind === 'core' ? 2 : 1,
+      locked: false,
+      lockOrder: 0,
+      sx: 0,
+      sy: 0,
+      sr: 0
+    };
+  }
+
+  function populateRailTargets() {
+    state.targets = [];
+    for (let i = 0; i < 12; i++) {
+      state.targets.push(spawnTarget(260 + i * 95));
+    }
+  }
+
+  function populateKandinskyNodes() {
+    const p = PRESETS[state.presetKey];
+    state.kandinskyNodes = [];
+    const shapes = ['halo', 'tetra', 'cube', 'core'];
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2 + 0.25;
+      const dist = 0.22 + (i % 3) * 0.14;
+      const kind = shapes[i % shapes.length];
+      state.kandinskyNodes.push({
+        id: i,
+        kind,
+        nx: 0.5 + Math.cos(ang) * dist,
+        ny: 0.48 + Math.sin(ang) * dist * 0.85,
+        r: kind === 'core' ? 32 : 20 + (i % 3) * 6,
+        noteIdx: i % 10,
+        color: kind === 'tetra' ? p.cTertiary : kind === 'halo' ? p.cPrimary : kind === 'core' ? p.cSecondary : p.cCore,
+        pulse: 0,
+        rot: Math.random() * Math.PI
+      });
+    }
+  }
+
+  function lockTarget(target) {
+    if (!target || target.locked || state.lockList.length >= 8) return false;
+    target.locked = true;
+    target.lockOrder = state.lockList.length + 1;
+    state.lockList.push(target);
+    playLockBeep(target.lockOrder);
+    updateLockSlotsUI();
+    return true;
+  }
+
+  function releaseLockQueue() {
+    if (state.lockList.length === 0) return;
+    while (state.lockList.length > 0) {
+      state.quantQueue.push(state.lockList.shift());
+    }
+    updateLockSlotsUI();
+  }
+
+  function detonateTarget(tg, audioTime, stepIdx) {
+    const p = PRESETS[state.presetKey];
+    const pts = (tg.kind === 'core' ? 240 : 120) * state.combo;
+    state.score += pts;
+    state.combo = Math.min(16, state.combo + 1);
+    state.comboTimer = 2.8;
+
+    playSynesthesiaNote(audioTime, tg.kind, (tg.lockOrder + stepIdx) % 10, 1.0);
+
+    // 计算当前屏幕坐标
+    const { sx, sy } = project3D(tg.x, tg.y, tg.z);
+    // 粒子炸裂
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + Math.random() * 0.25;
+      const spd = 90 + Math.random() * 240;
+      state.particles.push({
+        x: sx, y: sy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 1.0,
+        size: 2 + Math.random() * 3,
+        color: i % 2 === 0 ? tg.color : p.cSecondary
+      });
+    }
+    state.ripples.push({ x: sx, y: sy, r: 10, maxR: 150, life: 1.0, color: tg.color });
+    const word = tg.kind === 'core' ? 'DEREZ CORE!' : WORDS[(tg.lockOrder + stepIdx) % WORDS.length];
+    state.floatingTexts.push({
+      x: sx, y: sy - 10,
+      text: `+${pts} · ${word}`,
+      color: tg.color,
+      life: 1.0
+    });
+
+    // 从场景移除或重置
+    const idx = state.targets.indexOf(tg);
+    if (idx !== -1) {
+      state.targets[idx] = spawnTarget(1180 + Math.random() * 250);
+    }
+    updateScoreHUD();
+  }
+
+  function updateLockSlotsUI() {
+    lockSlots.forEach((el, idx) => {
+      const active = idx < state.lockList.length;
+      el.classList.toggle('filled', active);
+    });
+    hudLock.textContent = `${state.lockList.length} / 8`;
+    lockStatusHint.textContent = state.quantQueue.length > 0
+      ? `QUANTIZING (${state.quantQueue.length})`
+      : state.lockList.length > 0 ? 'RELEASE TO FIRE' : 'READY';
+  }
+
+  function updateScoreHUD() {
+    hudScore.textContent = String(state.score).padStart(6, '0');
+    hudCombo.textContent = `x${state.combo}`;
+  }
+
+  // ======= 6. 3D 透视投影与线框绘制 =======
+  let W = 800, H = 600, DPR = 1;
+  function resizeCanvases() {
+    const rect = viewport.getBoundingClientRect();
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = Math.max(320, rect.width);
+    H = Math.max(320, rect.height);
+    mainCanvas.width = W * DPR;
+    mainCanvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    const sRect = spectrumCanvas.getBoundingClientRect();
+    spectrumCanvas.width = Math.max(200, sRect.width) * DPR;
+    spectrumCanvas.height = 50 * DPR;
+    specCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvases);
+
+  function project3D(x, y, z) {
+    const fov = 420;
+    const camShiftX = state.mouse.nx * 70;
+    const camShiftY = state.mouse.ny * 45;
+    const zz = Math.max(20, z);
+    const scale = fov / zz;
+    return {
+      sx: W * 0.5 + (x - camShiftX) * scale,
+      sy: H * 0.46 + (y - camShiftY) * scale,
+      scale
+    };
+  }
+
+  function drawWireframeShape(cx, cy, r, rx, ry, kind, color, lineW = 1.6) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineW;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+
+    if (kind === 'halo') {
+      // 双同心圆环 + 旋转经纬线
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * (0.45 + 0.55 * Math.abs(Math.cos(rx))), ry * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.65, r * 0.65 * (0.45 + 0.55 * Math.abs(Math.sin(ry))), -rx * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (kind === 'tetra') {
+      // 3D 旋转四面体
+      const pts = [
+        [0, -1, 0],
+        [0.94, 0.33, 0],
+        [-0.47, 0.33, 0.81],
+        [-0.47, 0.33, -0.81]
+      ].map(([px, py, pz]) => {
+        const y1 = py * Math.cos(rx) - pz * Math.sin(rx);
+        const z1 = py * Math.sin(rx) + pz * Math.cos(rx);
+        const x2 = px * Math.cos(ry) + z1 * Math.sin(ry);
+        return [x2 * r, y1 * r];
+      });
+      const edges = [[0,1],[0,2],[0,3],[1,2],[2,3],[3,1]];
+      ctx.beginPath();
+      edges.forEach(([a, b]) => {
+        ctx.moveTo(pts[a][0], pts[a][1]);
+        ctx.lineTo(pts[b][0], pts[b][1]);
+      });
+      ctx.stroke();
+    } else if (kind === 'core') {
+      // 嵌套棱形核心球
+      for (let k = 0; k < 2; k++) {
+        const s = k === 0 ? r : r * 0.56;
+        const a = rx + k * 0.9;
+        ctx.beginPath();
+        for (let i = 0; i <= 6; i++) {
+          const th = a + (i / 6) * Math.PI * 2;
+          const px = Math.cos(th) * s;
+          const py = Math.sin(th) * s * (0.7 + 0.3 * Math.sin(ry));
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-r, 0); ctx.lineTo(r, 0);
+      ctx.moveTo(0, -r); ctx.lineTo(0, r);
+      ctx.stroke();
+    } else {
+      // 3D 旋转线框立方体
+      const verts = [];
+      for (let dx of [-1, 1]) for (let dy of [-1, 1]) for (let dz of [-1, 1]) {
+        const y1 = dy * Math.cos(rx) - dz * Math.sin(rx);
+        const z1 = dy * Math.sin(rx) + dz * Math.cos(rx);
+        const x2 = dx * Math.cos(ry) + z1 * Math.sin(ry);
+        const z2 = -dx * Math.sin(ry) + z1 * Math.cos(ry);
+        const pScale = 1 / (1 - z2 * 0.22);
+        verts.push([x2 * r * 0.65 * pScale, y1 * r * 0.65 * pScale]);
+      }
+      const pairs = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+      ctx.beginPath();
+      pairs.forEach(([a, b]) => {
+        ctx.moveTo(verts[a][0], verts[a][1]);
+        ctx.lineTo(verts[b][0], verts[b][1]);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 绘制背景 3D 透视走廊与地面波纹
+  function drawTunnel(dt) {
+    const p = PRESETS[state.presetKey];
+    const speedZ = state.mode === 'rail' ? 280 * state.speed : 95 * state.speed;
+    state.tunnelZ = (state.tunnelZ + speedZ * dt) % 160;
+
+    const pulseScale = 1 + state.beatPulse * 0.09;
+    const rings = 9;
+
+    ctx.save();
+    for (let i = 0; i < rings; i++) {
+      const z = 120 + i * 160 - state.tunnelZ;
+      if (z < 30) continue;
+      const alpha = Math.max(0.04, Math.min(0.45, (1 - z / 1500) * (0.28 + state.beatPulse * 0.25)));
+      ctx.strokeStyle = p.cPrimary;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = state.mode === 'gindows' ? 1.5 : 1.1;
+
+      const bw = 380 * pulseScale;
+      const bh = 220 * pulseScale;
+      const p1 = project3D(-bw, -bh, z);
+      const p2 = project3D(bw, -bh, z);
+      const p3 = project3D(bw, bh, z);
+      const p4 = project3D(-bw, bh, z);
+
+      ctx.beginPath();
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+      ctx.lineTo(p3.sx, p3.sy);
+      ctx.lineTo(p4.sx, p4.sy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 四条纵深透视棱线 + 底部地面栅格
+    ctx.globalAlpha = 0.22 + state.beatPulse * 0.14;
+    ctx.strokeStyle = p.cSecondary;
+    const corners = [[-380, -220], [380, -220], [380, 220], [-380, 220]];
+    corners.forEach(([cx, cy]) => {
+      const near = project3D(cx * pulseScale, cy * pulseScale, 80);
+      const far = project3D(cx, cy, 1500);
+      ctx.beginPath();
+      ctx.moveTo(near.sx, near.sy);
+      ctx.lineTo(far.sx, far.sy);
+      ctx.stroke();
+    });
+
+    // 地面竖条纵线
+    ctx.strokeStyle = p.cPrimary;
+    ctx.globalAlpha = 0.16;
+    for (let gx = -300; gx <= 300; gx += 120) {
+      const near = project3D(gx, 220 * pulseScale, 80);
+      const far = project3D(gx, 220, 1500);
+      ctx.beginPath();
+      ctx.moveTo(near.sx, near.sy);
+      ctx.lineTo(far.sx, far.sy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ======= 7. 主渲染循环 =======
+  function renderFrame(nowMs) {
+    const dt = tickClock(nowMs);
+    const p = PRESETS[state.presetKey];
+
+    state.beatPulse = Math.max(0, state.beatPulse - dt * 3.4);
+    if (state.comboTimer > 0) {
+      state.comboTimer -= dt;
+      if (state.comboTimer <= 0 && state.combo > 1) {
+        state.combo = 1;
+        updateScoreHUD();
+      }
+    }
+
+    // 残影清空底色
+    ctx.fillStyle = `rgba(3, 4, 11, ${state.trailAlpha})`;
+    ctx.fillRect(0, 0, W, H);
+
+    // 中心联觉呼吸光晕
+    const rad = ctx.createRadialGradient(W * 0.5, H * 0.46, 10, W * 0.5, H * 0.46, Math.max(W, H) * 0.52);
+    rad.addColorStop(0, state.beatPulse > 0.35 ? 'rgba(255, 46, 147, 0.10)' : 'rgba(0, 240, 255, 0.05)');
+    rad.addColorStop(1, 'rgba(3, 4, 11, 0)');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, W, H);
+
+    drawTunnel(dt);
+
+    if (state.mode === 'rail') {
+      renderRailMode(dt, p);
+    } else if (state.mode === 'kandinsky') {
+      renderKandinskyMode(dt, p);
+    } else {
+      renderGindowsMode(dt, p);
+    }
+
+    renderParticlesAndTexts(dt);
+    renderSpectrum();
+
+    if (state.gindowsDebug) {
+      gindowsStats.innerHTML =
+        `OBJ_3D: ${state.targets.length} | NODES: ${state.kandinskyNodes.length}<br>` +
+        `PARTICLES: ${state.particles.length} | RIPPLES: ${state.ripples.length}<br>` +
+        `QUANT_Q: ${state.quantQueue.length} | JITTER: ${state.jitterMs}ms<br>` +
+        `SCALE: ${p.scaleName}`;
+    }
+
+    requestAnimationFrame(renderFrame);
+  }
+
+  function renderRailMode(dt, p) {
+    // 推进并排序 3D 目标
+    state.targets.forEach(tg => {
+      tg.z -= 210 * state.speed * dt;
+      tg.rx += tg.vrx * dt;
+      tg.ry += tg.vry * dt;
+      if (tg.z < 55) {
+        // 如果还在锁敌列表里却飞出视野，安全释放
+        if (tg.locked) {
+          state.lockList = state.lockList.filter(x => x !== tg);
+          updateLockSlotsUI();
+        }
+        Object.assign(tg, spawnTarget(1200 + Math.random() * 260));
+      }
+      const proj = project3D(tg.x, tg.y, tg.z);
+      tg.sx = proj.sx;
+      tg.sy = proj.sy;
+      tg.sr = tg.radius * proj.scale;
+    });
+
+    // 从远到近绘制
+    const sorted = [...state.targets].sort((a, b) => b.z - a.z);
+    sorted.forEach(tg => {
+      if (tg.sr < 2) return;
+      drawWireframeShape(tg.sx, tg.sy, tg.sr, tg.rx, tg.ry, tg.kind, tg.locked ? '#ffffff' : tg.color, tg.locked ? 2.4 : 1.5);
+      if (tg.locked) {
+        ctx.save();
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = 1.4;
+        const box = tg.sr * 1.45;
+        ctx.strokeRect(tg.sx - box, tg.sy - box, box * 2, box * 2);
+        ctx.fillStyle = '#00f0ff';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(`L0${tg.lockOrder}`, tg.sx + box + 4, tg.sy - box + 10);
+        ctx.restore();
+      }
+    });
+
+    // 绘制准星连线与锁定射线
+    const mx = state.mouse.x || W * 0.5;
+    const my = state.mouse.y || H * 0.46;
+
+    const beamList = state.lockList.length > 0 ? state.lockList : state.quantQueue;
+    if (beamList.length > 0) {
+      ctx.save();
+      ctx.strokeStyle = state.lockList.length > 0 ? p.cSecondary : p.cPrimary;
+      ctx.lineWidth = state.lockList.length > 0 ? 1.8 : 2.2;
+      if (state.quantQueue.length > 0) ctx.setLineDash([7, 5]);
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      beamList.forEach(tg => ctx.lineTo(tg.sx, tg.sy));
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 绘制动态准星
+    ctx.save();
+    const reticleR = 20 + state.beatPulse * 6;
+    ctx.strokeStyle = state.mouse.down ? p.cSecondary : p.cPrimary;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(mx, my, reticleR, 0, Math.PI * 2);
+    ctx.moveTo(mx - reticleR - 6, my); ctx.lineTo(mx - reticleR + 5, my);
+    ctx.moveTo(mx + reticleR - 5, my); ctx.lineTo(mx + reticleR + 6, my);
+    ctx.moveTo(mx, my - reticleR - 6); ctx.lineTo(mx, my - reticleR + 5);
+    ctx.moveTo(mx, my + reticleR - 5); ctx.lineTo(mx, my + reticleR + 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderKandinskyMode(dt, p) {
+    const cx = W * 0.5;
+    const cy = H * 0.46;
+    const prevAngle = state.scanAngle;
+    state.scanAngle = (state.scanAngle + dt * (Math.PI * 2 * state.bpm / 60 / 4) * state.speed) % (Math.PI * 2);
+
+    // 康定斯基构图交叉轴线
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 260, cy - 180); ctx.lineTo(cx + 260, cy + 180);
+    ctx.moveTo(cx - 280, cy + 120); ctx.lineTo(cx + 280, cy - 120);
+    ctx.stroke();
+
+    // 扫描雷达光束
+    const rayLen = Math.min(W, H) * 0.44;
+    const gx = cx + Math.cos(state.scanAngle) * rayLen;
+    const gy = cy + Math.sin(state.scanAngle) * rayLen;
+    const grad = ctx.createLinearGradient(cx, cy, gx, gy);
+    grad.addColorStop(0, 'rgba(0, 240, 255, 0.05)');
+    grad.addColorStop(1, p.cSecondary);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(gx, gy);
+    ctx.stroke();
+
+    // 节点间连线 + 扫描触发
+    for (let i = 0; i < state.kandinskyNodes.length; i++) {
+      const n = state.kandinskyNodes[i];
+      const nx = n.nx * W;
+      const ny = n.ny * H;
+      n.rot += dt * 0.8;
+      n.pulse = Math.max(0, n.pulse - dt * 2.5);
+
+      const ang = (Math.atan2(ny - cy, nx - cx) + Math.PI * 2) % (Math.PI * 2);
+      const crossed = (prevAngle <= state.scanAngle)
+        ? (ang >= prevAngle && ang < state.scanAngle)
+        : (ang >= prevAngle || ang < state.scanAngle);
+
+      if (crossed) {
+        n.pulse = 1.0;
+        playSynesthesiaNote(audioCtx ? audioCtx.currentTime : 0, n.kind, n.noteIdx, 0.9);
+        state.ripples.push({ x: nx, y: ny, r: n.r, maxR: n.r + 70, life: 1.0, color: n.color });
+        state.score += 45;
+        updateScoreHUD();
+      }
+
+      if (i > 0) {
+        const prevN = state.kandinskyNodes[i - 1];
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 + (n.pulse + prevN.pulse) * 0.25})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(prevN.nx * W, prevN.ny * H);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+      }
+
+      drawWireframeShape(nx, ny, n.r * (1 + n.pulse * 0.35), n.rot, n.rot * 0.7, n.kind, n.color, 2.0);
+    }
+    ctx.restore();
+  }
+
+  function renderGindowsMode(dt, p) {
+    // 中心超级谐振线框体随 4 轨步进脉冲形变
+    const cx = W * 0.5;
+    const cy = H * 0.45;
+    const activeCount = state.seq.kick[state.currentStep] + state.seq.hat[state.currentStep]
+      + state.seq.bass[state.currentStep] + state.seq.arp[state.currentStep];
+    const t = performance.now() * 0.001 * state.speed;
+    const baseR = 95 + state.beatPulse * 28 + activeCount * 9;
+
+    drawWireframeShape(cx, cy, baseR, t * 0.9, t * 1.1, 'core', p.cPrimary, 2.2);
+    drawWireframeShape(cx, cy, baseR * 0.62, -t * 1.3, t * 0.7, 'tetra', p.cSecondary, 1.8);
+    drawWireframeShape(cx, cy, baseR * 1.32, t * 0.4, -t * 0.5, 'halo', p.cTertiary, 1.4);
+
+    // 围绕圆环画出 16 步进极坐标节点
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 - Math.PI / 2;
+      const radDist = 175 + (i === state.currentStep ? 18 : 0);
+      const px = cx + Math.cos(ang) * radDist;
+      const py = cy + Math.sin(ang) * radDist;
+      const active = state.seq.kick[i] || state.seq.bass[i] || state.seq.arp[i];
+      ctx.save();
+      ctx.strokeStyle = i === state.currentStep ? '#ffffff' : (active ? p.cPrimary : 'rgba(255,255,255,0.2)');
+      ctx.fillStyle = i === state.currentStep ? p.cSecondary : 'transparent';
+      ctx.lineWidth = i === state.currentStep ? 2.5 : 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, i === state.currentStep ? 11 : 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderParticlesAndTexts(dt) {
+    // 粒子
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.96;
+      pt.vy *= 0.96;
+      pt.life -= dt * 1.4;
+      if (pt.life <= 0) {
+        state.particles.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = pt.life;
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+      ctx.restore();
+    }
+
+    // 扩散涟漪
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.r += (rp.maxR - rp.r) * dt * 6;
+      rp.life -= dt * 1.6;
+      if (rp.life <= 0) {
+        state.ripples.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = rp.life * 0.7;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 漂浮词条
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y -= 36 * dt;
+      ft.life -= dt * 1.1;
+      if (ft.life <= 0) {
+        state.floatingTexts.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = ft.life;
+      ctx.fillStyle = ft.color;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  function renderSpectrum() {
+    const sw = spectrumCanvas.width / DPR;
+    const sh = spectrumCanvas.height / DPR;
+    const p = PRESETS[state.presetKey];
+    specCtx.fillStyle = '#020308';
+    specCtx.fillRect(0, 0, sw, sh);
+
+    const bars = 32;
+    const bw = sw / bars;
+    if (analyser && state.audioActive && freqData) {
+      analyser.getByteFrequencyData(freqData);
+    }
+
+    for (let i = 0; i < bars; i++) {
+      synthSpectrumEnvelope[i] *= 0.88;
+      let norm = synthSpectrumEnvelope[i];
+      if (analyser && state.audioActive && freqData) {
+        norm = Math.max(norm, freqData[i] / 255);
+      }
+      const bh = Math.max(3, norm * (sh - 6));
+      const grad = specCtx.createLinearGradient(0, sh, 0, sh - bh);
+      grad.addColorStop(0, p.cPrimary);
+      grad.addColorStop(1, p.cSecondary);
+      specCtx.fillStyle = grad;
+      specCtx.fillRect(i * bw + 1, sh - bh, Math.max(2, bw - 3), bh);
+    }
+  }
+
+  // ======= 8. 鼠标与键盘交互 =======
+  function getCanvasPos(ev) {
+    const rect = mainCanvas.getBoundingClientRect();
+    const x = (ev.clientX ?? (ev.touches && ev.touches[0]?.clientX) ?? 0) - rect.left;
+    const y = (ev.clientY ?? (ev.touches && ev.touches[0]?.clientY) ?? 0) - rect.top;
+    return { x, y };
+  }
+
+  function tryLockNearMouse(mx, my) {
+    for (const tg of state.targets) {
+      if (tg.locked || tg.sr < 4) continue;
+      const dist = Math.hypot(mx - tg.sx, my - tg.sy);
+      if (dist <= Math.max(38, tg.sr * 1.6)) {
+        lockTarget(tg);
+      }
+    }
+  }
+
+  mainCanvas.addEventListener('pointerdown', (ev) => {
+    ensureAudio();
+    const { x, y } = getCanvasPos(ev);
+    state.mouse.x = x;
+    state.mouse.y = y;
+    state.mouse.down = true;
+    state.mouse.nx = (x / W - 0.5) * 2;
+    state.mouse.ny = (y / H - 0.5) * 2;
+
+    if (state.mode === 'rail') {
+      tryLockNearMouse(x, y);
+    } else if (state.mode === 'kandinsky') {
+      // 检查是否拖住已有节点
+      const hit = state.kandinskyNodes.find(n => Math.hypot(x - n.nx * W, y - n.ny * H) <= n.r + 14);
+      if (hit) {
+        state.dragNode = hit;
+        hit.pulse = 1.0;
+        playSynesthesiaNote(audioCtx ? audioCtx.currentTime : 0, hit.kind, hit.noteIdx, 0.9);
+      } else {
+        // 新建节点（最多 16 个）
+        const p = PRESETS[state.presetKey];
+        const kinds = ['halo', 'tetra', 'cube', 'core'];
+        const kind = kinds[state.kandinskyNodes.length % kinds.length];
+        if (state.kandinskyNodes.length >= 16) state.kandinskyNodes.shift();
+        const node = {
+          id: Date.now(),
+          kind,
+          nx: x / W,
+          ny: y / H,
+          r: 22 + (state.kandinskyNodes.length % 3) * 5,
+          noteIdx: Math.floor((1 - y / H) * 10),
+          color: kind === 'tetra' ? p.cTertiary : kind === 'halo' ? p.cPrimary : kind === 'core' ? p.cSecondary : p.cCore,
+          pulse: 1.0,
+          rot: 0
+        };
+        state.kandinskyNodes.push(node);
+        playSynesthesiaNote(audioCtx ? audioCtx.currentTime : 0, kind, node.noteIdx, 1.0);
+        state.ripples.push({ x, y, r: 10, maxR: 80, life: 1.0, color: node.color });
+      }
+    } else {
+      // Gindows 模式点击触发脉冲
+      triggerBeatBurst();
+    }
+  });
+
+  mainCanvas.addEventListener('pointermove', (ev) => {
+    const { x, y } = getCanvasPos(ev);
+    state.mouse.x = x;
+    state.mouse.y = y;
+    state.mouse.nx = (x / W - 0.5) * 2;
+    state.mouse.ny = (y / H - 0.5) * 2;
+
+    if (state.mode === 'rail' && state.mouse.down) {
+      tryLockNearMouse(x, y);
+    } else if (state.mode === 'kandinsky' && state.dragNode) {
+      state.dragNode.nx = Math.max(0.08, Math.min(0.92, x / W));
+      state.dragNode.ny = Math.max(0.12, Math.min(0.84, y / H));
+      state.dragNode.noteIdx = Math.max(0, Math.min(9, Math.floor((1 - state.dragNode.ny) * 10)));
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (state.mouse.down && state.mode === 'rail') {
+      releaseLockQueue();
+    }
+    state.mouse.down = false;
+    state.dragNode = null;
+  });
+
+  function triggerBeatBurst() {
+    ensureAudio();
+    if (state.mode === 'rail') {
+      const avail = state.targets.filter(tg => !tg.locked && tg.z > 80 && tg.z < 1100).slice(0, 6);
+      avail.forEach(tg => lockTarget(tg));
+      releaseLockQueue();
+    } else {
+      const p = PRESETS[state.presetKey];
+      state.ripples.push({ x: W * 0.5, y: H * 0.45, r: 20, maxR: 260, life: 1.0, color: p.cSecondary });
+      playSynesthesiaNote(audioCtx ? audioCtx.currentTime : 0, 'core', state.currentStep % 10, 1.0);
+      state.score += 100;
+      updateScoreHUD();
+    }
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      triggerBeatBurst();
+    }
+  });
+
+  // ======= 9. UI 事件绑定 =======
+  audioToggleBtn.addEventListener('click', toggleAudio);
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+      gindowsModeTag.textContent = state.mode.toUpperCase();
+      if (state.mode === 'rail') {
+        modeHintText.textContent = '按住左键扫过线框体连锁，松手后在下一拍点依次引爆！';
+      } else if (state.mode === 'kandinsky') {
+        modeHintText.textContent = '点击空白添加发声几何，拖拽改音高，扫描雷达经过即演奏！';
+      } else {
+        modeHintText.textContent = 'Gindows 16步进合成台：点下方步进格自由编曲并观察拓扑谐振！';
+      }
+    });
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.presetKey = btn.dataset.preset;
+      const p = PRESETS[state.presetKey];
+      state.bpm = p.bpm;
+      bpmSlider.value = p.bpm;
+      bpmVal.textContent = p.bpm;
+      if (delayNode) delayNode.delayTime.value = (60 / state.bpm) * 0.75;
+      populateKandinskyNodes();
+      populateRailTargets();
+    });
+  });
+
+  bpmSlider.addEventListener('input', () => {
+    state.bpm = Number(bpmSlider.value);
+    bpmVal.textContent = state.bpm;
+    if (delayNode) delayNode.delayTime.value = (60 / state.bpm) * 0.75;
+  });
+  speedSlider.addEventListener('input', () => {
+    state.speed = Number(speedSlider.value) / 10;
+    speedVal.textContent = `${state.speed.toFixed(1)}x`;
+  });
+  echoSlider.addEventListener('input', () => {
+    const pct = Number(echoSlider.value);
+    state.echoFeedback = pct / 100;
+    echoVal.textContent = `${pct}%`;
+    if (delayFeedbackGain) delayFeedbackGain.gain.value = state.echoFeedback;
+  });
+  trailSlider.addEventListener('input', () => {
+    const pct = Number(trailSlider.value);
+    state.trailAlpha = Math.max(0.08, 1 - pct / 100);
+    trailVal.textContent = `${pct}%`;
+  });
+
+  autoCruiseBtn.addEventListener('click', () => {
+    state.autoCruise = !state.autoCruise;
+    autoCruiseBtn.classList.toggle('active-toggle', state.autoCruise);
+    autoCruiseBtn.textContent = `🤖 自动锁敌演示: ${state.autoCruise ? '开' : '关'}`;
+  });
+
+  gindowsToggleBtn.addEventListener('click', () => {
+    state.gindowsDebug = !state.gindowsDebug;
+    gindowsToggleBtn.classList.toggle('active-toggle', state.gindowsDebug);
+    gindowsToggleBtn.textContent = `🧪 Gindows Debug: ${state.gindowsDebug ? '开' : '关'}`;
+    gindowsOverlay.classList.toggle('visible', state.gindowsDebug);
+  });
+
+  burstBtn.addEventListener('click', triggerBeatBurst);
+  resetSceneBtn.addEventListener('click', () => {
+    populateRailTargets();
+    populateKandinskyNodes();
+    state.lockList = [];
+    state.quantQueue = [];
+    updateLockSlotsUI();
+  });
+
+  // ======= 10. 启动 =======
+  resizeCanvases();
+  populateRailTargets();
+  populateKandinskyNodes();
+  updateLockSlotsUI();
+  updateScoreHUD();
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>

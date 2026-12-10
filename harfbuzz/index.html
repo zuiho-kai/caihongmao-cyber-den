@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 56: 📜🔤 HarfBuzz · 文字塑形、OpenType 二进制与终端网格崩坏实验室</title>
+  <style>
+    :root {
+      --bg: #080a12;
+      --panel: #0e1322;
+      --card: #131a2e;
+      --card-hi: #19233d;
+      --border: rgba(245, 158, 11, 0.24);
+      --border-cyan: rgba(56, 189, 248, 0.26);
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f3f5fc;
+      --muted: #98a4c2;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans Devanagari", "Geeza Pro", sans-serif; }
+    body {
+      background: radial-gradient(circle at 20% 0%, #1a1628 0%, #080a12 58%, #04050a 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 10, 18, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fbbf24, #38bdf8, #fb7185);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--gold);
+      background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.34);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(19, 26, 46, 0.9);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(56, 189, 248, 0.2));
+      border-color: var(--gold); color: #fff; box-shadow: 0 0 12px rgba(251, 191, 36, 0.22);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 18px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s;
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+    .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--cyan); color: #fff; }
+    .chip.warn.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .input-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .txt-in {
+      flex: 1; min-width: 220px; background: #070911; color: #fff;
+      border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px;
+      padding: 7px 10px; font-size: 14px; font-family: var(--mono);
+    }
+    .txt-in:focus { outline: none; border-color: var(--gold); }
+
+    .stage-box {
+      background: #060810; border: 1px solid rgba(251, 191, 36, 0.22);
+      border-radius: 10px; padding: 10px; overflow-x: auto;
+    }
+    .stage-svg { width: 100%; height: 270px; display: block; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .kpi {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px; padding: 7px 10px;
+    }
+    .kpi-label { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: var(--cyan); margin-top: 2px; }
+
+    .mono-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    .mono-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 5px 6px; border-bottom: 1px solid rgba(148,163,184,0.2); }
+    .mono-table td { padding: 5px 6px; border-bottom: 1px solid rgba(148,163,184,0.08); vertical-align: middle; }
+    .tag-pill {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-family: var(--mono); font-weight: 700;
+      background: rgba(56,189,248,0.16); color: var(--cyan); border: 1px solid rgba(56,189,248,0.3);
+    }
+    .tag-pill.gold { background: rgba(251,191,36,0.16); color: var(--gold); border-color: rgba(251,191,36,0.35); }
+    .tag-pill.mint { background: rgba(52,211,153,0.16); color: var(--mint); border-color: rgba(52,211,153,0.35); }
+    .tag-pill.rose { background: rgba(251,113,133,0.16); color: var(--rose); border-color: rgba(251,113,133,0.35); }
+    .tag-pill.violet { background: rgba(167,139,250,0.16); color: var(--violet); border-color: rgba(167,139,250,0.35); }
+
+    .trace-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+    .trace-item {
+      background: var(--card); border-left: 3px solid var(--gold); border-radius: 6px;
+      padding: 7px 10px; font-size: 11px; line-height: 1.5;
+    }
+    .bar-row { display: flex; align-items: center; gap: 8px; font-size: 11px; font-family: var(--mono); }
+    .bar-track { flex: 1; height: 8px; background: #070a14; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--gold), var(--cyan)); }
+
+    /* M3 Terminal Grid */
+    .term-screen {
+      background: #04070d; border: 1.5px solid rgba(56, 189, 248, 0.3); border-radius: 10px;
+      padding: 12px; font-family: var(--mono); display: flex; flex-direction: column; gap: 10px;
+    }
+    .term-cells { display: flex; flex-wrap: wrap; gap: 3px; align-items: stretch; min-height: 58px; }
+    .term-cell {
+      border: 1px dashed rgba(148, 163, 184, 0.35); border-radius: 5px;
+      padding: 4px 6px; min-width: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(19, 26, 46, 0.7);
+    }
+    .term-cell.w2 { min-width: 68px; border-color: rgba(56, 189, 248, 0.45); }
+    .term-cell.broken { border-color: var(--rose); background: rgba(251, 113, 133, 0.16); color: var(--rose); }
+    .term-cell.unshaped { border-color: var(--gold); background: rgba(251, 191, 36, 0.12); }
+    .term-cell.shaped { border-style: solid; border-color: var(--mint); background: rgba(52, 211, 153, 0.12); }
+    .term-glyph { font-size: 18px; line-height: 1.2; }
+    .term-meta { font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+    .note-box {
+      background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #e8e2cc; line-height: 1.55;
+    }
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11px; font-family: var(--mono); }
+    .slider-row input[type=range] { flex: 1; accent-color: var(--gold); }
+
+    .pier-slots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+    .pier-chip {
+      width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-family: var(--mono); font-size: 12px; color: #080a12;
+    }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="top-left">
+    <span class="lab-title">📜🔤 Lab 56 · HarfBuzz 文字塑形、OpenType 二进制与终端网格崩坏实验室</span>
+    <span class="lab-pill">真实 macOS OTF 二进制提取</span>
+  </div>
+  <nav class="top-right">
+    <button class="nav-btn active" data-mod="m1">M1 · Shaping 流水线</button>
+    <button class="nav-btn" data-mod="m2">M2 · USE 文法 & OTF 透视</button>
+    <button class="nav-btn" data-mod="m3">M3 · 终端网格崩坏</button>
+    <button class="nav-btn" data-mod="m4">M4 · 可变轴 & AoC Day 4</button>
+    <a class="nav-btn" href="../index.html">🏠 猫窝主页</a>
+  </nav>
+</header>
+
+<main>
+  <!-- ==================== M1: SHAPING BUFFER PIPELINE ==================== -->
+  <section id="mod-m1" class="mod-panel active">
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">⚡ M1 · 逻辑字符流 → BiDi 重排 → OpenType 真字体矢量塑形 (Colours link characters to glyphs)</div>
+        <div class="card-sub">源自 Behdad Esfahbod《from paper to screen》(2026-12) · 所有矢量轮廓直接提取自磁盘 <code>SFArabic.ttf</code> / <code>NotoSansAdlam</code> / <code>Devanagari Sangam MN</code></div>
+      </div>
+      <div class="chip-row" id="m1Presets">
+        <button class="chip active" data-text="हिन्दी" data-desc="Behdad P18 原题：6 个码点因 ि 左移与 न+्+द 合字变为精简字形序列">🇮🇳 हिन्दी (6 码点→4/5字形)</button>
+        <button class="chip" data-text="كتب" data-desc="Behdad P16 原题：同一组 KAF+TEH+BEH 在 Joining OFF/ON 下的孤/首/中/尾四形蜕变">🇸🇦 كتب (KAF·TEH·BEH 连写)</button>
+        <button class="chip" data-text="رنگین‌کمان" data-desc="Behdad P23：波斯语彩虹 + ZWNJ (U+200C) 断连，切换下方 Bug 按钮可复现 Win2000 断字">🇮🇷 رنگین‌کمان (波斯语+ZWNJ)</button>
+        <button class="chip" data-text="HarfBuzz (از کاغذ تا صفحه) 123" data-desc="Behdad P15 原文：UAX #9 双向混排，括号成对解析与阿拉伯文内部数字 LTR 保持">🔀 BiDi 混排 (P15)</button>
+        <button class="chip" data-text="𞤀𞤣𞤤𞤢𞤥" data-desc="Behdad P29-30：1989 几内亚少年创造的 Adlam 补充平面 (U+1E900+) 文字，Webfont 比 OS 快数年">🇬🇳 𞤀𞤣𞤤𞤢𞤥 (Adlam)</button>
+        <button class="chip" data-text="सूर्य" data-desc="Indic rphf 上标重排：开头的 र+् (Ra+Virama) 跨过 य 变身为零宽顶标 Reph">☀️ सूर्य (Reph 上标跨越)</button>
+      </div>
+      <div class="input-bar">
+        <input id="m1Input" class="txt-in" value="हिन्दी" />
+        <button id="m1BtnJoin" class="chip active">🔗 Shaping / Joining: ON</button>
+        <button id="m1BtnBug" class="chip warn">🐛 Win2000 波斯语 Yeh Bug: OFF</button>
+        <button id="m1BtnDir" class="chip">🧭 基方向: AUTO</button>
+      </div>
+
+      <div class="stage-box">
+        <svg id="m1Svg" class="stage-svg" viewBox="0 0 1160 270"></svg>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi"><div class="kpi-label">输入码点数 (Logical Codepoints)</div><div id="m1KpiIn" class="kpi-val">-</div></div>
+        <div class="kpi"><div class="kpi-label">输出字形数 (Shaped Glyphs)</div><div id="m1KpiOut" class="kpi-val">-</div></div>
+        <div class="kpi"><div class="kpi-label">BiDi 基方向 / 真实字体</div><div id="m1KpiFont" class="kpi-val">-</div></div>
+        <div class="kpi"><div class="kpi-label">总前进宽度 (Advance Units)</div><div id="m1KpiAdv" class="kpi-val">-</div></div>
+      </div>
+    </div>
+
+    <div class="grid-eq">
+      <div class="card">
+        <div class="card-hd"><div class="card-title">🧬 逐码点 UCD 属性与 Bidi 层级</div><div id="m1DescNote" class="card-sub">-</div></div>
+        <div style="max-height: 195px; overflow-y: auto;">
+          <table class="mono-table">
+            <thead><tr><th>Idx</th><th>Char</th><th>Codepoint</th><th>Bidi / Joining</th><th>Level / VisualIdx</th></tr></thead>
+            <tbody id="m1LogicalTbl"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><div class="card-title">🔤 HarfBuzz Output Buffer (真实 OpenType GID & GSUB 命中)</div><div class="card-sub">每格对应下方真实的 <code>glyf</code> 矢量轮廓</div></div>
+        <div style="max-height: 195px; overflow-y: auto;">
+          <table class="mono-table">
+            <thead><tr><th>#</th><th>Glyph ID</th><th>Feature / Form</th><th>Advance</th><th>Cluster Span</th></tr></thead>
+            <tbody id="m1GlyphTbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M2: USE GRAMMAR & REAL OTF INSPECTOR ==================== -->
+  <section id="mod-m2" class="mod-panel">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">⚙️ M2 · Universal Shaping Engine (USE) 音节簇文法状态机</div>
+          <div class="card-sub">按 Behdad P37 真实文法：<code>consonant_syllable = (Ra H)? C N? (H Z? C N?)* (H | V*)</code></div>
+        </div>
+        <div class="chip-row" id="m2Presets">
+          <button class="chip active" data-w="हिन्दी">हिन्दी (VPre + half/pres)</button>
+          <button class="chip" data-w="क्या">क्या (半形 क् + य)</button>
+          <button class="chip" data-w="प्रकृति">प्रकृति (प+्+र 下标 Rakar)</button>
+          <button class="chip" data-w="सूर्य">सूर्य (र+् 上标 Reph)</button>
+          <button class="chip" data-w="क्षत्रिय">क्षत्रिय (akhn क्ष + त्र + ि)</button>
+        </div>
+        <div class="input-bar">
+          <input id="m2Input" class="txt-in" value="हिन्दी" />
+        </div>
+        <div id="m2TokensRow" class="chip-row"></div>
+        <div class="stage-box" style="padding: 8px;">
+          <svg id="m2Svg" style="width:100%; height:155px; display:block;" viewBox="0 0 900 155"></svg>
+        </div>
+        <div class="trace-list" id="m2TraceList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">🔎 本机真实 OpenType (<code>sfnt</code>) 二进制 X 光透视</div>
+          <div class="card-sub">零伪造：直接从 <code>/System/Library/Fonts/</code> 解析表结构</div>
+        </div>
+        <div class="chip-row" id="m2FontTabs">
+          <button class="chip active" data-f="sfarabic">SFArabic.ttf</button>
+          <button class="chip" data-f="devanagari">Devanagari Sangam MN</button>
+          <button class="chip" data-f="adlam">NotoSansAdlam</button>
+          <button class="chip" data-f="nastaliq">NotoNastaliq.ttc</button>
+        </div>
+        <div id="m2FontSummary" class="note-box"></div>
+        <div id="m2FontBars" style="display:flex; flex-direction:column; gap:6px;"></div>
+        <div class="note-box" style="border-color: rgba(56,189,248,0.28); background: rgba(56,189,248,0.07);">
+          <strong>🎨 Behdad P28 · Naskh vs Urdu Nastaliq 同码点对照：</strong>
+          <code>اردو نستعلیق</code> 在 <code>SFArabic</code>（60 GSUB + 11 GPOS）中水平连写，而在 <code>NotoNastaliq</code> 中暴增至 <strong style="color:var(--gold);">183 GSUB Lookups + 33 GPOS (含 <code>curs</code> 相接锚点)</strong> 才能支撑斜坡瀑布式对角连笔！
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M3: TERMINAL GRID CRASH ==================== -->
+  <section id="mod-m3" class="mod-panel">
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">💻 M3 · 为什么 2026 年终端里还是打不出印度斯坦语？（Ankur Sethi &amp; Ghostty <code>mode 2027</code> 实机复现）</div>
+        <div class="card-sub">对比 1970s <code>wcwidth()</code> 单码点网格、Ghostty <code>DEC Mode 2027</code> 字素簇与 Emacs/HarfBuzz 2D CLI</div>
+      </div>
+      <div class="chip-row" id="m3Presets">
+        <button class="chip active" data-t="क्या बूद-ओ-बाश">क्या बूद-ओ-बाश (Ankur 诗句)</button>
+        <button class="chip" data-t="हिन्दी">हिन्दी (Hindi 6 码点)</button>
+        <button class="chip" data-t="👨‍👩‍👧‍👦 OK">👨‍👩‍👧‍👦 OK (Emoji ZWJ 簇)</button>
+        <button class="chip" data-t="سلام">سلام (阿拉伯语连写)</button>
+      </div>
+      <div class="input-bar">
+        <input id="m3Input" class="txt-in" value="क्या बूद-ओ-बाश" />
+        <button id="m3ModeWc" class="chip active">🧱 Terminal.app / iTerm2 (wcwidth)</button>
+        <button id="m3Mode2027" class="chip">👻 Ghostty (DEC Mode 2027)</button>
+        <button id="m3ModeEmacs" class="chip">🦄 Emacs / HarfBuzz 2D CLI</button>
+        <button id="m3BtnBs" class="chip warn">⌫ 模拟 Backspace (<span id="m3BsCnt">0</span>)</button>
+        <button id="m3BtnReset" class="chip">🔄 Ctrl-L 重置</button>
+      </div>
+
+      <div class="term-screen">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <span id="m3TermTitle" style="font-size:12px; font-weight:700; color:var(--cyan);">-</span>
+          <span id="m3Verdict" class="tag-pill">-</span>
+        </div>
+        <div id="m3Cells" class="term-cells"></div>
+        <div style="display:flex; gap:18px; font-size:11px; color:var(--muted); flex-wrap:wrap;">
+          <span>终端视觉列数 (Term Cols): <strong id="m3TermCols" style="color:#fff;">0</strong></span>
+          <span>Shell 预期光标列 (Shell Cursor): <strong id="m3CursorCol" style="color:var(--mint);">0</strong></span>
+          <span>光标脱节偏移 (Cursor Desync): <strong id="m3Desync" style="color:var(--rose);">0</strong></span>
+          <span>破碎标音符 / 未塑形簇: <strong id="m3BrokenCnt" style="color:var(--gold);">0</strong></span>
+        </div>
+      </div>
+
+      <div class="grid-eq">
+        <div class="note-box">
+          <strong>🧩 为什么 <code>wcwidth()</code> 一退格就炸？</strong><br/>
+          70 年代网格假定每个字符占固定 <code>1</code> 或 <code>2</code> 格。但天城体 <code>क्या</code> 由 4 个码点组成，<code>्</code> 的 <code>wcwidth=0</code>，终端画成破碎孤立圈 <code>◌</code> 并占位；而 <code>fish</code>/<code>zsh</code> 按“字素簇”发退格时，终端却只删最后 1 个码点，导致屏幕光标与内存缓冲永久错位，只能 <code>Ctrl-L</code> 清屏！
+        </div>
+        <div class="note-box" style="border-color:rgba(52,211,153,0.28); background:rgba(52,211,153,0.07);">
+          <strong>👻 为什么连 Ghostty <code>DEC Mode 2027</code> 也救不了 Devanagari？</strong><br/>
+          正如 Mitchell Hashimoto 自述：Mode 2027 让终端与 Shell 就“多码点字素簇”达成宽度共识（修好了 <code>👨‍👩‍👧‍👦</code> 的退格错位），但它<strong>不包含 OpenType <code>GSUB</code> 重排和 BiDi 规则</strong>——<code>ि</code> 依然停在右侧，半形合字依然裂开。除非像 Emacs 那样内嵌 HarfBuzz 做 2D 网格联合塑形！
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M4: VARIABLE AXES, DISTRIBUTION & AOC DAY 4 ==================== -->
+  <section id="mod-m4" class="mod-panel">
+    <div class="grid-eq">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">🎛️ M4.1 · Gerrit Noordzij 立方体与 <code>SFArabic.ttf</code> 真 <code>fvar</code> 可变轴</div>
+          <div class="card-sub">Behdad P40 &amp; P42 (<code>ISO/IEC 14496-22:2026 Boring Expansion</code>)</div>
+        </div>
+        <div class="slider-row">
+          <span>字重轴 wght (1..1000):</span>
+          <input id="m4Wght" type="range" min="1" max="1000" value="400" />
+          <span id="m4WghtVal" style="width:42px; text-align:right; color:var(--gold);">400</span>
+        </div>
+        <div class="slider-row">
+          <span>光学尺寸 opsz (17..80):</span>
+          <input id="m4Opsz" type="range" min="17" max="80" value="28" />
+          <span id="m4OpszVal" style="width:42px; text-align:right; color:var(--cyan);">28</span>
+        </div>
+        <div class="stage-box" style="padding:8px;">
+          <svg id="m4VarSvg" style="width:100%; height:140px; display:block;" viewBox="0 0 560 140"></svg>
+        </div>
+        <div class="note-box">
+          <strong>2026 字体格式突破 (Boring Expansion)：</strong> Behdad 2022 在 FontTools 与 HarfBuzz 率先验证的三项扩展（突破 <strong>64K 字形上限</strong>、<strong>Variable Components</strong> 部件复用、<strong>avar2</strong> 多维非线性轴映射）已正式写入 <code>ISO/IEC 14496-22:2026</code> 国际标准！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">🌍 M4.2 · 标准化分发竞赛 &amp; <code>en-GB</code> vs <code>en_GB</code> 语言标签辨析</div>
+          <div class="card-sub">Behdad P11/P30 + HTMHell 2026 Day 1</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px; font-size:11px;">
+          <div class="bar-row"><span style="width:142px;">令和 Reiwa (U+32FF)</span><div class="bar-track"><div class="bar-fill" style="width:6%; background:var(--mint);"></div></div><span>37 天特批 (2019-04→05)</span></div>
+          <div class="bar-row"><span style="width:130px;">Webfont + USE 推网</span><div class="bar-track"><div class="bar-fill" style="width:16%; background:var(--cyan);"></div></div><span>数月直达 Adlam 读者</span></div>
+          <div class="bar-row"><span style="width:130px;">Kawi 古文字入库</span><div class="bar-track"><div class="bar-fill" style="width:55%;"></div></div><span>2 年 (2020→2022)</span></div>
+          <div class="bar-row"><span style="width:130px;">Hanifi Rohingya</span><div class="bar-track"><div class="bar-fill" style="width:75%;"></div></div><span>3 年 (2015→2018)</span></div>
+          <div class="bar-row"><span style="width:130px;">传统 OS 预装字体</span><div class="bar-track"><div class="bar-fill" style="width:96%; background:var(--rose);"></div></div><span>数年等待硬件换机</span></div>
+        </div>
+        <div class="input-bar" style="margin-top:4px;">
+          <input id="m4TagIn" class="txt-in" value="en-GB" />
+          <button class="chip" data-tag="en-GB">en-GB</button>
+          <button class="chip" data-tag="en_GB">en_GB</button>
+          <button class="chip" data-tag="zh-Hant-TW">zh-Hant-TW</button>
+        </div>
+        <div id="m4TagOut" class="note-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-title">🎄 M4.3 · 今日彩蛋：Advent of Code 2026 Day 4《Perilous Pier》条形码最短周期求解台</div>
+        <div class="card-sub">14:00 JST 刚解锁新题：含通配符 <code>?</code> 的 6 色条形码，求最小重复指令长度 <code>k</code>（官方 6 例总和 = <code>16</code>）</div>
+      </div>
+      <div class="grid-2">
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <textarea id="m4PierIn" rows="4" class="txt-in" style="width:100%; font-size:12px;">rgbrgbrgbr
+?rv
+o??v???y
+??bg?v??
+??b?????
+???</textarea>
+          <div style="font-size:12px; font-family:var(--mono);">官方全批指令总成本：<strong id="m4PierTotal" style="color:var(--mint); font-size:16px;">16</strong></div>
+        </div>
+        <div id="m4PierOut" style="display:flex; flex-direction:column; gap:5px;"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import {
+  OTF_PACK,
+  codepointLabel,
+  resolveBidi,
+  joinCursiveText,
+  shapeDevanagariUSE,
+  shapeBuffer,
+  simulateTerminal,
+  solvePerilousPierBatch,
+  compareLanguageVsLocale,
+} from './engine.js';
+
+// Tab Switching
+document.querySelectorAll('.nav-btn[data-mod]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn[data-mod]').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.mod-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`mod-${btn.dataset.mod}`).classList.add('active');
+  });
+});
+
+const CLUSTER_COLORS = ['#fbbf24', '#38bdf8', '#34d399', '#fb7185', '#a78bfa', '#f472b6', '#60a5fa', '#facc15'];
+
+// ==================== M1 LOGIC ====================
+const m1State = { text: 'हिन्दी', join: true, bug: false, dir: 'auto', desc: 'Behdad P18 原题：6 个码点因 ि 左移与 न+्+द 合字变为精简字形序列' };
+
+function renderM1() {
+  const txt = m1State.text;
+  const res = shapeBuffer(txt, { joining: m1State.join, shaping: m1State.join, brokenPersianYeh: m1State.bug, baseDir: m1State.dir });
+  document.getElementById('m1DescNote').textContent = m1State.desc;
+
+  // Flatten glyphs for unified SVG diagram
+  let glyphs = [];
+  let packName = res.packName || 'Mixed OpenType';
+  let upm = res.upm || 2048;
+  if (res.mode === 'mixed') {
+    for (const r of res.shapedRuns) {
+      for (const g of r.glyphs) {
+        if (!g.hidden) glyphs.push({ ...g, upm: r.upm || 1000, logicalIndices: g.mergedIndices || [g.logicalIdx], text: g.ch || g.text });
+      }
+    }
+  } else if (res.mode === 'deva') {
+    glyphs = res.glyphs;
+  } else {
+    // RTL visual order for display
+    const vis = res.glyphs.filter(g => !g.hidden);
+    glyphs = [...vis].reverse().map(g => ({ ...g, upm, logicalIndices: g.mergedIndices || [g.logicalIdx], text: g.ch }));
+  }
+
+  const logical = res.bidi.logical;
+  document.getElementById('m1KpiIn').textContent = `${logical.length} chars`;
+  document.getElementById('m1KpiOut').textContent = `${glyphs.length} glyphs`;
+  document.getElementById('m1KpiFont').textContent = `${res.bidi.baseDir} · ${packName}`;
+  const totalAdv = glyphs.reduce((s, g) => s + (g.adv || 0), 0);
+  document.getElementById('m1KpiAdv').textContent = `${totalAdv} (${upm} upm)`;
+
+  // Render SVG: responsive horizontal layout so even 30+ chars BiDi strings never overlap or clip!
+  const svg = document.getElementById('m1Svg');
+  const W = 1160;
+  const topN = Math.max(1, logical.length);
+  const availW = W - 40;
+  const topStep = Math.min(86, availW / topN);
+  const boxW = Math.min(76, Math.max(22, topStep - 4));
+  const topStart = (W - topN * topStep) / 2;
+
+  const topCoords = logical.map((it, idx) => {
+    const cx = topStart + idx * topStep + topStep / 2;
+    const cy = 48;
+    return { ...it, cx, cy };
+  });
+
+  // Compute glyph visual positions with automatic scale-to-fit width
+  let targetH = 82;
+  const gap = topN > 14 ? 4 : 12;
+  const minSlot = topN > 14 ? 26 : 62;
+  const rawTotal = glyphs.reduce((s, g) => s + Math.max(minSlot, ((g.adv || 650) / (g.upm || upm)) * targetH * 1.15) + gap, -gap);
+  const fitRatio = rawTotal > availW ? availW / rawTotal : 1;
+  targetH = targetH * fitRatio;
+
+  const botSlots = glyphs.map((g, gi) => {
+    const scale = targetH / (g.upm || upm);
+    const w = Math.max(minSlot * fitRatio, (g.adv || 650) * scale * 1.15);
+    const color = CLUSTER_COLORS[(g.logicalIndices?.[0] ?? gi) % CLUSTER_COLORS.length];
+    return { ...g, w, scale, color };
+  });
+  const totalBotW = botSlots.reduce((s, g) => s + g.w + gap * fitRatio, -gap * fitRatio);
+  let curX = Math.max(20, (W - totalBotW) / 2);
+  const baseLineY = 200;
+  const botCoords = botSlots.map(g => {
+    const gx = curX;
+    curX += g.w + gap * fitRatio;
+    return { ...g, gx, cx: gx + g.w / 2 };
+  });
+
+  let parts = [];
+  parts.push(`<text x="16" y="20" fill="#98a4c2" font-size="11" font-family="monospace">LOGICAL ENCODING ORDER (内存字节序)</text>`);
+  parts.push(`<text x="16" y="262" fill="#98a4c2" font-size="11" font-family="monospace">VISUAL SHAPED GLYPHS (OpenType 真矢量轮廓 · ${packName})</text>`);
+  parts.push(`<line x1="20" y1="${baseLineY}" x2="${W - 20}" y2="${baseLineY}" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4"/>`);
+
+  // Wires connecting logical -> glyph
+  for (const bg of botCoords) {
+    for (const li of (bg.logicalIndices || [])) {
+      const tc = topCoords[li];
+      if (!tc) continue;
+      parts.push(`<path d="M${tc.cx},${tc.cy + 18} C${tc.cx},102 ${bg.cx},106 ${bg.cx},140" fill="none" stroke="${bg.color}" stroke-opacity="0.7" stroke-width="${topN > 16 ? 1.5 : 2.2}"/>`);
+    }
+  }
+
+  // Top codepoint boxes
+  const compactTop = boxW < 46;
+  for (const tc of topCoords) {
+    const col = CLUSTER_COLORS[tc.logicalIdx % CLUSTER_COLORS.length];
+    const disp = tc.cp === 0x200C ? 'ZN' : tc.cp === 0x200D ? 'ZJ' : (tc.ch === ' ' ? '␣' : tc.ch);
+    const hex = tc.cp.toString(16).toUpperCase().padStart(4, '0');
+    parts.push(`
+      <rect x="${tc.cx - boxW / 2}" y="28" width="${boxW}" height="38" rx="6" fill="#131a2e" stroke="${col}" stroke-width="1.3"/>
+      <text x="${tc.cx}" y="46" text-anchor="middle" fill="#fff" font-size="${compactTop ? 12 : 15}" font-weight="700">${disp}</text>
+      <text x="${tc.cx}" y="60" text-anchor="middle" fill="#98a4c2" font-size="${compactTop ? 7.5 : 9}" font-family="monospace">${compactTop ? hex : 'U+' + hex}</text>
+    `);
+  }
+
+  // Bottom real vector glyphs
+  const compactBot = topN > 14;
+  for (const bg of botCoords) {
+    parts.push(`<rect x="${bg.gx}" y="138" width="${bg.w}" height="82" rx="6" fill="rgba(19,26,46,0.65)" stroke="${bg.bugTriggered ? '#fb7185' : bg.color}" stroke-opacity="0.55" stroke-width="1.2"/>`);
+    if (bg.d) {
+      const s = bg.scale;
+      parts.push(`<g transform="translate(${bg.gx + 4}, ${baseLineY - 10}) scale(${s}, ${-s})"><path d="${bg.d}" fill="${bg.bugTriggered ? '#fb7185' : bg.color}" fill-opacity="0.94"/></g>`);
+    } else {
+      parts.push(`<text x="${bg.cx}" y="${baseLineY - 18}" text-anchor="middle" fill="${bg.color}" font-size="${Math.round(28 * fitRatio)}">${bg.text || bg.ch || ''}</text>`);
+    }
+    const gidTxt = bg.gid ? `#${bg.gid}` : (bg.form || 'latn');
+    const featTxt = bg.gid ? (bg.feature || bg.form || '') : '';
+    if (compactBot) {
+      parts.push(`<text x="${bg.cx}" y="233" text-anchor="middle" fill="#cbd5e1" font-size="8.5" font-family="monospace">${bg.gid ? '#' + bg.gid : (bg.ch === ' ' ? 'sp' : bg.ch)}</text>`);
+      if (featTxt) parts.push(`<text x="${bg.cx}" y="244" text-anchor="middle" fill="#98a4c2" font-size="8" font-family="monospace">${featTxt}</text>`);
+    } else {
+      parts.push(`<text x="${bg.cx}" y="234" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">${gidTxt}</text>`);
+      if (featTxt) parts.push(`<text x="${bg.cx}" y="246" text-anchor="middle" fill="#98a4c2" font-size="9.5" font-family="monospace">${featTxt}</text>`);
+    }
+  }
+  svg.innerHTML = parts.join('');
+
+  // Fill tables
+  const visPos = new Map();
+  res.bidi.visual.forEach((v, idx) => visPos.set(v.logicalIdx, idx));
+  document.getElementById('m1LogicalTbl').innerHTML = logical.map(it => {
+    const chShow = it.cp === 0x200C ? '⟨ZWNJ⟩' : it.cp === 0x200D ? '⟨ZWJ⟩' : it.ch;
+    return `<tr>
+      <td>${it.logicalIdx}</td>
+      <td style="font-size:14px;">${chShow}</td>
+      <td>${codepointLabel(it.ch)}</td>
+      <td><span class="tag-pill">${it.origClass}→${it.cls}</span></td>
+      <td>L${it.level} · vis#${visPos.get(it.logicalIdx)}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('m1GlyphTbl').innerHTML = glyphs.map((g, i) => `<tr>
+    <td>${i}</td>
+    <td style="color:var(--gold); font-weight:700;">${g.gid ? 'GID ' + g.gid : '-'}</td>
+    <td><span class="tag-pill ${g.bugTriggered ? 'rose' : 'mint'}">${g.feature || g.form || 'raw'}</span> ${g.ligRule || g.rule || ''}</td>
+    <td>${g.adv ?? '-'}</td>
+    <td>[${(g.logicalIndices || []).join(',')}]</td>
+  </tr>`).join('');
+}
+
+document.querySelectorAll('#m1Presets .chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#m1Presets .chip').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    m1State.text = btn.dataset.text;
+    m1State.desc = btn.dataset.desc;
+    document.getElementById('m1Input').value = m1State.text;
+    renderM1();
+  });
+});
+document.getElementById('m1Input').addEventListener('input', e => { m1State.text = e.target.value; m1State.desc = '自定义文本实时跑通 BiDi + OTF 塑形'; renderM1(); });
+document.getElementById('m1BtnJoin').addEventListener('click', e => {
+  m1State.join = !m1State.join;
+  e.target.classList.toggle('active', m1State.join);
+  e.target.textContent = `🔗 Shaping / Joining: ${m1State.join ? 'ON' : 'OFF (打字机模型)'}`;
+  renderM1();
+});
+document.getElementById('m1BtnBug').addEventListener('click', e => {
+  m1State.bug = !m1State.bug;
+  e.target.classList.toggle('active', m1State.bug);
+  e.target.textContent = `🐛 Win2000 波斯语 Yeh Bug: ${m1State.bug ? 'ON' : 'OFF'}`;
+  renderM1();
+});
+document.getElementById('m1BtnDir').addEventListener('click', e => {
+  const dirs = ['auto', 'ltr', 'rtl'];
+  m1State.dir = dirs[(dirs.indexOf(m1State.dir) + 1) % 3];
+  e.target.textContent = `🧭 基方向: ${m1State.dir.toUpperCase()}`;
+  renderM1();
+});
+
+// ==================== M2 USE GRAMMAR & OTF INSPECTOR ====================
+function renderM2(word) {
+  const res = shapeDevanagariUSE(word, { shaping: true });
+  const tokHtml = res.clusters.map((cl, ci) => {
+    const col = CLUSTER_COLORS[ci % CLUSTER_COLORS.length];
+    return `<span style="display:inline-flex; gap:4px; align-items:center; padding:4px 8px; border-radius:8px; border:1px solid ${col}; background:rgba(19,26,46,0.9);">
+      <span style="font-size:10px; color:${col}; font-weight:700;">C${ci}</span>
+      ${cl.items.map(it => `<span class="tag-pill">${it.ch}·${it.cat}</span>`).join('')}
+    </span>`;
+  }).join('');
+  document.getElementById('m2TokensRow').innerHTML = tokHtml;
+
+  const tr = res.trace.map(t => `<div class="trace-item">
+    <strong style="color:var(--gold);">Cluster ${t.clusterId} 「${t.raw}」</strong><br/>
+    ${t.steps.length ? t.steps.map(s => `• ${s}`).join('<br/>') : '• 无重排/合字，直接映射 cmap 默认字形'}
+  </div>`).join('');
+  document.getElementById('m2TraceList').innerHTML = tr;
+
+  // Draw real Devanagari glyphs in M2 SVG
+  const svg = document.getElementById('m2Svg');
+  const upm = res.upm;
+  const s = 68 / upm;
+  let cx = 24;
+  const baseY = 102;
+  const items = [];
+  for (let i = 0; i < res.glyphs.length; i++) {
+    const g = res.glyphs[i];
+    const w = Math.max(66, (g.adv || 700) * s * 1.25);
+    const col = CLUSTER_COLORS[g.clusterId % CLUSTER_COLORS.length];
+    items.push(`<rect x="${cx}" y="14" width="${w}" height="100" rx="7" fill="#0d1220" stroke="${col}" stroke-opacity="0.5"/>`);
+    if (g.d) {
+      items.push(`<g transform="translate(${cx + 8}, ${baseY}) scale(${s}, ${-s})"><path d="${g.d}" fill="${col}"/></g>`);
+    }
+    items.push(`<text x="${cx + w / 2}" y="131" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">#${g.gid || '?'}</text>`);
+    items.push(`<text x="${cx + w / 2}" y="144" text-anchor="middle" fill="#98a4c2" font-size="9.5" font-family="monospace">[${g.feature}]</text>`);
+    cx += w + 14;
+  }
+  svg.innerHTML = `<line x1="16" y1="${baseY}" x2="884" y2="${baseY}" stroke="rgba(148,163,184,0.2)" stroke-dasharray="3 3"/>` + items.join('');
+}
+
+function renderM2Font(key) {
+  const f = OTF_PACK[key];
+  document.getElementById('m2FontSummary').innerHTML = `
+    <strong>${f.name}</strong> · Tables: <code>${f.tableCount}</code> (${f.tables.slice(0, 8).join(', ')}…) ·
+    UPM: <code>${f.upm}</code> · cmap fmt <code>${f.cmapFormat}</code> (<code>${f.cmapEntries}</code> entries)<br/>
+    GSUB Scripts: <code>${f.gsubScripts.join(', ')}</code> · <strong style="color:var(--gold);">${f.gsubLookupCount} GSUB Lookups</strong> · <strong style="color:var(--cyan);">${f.gposLookupCount} GPOS Lookups</strong>
+  `;
+  const entries = Object.entries(f.gsubFeatures).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxV = Math.max(1, ...entries.map(e => e[1]));
+  document.getElementById('m2FontBars').innerHTML = entries.map(([tag, cnt]) => `
+    <div class="bar-row">
+      <span style="width:52px; color:var(--gold);">${tag}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${(cnt / maxV) * 100}%"></div></div>
+      <span style="width:46px; text-align:right;">${cnt}x</span>
+    </div>
+  `).join('') + `<div style="font-size:11px; color:var(--muted); margin-top:4px;">GPOS Tags: ${Object.keys(f.gposFeatures).map(t => `<span class="tag-pill violet">${t}</span>`).join(' ')}</div>`;
+}
+
+document.querySelectorAll('#m2Presets .chip').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#m2Presets .chip').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.getElementById('m2Input').value = b.dataset.w;
+  renderM2(b.dataset.w);
+}));
+document.getElementById('m2Input').addEventListener('input', e => renderM2(e.target.value));
+document.querySelectorAll('#m2FontTabs .chip').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#m2FontTabs .chip').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  renderM2Font(b.dataset.f);
+}));
+
+// ==================== M3 TERMINAL GRID SIMULATOR ====================
+const m3State = { text: 'क्या बूद-ओ-बाश', mode: 'wcwidth', bs: 0 };
+
+function renderM3() {
+  const sim = simulateTerminal(m3State.text, m3State.mode, m3State.bs);
+  document.getElementById('m3BsCnt').textContent = m3State.bs;
+  document.getElementById('m3TermTitle').textContent = sim.title;
+  const vEl = document.getElementById('m3Verdict');
+  vEl.textContent = sim.verdict;
+  vEl.className = 'tag-pill ' + (m3State.mode === 'emacs' ? 'mint' : (m3State.mode === 'mode2027' ? 'gold' : 'rose'));
+
+  document.getElementById('m3TermCols').textContent = sim.visualCols;
+  document.getElementById('m3CursorCol').textContent = sim.cursorCol;
+  document.getElementById('m3Desync').textContent = sim.desyncCells;
+  document.getElementById('m3BrokenCnt').textContent = sim.garbledMarks || sim.unshapedClusters || 0;
+
+  document.getElementById('m3Cells').innerHTML = sim.cells.map(c => {
+    const cls = ['term-cell'];
+    if (c.cols >= 2) cls.push('w2');
+    if (c.broken) cls.push('broken');
+    else if (c.unshapedCTL) cls.push('unshaped');
+    else if (c.shaped) cls.push('shaped');
+    return `<div class="${cls.join(' ')}">
+      <div class="term-glyph">${c.display}</div>
+      <div class="term-meta">c${c.col}·w${c.cols}${c.gid ? `·#${c.gid}` : ''}</div>
+    </div>`;
+  }).join('') + `<div class="term-cell" style="border-style:solid; border-color:var(--mint); background:rgba(52,211,153,0.2);">
+    <div class="term-glyph" style="color:var(--mint);">█</div>
+    <div class="term-meta">cursor@${sim.cursorCol}</div>
+  </div>`;
+}
+
+document.querySelectorAll('#m3Presets .chip').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#m3Presets .chip').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  m3State.text = b.dataset.t; m3State.bs = 0;
+  document.getElementById('m3Input').value = m3State.text;
+  renderM3();
+}));
+document.getElementById('m3Input').addEventListener('input', e => { m3State.text = e.target.value; m3State.bs = 0; renderM3(); });
+for (const [id, m] of [['m3ModeWc', 'wcwidth'], ['m3Mode2027', 'mode2027'], ['m3ModeEmacs', 'emacs']]) {
+  document.getElementById(id).addEventListener('click', () => {
+    ['m3ModeWc', 'm3Mode2027', 'm3ModeEmacs'].forEach(x => document.getElementById(x).classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    m3State.mode = m;
+    renderM3();
+  });
+}
+document.getElementById('m3BtnBs').addEventListener('click', () => { m3State.bs++; renderM3(); });
+document.getElementById('m3BtnReset').addEventListener('click', () => { m3State.bs = 0; renderM3(); });
+
+// ==================== M4 VARIABLE FONT + LOCALE + AOC DAY 4 ====================
+function renderM4Var() {
+  const wght = Number(document.getElementById('m4Wght').value);
+  const opsz = Number(document.getElementById('m4Opsz').value);
+  document.getElementById('m4WghtVal').textContent = wght;
+  document.getElementById('m4OpszVal').textContent = opsz;
+  const cur = joinCursiveText('كتب', { joining: true });
+  const vis = [...cur.glyphs].reverse();
+  const s = (0.042 + (opsz - 17) * 0.00025);
+  const strokeW = Math.max(0, (wght - 400) * 0.09);
+  const thin = wght < 350 ? (350 - wght) * 0.06 : 0;
+  let x = 70;
+  const parts = [`<text x="16" y="20" fill="#98a4c2" font-size="11" font-family="monospace">SFArabic.ttf fvar live preview · wght=${wght} opsz=${opsz}</text>`];
+  for (const g of vis) {
+    const w = (g.adv || 900) * s;
+    if (g.d) {
+      parts.push(`<g transform="translate(${x}, 105) scale(${s}, ${-s})">
+        <path d="${g.d}" fill="${thin > 0 ? '#060810' : '#fbbf24'}" stroke="${thin > 0 ? '#fbbf24' : '#fbbf24'}" stroke-width="${thin > 0 ? (28 - thin * 0.15) : strokeW}" stroke-linejoin="round"/>
+      </g>`);
+    }
+    x += w + 14;
+  }
+  parts.push(`<rect x="360" y="34" width="180" height="84" rx="8" fill="#131a2e" stroke="rgba(56,189,248,0.3)"/>
+    <text x="372" y="54" fill="#38bdf8" font-size="11" font-family="monospace">Noordzij 3D 轴空间:</text>
+    <text x="372" y="72" fill="#cbd5e1" font-size="10.5" font-family="monospace">wght: 1..1000 (def 400)</text>
+    <text x="372" y="89" fill="#cbd5e1" font-size="10.5" font-family="monospace">opsz: 17..80  (def 28)</text>
+    <text x="372" y="106" fill="#34d399" font-size="10.5" font-family="monospace">OFF 2026: &gt;64K + avar2</text>`);
+  document.getElementById('m4VarSvg').innerHTML = parts.join('');
+}
+document.getElementById('m4Wght').addEventListener('input', renderM4Var);
+document.getElementById('m4Opsz').addEventListener('input', renderM4Var);
+
+function renderM4Tag(val) {
+  const res = compareLanguageVsLocale(val);
+  document.getElementById('m4TagOut').innerHTML = `
+    <span class="tag-pill ${res.validBcp47HtmlLang ? 'mint' : 'rose'}">HTML lang (BCP 47): ${res.validBcp47HtmlLang ? 'PASS' : 'INVALID'}</span>
+    <span class="tag-pill ${res.validPosixOgpLocale ? 'gold' : 'rose'}">og:locale (POSIX): ${res.validPosixOgpLocale ? 'PASS' : 'INVALID'}</span><br/>
+    <span style="margin-top:4px; display:inline-block;">${res.explanation}</span>
+  `;
+}
+document.getElementById('m4TagIn').addEventListener('input', e => renderM4Tag(e.target.value));
+document.querySelectorAll('#mod-m4 .chip[data-tag]').forEach(b => b.addEventListener('click', () => {
+  document.getElementById('m4TagIn').value = b.dataset.tag;
+  renderM4Tag(b.dataset.tag);
+}));
+
+const PIER_COL = { r: '#fb7185', o: '#fb923c', y: '#facc15', g: '#34d399', b: '#38bdf8', v: '#a78bfa' };
+function renderM4Pier() {
+  const res = solvePerilousPierBatch(document.getElementById('m4PierIn').value);
+  document.getElementById('m4PierTotal').textContent = res.total;
+  document.getElementById('m4PierOut').innerHTML = res.items.map(it => `
+    <div style="background:var(--card); border-radius:8px; padding:6px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px; font-family:var(--mono); font-size:11px;">
+      <span><code>${it.barcode}</code> → <strong style="color:var(--mint);">k=${it.period}</strong> (<code>${it.pattern}</code>)</span>
+      <span class="pier-slots">${it.slots.map(s => `<span class="pier-chip" style="background:${PIER_COL[s.color] || '#94a3b8'}; opacity:${s.fixed ? 1 : 0.55};">${s.color}</span>`).join('')}</span>
+    </div>
+  `).join('');
+}
+document.getElementById('m4PierIn').addEventListener('input', renderM4Pier);
+
+// Init all panels
+renderM1();
+renderM2('हिन्दी');
+renderM2Font('sfarabic');
+renderM3();
+renderM4Var();
+renderM4Tag('en-GB');
+renderM4Pier();
+</script>
+</body>
+</html>

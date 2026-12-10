@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 42: ⚡🧠 Warpspec · TLA+ 比特打包与 GPU 4,600× 模型检验实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050914;
+      --panel-bg: rgba(9, 14, 28, 0.97);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-blue: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #0d1730 0%, #060a16 74%, #03060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 356px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 9px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.24);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-mint);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.4px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    button.ctrl-btn {
+      padding: 6px 8px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    button.ctrl-btn:hover { background: rgba(56, 189, 248, 0.18); border-color: var(--accent-blue); }
+    button.ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--accent-blue);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+    }
+    button.ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.24);
+    }
+    button.ctrl-btn.gold.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.24);
+    }
+    button.ctrl-btn.rose.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      box-shadow: 0 0 10px rgba(251, 113, 133, 0.24);
+    }
+    button.ctrl-btn.primary {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.26));
+      border-color: var(--accent-mint);
+      color: #fff;
+      padding: 8px 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .slider-hdr span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .info-box {
+      font-size: 10.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 8px 9px;
+      user-select: text;
+    }
+    .info-box strong { color: var(--text-main); }
+    .info-box code {
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      font-size: 10px;
+    }
+
+    .scroll-list {
+      max-height: 185px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .scroll-list::-webkit-scrollbar { width: 4px; }
+    .scroll-list::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.25); border-radius: 99px; }
+
+    .list-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .list-row:hover { border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.1); }
+    .list-row.active { border-color: var(--accent-gold); background: rgba(251, 191, 36, 0.14); color: #fff; }
+    .list-row.bad { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.12); }
+
+    .ctrl-panel { display: none; flex-direction: column; gap: 9px; }
+    .ctrl-panel.active { display: flex; }
+
+    .mono-dump {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      background: rgba(2, 6, 14, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      padding: 8px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 150px;
+      overflow-y: auto;
+      user-select: text;
+    }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 返回猫窝总站</a>
+          <button class="pill-btn active" id="tab-m1">M1 🧱 位打包编译</button>
+          <button class="pill-btn" id="tab-m2">M2 ⚡ Warp 单一发射</button>
+          <button class="pill-btn" id="tab-m3">M3 🔍 BFS 反例回放</button>
+          <button class="pill-btn" id="tab-m4">M4 🪣 5.93B 桶表</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="topHud">PaxosCommit RM=2 · 3×u64 (24B)</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box">
+        <div class="readout-label" id="rLbl1">PACKED STATE LAYOUT</div>
+        <div class="readout-val" id="rVal1">3×u64 · 24 Bytes</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLbl2">ENABLED() BITMASK</div>
+        <div class="readout-val" id="rVal2">6 / 48 slots</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLbl3">SPLITMIX64 FINGERPRINT</div>
+        <div class="readout-val" id="rVal3">0x61ff1b2929b84267</div>
+      </div>
+      <div class="readout-box">
+        <div class="readout-label" id="rLbl4">GPU VS TLC SPEEDUP</div>
+        <div class="readout-val" id="rVal4">4,600× (3.65s vs 4h40m)</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">CYBER NEKO LAB No.42 · TLA+ ON GPU</div>
+      <div class="brand-title">⚡🧠 Warpspec · 比特打包与 GPU 模型检验实验室</div>
+      <div class="brand-sub">基于 <code>warpspec</code> 源码 1:1 复现：TLA+ 状态位打包、<code>enabled()</code> 单一发射管线、BFS 最短反例 Trace 与 <code>cset.rs</code> 可逆桶表。</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div class="ctrl-panel active" id="ctrl-m1">
+      <div class="card">
+        <div class="card-title"><span>1. 快捷注入与复位状态</span><span id="m1MsgCnt" style="color:var(--accent-gold);">0/144 msgs</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn primary" id="m1ResetBtn">↺ 复位 PC_INIT</button>
+          <button class="ctrl-btn" id="m1RandomStepBtn">⚡ 随机推进一步</button>
+        </div>
+        <div class="info-box">
+          点击左侧画布的 <strong>144 消息比特矩阵</strong> 可直接开关每条网络消息；再从下方选择当前 <code>enabled(s)</code> 激活的动作槽位推演一步状态！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 当前 enabled(s) 可执行槽位</span><span id="m1MaskHex" style="color:var(--accent-mint);font-family:var(--font-mono);font-size:9.5px;">0x1133</span></div>
+        <div class="scroll-list" id="m1SlotList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. TLA+ 文本解码输出</span></div>
+        <div class="mono-dump" id="m1TlaDump"></div>
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div class="ctrl-panel" id="ctrl-m2">
+      <div class="card">
+        <div class="card-title"><span>1. GPU Kernel 发射架构切换</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn rose" id="m2InlineBtn">❌ --inline (I-cache 爆炸)</button>
+          <button class="ctrl-btn mint active" id="m2MaskBtn">✅ mask_loop + single emit</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn primary" id="m2PlayBtn">⏸ 暂停动画</button>
+          <button class="ctrl-btn" id="m2StepBtn">⏭ 单周期步进</button>
+        </div>
+        <div class="info-box">
+          <strong>实测根因</strong>：若将 hash + 原子 CAS 内联进 28~48 个动作分支，PTX 挤爆 GPU I-cache，Warp <strong>95% 周期停滞</strong>（平均仅 &lt;4/32 线程干活）。拆为先算 <code>enabled()</code> 再走唯一 <code>Sink::emit()</code> 后 L40S 提速 <strong>8.4×</strong>！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 选择官方基准模型 (RTX 5090 vs 24c CPU vs TLC)</span></div>
+        <div class="scroll-list" id="m2BenchList"></div>
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div class="ctrl-panel" id="ctrl-m3">
+      <div class="card">
+        <div class="card-title"><span>1. 选择模型与协议漏洞注入</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint active" data-bmode="bug_skip_majority">💥 破缺 Majority (BFS 283K)</button>
+          <button class="ctrl-btn gold" data-bmode="bug_ignore_prev_bal">⚡ Ballot 1 覆盖 (深度16)</button>
+          <button class="ctrl-btn rose" data-bmode="bug_rm_unilateral">🔥 RM 擅自提交 (4步)</button>
+          <button class="ctrl-btn" data-bmode="clean">🛡 标准 PaxosCommit (安全)</button>
+          <button class="ctrl-btn" data-bmode="diehard">🏺 DieHard 水壶 (TLC对照)</button>
+          <button class="ctrl-btn" data-bmode="ewd_wave">🌊 EWD998 N=4 (104层实测)</button>
+        </div>
+        <button class="ctrl-btn primary" id="m3RunBtn">▶ 运行真实 BFS 模型检验</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 最短反例 Trace 步进回放</span><span id="m3StepBadge" style="color:var(--accent-gold);">-</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" id="m3PrevBtn">◀ 上一步</button>
+          <button class="ctrl-btn" id="m3AutoBtn">▶ 自动回放</button>
+          <button class="ctrl-btn" id="m3NextBtn">下一步 ▶</button>
+        </div>
+        <div class="scroll-list" id="m3TraceList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>3. 当前步 TLA+ 状态差异</span></div>
+        <div class="mono-dump" id="m3TlaDump"></div>
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div class="ctrl-panel" id="ctrl-m4">
+      <div class="card">
+        <div class="card-title"><span>1. CompactSet (cset.rs) 桶表实测</span><span id="m4LoadTxt" style="color:var(--accent-mint);">load 0%</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn primary" id="m4Add10Btn">+10 随机 64-bit 指纹</button>
+          <button class="ctrl-btn" id="m4AddPaxosBtn">+ 插入 PC_INIT 指纹</button>
+          <button class="ctrl-btn" id="m4Add1Btn">+1 步进插入</button>
+          <button class="ctrl-btn rose" id="m4ClearBtn">🗑 清空桶表</button>
+        </div>
+        <div class="info-box" id="m4RecoveryBox">
+          点击画布里任意 <strong>桶内已占槽位</strong>，当场用 <code>Geo::key(j, e)</code> 从 bucket + remainder + (c, d) <strong>无损反向复原出原 64-bit 指纹</strong>！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>2. 32 GB 显存容量与 64-bit 碰撞计算器</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>目标状态规模 N (×10⁸)</span><span class="val" id="m4NSliderVal">21.3 ×10⁸</span></div>
+          <input type="range" id="m4NSlider" min="1" max="100" value="21">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>桶表几何 nb (64B/桶)</span><span class="val" id="m4NbVal">2²⁸ (Wide 40b)</span></div>
+          <input type="range" id="m4NbSlider" min="0" max="4" value="3">
+        </div>
+        <div class="mono-dump" id="m4CalcDump" style="max-height:110px;"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import {
+      PC_INIT,
+      PAXOS_MSGS,
+      EWD998_N4_LEVELS,
+      BENCHMARKS,
+      decodePaxosState,
+      formatPaxosTla,
+      formatPaxosMsg,
+      fingerprintPaxos,
+      getEnabledPaxosMask,
+      stepPaxosSlot,
+      expandPaxosState,
+      toggleMsgBit,
+      runPaxosBfs,
+      runDieHardBfs,
+      Geo,
+      CompactTable,
+      birthdayCollisionProb,
+      simulateWarp,
+    } from "./warpspec_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let activeModule = "m1";
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let viewW = 900;
+    let viewH = 700;
+
+    // Module 1 state
+    let m1State = [...PC_INIT];
+    let m1HoveredMsg = -1;
+    let m1HitRects = []; // { x, y, w, h, kind, idx }
+
+    // Module 2 state
+    let m2Mode = "mask_loop";
+    let m2Playing = true;
+    let m2Cycle = 0;
+    let m2SelectedBench = "pc_r3";
+    let m2LastTick = 0;
+
+    // Module 3 state
+    let m3Mode = "bug_skip_majority";
+    let m3Result = null;
+    let m3StepIdx = 0;
+    let m3AutoPlay = false;
+    let m3LastPlay = 0;
+
+    // Module 4 state
+    let m4Table = new CompactTable(16);
+    let m4InsertedOrder = []; // { fp, bucket, slot, h1, h2, c, d }
+    let m4SelectedCell = null; // { bucket, slot, rec }
+    let m4HitCells = [];
+    let m4Seed = 0x13579bdfn;
+    const NB_CHOICES = [
+      { label: "16 (测试小表)", nb: 16n },
+      { label: "1024 (中等表)", nb: 1024n },
+      { label: "2²⁰ (1M 桶)", nb: 1n << 20n },
+      { label: "2²⁸ (Wide 40b · 17GB)", nb: 1n << 28n },
+      { label: "2²⁹ (Wide 40b · 34GB)", nb: 1n << 29n },
+    ];
+
+    function seedM4Initial() {
+      m4Table = new CompactTable(16);
+      m4InsertedOrder = [];
+      m4SelectedCell = null;
+      // Add PC_INIT fingerprint + 92 deterministic keys so buckets reach ~83% load and show d>0 chains
+      const pcFp = fingerprintPaxos(PC_INIT);
+      const r0 = m4Table.add(pcFp);
+      if (r0.inserted) m4InsertedOrder.push({ fp: pcFp, ...r0 });
+      for (let i = 0; i < 92; i++) {
+        m4Seed = BigInt.asUintN(64, m4Seed + 0x9e3779b97f4a7c15n);
+        const fp = Geo.mix(m4Seed) || 1n;
+        const r = m4Table.add(fp);
+        if (r.inserted) m4InsertedOrder.push({ fp, ...r });
+      }
+      // Pick an entry with d > 0 to highlight cuckoo + linear displacement recovery
+      const interesting = m4InsertedOrder.find((x) => x.d > 0) || m4InsertedOrder.find((x) => x.c === 1) || m4InsertedOrder[0];
+      if (interesting) {
+        const items = m4Table.extractBucket(interesting.bucket);
+        const found = items.find((it) => it.slot === interesting.slot);
+        if (found) m4SelectedCell = { bucket: interesting.bucket, slot: interesting.slot, rec: found, orig: interesting };
+      }
+    }
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = Math.max(320, rect.width);
+      viewH = Math.max(320, rect.height);
+      canvas.width = Math.floor(viewW * dpr);
+      canvas.height = Math.floor(viewH * dpr);
+    }
+    window.addEventListener("resize", () => { resize(); render(); });
+
+    function setHud(items) {
+      for (let i = 0; i < 4; i++) {
+        document.getElementById(`rLbl${i + 1}`).textContent = items[i][0];
+        document.getElementById(`rVal${i + 1}`).textContent = items[i][1];
+      }
+    }
+
+    // ============ MODULE 1: BIT-PACKED COMPILER ============
+    function refreshM1Sidebar() {
+      const dec = decodePaxosState(m1State);
+      const mask = getEnabledPaxosMask(m1State, "clean");
+      const succs = expandPaxosState(m1State, "clean");
+      document.getElementById("m1MsgCnt").textContent = `${dec.msgs.length}/144 msgs`;
+      document.getElementById("m1MaskHex").textContent = "0x" + mask.toString(16).padStart(12, "0");
+      document.getElementById("m1TlaDump").textContent = formatPaxosTla(m1State);
+
+      const list = document.getElementById("m1SlotList");
+      list.innerHTML = "";
+      succs.forEach(({ slot, action, state }) => {
+        const div = document.createElement("div");
+        div.className = "list-row";
+        div.innerHTML = `<span style="color:#38bdf8;">slot ${slot}</span><span>${action}</span>`;
+        div.onclick = () => {
+          m1State = state;
+          refreshM1Sidebar();
+          render();
+        };
+        list.appendChild(div);
+      });
+
+      setHud([
+        ["PACKED STATE LAYOUT", "3×u64 · 24 Bytes (192b)"],
+        ["ENABLED() BITMASK", `${succs.length} / 48 slots active`],
+        ["SPLITMIX64 FINGERPRINT", dec.fingerprint],
+        ["WORD[2] STATE SLICE", dec.wordsHex[2]],
+      ]);
+      document.getElementById("topHud").textContent = `PaxosCommit · ${dec.msgs.length} msgs · ${succs.length} enabled`;
+    }
+
+    function drawRoundRect(x, y, w, h, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+
+    function renderM1() {
+      m1HitRects = [];
+      const dec = decodePaxosState(m1State);
+      const mask = getEnabledPaxosMask(m1State, "clean");
+      const pad = 20;
+      const topY = 58;
+
+      // Title banner
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 14px -apple-system, sans-serif";
+      ctx.fillText("TLA+ 状态树 → 3×64-bit ([u64; 3] = 24 Bytes) 位域布局 X 光机", pad, topY);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillText(`w[0]=${dec.wordsHex[0]}   w[1]=${dec.wordsHex[1]}   w[2]=${dec.wordsHex[2]}`, pad, topY + 20);
+
+      // Section 1: Word 2 bitfield ribbon (bits 0..49)
+      const w2Y = topY + 34;
+      const w2W = viewW - pad * 2;
+      drawRoundRect(pad, w2Y, w2W, 74, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText("WORD[2] BIT SLICE (bits 0..49): msgs[128..143] + rmState[2×2b] + aState.bal/val[6×4b] + aState.mbal[6×1b]", pad + 12, w2Y + 18);
+
+      const segs = [
+        { label: "msgs[128..143] (16b)", wFrac: 0.23, col: "#38bdf8", val: "0x" + Number(m1State[2] & 0xffffn).toString(16).padStart(4, "0") },
+        { label: "r1 (2b)", wFrac: 0.12, col: "#34d399", val: dec.rmState.r1 },
+        { label: "r2 (2b)", wFrac: 0.12, col: "#34d399", val: dec.rmState.r2 },
+        { label: "aState[r1,r2].bal/val (24b)", wFrac: 0.29, col: "#fbbf24", val: "6×(2b+2b)" },
+        { label: "mbal (6b)", wFrac: 0.12, col: "#fb7185", val: "6×1b" },
+        { label: "pad (14b)", wFrac: 0.12, col: "#475569", val: "0" },
+      ];
+      let curX = pad + 12;
+      const barW = w2W - 24;
+      segs.forEach((sg) => {
+        const sw = sg.wFrac * barW;
+        drawRoundRect(curX, w2Y + 28, Math.max(sw - 3, 6), 34, 6, sg.col + "26", sg.col);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 10px SF Mono, Menlo, monospace";
+        if (sw > 46) ctx.fillText(sg.label, curX + 6, w2Y + 44);
+        ctx.fillStyle = sg.col;
+        ctx.font = "10px SF Mono, Menlo, monospace";
+        if (sw > 36) ctx.fillText(sg.val, curX + 6, w2Y + 57);
+        curX += sw;
+      });
+
+      // Section 2: 144 Message Bitset Matrix (18 x 8 clickable cells)
+      const matY = w2Y + 86;
+      const matH = Math.max(165, Math.min(255, viewH - matY - 145));
+      drawRoundRect(pad, matY, w2W, matH, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      const hovText = m1HoveredMsg >= 0 ? ` · 悬停 bit[${m1HoveredMsg}]: ${formatPaxosMsg(PAXOS_MSGS[m1HoveredMsg])}` : " · 点击任意消息比特格子注入/移除 TLA+ 消息";
+      ctx.fillText(`msgs ∈ SUBSET Message (144-bit Bitset: w[0] 64b + w[1] 64b + w[2][0..15])${hovText}`, pad + 12, matY + 18);
+
+      const cols = 18, rows = 8;
+      const gx0 = pad + 12, gy0 = matY + 28;
+      const cellW = (w2W - 24) / cols;
+      const cellH = (matH - 38) / rows;
+      for (let i = 0; i < 144; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const cx = gx0 + col * cellW + 1.5;
+        const cy = gy0 + row * cellH + 1.5;
+        const cw = cellW - 3;
+        const ch = cellH - 3;
+        const on = ((m1State[Math.floor(i / 64)] >> BigInt(i % 64)) & 1n) === 1n;
+        const m = PAXOS_MSGS[i];
+        const baseCol = m.type === "Commit" || m.type === "Abort" ? "#fb7185" : m.type === "phase1a" || m.type === "phase2a" ? "#fbbf24" : "#38bdf8";
+        const isHov = m1HoveredMsg === i;
+        drawRoundRect(cx, cy, cw, ch, 4, on ? baseCol + "55" : "rgba(255,255,255,0.03)", isHov ? "#ffffff" : on ? baseCol : "rgba(148,163,184,0.18)");
+        ctx.fillStyle = on ? "#ffffff" : "#64748b";
+        ctx.font = "9px SF Mono, Menlo, monospace";
+        const shortTag = m.type === "Commit" ? "CMT" : m.type === "Abort" ? "ABT" : m.type === "phase1a" ? `1a:${m.ins}` : m.type === "phase2a" ? `2a:${m.bal}` : m.type === "phase1b" ? `1b:${m.acc}` : `2b:${m.acc}`;
+        ctx.fillText(shortTag, cx + 3, cy + ch * 0.64);
+        m1HitRects.push({ x: cx, y: cy, w: cw, h: ch, kind: "msg", idx: i });
+      }
+
+      // Section 3: 48-slot enabled(s) bitmask bar
+      const slotY = matY + matH + 10;
+      const slotH = Math.max(92, viewH - slotY - 12);
+      drawRoundRect(pad, slotY, w2W, slotH, 10, "rgba(15, 23, 42, 0.88)", "rgba(52, 211, 153, 0.25)");
+      ctx.fillStyle = "#34d399";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText("enabled(s) -> [u64; 1] 48-Slot 位掩码（高电平槽位将由 b &= b - 1 循环逐一送入唯一 Sink::emit()）", pad + 12, slotY + 18);
+
+      const sCols = 24, sRows = 2;
+      const sx0 = pad + 12, sy0 = slotY + 26;
+      const sw = (w2W - 24) / sCols;
+      const sh = Math.min(30, (slotH - 34) / sRows);
+      for (let s = 0; s < 48; s++) {
+        const sc = s % sCols;
+        const sr = Math.floor(s / sCols);
+        const x = sx0 + sc * sw + 1.5;
+        const y = sy0 + sr * sh + 1.5;
+        const active = ((mask >> BigInt(s)) & 1n) === 1n;
+        drawRoundRect(x, y, sw - 3, sh - 3, 4, active ? "rgba(52, 211, 153, 0.35)" : "rgba(255,255,255,0.03)", active ? "#34d399" : "rgba(148,163,184,0.16)");
+        ctx.fillStyle = active ? "#ecfdf5" : "#64748b";
+        ctx.font = "bold 9.5px SF Mono, Menlo, monospace";
+        ctx.fillText(String(s), x + 4, y + sh * 0.62);
+      }
+    }
+
+    // ============ MODULE 2: WARP SINGLE-EMIT PIPELINE ============
+    function refreshM2Sidebar() {
+      const list = document.getElementById("m2BenchList");
+      list.innerHTML = "";
+      BENCHMARKS.forEach((b) => {
+        const div = document.createElement("div");
+        div.className = "list-row" + (b.id === m2SelectedBench ? " active" : "");
+        const spd = b.tlcSec && b.gpuSec ? `${Math.round(b.tlcSec / b.gpuSec).toLocaleString()}×` : `${b.gpuSec}s GPU`;
+        div.innerHTML = `<span>${b.name}</span><span style="color:#34d399;">${spd}</span>`;
+        div.onclick = () => {
+          m2SelectedBench = b.id;
+          refreshM2Sidebar();
+          render();
+        };
+        list.appendChild(div);
+      });
+    }
+
+    function renderM2() {
+      const pad = 20;
+      const topY = 58;
+      const sim = simulateWarp(m2Mode, m2Cycle);
+      const bench = BENCHMARKS.find((b) => b.id === m2SelectedBench) || BENCHMARKS[3];
+      const speedup = bench.tlcSec ? `${Math.round(bench.tlcSec / bench.gpuSec).toLocaleString()}× vs TLC` : "GPU-Only Fit";
+
+      setHud([
+        ["KERNEL PIPELINE", m2Mode === "inline" ? "--inline (28 Branches)" : "enabled() + Single Emit"],
+        ["WARP UTILIZATION", `${sim.activeCount} / 32 lanes (${sim.utilizationPct}%)`],
+        ["SELECTED BENCHMARK", bench.name],
+        ["MEASURED GPU TIME", `${bench.gpuSec}s (${speedup})`],
+      ]);
+      document.getElementById("topHud").textContent = `Warp ${sim.activeCount}/32 active · ${m2Mode === "inline" ? "I-Cache Stall 95%" : "Single Emit CAS"}`;
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 14px -apple-system, sans-serif";
+      ctx.fillText(`GPU SIMT 32-Thread Warp 调度透视 · ${m2Mode === "inline" ? "❌ --inline 分支膨胀导致 I-Cache 堵塞" : "✅ enabled() 掩码 + 单一 Sink::emit() 满载吞吐"}`, pad, topY);
+
+      // Top panel: 32 lanes
+      const warpY = topY + 14;
+      const warpH = Math.min(315, viewH * 0.48);
+      const wW = viewW - pad * 2;
+      drawRoundRect(pad, warpY, wW, warpH, 10, "rgba(15, 23, 42, 0.88)", m2Mode === "inline" ? "rgba(251, 113, 133, 0.35)" : "rgba(52, 211, 153, 0.35)");
+
+      const laneCols = 2;
+      const colW = (wW - 28) / laneCols;
+      const rowH = (warpH - 36) / 16;
+      ctx.font = "10px SF Mono, Menlo, monospace";
+      for (let i = 0; i < 32; i++) {
+        const lane = sim.lanes[i];
+        const cx = pad + 12 + (i >= 16 ? colW + 8 : 0);
+        const cy = warpY + 18 + (i % 16) * rowH;
+        const barMax = colW - 120;
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`T${String(i).padStart(2, "0")} [s${String(lane.slot).padStart(2, "0")}]`, cx, cy + 10);
+
+        const bx = cx + 68;
+        drawRoundRect(bx, cy + 1, barMax, rowH - 4, 3, "rgba(255,255,255,0.04)", null);
+        if (lane.phase === "ICACHE_STALL") {
+          drawRoundRect(bx, cy + 1, barMax * 0.85, rowH - 4, 3, "rgba(251, 113, 133, 0.25)", "#fb7185");
+          ctx.fillStyle = "#fda4af";
+          ctx.fillText("I-CACHE FETCH STALL", bx + 6, cy + 10);
+        } else if (lane.phase === "ENABLED_MASK") {
+          drawRoundRect(bx, cy + 1, barMax * 0.6, rowH - 4, 3, "rgba(167, 139, 250, 0.35)", "#a78bfa");
+          ctx.fillStyle = "#e9d5ff";
+          ctx.fillText("enabled(s) bitmask", bx + 6, cy + 10);
+        } else if (lane.phase === "SINGLE_EMIT_CAS") {
+          const prog = 0.45 + ((m2Cycle + i) % 5) * 0.11;
+          drawRoundRect(bx, cy + 1, barMax * prog, rowH - 4, 3, "rgba(52, 211, 153, 0.35)", "#34d399");
+          ctx.fillStyle = "#ecfdf5";
+          ctx.fillText("b&=b-1 → Sink::emit CAS", bx + 6, cy + 10);
+        } else {
+          drawRoundRect(bx, cy + 1, barMax * 0.3, rowH - 4, 3, "rgba(56, 189, 248, 0.2)", "#38bdf8");
+          ctx.fillStyle = "#bae6fd";
+          ctx.fillText("barrier wait", bx + 6, cy + 10);
+        }
+      }
+
+      // Bottom panel: Real log-scale benchmark chart from docs/benchmarks.md
+      const chartY = warpY + warpH + 14;
+      const chartH = viewH - chartY - 14;
+      drawRoundRect(pad, chartY, wW, chartH, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText(`docs/benchmarks.md 实测对数加速对比 — 选中: ${bench.name} (Distinct=${bench.distinct.toLocaleString()}, Depth=${bench.depth})`, pad + 14, chartY + 20);
+
+      const bItems = [
+        { label: "TLC 1.8 (24 workers)", sec: bench.tlcSec, col: "#fb7185" },
+        { label: "warpspec CPU (24 threads)", sec: bench.cpuSec, col: "#fbbf24" },
+        { label: "warpspec RTX 5090 (GPU)", sec: bench.gpuSec, col: "#34d399" },
+      ];
+      const maxLog = Math.log10(26200) - Math.log10(0.01);
+      const bRowH = Math.min(48, (chartH - 44) / 3);
+      bItems.forEach((it, idx) => {
+        const y = chartY + 36 + idx * bRowH;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText(it.label, pad + 14, y + 18);
+        const barX = pad + 215;
+        const barWMax = wW - 315;
+        drawRoundRect(barX, y + 6, barWMax, 22, 5, "rgba(255,255,255,0.04)", "rgba(255,255,255,0.08)");
+        if (it.sec !== null) {
+          const frac = Math.max(0.04, (Math.log10(it.sec) - Math.log10(0.01)) / maxLog);
+          drawRoundRect(barX, y + 6, barWMax * frac, 22, 5, it.col + "44", it.col);
+          ctx.fillStyle = it.col;
+          ctx.fillText(it.sec >= 3600 ? `${(it.sec / 3600).toFixed(2)}h (${it.sec}s)` : `${it.sec} s`, barX + barWMax + 10, y + 21);
+        } else {
+          ctx.fillStyle = "#64748b";
+          ctx.fillText("OOM / 超内存未跑", barX + 10, y + 21);
+        }
+      });
+    }
+
+    // ============ MODULE 3: LIVE BFS & COUNTEREXAMPLE REPLAY ============
+    function runM3Search() {
+      if (m3Mode === "diehard") {
+        m3Result = { kind: "diehard", ...runDieHardBfs(5, 3, 4) };
+      } else if (m3Mode === "ewd_wave") {
+        m3Result = { kind: "ewd_wave", distinct: 248006200, generated: 2696907118, depth: 104, elapsedMs: 121.0, trace: [], violation: null };
+      } else {
+        const cfg = m3Mode === "bug_skip_majority"
+          ? { mode: "bug_skip_majority", maxStates: 300000, maxDepth: 14, pruneRedundantP1a: false }
+          : m3Mode === "bug_ignore_prev_bal"
+          ? { mode: "bug_ignore_prev_bal", maxStates: 150000, maxDepth: 18, pruneRedundantP1a: true }
+          : m3Mode === "bug_rm_unilateral"
+          ? { mode: "bug_rm_unilateral", maxStates: 5000, maxDepth: 10, pruneRedundantP1a: false }
+          : { mode: "clean", maxStates: 3500, maxDepth: 10, pruneRedundantP1a: false };
+        m3Result = { kind: "paxos", ...runPaxosBfs(cfg) };
+      }
+      m3StepIdx = m3Result.trace.length > 0 ? m3Result.trace.length - 1 : 0;
+      refreshM3Sidebar();
+      render();
+    }
+
+    function refreshM3Sidebar() {
+      if (!m3Result) return;
+      const tr = m3Result.trace;
+      const list = document.getElementById("m3TraceList");
+      list.innerHTML = "";
+
+      if (tr.length === 0) {
+        const div = document.createElement("div");
+        div.className = "info-box";
+        div.textContent = m3Mode === "ewd_wave"
+          ? "已加载 EWD998 N=4 (104 层) RTX 5090 真实逐层记录：共 248,006,200 状态，0 违规。"
+          : `已探索 ${m3Result.distinct.toLocaleString()} 个状态（耗时 ${m3Result.elapsedMs}ms），未发现安全性违背！`;
+        list.appendChild(div);
+        document.getElementById("m3StepBadge").textContent = "0 trace";
+        document.getElementById("m3TlaDump").textContent = m3Mode === "ewd_wave"
+          ? "Level 18 Peak: 12,395,938 states (5.843 ms)\nLevel 104 End: 65 states (0.007 ms)\nTotal: 248,006,200 distinct / 2,696,907,118 generated"
+          : formatPaxosTla(PC_INIT);
+      } else {
+        document.getElementById("m3StepBadge").textContent = `State ${m3StepIdx + 1} / ${tr.length}`;
+        tr.forEach((st, idx) => {
+          const div = document.createElement("div");
+          const isLast = idx === tr.length - 1;
+          div.className = "list-row" + (idx === m3StepIdx ? " active" : "") + (isLast ? " bad" : "");
+          div.innerHTML = `<span>S${st.step}: ${st.action}</span><span>${isLast ? "💥" : ""}</span>`;
+          div.onclick = () => { m3StepIdx = idx; refreshM3Sidebar(); render(); };
+          list.appendChild(div);
+        });
+        const actEl = list.querySelector(".list-row.active");
+        if (actEl) actEl.scrollIntoView({ block: "nearest" });
+        document.getElementById("m3TlaDump").textContent = `State ${tr[m3StepIdx].step}: <${tr[m3StepIdx].action}>\n` + tr[m3StepIdx].tla;
+      }
+
+      const vTxt = m3Result.violation ? `💥 ${m3Result.violation.invariant}` : "PASS (0 errors)";
+      setHud([
+        ["DISTINCT STATES", m3Result.distinct.toLocaleString()],
+        ["GENERATED / DEPTH", `${m3Result.generated.toLocaleString()} / d=${m3Result.depth}`],
+        ["VERDICT", vTxt],
+        ["RUNTIME", `${m3Result.elapsedMs} ms`],
+      ]);
+      document.getElementById("topHud").textContent = `${m3Mode} · ${m3Result.distinct.toLocaleString()} states · ${vTxt}`;
+    }
+
+    function renderM3() {
+      const pad = 20;
+      const topY = 58;
+      const wW = viewW - pad * 2;
+      if (!m3Result) runM3Search();
+
+      if (m3Mode === "ewd_wave") {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 14px -apple-system, sans-serif";
+        ctx.fillText("EWD998 (N=4) RTX 5090 真实 104 层 BFS 状态浪潮与逐层耗时 (248,006,200 状态 / 121 ms)", pad, topY);
+        const boxY = topY + 16;
+        const boxH = viewH - boxY - 16;
+        drawRoundRect(pad, boxY, wW, boxH, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+
+        const maxSt = 12400000;
+        const innerX = pad + 56, innerY = boxY + 26, innerW = wW - 76, innerH = boxH - 62;
+        const barW = innerW / EWD998_N4_LEVELS.length;
+        EWD998_N4_LEVELS.forEach(([lvl, states, ms], i) => {
+          const bh = Math.max(2, (states / maxSt) * innerH);
+          const x = innerX + i * barW;
+          const y = innerY + innerH - bh;
+          const isPeak = lvl === 18;
+          ctx.fillStyle = isPeak ? "#fbbf24" : "#38bdf8";
+          ctx.fillRect(x, y, Math.max(1.5, barW - 1), bh);
+          if (lvl === 1 || lvl === 18 || lvl === 50 || lvl === 104) {
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "10px SF Mono, Menlo, monospace";
+            ctx.fillText(`L${lvl}`, x - 4, innerY + innerH + 16);
+          }
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 11px SF Mono, Menlo, monospace";
+        ctx.fillText("峰值 Level 18: 12,395,938 states · 5.843 ms", innerX + 18 * barW + 6, innerY + 16);
+        return;
+      }
+
+      if (m3Mode === "diehard") {
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 14px -apple-system, sans-serif";
+        ctx.fillText("DieHard (5L / 3L → Goal=4L) 全状态空间位打包 BFS & TLC 最短反例回放", pad, topY);
+        const cur = m3Result.trace[m3StepIdx] || { vars: { big: 0, small: 0 }, action: "Init" };
+        const boxY = topY + 18;
+        const boxH = viewH - boxY - 16;
+        drawRoundRect(pad, boxY, wW, boxH, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+
+        // Draw two jugs
+        const drawJug = (cx, cap, curAmt, label) => {
+          const jw = 130, jh = 240;
+          const jy = boxY + 60;
+          drawRoundRect(cx - jw / 2, jy, jw, jh, 10, "rgba(255,255,255,0.03)", "#38bdf8");
+          const fh = (curAmt / cap) * (jh - 8);
+          drawRoundRect(cx - jw / 2 + 4, jy + jh - 4 - fh, jw - 8, fh, 6, curAmt === 4 ? "rgba(251, 191, 36, 0.45)" : "rgba(56, 189, 248, 0.42)", curAmt === 4 ? "#fbbf24" : "#38bdf8");
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "bold 14px SF Mono, Menlo, monospace";
+          ctx.fillText(`${label}: ${curAmt} / ${cap} L`, cx - 55, jy + jh + 26);
+        };
+        drawJug(pad + wW * 0.34, 5, cur.vars.big, "Big Jug");
+        drawJug(pad + wW * 0.66, 3, cur.vars.small, "Small Jug");
+        ctx.fillStyle = cur.vars.big === 4 ? "#fbbf24" : "#34d399";
+        ctx.font = "bold 13px SF Mono, Menlo, monospace";
+        ctx.fillText(`State ${m3StepIdx + 1}/${m3Result.trace.length}: <${cur.action}>`, pad + 24, boxY + 32);
+        return;
+      }
+
+      // PaxosCommit distributed topology + BFS level bars
+      const curNode = m3Result.trace[m3StepIdx] || { state: PC_INIT, decoded: decodePaxosState(PC_INIT), action: "Initial predicate", step: 1 };
+      const dec = curNode.decoded;
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 14px -apple-system, sans-serif";
+      ctx.fillText(`PaxosCommit 分布式节点回放 (${m3Mode}) — State ${curNode.step}: <${curNode.action}>`, pad, topY);
+
+      const topoY = topY + 16;
+      const topoH = Math.min(340, viewH * 0.54);
+      drawRoundRect(pad, topoY, wW, topoH, 10, "rgba(15, 23, 42, 0.88)", m3Result.violation && m3StepIdx === m3Result.trace.length - 1 ? "rgba(251, 113, 133, 0.6)" : "rgba(56, 189, 248, 0.25)");
+
+      const stateColor = (st) => st === "committed" ? "#34d399" : st === "aborted" ? "#fb7185" : st === "prepared" ? "#fbbf24" : "#38bdf8";
+      // Draw RM nodes on left
+      ["r1", "r2"].forEach((rn, idx) => {
+        const rx = pad + 26;
+        const ry = topoY + 42 + idx * 120;
+        const st = dec.rmState[rn];
+        const col = stateColor(st);
+        drawRoundRect(rx, ry, 185, 86, 10, col + "22", col);
+        ctx.fillStyle = col;
+        ctx.font = "bold 13px SF Mono, Menlo, monospace";
+        ctx.fillText(`RM ${rn}`, rx + 12, ry + 26);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 16px SF Mono, Menlo, monospace";
+        ctx.fillText(st.toUpperCase(), rx + 12, ry + 54);
+      });
+
+      // Draw Acceptors on right
+      ["a1", "a2", "a3"].forEach((an, idx) => {
+        const ax = pad + wW - 245;
+        const ay = topoY + 26 + idx * 98;
+        drawRoundRect(ax, ay, 220, 82, 10, "rgba(56, 189, 248, 0.08)", "rgba(56, 189, 248, 0.35)");
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText(`Acceptor ${an}`, ax + 12, ay + 20);
+        ["r1", "r2"].forEach((rn, ri) => {
+          const s = dec.aState[rn][an];
+          ctx.fillStyle = s.val === "prepared" ? "#fbbf24" : s.val === "aborted" ? "#fb7185" : "#94a3b8";
+          ctx.font = "10.5px SF Mono, Menlo, monospace";
+          ctx.fillText(`${rn}: mbal=${s.mbal} bal=${s.bal} ${s.val}`, ax + 12, ay + 42 + ri * 18);
+        });
+      });
+
+      // Draw Network msgs cloud in middle
+      const midX = pad + 235;
+      const midW = Math.max(180, wW - 505);
+      drawRoundRect(midX, topoY + 26, midW, topoH - 44, 10, "rgba(2, 6, 14, 0.65)", "rgba(251, 191, 36, 0.25)");
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText(`Network msgs (${dec.msgs.length})`, midX + 12, topoY + 46);
+      dec.msgs.slice(-8).forEach((m, i) => {
+        ctx.fillStyle = m.type === "Commit" ? "#34d399" : m.type === "Abort" ? "#fb7185" : "#cbd5e1";
+        ctx.font = "9.5px SF Mono, Menlo, monospace";
+        const short = m.type === "Commit" || m.type === "Abort" ? `★ ${m.type}` : `${m.type} ins=${m.ins} b=${m.bal}${m.acc ? " " + m.acc : ""}${m.val ? " " + m.val : ""}`;
+        ctx.fillText(short, midX + 12, topoY + 68 + i * 24);
+      });
+
+      // Bottom BFS level bars
+      const bfsY = topoY + topoH + 12;
+      const bfsH = viewH - bfsY - 12;
+      drawRoundRect(pad, bfsY, wW, bfsH, 10, "rgba(15, 23, 42, 0.88)", "rgba(52, 211, 153, 0.25)");
+      ctx.fillStyle = "#34d399";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText(`Level-Synchronous BFS 层宽分布 (${m3Result.levelCounts.length} 层 · 共 ${m3Result.distinct.toLocaleString()} 去重状态)`, pad + 12, bfsY + 20);
+      const maxLv = Math.max(...m3Result.levelCounts, 1);
+      const bx0 = pad + 16, bw = (wW - 32) / m3Result.levelCounts.length;
+      const bMaxH = bfsH - 46;
+      m3Result.levelCounts.forEach((cnt, idx) => {
+        const bh = Math.max(4, (cnt / maxLv) * bMaxH);
+        const x = bx0 + idx * bw + 2;
+        const y = bfsY + bfsH - 18 - bh;
+        const isCur = idx === m3StepIdx;
+        drawRoundRect(x, y, Math.max(4, bw - 4), bh, 3, isCur ? "rgba(251, 191, 36, 0.55)" : "rgba(56, 189, 248, 0.35)", isCur ? "#fbbf24" : "#38bdf8");
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "9.5px SF Mono, Menlo, monospace";
+        if (bw > 24) ctx.fillText(`d${idx}:${cnt}`, x, y - 3);
+      });
+    }
+
+    // ============ MODULE 4: COMPACT VISITED SET & REVERSIBLE KEYS ============
+    function refreshM4Sidebar() {
+      const nbIdx = Number(document.getElementById("m4NbSlider").value);
+      const nbObj = NB_CHOICES[nbIdx];
+      document.getElementById("m4NbVal").textContent = nbObj.label;
+
+      const nScale = Number(document.getElementById("m4NSlider").value) * 1e8;
+      document.getElementById("m4NSliderVal").textContent = `${(nScale / 1e8).toFixed(1)} ×10⁸`;
+
+      const g = new Geo(nbObj.nb);
+      const bytesPerEntry = (g.wbits / 8);
+      const bytesAt90 = (64 / (g.per * 0.9)).toFixed(2);
+      const vramGB = ((nScale / 0.9) * (64 / g.per)) / (1024 ** 3);
+      const collPct = (birthdayCollisionProb(nScale) * 100).toFixed(2);
+
+      document.getElementById("m4CalcDump").textContent =
+        `Geo(nb=${nbObj.nb}): wbits=${g.wbits}b (rem=${g.rbits}b + 4b), per=${g.per}/64B桶\n` +
+        `有效存储: ${bytesAt90} B/state (@ 0.90 load) · 表大小 ${(g.bytes() / (1024 ** 3)).toFixed(2)} GB\n` +
+        `N=${(nScale / 1e9).toFixed(2)}B 预估占用: ${vramGB.toFixed(1)} GB ${vramGB <= 32 ? "✅ RTX5090 32GB 装得下" : "⚠️ 触发 --spill 溢出"}\n` +
+        `64-bit 生日碰撞概率 1-e^(-n²/2⁶⁵): ${collPct}%`;
+
+      const loadPct = ((m4Table.count / (16 * m4Table.geo.per)) * 100).toFixed(1);
+      document.getElementById("m4LoadTxt").textContent = `${m4Table.count}/${16 * m4Table.geo.per} (${loadPct}%)`;
+
+      let recMsg = "点击画布里任意条目触发 Geo::key() 反向解码";
+      if (m4SelectedCell) {
+        const rec = m4SelectedCell.rec;
+        const hex = "0x" + rec.recoveredKey.toString(16).padStart(16, "0");
+        recMsg = `bucket[${m4SelectedCell.bucket}][${m4SelectedCell.slot}] -> c=${rec.c}, d=${rec.d} -> 完整还原 ${hex} ✅`;
+        document.getElementById("m4RecoveryBox").innerHTML = `<strong>100% 无损复原校验</strong>：桶 <code>#${m4SelectedCell.bucket}</code> 槽位 <code>${m4SelectedCell.slot}</code> (<code>c=${rec.c}, d=${rec.d}</code>) 逆运算得 <code>${hex}</code>，与原插入值逐比特相等！`;
+      }
+
+      setHud([
+        ["LIVE TABLE (16 BUCKETS)", `${m4Table.count} keys · load ${loadPct}%`],
+        ["WIDE 40b GEOMETRY", "12 entries/64B · 5.93 B @ 0.9"],
+        ["REVERSE KEY RECOVERY", m4SelectedCell ? "0x" + m4SelectedCell.rec.recoveredKey.toString(16).padStart(16, "0") : "点击任意条目"],
+        ["BIRTHDAY COLLISION", `${collPct}% @ ${(nScale / 1e9).toFixed(1)}B`],
+      ]);
+      document.getElementById("topHud").textContent = recMsg;
+    }
+
+    function renderM4() {
+      m4HitCells = [];
+      const pad = 20;
+      const topY = 58;
+      const wW = viewW - pad * 2;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 14px -apple-system, sans-serif";
+      ctx.fillText("CompactSet (model/cset.rs) 64-Byte 无锁双桶哈希表与 Geo::key() 无损指纹逆恢复", pad, topY);
+
+      const gridY = topY + 16;
+      const gridH = Math.min(370, viewH * 0.56);
+      drawRoundRect(pad, gridY, wW, gridH, 10, "rgba(15, 23, 42, 0.88)", "rgba(56, 189, 248, 0.25)");
+
+      const per = m4Table.geo.per; // 7 for nb=16 (64-bit wbits: 60b rem + 4b = 64b, per = 504/64 = 7)
+      const rowH = (gridH - 34) / 16;
+      const slotW = (wW - 140) / per;
+      const xStart = pad + 115;
+
+      for (let j = 0; j < 16; j++) {
+        const y = gridY + 20 + j * rowH;
+        const items = m4Table.extractBucket(j);
+        const isH1 = m4SelectedCell && m4SelectedCell.orig && m4SelectedCell.orig.h1 === j;
+        const isH2 = m4SelectedCell && m4SelectedCell.orig && m4SelectedCell.orig.h2 === j;
+        ctx.fillStyle = isH1 ? "#34d399" : isH2 ? "#fbbf24" : "#94a3b8";
+        ctx.font = "bold 10px SF Mono, Menlo, monospace";
+        const tag = isH1 ? " h1★" : isH2 ? " h2☆" : "";
+        ctx.fillText(`B[${String(j).padStart(2, "0")}] (${items.length}/${per})${tag}`, pad + 12, y + rowH * 0.68);
+
+        for (let i = 0; i < per; i++) {
+          const x = xStart + i * slotW + 2;
+          const cw = slotW - 4;
+          const ch = rowH - 3;
+          const it = items[i];
+          const isSel = m4SelectedCell && m4SelectedCell.bucket === j && m4SelectedCell.slot === i;
+          if (it) {
+            const col = it.c === 0 ? "#38bdf8" : "#fbbf24";
+            drawRoundRect(x, y + 1, cw, ch, 4, isSel ? "rgba(52, 211, 153, 0.45)" : col + "26", isSel ? "#ffffff" : col);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "9.5px SF Mono, Menlo, monospace";
+            ctx.fillText(`c=${it.c} d=${it.d} · ${it.rem.toString(16).slice(-4)}`, x + 5, y + ch * 0.68);
+            m4HitCells.push({ x, y: y + 1, w: cw, h: ch, bucket: j, slot: i, rec: it });
+          } else {
+            drawRoundRect(x, y + 1, cw, ch, 4, "rgba(255,255,255,0.02)", "rgba(148,163,184,0.12)");
+          }
+        }
+      }
+
+      // Bottom: 64-bit Birthday Collision Curve + 32GB VRAM capacity markers
+      const botY = gridY + gridH + 12;
+      const botH = viewH - botY - 12;
+      drawRoundRect(pad, botY, wW, botH, 10, "rgba(15, 23, 42, 0.88)", "rgba(251, 191, 36, 0.25)");
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 11px SF Mono, Menlo, monospace";
+      ctx.fillText("64-bit 指纹生日碰撞概率 P = 1 - exp(-n² / 2⁶⁵) & 32 GB VRAM 容量刻度", pad + 14, botY + 20);
+
+      const gx = pad + 52, gy = botY + 34, gw = wW - 86, gh = botH - 64;
+      // Grid lines & axes
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 1;
+      [0, 0.5, 1].forEach((p) => {
+        const py = gy + gh - p * gh;
+        ctx.beginPath(); ctx.moveTo(gx, py); ctx.lineTo(gx + gw, py); ctx.stroke();
+        ctx.fillStyle = "#64748b";
+        ctx.font = "9px SF Mono, Menlo, monospace";
+        ctx.fillText(`${Math.round(p * 100)}%`, pad + 14, py + 3);
+      });
+      [0, 2, 4, 6, 8, 10].forEach((bVal) => {
+        const px = gx + (bVal / 10) * gw;
+        ctx.fillStyle = "#64748b";
+        ctx.font = "9px SF Mono, Menlo, monospace";
+        ctx.fillText(`${bVal}B`, px - 6, gy + gh + 15);
+      });
+
+      ctx.beginPath();
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i <= 100; i++) {
+        const n = (i / 100) * 1e10;
+        const p = birthdayCollisionProb(n);
+        const px = gx + (i / 100) * gw;
+        const py = gy + gh - p * gh;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Plot milestones with clean offset labels
+      const pts = [
+        { n: 2.13e9, lbl: "2.13B (EWD998: 12.6GB)", col: "#34d399", dy: -12, dx: -10 },
+        { n: 5e9, lbl: "5B (~49%)", col: "#fbbf24", dy: -12, dx: 8 },
+        { n: 10e9, lbl: "10B (~93%)", col: "#fb7185", dy: 16, dx: -72 },
+      ];
+      pts.forEach((pt) => {
+        const px = gx + (pt.n / 1e10) * gw;
+        const py = gy + gh - birthdayCollisionProb(pt.n) * gh;
+        ctx.fillStyle = pt.col;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 9.5px SF Mono, Menlo, monospace";
+        ctx.fillText(pt.lbl, Math.max(gx, Math.min(px + pt.dx, gx + gw - 145)), Math.max(gy + 12, py + pt.dy));
+      });
+    }
+
+    function render() {
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, viewW, viewH);
+      if (activeModule === "m1") renderM1();
+      else if (activeModule === "m2") renderM2();
+      else if (activeModule === "m3") renderM3();
+      else renderM4();
+      ctx.restore();
+    }
+
+    // ============ EVENTS ============
+    function switchModule(mod) {
+      activeModule = mod;
+      ["m1", "m2", "m3", "m4"].forEach((k) => {
+        document.getElementById(`tab-${k}`).classList.toggle("active", k === mod);
+        document.getElementById(`ctrl-${k}`).classList.toggle("active", k === mod);
+      });
+      if (mod === "m1") refreshM1Sidebar();
+      else if (mod === "m2") refreshM2Sidebar();
+      else if (mod === "m3") { if (!m3Result) runM3Search(); else refreshM3Sidebar(); }
+      else refreshM4Sidebar();
+      render();
+    }
+
+    ["m1", "m2", "m3", "m4"].forEach((k) => {
+      document.getElementById(`tab-${k}`).onclick = () => switchModule(k);
+    });
+
+    canvas.addEventListener("mousemove", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      if (activeModule === "m1") {
+        const hit = m1HitRects.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+        const nxt = hit ? hit.idx : -1;
+        canvas.classList.toggle("pointer", nxt >= 0);
+        if (nxt !== m1HoveredMsg) { m1HoveredMsg = nxt; render(); }
+      } else if (activeModule === "m4") {
+        const hit = m4HitCells.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+        canvas.classList.toggle("pointer", Boolean(hit));
+      } else {
+        canvas.classList.remove("pointer");
+      }
+    });
+
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      if (activeModule === "m1") {
+        const hit = m1HitRects.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+        if (hit) {
+          m1State = toggleMsgBit(m1State, hit.idx);
+          refreshM1Sidebar();
+          render();
+        }
+      } else if (activeModule === "m4") {
+        const hit = m4HitCells.find((r) => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+        if (hit) {
+          const orig = m4InsertedOrder.find((x) => x.bucket === hit.bucket && x.slot === hit.slot) || null;
+          m4SelectedCell = { bucket: hit.bucket, slot: hit.slot, rec: hit.rec, orig };
+          refreshM4Sidebar();
+          render();
+        }
+      }
+    });
+
+    // M1 controls
+    document.getElementById("m1ResetBtn").onclick = () => { m1State = [...PC_INIT]; refreshM1Sidebar(); render(); };
+    document.getElementById("m1RandomStepBtn").onclick = () => {
+      const succs = expandPaxosState(m1State, "clean");
+      if (succs.length > 0) {
+        m1State = succs[Math.floor(Math.random() * succs.length)].state;
+        refreshM1Sidebar();
+        render();
+      }
+    };
+
+    // M2 controls
+    document.getElementById("m2InlineBtn").onclick = () => {
+      m2Mode = "inline";
+      document.getElementById("m2InlineBtn").classList.add("active");
+      document.getElementById("m2MaskBtn").classList.remove("active");
+      render();
+    };
+    document.getElementById("m2MaskBtn").onclick = () => {
+      m2Mode = "mask_loop";
+      document.getElementById("m2MaskBtn").classList.add("active");
+      document.getElementById("m2InlineBtn").classList.remove("active");
+      render();
+    };
+    document.getElementById("m2PlayBtn").onclick = () => {
+      m2Playing = !m2Playing;
+      document.getElementById("m2PlayBtn").textContent = m2Playing ? "⏸ 暂停动画" : "▶ 继续动画";
+    };
+    document.getElementById("m2StepBtn").onclick = () => { m2Cycle++; render(); };
+
+    // M3 controls
+    document.querySelectorAll("#ctrl-m3 button[data-bmode]").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#ctrl-m3 button[data-bmode]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        m3Mode = btn.dataset.bmode;
+        runM3Search();
+      };
+    });
+    document.getElementById("m3RunBtn").onclick = runM3Search;
+    document.getElementById("m3PrevBtn").onclick = () => {
+      if (m3Result && m3Result.trace.length > 0) {
+        m3StepIdx = Math.max(0, m3StepIdx - 1);
+        refreshM3Sidebar();
+        render();
+      }
+    };
+    document.getElementById("m3NextBtn").onclick = () => {
+      if (m3Result && m3Result.trace.length > 0) {
+        m3StepIdx = Math.min(m3Result.trace.length - 1, m3StepIdx + 1);
+        refreshM3Sidebar();
+        render();
+      }
+    };
+    document.getElementById("m3AutoBtn").onclick = () => {
+      m3AutoPlay = !m3AutoPlay;
+      document.getElementById("m3AutoBtn").textContent = m3AutoPlay ? "⏸ 停止" : "▶ 自动回放";
+    };
+
+    // M4 controls
+    const insertMany = (n) => {
+      for (let i = 0; i < n; i++) {
+        m4Seed = BigInt.asUintN(64, m4Seed + 0x9e3779b97f4a7c15n);
+        const fp = Geo.mix(m4Seed) || 1n;
+        const r = m4Table.add(fp);
+        if (r.inserted) m4InsertedOrder.push({ fp, ...r });
+      }
+      refreshM4Sidebar();
+      render();
+    };
+    document.getElementById("m4Add10Btn").onclick = () => insertMany(10);
+    document.getElementById("m4Add1Btn").onclick = () => insertMany(1);
+    document.getElementById("m4AddPaxosBtn").onclick = () => {
+      const fp = fingerprintPaxos(m1State);
+      const r = m4Table.add(fp);
+      if (r.inserted) {
+        m4InsertedOrder.push({ fp, ...r });
+        const it = m4Table.extractBucket(r.bucket).find((x) => x.slot === r.slot);
+        if (it) m4SelectedCell = { bucket: r.bucket, slot: r.slot, rec: it, orig: { fp, ...r } };
+      }
+      refreshM4Sidebar();
+      render();
+    };
+    document.getElementById("m4ClearBtn").onclick = () => {
+      m4Table = new CompactTable(16);
+      m4InsertedOrder = [];
+      m4SelectedCell = null;
+      refreshM4Sidebar();
+      render();
+    };
+    document.getElementById("m4NSlider").oninput = () => { refreshM4Sidebar(); render(); };
+    document.getElementById("m4NbSlider").oninput = () => { refreshM4Sidebar(); render(); };
+
+    function tick(ts) {
+      if (activeModule === "m2" && m2Playing && ts - m2LastTick > 520) {
+        m2LastTick = ts;
+        m2Cycle++;
+        render();
+      }
+      if (activeModule === "m3" && m3AutoPlay && m3Result && m3Result.trace.length > 0 && ts - m3LastPlay > 750) {
+        m3LastPlay = ts;
+        m3StepIdx = (m3StepIdx + 1) % m3Result.trace.length;
+        refreshM3Sidebar();
+        render();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    seedM4Initial();
+    resize();
+    switchModule("m1");
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

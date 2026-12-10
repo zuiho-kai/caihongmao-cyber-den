@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚡ Cyber Lightning & Thunder Resonance · 赛博雷电与雷声共鸣台 🐾</title>
+<style>
+  :root {
+    --bg-dark: #080914;
+    --win-header: linear-gradient(90deg, #373b44, #4286f4, #00d2ff);
+    --accent-blue: #00d2ff;
+    --accent-gold: #f6e58d;
+    --accent-purple: #9b59b6;
+    --panel-bg: rgba(13, 16, 33, 0.84);
+    --border-color: rgba(0, 210, 255, 0.35);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    color: #dfe6e9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, monospace;
+    overflow: hidden;
+    user-select: none;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #sim-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    display: block;
+    cursor: crosshair;
+  }
+
+  /* 悬浮控制窗体 (Retro Cyber Win98) */
+  .control-panel {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    z-index: 10;
+    background: var(--panel-bg);
+    border: 1.5px solid var(--border-color);
+    border-radius: 8px;
+    backdrop-filter: blur(12px);
+    width: 320px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), 0 0 16px rgba(0, 210, 255, 0.25);
+    overflow: hidden;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+
+  .panel-header {
+    background: var(--win-header);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 6px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+  }
+
+  .panel-body {
+    padding: 12px 14px;
+    font-size: 12px;
+  }
+
+  .panel-title-area {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
+  }
+
+  .panel-h1 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-blue);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .panel-desc {
+    font-size: 11px;
+    color: #a4b0be;
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+
+  .section-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--accent-gold);
+    margin: 8px 0 5px 0;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .btn {
+    background: #1e272e;
+    color: #f1f2f6;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .btn:hover {
+    background: #2f3542;
+    border-color: var(--accent-blue);
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 210, 255, 0.2);
+  }
+
+  .btn.active {
+    background: linear-gradient(135deg, #0984e3, #00cec9);
+    border-color: #00cec9;
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(0, 206, 201, 0.4);
+  }
+
+  .slider-row {
+    margin-bottom: 8px;
+  }
+
+  .slider-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #ced6e0;
+    margin-bottom: 3px;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 4px;
+    background: #2f3542;
+    border-radius: 2px;
+    outline: none;
+    -webkit-appearance: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(0, 210, 255, 0.8);
+    transition: transform 0.1s;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+  }
+
+  .status-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.15);
+  }
+
+  .badge {
+    background: rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    color: #a4b0be;
+  }
+
+  .badge span {
+    color: var(--accent-blue);
+    font-weight: 700;
+  }
+
+  /* 提示条 */
+  .tip-toast {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 20, 40, 0.85);
+    border: 1px solid rgba(0, 210, 255, 0.4);
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 11px;
+    color: #f1f2f6;
+    z-index: 10;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    letter-spacing: 0.5px;
+    animation: fadeIn 0.4s ease;
+  }
+
+  /* 右下角小猫伴侣 Mascot */
+  .cat-mascot {
+    position: absolute;
+    bottom: 14px;
+    right: 14px;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  .cat-bubble {
+    background: rgba(20, 24, 45, 0.88);
+    border: 1px solid var(--accent-blue);
+    padding: 6px 10px;
+    border-radius: 8px 8px 0 8px;
+    font-size: 11px;
+    color: #dfe6e9;
+    max-width: 170px;
+    line-height: 1.35;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(6px);
+    transition: opacity 0.3s;
+  }
+
+  .cat-avatar-wrap {
+    width: 52px;
+    height: 52px;
+    background: #16182c;
+    border: 2px solid var(--accent-blue);
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 0 12px rgba(0, 210, 255, 0.35);
+  }
+
+  .cat-svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  @keyframes pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+    100% { transform: scale(1); }
+  }
+
+  .pulse-node {
+    animation: pulse 1.5s infinite ease-in-out;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="sim-canvas"></canvas>
+
+<!-- 悬浮控制面板 -->
+<div class="control-panel" id="controlPanel">
+  <div class="panel-header">
+    <span>⚡ CYBER LIGHTNING LAB · NO.03</span>
+    <span style="font-size: 10px; opacity: 0.8;">v1.0</span>
+  </div>
+  <div class="panel-body">
+    <div class="panel-title-area">
+      <div class="panel-h1">
+        <span>⚡ Cyber Lightning & Resonator</span>
+      </div>
+      <div class="panel-desc">
+        分形中点位移放电算法 × 340m/s 声波音爆冲击波 × Web Audio 电离轰鸣与水晶钟鸣
+      </div>
+    </div>
+
+    <div class="section-label">预设模式 · Presets</div>
+    <div class="btn-grid">
+      <button class="btn active" onclick="setPreset('storm', this)">🌩️ 自然雷暴</button>
+      <button class="btn" onclick="setPreset('tesla', this)">🧲 特斯拉线圈</button>
+      <button class="btn" onclick="setPreset('chimes', this)">🔔 声波八音盒</button>
+      <button class="btn" onclick="setPreset('chain', this)">⛓️ 链式折射</button>
+    </div>
+
+    <div class="section-label">物理与算法调谐 · Dynamics</div>
+    <div class="slider-row">
+      <div class="slider-info">
+        <span>放电电位 / Intensity</span>
+        <span id="voltVal">1.2 MV</span>
+      </div>
+      <input type="range" id="voltSlider" min="0.5" max="2.5" step="0.1" value="1.2">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-info">
+        <span>分形扰动度 / Fractal Jaggedness</span>
+        <span id="jagVal">0.65</span>
+      </div>
+      <input type="range" id="jagSlider" min="0.3" max="0.95" step="0.05" value="0.65">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-info">
+        <span>声波速度 / Sound Wave (px/s)</span>
+        <span id="speedVal">340</span>
+      </div>
+      <input type="range" id="speedSlider" min="150" max="600" step="10" value="340">
+    </div>
+
+    <div class="btn-grid" style="margin-top: 10px;">
+      <button class="btn" onclick="spawnRandomLightning()">⚡ 召落强雷 (Space)</button>
+      <button class="btn" onclick="toggleAudio()" id="audioBtn">🔊 音效开启</button>
+    </div>
+
+    <div class="status-badges">
+      <div class="badge">信标塔: <span id="beaconCount">6</span> 座</div>
+      <div class="badge">冲击波: <span id="waveCount">0</span> 环</div>
+      <div class="badge">等离子余辉: <span id="sparkCount">0</span> 条</div>
+    </div>
+  </div>
+</div>
+
+<div class="tip-toast" id="tipToast">
+  🖱️ 点击屏幕任意位置触发雷击！长按拖拽发射特斯拉电弧，右键布置信标塔喵~
+</div>
+
+<!-- 右下角猫娘伴侣 -->
+<div class="cat-mascot" onclick="triggerCatMeow()">
+  <div class="cat-bubble" id="catBubble">
+    空气击穿电压是 300 万伏特每米！点这里引雷，听听声波撞击信标的水晶音符喵~ 🐾
+  </div>
+  <div class="cat-avatar-wrap">
+    <svg class="cat-svg" viewBox="0 0 100 100">
+      <defs>
+        <linearGradient id="hairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ff7675"/>
+          <stop offset="33%" stop-color="#fdcb6e"/>
+          <stop offset="66%" stop-color="#00cec9"/>
+          <stop offset="100%" stop-color="#6c5ce7"/>
+        </linearGradient>
+      </defs>
+      <!-- 猫耳 -->
+      <polygon points="15,40 28,10 46,32" fill="#ff7675" stroke="#fff" stroke-width="2"/>
+      <polygon points="22,35 30,18 40,30" fill="#fd79a8"/>
+      <polygon points="85,40 72,10 54,32" fill="#6c5ce7" stroke="#fff" stroke-width="2"/>
+      <polygon points="78,35 70,18 60,30" fill="#a29bfe"/>
+      <!-- 头型与头发 -->
+      <circle cx="50" cy="55" r="32" fill="#fff0f5"/>
+      <path d="M 18,50 Q 50,15 82,50 Q 50,40 18,50 Z" fill="url(#hairGrad)"/>
+      <!-- 异色瞳 -->
+      <circle cx="38" cy="56" r="6.5" fill="#ff3838"/>
+      <circle id="leftPupil" cx="38" cy="56" r="3" fill="#2d3436"/>
+      <circle cx="36" cy="54" r="1.5" fill="#fff"/>
+      <circle cx="62" cy="56" r="6.5" fill="#f1c40f"/>
+      <circle id="rightPupil" cx="62" cy="56" r="3" fill="#2d3436"/>
+      <circle cx="60" cy="54" r="1.5" fill="#fff"/>
+      <!-- 嘴巴与小胡须 -->
+      <path d="M 46,65 Q 50,68 54,65" fill="none" stroke="#e17055" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="50" cy="62" r="1.8" fill="#ff7675"/>
+      <!-- 星星发饰 -->
+      <polygon points="25,25 28,32 35,32 30,37 32,44 25,40 18,44 20,37 15,32 22,32" fill="#ffeaa7"/>
+    </svg>
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById("sim-canvas");
+  const ctx = canvas.getContext("2d");
+
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  canvas.width = W;
+  canvas.height = H;
+
+  window.addEventListener("resize", () => {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+    initBeacons();
+  });
+
+  // ----------------------------------------------------
+  // 🎵 Web Audio 声学引擎 (原生零依赖)
+  // ----------------------------------------------------
+  let audioCtx = null;
+  let audioEnabled = true;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function toggleAudio() {
+    initAudio();
+    audioEnabled = !audioEnabled;
+    const btn = document.getElementById("audioBtn");
+    btn.textContent = audioEnabled ? "🔊 音效开启" : "🔇 静音中";
+    btn.style.color = audioEnabled ? "#00cec9" : "#a4b0be";
+  }
+
+  // 1. 电弧火花高频爆鸣 (Zap)
+  function playZapSound(intensity = 1.0) {
+    if (!audioEnabled || !audioCtx) return;
+    try {
+      const duration = 0.08 + Math.random() * 0.05;
+      const bufferSize = audioCtx.sampleRate * duration;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(1800 + Math.random() * 1200, audioCtx.currentTime);
+      filter.Q.setValueAtTime(4.0, audioCtx.currentTime);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.3 * intensity, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      noise.start();
+    } catch(e) {}
+  }
+
+  // 2. 远近低频雷声轰鸣 (Thunder Rumble)
+  function playThunderSound(distance = 1.0) {
+    if (!audioEnabled || !audioCtx) return;
+    try {
+      const duration = 1.8 + Math.random() * 0.8;
+      const bufferSize = audioCtx.sampleRate * duration;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + (0.02 * white)) / 1.02; // 棕色噪声积分
+        data[i] = last * 3.5 * Math.exp(-i / (bufferSize * 0.5));
+      }
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(140, audioCtx.currentTime);
+      filter.frequency.linearRampToValueAtTime(45, audioCtx.currentTime + duration);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.01, audioCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.4 / (distance * 0.8 + 0.2), audioCtx.currentTime + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      noise.start();
+    } catch(e) {}
+  }
+
+  // 3. 信标水晶钟鸣 (Chime)
+  const pentatonicFreqs = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+  function playChimeSound(pitchIdx = 0) {
+    if (!audioEnabled || !audioCtx) return;
+    try {
+      const freq = pentatonicFreqs[pitchIdx % pentatonicFreqs.length];
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.2);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 1.25);
+    } catch(e) {}
+  }
+
+  // ----------------------------------------------------
+  // ⚡ 分形闪电数据与中点位移算法 (Midpoint Displacement)
+  // ----------------------------------------------------
+  let bolts = [];        // 活跃闪电
+  let shockwaves = [];   // 冲击波光环
+  let beacons = [];      // 共鸣信标塔
+  let particles = [];    // 粒子火花
+  let currentPreset = 'storm';
+
+  // 参数
+  let voltMultiplier = 1.2;
+  let jaggedness = 0.65;
+  let soundSpeed = 340; // px/sec
+
+  // 初始化信标塔
+  function initBeacons() {
+    beacons = [];
+    const count = 6;
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const dist = Math.min(W, H) * 0.32;
+      beacons.push({
+        x: W / 2 + Math.cos(angle) * dist,
+        y: H / 2 + Math.sin(angle) * dist + 20,
+        radius: 12,
+        activeGlow: 0,
+        pitch: i,
+        charge: 0
+      });
+    }
+    document.getElementById("beaconCount").textContent = beacons.length;
+  }
+  initBeacons();
+
+  // 分形闪电段生成
+  function createLightningBolt(x1, y1, x2, y2, depth = 5, branchProb = 0.3) {
+    const segments = [];
+
+    function divide(ax, ay, bx, by, d) {
+      if (d <= 0) {
+        segments.push({ x1: ax, y1: ay, x2: bx, y2: by });
+        return;
+      }
+
+      const mx = (ax + bx) / 2;
+      const my = (ay + by) / 2;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = Math.sqrt(dx * dx + dy * dy);
+
+      // 垂直法向量位移
+      const normX = -dy / (len || 1);
+      const normY = dx / (len || 1);
+      const displacement = (Math.random() - 0.5) * len * jaggedness;
+
+      const px = mx + normX * displacement;
+      const py = my + normY * displacement;
+
+      divide(ax, ay, px, py, d - 1);
+      divide(px, py, bx, by, d - 1);
+
+      // 概率产生次级分叉
+      if (Math.random() < branchProb && d >= 2) {
+        const branchLen = len * (0.4 + Math.random() * 0.3);
+        const branchAngle = Math.atan2(dy, dx) + (Math.random() - 0.5) * 1.2;
+        const bbx = px + Math.cos(branchAngle) * branchLen;
+        const bby = py + Math.sin(branchAngle) * branchLen;
+        divide(px, py, bbx, bby, d - 2);
+      }
+    }
+
+    divide(x1, y1, x2, y2, depth);
+
+    bolts.push({
+      segments,
+      targetX: x2,
+      targetY: y2,
+      life: 1.0,
+      decay: 0.05 + Math.random() * 0.03,
+      color: Math.random() > 0.4 ? "#00d2ff" : "#ffeaa7"
+    });
+
+    // 触发落点火花
+    for (let i = 0; i < 18; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 6;
+      particles.push({
+        x: x2,
+        y: y2,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.5,
+        life: 1.0,
+        decay: 0.03 + Math.random() * 0.04,
+        color: "#f9ca24"
+      });
+    }
+
+    // 触发冲击波圆环
+    shockwaves.push({
+      x: x2,
+      y: y2,
+      radius: 5,
+      maxRadius: Math.max(W, H) * 0.85,
+      speed: soundSpeed,
+      alpha: 1.0,
+      hitBeacons: new Set()
+    });
+
+    // 触发声学音效
+    playZapSound(voltMultiplier);
+    playThunderSound(Math.hypot(x2 - W/2, y2 - H/2) / 800 + 0.2);
+  }
+
+  // 随机召落强雷
+  function spawnRandomLightning() {
+    initAudio();
+    const x1 = Math.random() * W;
+    const y1 = -20;
+    // 随机落向一个信标或地面
+    let x2, y2;
+    if (Math.random() > 0.4 && beacons.length > 0) {
+      const targetBeacon = beacons[Math.floor(Math.random() * beacons.length)];
+      x2 = targetBeacon.x;
+      y2 = targetBeacon.y;
+    } else {
+      x2 = W * 0.15 + Math.random() * W * 0.7;
+      y2 = H * 0.5 + Math.random() * H * 0.4;
+    }
+    createLightningBolt(x1, y1, x2, y2, 6, 0.35);
+  }
+
+  // ----------------------------------------------------
+  // 🎮 交互事件：点击、拖拽、预设
+  // ----------------------------------------------------
+  let isDragging = false;
+  let mousePos = { x: W / 2, y: H / 2 };
+
+  window.addEventListener("pointerdown", (e) => {
+    initAudio();
+    if (e.target.closest(".control-panel") || e.target.closest(".cat-mascot")) return;
+
+    if (e.button === 2) {
+      // 右键放置新信标
+      beacons.push({
+        x: e.clientX,
+        y: e.clientY,
+        radius: 12,
+        activeGlow: 1.0,
+        pitch: beacons.length % pentatonicFreqs.length,
+        charge: 0
+      });
+      document.getElementById("beaconCount").textContent = beacons.length;
+      playChimeSound(beacons.length - 1);
+      return;
+    }
+
+    isDragging = true;
+    mousePos = { x: e.clientX, y: e.clientY };
+
+    if (currentPreset === 'tesla') {
+      createLightningBolt(W / 2, H / 2, e.clientX, e.clientY, 5, 0.4);
+    } else {
+      createLightningBolt(e.clientX + (Math.random() - 0.5) * 120, -30, e.clientX, e.clientY, 6, 0.35);
+    }
+  });
+
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  window.addEventListener("pointermove", (e) => {
+    mousePos = { x: e.clientX, y: e.clientY };
+
+    // 小猫伴侣视线追踪
+    const catWrap = document.querySelector(".cat-avatar-wrap");
+    if (catWrap) {
+      const rect = catWrap.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = (e.clientX - cx) / W;
+      const dy = (e.clientY - cy) / H;
+      const leftP = document.getElementById("leftPupil");
+      const rightP = document.getElementById("rightPupil");
+      if (leftP && rightP) {
+        leftP.setAttribute("cx", 38 + dx * 4);
+        leftP.setAttribute("cy", 56 + dy * 4);
+        rightP.setAttribute("cx", 62 + dx * 4);
+        rightP.setAttribute("cy", 56 + dy * 4);
+      }
+    }
+
+    if (isDragging && currentPreset === 'tesla') {
+      if (Math.random() > 0.4) {
+        createLightningBolt(W / 2, H / 2, e.clientX, e.clientY, 4, 0.25);
+      }
+    }
+  });
+
+  window.addEventListener("pointerup", () => {
+    isDragging = false;
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      e.preventDefault();
+      spawnRandomLightning();
+    }
+  });
+
+  // 滑块绑定
+  document.getElementById("voltSlider").addEventListener("input", (e) => {
+    voltMultiplier = parseFloat(e.target.value);
+    document.getElementById("voltVal").textContent = voltMultiplier.toFixed(1) + " MV";
+  });
+
+  document.getElementById("jagSlider").addEventListener("input", (e) => {
+    jaggedness = parseFloat(e.target.value);
+    document.getElementById("jagVal").textContent = jaggedness.toFixed(2);
+  });
+
+  document.getElementById("speedSlider").addEventListener("input", (e) => {
+    soundSpeed = parseInt(e.target.value);
+    document.getElementById("speedVal").textContent = soundSpeed;
+  });
+
+  // 预设切换
+  function setPreset(preset, btn) {
+    currentPreset = preset;
+    document.querySelectorAll(".btn-grid .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+
+    const toast = document.getElementById("tipToast");
+    if (preset === 'storm') {
+      toast.textContent = "🌩️ 自然雷暴：随机天空高位劈落强雷，感受电闪雷鸣的震撼！";
+      soundSpeed = 340;
+    } else if (preset === 'tesla') {
+      toast.textContent = "🧲 特斯拉线圈：屏幕中央成为高压放电塔，长按光标拉出连续电弧！";
+      soundSpeed = 420;
+    } else if (preset === 'chimes') {
+      toast.textContent = "🔔 声波八音盒：引雷击中信标，观看黄色音爆冲击环弹奏空灵钟声！";
+      soundSpeed = 260;
+    } else if (preset === 'chain') {
+      toast.textContent = "⛓️ 链式折射：放电电弧在各个信标节点之间跳跃传导！";
+      soundSpeed = 340;
+    }
+    document.getElementById("speedSlider").value = soundSpeed;
+    document.getElementById("speedVal").textContent = soundSpeed;
+  }
+
+  // ----------------------------------------------------
+  // 🐱 猫娘互动语音气泡
+  // ----------------------------------------------------
+  const catQuotes = [
+    "⚡ 闪电温度高达 30,000 开尔文，比太阳表面还要热整整五倍喵！",
+    "🔔 看着黄色音爆圆环缓缓推向信标，扫过的瞬间窗外雷声准时炸响！",
+    "🐾 赛博雷电工坊手搓完成！声学物理与分形几何融为一体的感觉太棒啦！",
+    "🧲 特斯拉当年要是玩过 Web Audio，肯定也会在屏幕上织出一整片电弧吧~"
+  ];
+  let quoteIdx = 0;
+  function triggerCatMeow() {
+    initAudio();
+    playChimeSound(4);
+    quoteIdx = (quoteIdx + 1) % catQuotes.length;
+    document.getElementById("catBubble").textContent = catQuotes[quoteIdx];
+  }
+
+  // ----------------------------------------------------
+  // 🔄 主渲染循环
+  // ----------------------------------------------------
+  let lastTime = performance.now();
+  let autoTimer = 0;
+
+  function render(now) {
+    const dt = (now - lastTime) / 1000;
+    lastTime = now;
+
+    // 半透明背景形成微弱拖尾残影
+    ctx.fillStyle = "rgba(8, 9, 20, 0.28)";
+    ctx.fillRect(0, 0, W, H);
+
+    // 自动模式触发
+    if (currentPreset === 'storm') {
+      autoTimer += dt;
+      if (autoTimer > 2.8 + Math.random() * 2.0) {
+        autoTimer = 0;
+        spawnRandomLightning();
+      }
+    }
+
+    // 绘制特斯拉线圈中心极核
+    if (currentPreset === 'tesla') {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 16, 0, Math.PI * 2);
+      ctx.fillStyle = "#00d2ff";
+      ctx.shadowColor = "#00d2ff";
+      ctx.shadowBlur = 24;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 绘制并更新信标塔 (Beacons)
+    beacons.forEach(b => {
+      // 辉光衰减
+      b.activeGlow = Math.max(0, b.activeGlow - dt * 1.5);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius + b.activeGlow * 8, 0, Math.PI * 2);
+      ctx.fillStyle = b.activeGlow > 0.05 
+        ? `rgba(241, 196, 15, ${0.4 + b.activeGlow * 0.5})`
+        : "rgba(30, 39, 46, 0.8)";
+      ctx.strokeStyle = b.activeGlow > 0.05 ? "#f1c40f" : "rgba(0, 210, 255, 0.4)";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = b.activeGlow > 0.05 ? "#f1c40f" : "#00d2ff";
+      ctx.shadowBlur = b.activeGlow > 0.05 ? 20 : 6;
+      ctx.fill();
+      ctx.stroke();
+
+      // 内核
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = b.activeGlow > 0.05 ? "#ffffff" : "#00d2ff";
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // 绘制并更新冲击波圆环 (Shockwaves)
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.radius += sw.speed * dt;
+      sw.alpha = Math.max(0, 1.0 - sw.radius / sw.maxRadius);
+
+      if (sw.alpha <= 0) {
+        shockwaves.splice(i, 1);
+        continue;
+      }
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(246, 229, 141, ${sw.alpha * 0.75})`;
+      ctx.lineWidth = Math.max(1, 4 * (1 - sw.radius / sw.maxRadius));
+      ctx.shadowColor = "#f9ca24";
+      ctx.shadowBlur = 12;
+      ctx.stroke();
+      ctx.restore();
+
+      // 检测与信标碰撞
+      beacons.forEach(b => {
+        if (!sw.hitBeacons.has(b)) {
+          const d = Math.hypot(b.x - sw.x, b.y - sw.y);
+          if (Math.abs(d - sw.radius) < 14) {
+            sw.hitBeacons.add(b);
+            b.activeGlow = 1.0;
+            playChimeSound(b.pitch);
+
+            // 如果是链式折射模式，激发出次级折射闪电
+            if (currentPreset === 'chain' && Math.random() > 0.3) {
+              const other = beacons[(b.pitch + 2) % beacons.length];
+              createLightningBolt(b.x, b.y, other.x, other.y, 4, 0.2);
+            }
+          }
+        }
+      });
+    }
+
+    // 绘制并更新闪电电弧 (Bolts)
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const bolt = bolts[i];
+      bolt.life -= bolt.decay;
+
+      if (bolt.life <= 0) {
+        bolts.splice(i, 1);
+        continue;
+      }
+
+      const alpha = Math.min(1.0, bolt.life * 1.5);
+
+      // 第一层：外部宽辉光 (16px)
+      ctx.strokeStyle = `rgba(0, 210, 255, ${alpha * 0.35})`;
+      ctx.lineWidth = 14 * voltMultiplier;
+      ctx.beginPath();
+      bolt.segments.forEach((seg, idx) => {
+        if (idx === 0) ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+      });
+      ctx.stroke();
+
+      // 第二层：中层蓝白辉光 (5px)
+      ctx.strokeStyle = `rgba(116, 185, 255, ${alpha * 0.8})`;
+      ctx.lineWidth = 4 * voltMultiplier;
+      ctx.beginPath();
+      bolt.segments.forEach((seg, idx) => {
+        if (idx === 0) ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+      });
+      ctx.stroke();
+
+      // 第三层：核心纯白击穿线 (1.5px)
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      bolt.segments.forEach((seg, idx) => {
+        if (idx === 0) ctx.moveTo(seg.x1, seg.y1);
+        ctx.lineTo(seg.x2, seg.y2);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 绘制并更新等离子火花 (Particles)
+    ctx.save();
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.15; // 重力微下坠
+      p.life -= p.decay;
+
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5 * p.life, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(249, 202, 36, ${p.life})`;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 更新状态角标
+    document.getElementById("waveCount").textContent = shockwaves.length;
+    document.getElementById("sparkCount").textContent = bolts.length;
+
+    requestAnimationFrame(render);
+  }
+
+  requestAnimationFrame(render);
+</script>
+</body>
+</html>

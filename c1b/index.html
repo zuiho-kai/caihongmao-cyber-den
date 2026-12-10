@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 46: 🌐⚡ C1B-Laptop · 十亿并发隐式寻址与无状态 TCP 实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050811;
+      --panel-bg: rgba(9, 14, 27, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.22);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --accent-orange: #f97316;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 38%, #0d162c 0%, #070b17 66%, #03050c 100%);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 12px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+      background: rgba(6, 10, 20, 0.94);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(14, 19, 36, 0.92);
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.2));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+    .badge-sub {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.26);
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .stage-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+    .stage-main {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 356px;
+      flex-shrink: 0;
+      height: 100%;
+      border-left: 1px solid rgba(56, 189, 248, 0.16);
+      background: var(--panel-bg);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-box {
+      background: rgba(15, 23, 42, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-box h4 {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--text-muted); font-size: 11px; line-height: 1.48; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .kpi {
+      background: rgba(5, 10, 22, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .kpi .k-lbl { font-size: 10px; color: var(--text-muted); }
+    .kpi .k-val { font-size: 14px; font-weight: 800; font-family: var(--font-mono); color: #fff; margin-top: 2px; }
+
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(7, 11, 22, 0.86);
+      font-size: 11px;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+    }
+    canvas.stage-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 12px;
+      background: rgba(4, 7, 16, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+
+    .action-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(14, 24, 46, 0.92);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .action-btn:hover { border-color: var(--accent-cyan); background: rgba(56, 189, 248, 0.18); }
+    .action-btn.primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+    .action-btn.warn {
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.12);
+      color: #fecdd3;
+    }
+    .action-btn.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.2);
+      color: var(--accent-gold);
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+
+    .text-input, .select-input {
+      width: 100%;
+      background: rgba(5, 10, 22, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      outline: none;
+    }
+    .text-input:focus, .select-input:focus { border-color: var(--accent-mint); }
+
+    .toggle-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-main);
+      padding: 3px 0;
+      cursor: pointer;
+    }
+    .toggle-line input { accent-color: var(--accent-cyan); width: 14px; height: 14px; cursor: pointer; }
+    .range-line { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+    .range-head { display: flex; justify-content: space-between; color: var(--text-muted); }
+    .range-line input { accent-color: var(--accent-cyan); width: 100%; }
+
+    .log-box {
+      background: rgba(4, 7, 15, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      max-height: 148px;
+      overflow-y: auto;
+    }
+    .bottom-strip {
+      height: 116px;
+      flex-shrink: 0;
+      padding: 4px 10px 10px;
+      display: flex;
+      gap: 10px;
+    }
+    .bottom-box {
+      flex: 1;
+      background: rgba(6, 10, 20, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 7px 10px;
+      gap: 5px;
+    }
+    .bar-track {
+      width: 100%;
+      height: 14px;
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .bar-seg { height: 100%; transition: width 0.2s ease; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="pill-btn">← 返回首页</a>
+        <span class="badge-title">Lab 46: 🌐⚡ C1B-Laptop · 十亿并发无状态 TCP 实验室</span>
+        <span class="badge-sub">13.4 B/conn</span>
+      </div>
+      <div class="top-right">
+        <button class="pill-btn active" data-mod="m1">M1 地址蒸发</button>
+        <button class="pill-btn" data-mod="m2">M2 Cuckoo 踢笼</button>
+        <button class="pill-btn" data-mod="m3">M3 SYN Cookie</button>
+        <button class="pill-btn" data-mod="m4">M4 双游标 &amp; 1GbE</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div class="stage-main">
+        <!-- M1 -->
+        <div class="mod-pane active" id="pane-m1">
+          <div class="hud-strip">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="hud-pill" id="m1AddrPill">ADDR: 203.0.113.42:51201</span>
+              <span class="hud-pill" id="m1BucketPill" style="color:#38bdf8;">BUCKET #-- (高位蒸发 0B)</span>
+              <span class="hud-pill" id="m1TagPill" style="color:#34d399;">TAG: -- (22 bits)</span>
+            </div>
+            <span class="hud-pill" id="m1RecoverPill" style="color:#fbbf24;">101-bit 记录 / Linux tcp_sock ~4,000 B</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas class="stage-canvas" id="cvM1"></canvas>
+          </div>
+        </div>
+
+        <!-- M2 -->
+        <div class="mod-pane" id="pane-m2">
+          <div class="hud-strip">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="hud-pill" id="m2LoadPill">LOAD: 0 / 288 (0.0%)</span>
+              <span class="hud-pill" id="m2LayoutPill" style="color:#38bdf8;">32 桶 × 9 槽 · Tag 43b</span>
+              <span class="hud-pill" id="m2KickPill" style="color:#fbbf24;">MAX KICK: 0</span>
+            </div>
+            <span class="hud-pill" id="m2StatusPill" style="color:#34d399;">READY · 90% 触发倒序原地倍增</span>
+          </div>
+          <div class="canvas-wrap" style="padding-bottom:4px;">
+            <canvas class="stage-canvas" id="cvM2"></canvas>
+          </div>
+          <div class="bottom-strip">
+            <div class="bottom-box" style="padding:0;">
+              <canvas id="cvM2Curve" style="width:100%;height:100%;display:block;"></canvas>
+            </div>
+            <div class="bottom-box" style="flex:0 0 360px;justify-content:center;">
+              <div style="font-size:11.5px;font-weight:800;color:#fbbf24;">倒序原地倍增 (In-Place Reverse Split)</div>
+              <div class="muted" style="font-size:10.5px;" id="m2SplitNote">
+                桶 <code>b</code> 拆成 <code>2b</code> 与 <code>2b+1</code>，游标从表尾向 0 倒扫永不覆盖未拆分桶；Tag 直接丢 1 bit、<strong>零 Rehash</strong>，分裂绝不溢出！
+              </div>
+              <div style="display:flex;gap:8px;font-size:10.5px;font-family:var(--font-mono);color:#93aac9;">
+                <span>4槽满载: 95.8%</span>
+                <span>8槽: 98.8%</span>
+                <span style="color:#34d399;">10槽: 99.1%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- M3 -->
+        <div class="mod-pane" id="pane-m3">
+          <div class="hud-strip">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="hud-pill" id="m3ModePill">MODE: 正常三步订阅</span>
+              <span class="hud-pill" id="m3CookiePill" style="color:#a78bfa;">SipHash Cookie: 0x--------</span>
+              <span class="hud-pill" id="m3MemPill" style="color:#34d399;">Table RAM: 0 B (0 conns)</span>
+            </div>
+            <span class="hud-pill" id="m3DefensePill" style="color:#fbbf24;">Flood Blocked: 0 | Blind Rejected: 0</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas class="stage-canvas" id="cvM3"></canvas>
+          </div>
+        </div>
+
+        <!-- M4 -->
+        <div class="mod-pane" id="pane-m4">
+          <div class="hud-strip">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <span class="hud-pill" id="m4AlivePill">在线: 0 (64桶)</span>
+              <span class="hud-pill" id="m4KeepPill" style="color:#34d399;">Keepalive: B0 | 探:0 | 删:0</span>
+              <span class="hud-pill" id="m4AlertPill" style="color:#fb7185;">Alert: 空闲 | 达:0</span>
+            </div>
+            <span class="hud-pill" id="m4FollowPill" style="color:#fbbf24;">follow_moves 补:0 / 跳:0</span>
+          </div>
+          <div class="canvas-wrap" style="padding-bottom:4px;">
+            <canvas class="stage-canvas" id="cvM4"></canvas>
+          </div>
+          <div class="bottom-strip" style="height:136px;">
+            <div class="bottom-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:11.5px;font-weight:800;color:#38bdf8;">1 GbE 下行带宽切分 (Keepalive + 重连 + Alert 推送)</span>
+                <span class="mono" style="font-size:11px;color:#34d399;" id="m4AlertRateLbl">165,260 alerts/s</span>
+              </div>
+              <div class="bar-track" id="m4OutTrack">
+                <div class="bar-seg" id="segOutKeep" style="background:#38bdf8;width:37%;"></div>
+                <div class="bar-seg" id="segOutReconn" style="background:#fbbf24;width:11%;"></div>
+                <div class="bar-seg" id="segOutAlert" style="background:#34d399;width:52%;"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:11.5px;font-weight:800;color:#a78bfa;">1 GbE 上行入站带宽 (Keepalive 回包 + 新建重连)</span>
+                <span class="mono" style="font-size:11px;" id="m4InPctLbl">51.0% 占用</span>
+              </div>
+              <div class="bar-track" id="m4InTrack">
+                <div class="bar-seg" id="segInKeep" style="background:#38bdf8;width:37%;"></div>
+                <div class="bar-seg" id="segInReconn" style="background:#fb7185;width:14%;"></div>
+              </div>
+              <div class="mono" style="font-size:10.5px;color:#cbd5e1;" id="m4BudgetSummary">
+                推完 100万订阅: ~7.3s | 推完 10亿全网: ~121m | 幽灵占比: ~13%
+              </div>
+            </div>
+            <div class="bottom-box" style="flex:0 0 370px;justify-content:center;gap:4px;">
+              <div style="font-size:11.5px;font-weight:800;color:#fbbf24;">作者实机 Benchmark 账本 (solarkennedy/c1bhttpd)</div>
+              <div class="mono" style="font-size:10.1px;line-height:1.45;color:#cbd5e1;">
+                • DS923+ 跑批: <b>1,000,000,000</b> 连接 / <b>12.51 GiB</b> (<b>13.4 B/conn</b>)<br>
+                • 满载 95.4% · 264k/s · 查表 <b>482 ns</b> · Alert 扫表 <b>9.1 s</b><br>
+                • 笔记本真 1GbE: <b>1,018,637,006</b> 连入 (99.87%) · 12.54 GiB<br>
+                • 17h 后仍存 <b>1,018,566,801</b> · 误丢 0.007% · 发保活 <b>2.09B</b> 次
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Unified Interactive Sidebar -->
+      <aside class="sidebar">
+        <!-- Sidebar M1 -->
+        <div class="sb-group" id="sb-m1" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card-box">
+            <h4><span>1. 输入 IPv4:Port 地址 (48-bit)</span><span class="mono" style="color:#34d399;font-size:10px;">Feistel 4R</span></h4>
+            <input type="text" class="text-input" id="m1AddrInput" value="203.0.113.42:51201">
+            <div class="btn-row-3">
+              <button class="action-btn" data-preset="203.0.113.42:51201">博文原例</button>
+              <button class="action-btn" data-preset="10.0.0.1:8080">扎堆 #1</button>
+              <button class="action-btn" data-preset="10.0.0.2:8080">扎堆 #2</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM1Random">🎲 随机 IP:Port</button>
+              <button class="action-btn primary" id="btnM1Invert">🔁 仅靠桶+Tag反解</button>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>2. 选表规模 (ARCHITECTURE.md §4)</span></h4>
+            <select class="select-input" id="m1ScaleSelect">
+              <option value="104857600" selected>12.5 GiB · 104.9M 桶 (Tag22b/10槽)</option>
+              <option value="52428800">6.25 GiB · 52.4M 桶 (Tag23b/10槽)</option>
+              <option value="26214400">3.13 GiB · 26.2M 桶 (Tag24b/9槽)</option>
+              <option value="13107200">1.56 GiB · 13.1M 桶 (Tag25b/9槽)</option>
+              <option value="409600">52 MB 起步 · 409.6K 桶 (Tag30b/9槽)</option>
+            </select>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">实际占用/槽</div><div class="k-val" id="m1KpiSlotBits">101 bits</div></div>
+              <div class="kpi"><div class="k-lbl">隐式省下地址位</div><div class="k-val" style="color:#34d399;" id="m1KpiSaved">26 bits</div></div>
+              <div class="kpi"><div class="k-lbl">Front 缓存行</div><div class="k-val" style="color:#38bdf8;" id="m1KpiFront">370 / 512b</div></div>
+              <div class="kpi"><div class="k-lbl">满载省内存</div><div class="k-val" style="color:#fbbf24;">300× 压缩</div></div>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>3. 反解还原验证日志</span></h4>
+            <div class="log-box" id="m1LogBox">等待反解验证...</div>
+          </div>
+        </div>
+
+        <!-- Sidebar M2 -->
+        <div class="sb-group" id="sb-m2" style="display:none;flex-direction:column;gap:10px;">
+          <div class="card-box">
+            <h4><span>1. 2-Choice Cuckoo 操作台</span><span class="mono" style="color:#fbbf24;font-size:10px;">MAX_KICKS=500</span></h4>
+            <div class="btn-row">
+              <button class="action-btn primary" id="btnM2Insert1">➕ 单插追踪踢笼</button>
+              <button class="action-btn" id="btnM2Insert30">⚡ 连灌 30 条</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM2Fill90">📈 灌到 90% 阈值</button>
+              <button class="action-btn warn" id="btnM2Stress">💥 极限压测(99%)</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn primary" id="btnM2Grow">🧬 原地倍增 grow()</button>
+              <button class="action-btn" id="btnM2Reset">🧹 重置 32 桶</button>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>2. 实时表结构指标</span></h4>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">当前桶数</div><div class="k-val" id="m2KpiBuckets">32</div></div>
+              <div class="kpi"><div class="k-lbl">每桶槽位 / Tag</div><div class="k-val" id="m2KpiSlotsTag">9 / 43b</div></div>
+              <div class="kpi"><div class="k-lbl">填充率 (Fill%)</div><div class="k-val" style="color:#34d399;" id="m2KpiFill">0.0%</div></div>
+              <div class="kpi"><div class="k-lbl">最近踢出步数</div><div class="k-val" style="color:#fbbf24;" id="m2KpiKicks">0</div></div>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>3. 踢笼轨迹 &amp; 分裂追踪</span></h4>
+            <div class="log-box" id="m2LogBox">已按 src/table.rs 初始化 32 桶 (128B/桶)...</div>
+          </div>
+        </div>
+
+        <!-- Sidebar M3 -->
+        <div class="sb-group" id="sb-m3" style="display:none;flex-direction:column;gap:10px;">
+          <div class="card-box">
+            <h4><span>1. 选择对抗场景</span><span class="mono" style="color:#a78bfa;font-size:10px;">SipHash-2-4</span></h4>
+            <button class="action-btn active" id="btnM3Normal">🤝 场景 A: 合法客户端三步订阅</button>
+            <button class="action-btn warn" id="btnM3Flood">🌊 场景 B: 1M/s SYN Flood 泛洪攻击</button>
+            <button class="action-btn" id="btnM3Blind">🕵️ 场景 C: 盲注 / 伪造 RST 攻击</button>
+            <div class="btn-row" style="margin-top:2px;">
+              <button class="action-btn primary" id="btnM3Fire">▶ 发射测试流量</button>
+              <button class="action-btn" id="btnM3Reset">↺ 清空门闸统计</button>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>2. 零状态门闸实时统计</span></h4>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">SYN-ACK 无状态回</div><div class="k-val" style="color:#a78bfa;" id="m3KpiSyns">0</div></div>
+              <div class="kpi"><div class="k-lbl">假包零分配拦截</div><div class="k-val" style="color:#fb7185;" id="m3KpiFlood">0</div></div>
+              <div class="kpi"><div class="k-lbl">合法入表数</div><div class="k-val" style="color:#34d399;" id="m3KpiAccepted">0</div></div>
+              <div class="kpi"><div class="k-lbl">盲注弹回裸 ACK</div><div class="k-val" style="color:#fbbf24;" id="m3KpiBare">0</div></div>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>3. 报文拆解实录 (src/tcp.rs)</span></h4>
+            <div class="log-box" id="m3LogBox">点「发射测试流量」看 SipHash-2-4 Cookie 计算与零状态入表时机...</div>
+          </div>
+        </div>
+
+        <!-- Sidebar M4 -->
+        <div class="sb-group" id="sb-m4" style="display:none;flex-direction:column;gap:10px;">
+          <div class="card-box">
+            <h4><span>1. 双游标巡检与龙卷风警报</span></h4>
+            <div class="btn-row">
+              <button class="action-btn primary" id="btnM4AlertOKC">🌪️ 发布 OKC109 警报</button>
+              <button class="action-btn" id="btnM4AlertTXC">⛈️ 发布 TXC201 警报</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM4KeepPass">⏱️ 步进 Keepalive 轮</button>
+              <button class="action-btn" id="btnM4ConcurrentKick">🔀 并发新连引发踢出</button>
+            </div>
+            <label class="toggle-line">
+              <span>模拟 15% 幽灵静默断线 (不回保活)</span>
+              <input type="checkbox" id="chkM4Silent" checked>
+            </label>
+            <label class="toggle-line">
+              <span>自动双游标实时巡航</span>
+              <input type="checkbox" id="chkM4AutoSweep" checked>
+            </label>
+          </div>
+
+          <div class="card-box">
+            <h4><span>2. 1 GbE 链路预算物理调参</span></h4>
+            <div class="range-line">
+              <div class="range-head"><span>总订阅连接数</span><strong class="mono" id="lblM4Clients">1,000 M (10亿)</strong></div>
+              <input type="range" id="rngM4Clients" min="10" max="1000" step="10" value="1000">
+            </div>
+            <div class="range-line">
+              <div class="range-head"><span>平均在线时长 (重连间隔)</span><strong class="mono" id="lblM4Hours">6.0 小时</strong></div>
+              <input type="range" id="rngM4Hours" min="0.5" max="24" step="0.5" value="6">
+            </div>
+            <div class="range-line">
+              <div class="range-head"><span>保活探测间隔</span><strong class="mono" id="lblM4KeepMin">30 分钟</strong></div>
+              <input type="range" id="rngM4KeepMin" min="10" max="60" step="5" value="30">
+            </div>
+          </div>
+
+          <div class="card-box">
+            <h4><span>3. follow_moves 游标交接日志</span></h4>
+            <div class="log-box" id="m4LogBox">双游标就绪：Keepalive 均摊 15m 步进；Alert 仅读 Front 缓存行！</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      WORDS,
+      FULL_BUCKETS_1B,
+      C1B_BENCHMARK_FACTS,
+      parseIpv4Port,
+      formatIpv4Port,
+      Perm,
+      Layout,
+      Table,
+      siphash24,
+      computeSynCookie,
+      C1bMiniServer,
+      computeLinkBudget,
+      splitmix64,
+    } from "./c1b_engine.mjs";
+
+    // ================== SHARED CANVAS UTIL ==================
+    function setupCanvas(cv) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = cv.getBoundingClientRect();
+      const w = Math.max(300, Math.floor(rect.width));
+      const h = Math.max(200, Math.floor(rect.height));
+      if (cv.width !== Math.floor(w * dpr) || cv.height !== Math.floor(h * dpr)) {
+        cv.width = Math.floor(w * dpr);
+        cv.height = Math.floor(h * dpr);
+      }
+      const ctx = cv.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    function padBin(v, bits) {
+      return v.toString(2).padStart(bits, "0");
+    }
+
+    // ================== TAB SWITCHING ==================
+    let activeMod = "m1";
+    const modBtns = document.querySelectorAll(".top-right .pill-btn");
+    const panes = {
+      m1: document.getElementById("pane-m1"),
+      m2: document.getElementById("pane-m2"),
+      m3: document.getElementById("pane-m3"),
+      m4: document.getElementById("pane-m4"),
+    };
+    const sbGroups = {
+      m1: document.getElementById("sb-m1"),
+      m2: document.getElementById("sb-m2"),
+      m3: document.getElementById("sb-m3"),
+      m4: document.getElementById("sb-m4"),
+    };
+
+    modBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeMod = btn.dataset.mod;
+        modBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        Object.entries(panes).forEach(([k, el]) => el.classList.toggle("active", k === activeMod));
+        Object.entries(sbGroups).forEach(([k, el]) => (el.style.display = k === activeMod ? "flex" : "none"));
+      });
+    });
+
+    // ================== M1: ADDRESS EVAPORATION & 128B BUCKET ==================
+    const m1Perm = new Perm(48, [0x1111222233334444n, 0x5555666677778888n, 0x9999aaaabbbbccccn, 0xddddeeeeffff0001n]);
+    let m1State = {
+      addr: parseIpv4Port("203.0.113.42:51201"),
+      buckets: FULL_BUCKETS_1B,
+      invertAnim: 0,
+      invertedResult: null,
+      selectedSlot: 0,
+      sampleBucket: null,
+    };
+
+    // Build a real 128-byte sample bucket populated with 8 realistic slots so user sees live 1024 bits
+    function initM1SampleBucket() {
+      const tbl = new Table(64, 0x20261203n, 48);
+      for (let i = 0; i < 8; i++) {
+        const a = parseIpv4Port(`203.0.113.${10 + i}:${51200 + i}`);
+        tbl.insert({
+          addr: a,
+          county: C1B_BENCHMARK_FACTS.sampleCounties[i % 6].idx,
+          age: i % 3,
+          sndNxt: (0x10000000 + i * 131072) >>> 0,
+          rcvNxt: (0x20000000 + i * 65536) >>> 0,
+        });
+      }
+      m1State.sampleBucket = tbl;
+    }
+    initM1SampleBucket();
+
+    function updateM1Calc() {
+      const layout = new Layout(m1State.buckets, 48);
+      const rounds = m1Perm.applyTrace(m1State.addr);
+      const h = rounds[rounds.length - 1].combined;
+      const { bucketBig, tag } = layout.locate(h);
+      const implicitBits = 48 - layout.tagBits;
+      document.getElementById("m1AddrPill").textContent = `ADDR: ${formatIpv4Port(m1State.addr)}`;
+      document.getElementById("m1BucketPill").textContent = `BUCKET #${bucketBig.toLocaleString()} (高${implicitBits}b蒸发)`;
+      document.getElementById("m1TagPill").textContent = `TAG: ${tag.toString()} (${layout.tagBits} bits)`;
+      document.getElementById("m1KpiSlotBits").textContent = `${layout.frontBits - 15 + 15 + 64} bits`;
+      document.getElementById("m1KpiSaved").textContent = `${implicitBits} bits`;
+      document.getElementById("m1KpiFront").textContent = `${layout.frontTotalBits()} / 512b`;
+      m1State.rounds = rounds;
+      m1State.h = h;
+      m1State.layout = layout;
+      m1State.bucketBig = bucketBig;
+      m1State.tag = tag;
+    }
+    updateM1Calc();
+
+    document.getElementById("m1AddrInput").addEventListener("input", (e) => {
+      const parsed = parseIpv4Port(e.target.value);
+      if (parsed !== null) {
+        m1State.addr = parsed;
+        m1State.invertedResult = null;
+        updateM1Calc();
+      }
+    });
+    document.querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = btn.dataset.preset;
+        document.getElementById("m1AddrInput").value = v;
+        m1State.addr = parseIpv4Port(v);
+        m1State.invertedResult = null;
+        updateM1Calc();
+      });
+    });
+    document.getElementById("btnM1Random").addEventListener("click", () => {
+      const ip = `${11 + Math.floor(Math.random() * 210)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${1 + Math.floor(Math.random() * 254)}:${1024 + Math.floor(Math.random() * 64000)}`;
+      document.getElementById("m1AddrInput").value = ip;
+      m1State.addr = parseIpv4Port(ip);
+      m1State.invertedResult = null;
+      updateM1Calc();
+    });
+    document.getElementById("m1ScaleSelect").addEventListener("change", (e) => {
+      m1State.buckets = Number(e.target.value);
+      m1State.invertedResult = null;
+      updateM1Calc();
+    });
+    document.getElementById("btnM1Invert").addEventListener("click", () => {
+      const { layout, bucketBig, tag } = m1State;
+      const startH = layout.start(bucketBig);
+      const recoveredH = startH + tag;
+      const recoveredAddr = m1Perm.invert(recoveredH);
+      const recoveredStr = formatIpv4Port(recoveredAddr);
+      m1State.invertAnim = 1.0;
+      m1State.invertedResult = recoveredStr;
+      const log = document.getElementById("m1LogBox");
+      log.innerHTML =
+        `<span style="color:#38bdf8;">[1] 从内存只读 Tag:</span> 0x${tag.toString(16)} (${layout.tagBits}b)<br>` +
+        `<span style="color:#a78bfa;">[2] 由桶位置反算 start(#${bucketBig.toLocaleString()}):</span> 0x${startH.toString(16)}<br>` +
+        `<span style="color:#fbbf24;">[3] 拼接 h = start + tag:</span> 0x${recoveredH.toString(16).padStart(12, "0")}<br>` +
+        `<span style="color:#34d399;">[4] 4轮 Feistel invert(h):</span> <b>${recoveredStr}</b> (完全无损一致!)`;
+    });
+
+    function drawM1(tSec) {
+      const { ctx, w, h } = setupCanvas(document.getElementById("cvM1"));
+      ctx.clearRect(0, 0, w, h);
+
+      const layout = m1State.layout;
+      const pad = 16;
+      const leftW = Math.floor(w * 0.62);
+      const rightX = leftW + 18;
+      const rightW = w - rightX - pad;
+
+      // Section 1: 48-bit Pipeline
+      ctx.fillStyle = "rgba(15,23,42,0.75)";
+      ctx.strokeStyle = "rgba(56,189,248,0.22)";
+      roundRect(ctx, pad, 12, leftW - pad, Math.floor(h * 0.44), 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText("① 48-bit 地址蒸发流水线：原地址 -> 4 轮 Feistel 洗牌 -> 高位变桶号(0B) + 低位 Tag", pad + 12, 32);
+
+      const origBin = padBin(m1State.addr, 48);
+      const scrBin = padBin(m1State.h, 48);
+      const implicitBits = 48 - layout.tagBits;
+      const bitAreaW = leftW - pad - 36;
+      const bitW = Math.max(4, Math.floor(bitAreaW / 48) - 1);
+      const bx0 = pad + 14;
+
+      // Row A: Original IPv4 (32b) + Port (16b)
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "600 10.5px var(--font-mono)";
+      ctx.fillText(`输入 48-bit (${formatIpv4Port(m1State.addr)}) = 32b IPv4 (蓝) + 16b Port (紫)`, bx0, 52);
+      for (let i = 0; i < 48; i++) {
+        const x = bx0 + i * (bitW + 1);
+        const isIp = i < 32;
+        ctx.fillStyle = origBin[i] === "1" ? (isIp ? "#38bdf8" : "#a78bfa") : "rgba(30,41,59,0.85)";
+        ctx.fillRect(x, 58, bitW, 14);
+      }
+
+      // Feistel rounds mini-pills
+      const ry = 82;
+      ctx.fillStyle = "#93aac9";
+      ctx.fillText("4-Round Feistel (src/perm.rs):", bx0, ry + 11);
+      const roundW = Math.floor((bitAreaW - 210) / 4) - 6;
+      for (let r = 1; r <= 4; r++) {
+        const rx = bx0 + 210 + (r - 1) * (roundW + 6);
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.5 - r * 0.7);
+        ctx.fillStyle = `rgba(56,189,248,${0.12 + 0.1 * pulse})`;
+        ctx.strokeStyle = "rgba(56,189,248,0.4)";
+        roundRect(ctx, rx, ry - 2, roundW, 18, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "600 9.5px var(--font-mono)";
+        ctx.fillText(`R${r} L^f(R)`, rx + 6, ry + 10);
+      }
+
+      // Row B: Scrambled 48-bit split into Implicit Bucket vs Tag
+      const sy = 114;
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "600 10.5px var(--font-mono)";
+      ctx.fillText(`洗牌输出 48-bit -> 高 ${implicitBits}b 隐式桶号 (不存内存!) | 低 ${layout.tagBits}b Tag (写入 Front)`, bx0, sy);
+      for (let i = 0; i < 48; i++) {
+        const x = bx0 + i * (bitW + 1);
+        const isImplicit = i < implicitBits;
+        if (isImplicit) {
+          ctx.fillStyle = scrBin[i] === "1" ? "rgba(251,191,36,0.9)" : "rgba(251,191,36,0.18)";
+        } else {
+          ctx.fillStyle = scrBin[i] === "1" ? "#34d399" : "rgba(52,211,153,0.18)";
+        }
+        ctx.fillRect(x, sy + 7, bitW, 16);
+      }
+      // Split bracket
+      const splitX = bx0 + implicitBits * (bitW + 1) - 1;
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(splitX, sy + 4);
+      ctx.lineTo(splitX, sy + 27);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+
+      const infoY = sy + 42;
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "700 11px var(--font-mono)";
+      ctx.fillText(`隐式桶号 = #${m1State.bucketBig.toLocaleString()} (0 bits stored)`, bx0, infoY);
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`实存 Tag = 0x${m1State.tag.toString(16)} (${layout.tagBits}b)`, bx0, infoY + 17);
+
+      if (m1State.invertAnim > 0) {
+        m1State.invertAnim = Math.max(0, m1State.invertAnim - 0.015);
+      }
+      if (m1State.invertedResult) {
+        ctx.fillStyle = "rgba(52,211,153,0.15)";
+        ctx.strokeStyle = "#34d399";
+        roundRect(ctx, bx0, infoY + 26, bitAreaW, 24, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#6ee7b7";
+        ctx.font = "700 11px var(--font-mono)";
+        ctx.fillText(`✓ invert(start(bucket) + tag) = ${m1State.invertedResult} (100% 无损恢复!)`, bx0 + 10, infoY + 42);
+      }
+
+      // Section 2: 128-Byte (1024-bit) Bucket Layout (2 Cache Lines)
+      const sec2Y = Math.floor(h * 0.44) + 22;
+      const sec2H = h - sec2Y - 14;
+      ctx.fillStyle = "rgba(15,23,42,0.75)";
+      ctx.strokeStyle = "rgba(52,211,153,0.25)";
+      roundRect(ctx, pad, sec2Y, leftW - pad, sec2H, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText(`② 128-Byte (1024-bit) 双缓存行桶结构 (${layout.slots} 槽 × ${layout.frontBits + 64} bits = ${layout.frontTotalBits() + layout.backTotalBits()} / 1024 bits)`, pad + 12, sec2Y + 20);
+
+      // Cache Line #0 (bits 0..511) & Cache Line #1 (bits 512..1023)
+      const clW = leftW - pad - 36;
+      const drawCacheLine = (yTop, title, startBit, endBit) => {
+        ctx.fillStyle = "#93aac9";
+        ctx.font = "600 10px var(--font-mono)";
+        ctx.fillText(title, bx0, yTop);
+        const barY = yTop + 6;
+        const barH = 34;
+        ctx.fillStyle = "rgba(5,10,22,0.9)";
+        ctx.strokeStyle = "rgba(148,163,184,0.28)";
+        ctx.fillRect(bx0, barY, clW, barH);
+        ctx.strokeRect(bx0, barY, clW, barH);
+
+        const span = 512;
+        const mapX = (b) => bx0 + ((b - startBit) / span) * clW;
+        // Front slots occupy [0 .. slots*frontBits)
+        const fEnd = layout.slots * layout.frontBits;
+        for (let s = 0; s < layout.slots; s++) {
+          const s0 = s * layout.frontBits;
+          const s1 = (s + 1) * layout.frontBits;
+          if (s1 > startBit && s0 < endBit) {
+            const c0 = Math.max(s0, startBit);
+            const c1 = Math.min(s1, endBit);
+            const x = mapX(c0);
+            const ww = mapX(c1) - x;
+            ctx.fillStyle = s % 2 === 0 ? "rgba(56,189,248,0.28)" : "rgba(52,211,153,0.28)";
+            ctx.fillRect(x, barY + 1, ww - 1, barH - 2);
+            if (ww > 22) {
+              ctx.fillStyle = "#e2e8f0";
+              ctx.font = "700 9px var(--font-mono)";
+              ctx.fillText(`F${s}`, x + 3, barY + 14);
+              ctx.fillStyle = "#93aac9";
+              ctx.font = "500 8px var(--font-mono)";
+              ctx.fillText(`${layout.frontBits}b`, x + 3, barY + 26);
+            }
+          }
+        }
+        // Padding gap
+        const padStart = fEnd;
+        const padEnd = 1024 - layout.slots * 64;
+        if (padEnd > startBit && padStart < endBit) {
+          const c0 = Math.max(padStart, startBit);
+          const c1 = Math.min(padEnd, endBit);
+          const x = mapX(c0);
+          ctx.fillStyle = "rgba(251,191,36,0.35)";
+          ctx.fillRect(x, barY + 1, Math.max(2, mapX(c1) - x), barH - 2);
+        }
+        // Back words [1024 - slots*64 .. 1024)
+        for (let s = 0; s < layout.slots; s++) {
+          const b0 = 1024 - (layout.slots - s) * 64;
+          const b1 = b0 + 64;
+          if (b1 > startBit && b0 < endBit) {
+            const c0 = Math.max(b0, startBit);
+            const c1 = Math.min(b1, endBit);
+            const x = mapX(c0);
+            const ww = mapX(c1) - x;
+            ctx.fillStyle = s % 2 === 0 ? "rgba(167,139,250,0.28)" : "rgba(251,113,133,0.28)";
+            ctx.fillRect(x, barY + 1, ww - 1, barH - 2);
+            if (ww > 24) {
+              ctx.fillStyle = "#f1f5f9";
+              ctx.font = "700 9px var(--font-mono)";
+              ctx.fillText(`B${s}`, x + 3, barY + 14);
+              ctx.fillStyle = "#cbd5e1";
+              ctx.font = "500 8px var(--font-mono)";
+              ctx.fillText(`64b`, x + 3, barY + 26);
+            }
+          }
+        }
+      };
+
+      drawCacheLine(sec2Y + 42, "Cache Line #0 (Bytes 0–63, Bits 0–511): 绝大部分操作只读这 64 字节!", 0, 512);
+      drawCacheLine(sec2Y + 102, "Cache Line #1 (Bytes 64–127, Bits 512–1023): 后置 snd_nxt / rcv_nxt 序号对", 512, 1024);
+
+      // Single 101-bit slot breakdown
+      const slY = sec2Y + 158;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "700 11px -apple-system, sans-serif";
+      ctx.fillText(`单槽位 101-bit 拆解 (Front = ${layout.frontBits}b, Back = 64b):`, bx0, slY);
+      const fields = [
+        { short: "cty", lbl: "county 12b", w: 14, col: "#38bdf8" },
+        { short: "ag", lbl: "age 2b", w: 8, col: "#fbbf24" },
+        { short: "al", lbl: "alt 1b", w: 7, col: "#f97316" },
+        { short: `tag (${layout.tagBits}b)`, lbl: `tag (${layout.tagBits}b)`, w: layout.tagBits + 4, col: "#34d399" },
+        { short: "snd_nxt (32b)", lbl: "snd_nxt (32b)", w: 28, col: "#a78bfa" },
+        { short: "rcv_nxt (32b)", lbl: "rcv_nxt (32b)", w: 28, col: "#fb7185" },
+      ];
+      const totW = fields.reduce((a, b) => a + b.w, 0);
+      let fx = bx0;
+      for (const f of fields) {
+        const fw = Math.floor((f.w / totW) * clW);
+        ctx.fillStyle = f.col + "33";
+        ctx.strokeStyle = f.col;
+        ctx.fillRect(fx, slY + 8, fw - 2, 26);
+        ctx.strokeRect(fx, slY + 8, fw - 2, 26);
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "600 9px var(--font-mono)";
+        const txt = fw >= 58 ? f.lbl : f.short;
+        ctx.fillText(txt, fx + 4, slY + 25);
+        fx += fw;
+      }
+
+      // Section 3 (Right column): Linux tcp_sock (~4,000B) vs c1bhttpd (13.4B) Balance Scale
+      ctx.fillStyle = "rgba(15,23,42,0.75)";
+      ctx.strokeStyle = "rgba(251,113,133,0.28)";
+      roundRect(ctx, rightX, 12, rightW, h - 26, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fb7185";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText("③ 300× 内存天秤 (十亿连接总账)", rightX + 12, 32);
+
+      const barBaseY = 70;
+      const barMaxH = h - 220;
+      const bw = Math.floor((rightW - 56) / 2);
+
+      // Linux kernel bar
+      const kParts = [
+        { name: "tcp_sock", bytes: 2368, col: "#fb7185" },
+        { name: "inode", bytes: 832, col: "#f97316" },
+        { name: "file", bytes: 256, col: "#fbbf24" },
+        { name: "dentry", bytes: 192, col: "#a78bfa" },
+        { name: "epoll", bytes: 128, col: "#64748b" },
+      ];
+      let ky = barBaseY;
+      for (const p of kParts) {
+        const ph = Math.max(10, (p.bytes / 4000) * barMaxH);
+        ctx.fillStyle = p.col + "cc";
+        ctx.fillRect(rightX + 16, ky, bw, ph - 1);
+        ctx.fillStyle = "#050811";
+        ctx.font = "700 9.5px var(--font-mono)";
+        if (ph > 13) ctx.fillText(`${p.name} ${p.bytes}B`, rightX + 20, ky + ph / 2 + 3);
+        ky += ph;
+      }
+      ctx.fillStyle = "#fecdd3";
+      ctx.font = "700 11px var(--font-mono)";
+      ctx.fillText("Linux 内核", rightX + 16, barBaseY - 18);
+      ctx.fillText("~4,000 B/连接", rightX + 16, barBaseY - 5);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText("1B = 4.0 TB!", rightX + 16, barBaseY + barMaxH + 18);
+
+      // c1bhttpd bar (log-boosted tiny sliver with exact callout)
+      const cBarX = rightX + 34 + bw;
+      const realH = Math.max(4, (13.4 / 4000) * barMaxH);
+      ctx.fillStyle = "rgba(52,211,153,0.12)";
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "rgba(52,211,153,0.35)";
+      ctx.strokeRect(cBarX, barBaseY, bw, barMaxH);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#34d399";
+      ctx.fillRect(cBarX, barBaseY + barMaxH - realH, bw, realH);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "700 11px var(--font-mono)";
+      ctx.fillText("c1bhttpd", cBarX, barBaseY - 18);
+      ctx.fillText("13.4 B/连接", cBarX, barBaseY - 5);
+      ctx.fillText("1B = 12.51 GiB", cBarX, barBaseY + barMaxH + 18);
+
+      // Key takeaways box at bottom right
+      const tkY = barBaseY + barMaxH + 34;
+      ctx.fillStyle = "rgba(5,10,22,0.85)";
+      ctx.strokeStyle = "rgba(56,189,248,0.22)";
+      roundRect(ctx, rightX + 12, tkY, rightW - 24, h - tkY - 22, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 10.5px -apple-system, sans-serif";
+      const notes = [
+        "省掉的东西 (ARCHITECTURE.md §3):",
+        "• 握手状态 -> SYN Cookie",
+        "• 定时器链表 -> 单扫表游标",
+        "• 拥塞/窗口 -> 仅 536B 单包",
+        "• TLS 密钥 -> 单条告警附签名",
+      ];
+      notes.forEach((line, idx) => {
+        ctx.fillStyle = idx === 0 ? "#38bdf8" : "#cbd5e1";
+        ctx.fillText(line, rightX + 20, tkY + 18 + idx * 17);
+      });
+    }
+
+    // ================== M2: CUCKOO KICKS & IN-PLACE GROW ==================
+    let m2Table = new Table(32, 0xc1b32n, 48);
+    let m2Rng = { s: 7777n };
+    let m2MaxKickSeen = 0;
+    let m2History = []; // { fillPct, avgKick, maxKick }
+    let m2HighlightTrace = [];
+    let m2AnimT = 0;
+
+    function m2SampleAddr() {
+      return splitmix64(m2Rng) & ((1n << 48n) - 1n);
+    }
+
+    function m2InsertOne(logMove = true) {
+      const addr = m2SampleAddr();
+      const county = C1B_BENCHMARK_FACTS.sampleCounties[Number(addr % 6n)].idx;
+      const res = m2Table.insert({ addr, county, age: 0, sndNxt: 1000, rcvNxt: 2000 });
+      if (res.ok) {
+        m2MaxKickSeen = Math.max(m2MaxKickSeen, res.kicks);
+        m2HighlightTrace = res.trace;
+        m2AnimT = 1.0;
+        const fillPct = (m2Table.len / m2Table.layout.capacity()) * 100;
+        m2History.push({ fillPct, kicks: res.kicks, maxKick: m2MaxKickSeen });
+        if (logMove) {
+          const lines = res.trace.slice(-5).map((tr) =>
+            tr.kind === "kick"
+              ? `踢#${tr.step}: B${tr.bucket}[${tr.slot}] 驱逐 ${formatIpv4Port(tr.victimAddr).split(":")[0]}`
+              : `落#${tr.step}: B${tr.bucket}[${tr.slot}] (alt=${tr.alt})`
+          );
+          document.getElementById("m2LogBox").innerHTML =
+            `<b>插入 ${formatIpv4Port(addr)}</b> (${res.kicks} 次踢笼):<br>` + lines.join("<br>");
+        }
+      } else {
+        document.getElementById("m2StatusPill").textContent = `FULL! 在 ${(m2Table.len / m2Table.layout.capacity() * 100).toFixed(1)}% 触及 500 步踢出上限`;
+        document.getElementById("m2StatusPill").style.color = "#fb7185";
+        if (logMove) {
+          document.getElementById("m2LogBox").innerHTML =
+            `<span style="color:#fb7185;">💥 触及 MAX_KICKS=500 上限！当前填充率 ${(m2Table.len / m2Table.layout.capacity() * 100).toFixed(2)}%</span>`;
+        }
+      }
+      updateM2UI();
+      return res;
+    }
+
+    function updateM2UI() {
+      const cap = m2Table.layout.capacity();
+      const fill = (m2Table.len / cap) * 100;
+      document.getElementById("m2LoadPill").textContent = `LOAD: ${m2Table.len} / ${cap} (${fill.toFixed(1)}%)`;
+      document.getElementById("m2LayoutPill").textContent = `${m2Table.layout.buckets} 桶 × ${m2Table.layout.slots} 槽 · Tag ${m2Table.layout.tagBits}b`;
+      document.getElementById("m2KickPill").textContent = `MAX KICK: ${m2MaxKickSeen}`;
+      document.getElementById("m2KpiBuckets").textContent = String(m2Table.layout.buckets);
+      document.getElementById("m2KpiSlotsTag").textContent = `${m2Table.layout.slots} / ${m2Table.layout.tagBits}b`;
+      document.getElementById("m2KpiFill").textContent = `${fill.toFixed(1)}%`;
+      document.getElementById("m2KpiKicks").textContent = String(m2MaxKickSeen);
+    }
+
+    document.getElementById("btnM2Insert1").addEventListener("click", () => m2InsertOne(true));
+    document.getElementById("btnM2Insert30").addEventListener("click", () => {
+      let last = null;
+      for (let i = 0; i < 30; i++) last = m2InsertOne(i === 29);
+    });
+    document.getElementById("btnM2Fill90").addEventListener("click", () => {
+      const target = Math.floor(m2Table.layout.capacity() * 0.905);
+      while (m2Table.len < target) {
+        const r = m2InsertOne(false);
+        if (!r.ok) break;
+      }
+      document.getElementById("m2StatusPill").textContent = `已达 90.5%！建议点击「原地倍增 grow()」`;
+      document.getElementById("m2StatusPill").style.color = "#fbbf24";
+      document.getElementById("m2LogBox").innerHTML = `已连灌至 <b>${m2Table.len}/${m2Table.layout.capacity()} (${((m2Table.len / m2Table.layout.capacity()) * 100).toFixed(1)}%)</b>，触发 <code>wants_growth()</code> (>90%)！`;
+      updateM2UI();
+    });
+    document.getElementById("btnM2Stress").addEventListener("click", () => {
+      let ok = true;
+      let count = 0;
+      while (ok && count < 400) {
+        const r = m2InsertOne(false);
+        ok = r.ok;
+        count++;
+      }
+      const fill = (m2Table.len / m2Table.layout.capacity()) * 100;
+      document.getElementById("m2LogBox").innerHTML =
+        `极限压测结束：共装入 <b>${m2Table.len}/${m2Table.layout.capacity()} (${fill.toFixed(2)}%)</b>，最大踢笼链 <b>${m2MaxKickSeen}</b> 步！`;
+      updateM2UI();
+    });
+    document.getElementById("btnM2Grow").addEventListener("click", () => {
+      if (m2Table.layout.buckets >= 256) {
+        document.getElementById("m2LogBox").innerHTML = "实验表已达 256 桶上限，可点「重置 32 桶」再试！";
+        return;
+      }
+      const g = m2Table.grow();
+      document.getElementById("m2StatusPill").textContent = `GROW COMPLETE! ${g.oldBuckets}→${g.newBuckets} 桶, Tag ${g.oldTagBits}→${g.newTagBits}b`;
+      document.getElementById("m2StatusPill").style.color = "#34d399";
+      const sample = g.sampleSplits.slice(0, 4).map((s) => `B${s.oldB}→B${s.newB}`).join(", ");
+      document.getElementById("m2LogBox").innerHTML =
+        `<span style="color:#34d399;">🧬 倒序原地倍增成功！</span> ${g.oldBuckets}→${g.newBuckets} 桶，Tag ${g.oldTagBits}b→${g.newTagBits}b，零 Rehash！示例分裂: ${sample}`;
+      updateM2UI();
+    });
+    document.getElementById("btnM2Reset").addEventListener("click", () => {
+      m2Table = new Table(32, 0xc1b32n, 48);
+      m2MaxKickSeen = 0;
+      m2History = [];
+      m2HighlightTrace = [];
+      document.getElementById("m2StatusPill").textContent = "READY · 90% 触发倒序原地倍增";
+      document.getElementById("m2StatusPill").style.color = "#34d399";
+      document.getElementById("m2LogBox").innerHTML = "已重置为 32 桶 × 9 槽。";
+      updateM2UI();
+    });
+    // Pre-seed 60 entries so M2 opens visually rich
+    for (let i = 0; i < 65; i++) m2InsertOne(i === 64);
+
+    function drawM2(tSec) {
+      const { ctx, w, h } = setupCanvas(document.getElementById("cvM2"));
+      ctx.clearRect(0, 0, w, h);
+
+      const B = m2Table.layout.buckets;
+      const S = m2Table.layout.slots;
+      const cols = B <= 32 ? 8 : B <= 64 ? 8 : B <= 128 ? 16 : 16;
+      const rows = Math.ceil(B / cols);
+      const padX = 16, padY = 28;
+      const gapX = 6, gapY = 6;
+      const cellW = Math.floor((w - padX * 2 - (cols - 1) * gapX) / cols);
+      const cellH = Math.max(18, Math.floor((h - padY - 16 - (rows - 1) * gapY) / rows));
+
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "700 11.5px -apple-system, sans-serif";
+      ctx.fillText(`真实 2-Choice Cuckoo 桶阵列 (${B} 桶 × ${S} 槽)  |  青框=alt0 主桶  橙框=alt1 备选桶`, padX, 18);
+
+      const bucketCenters = [];
+      for (let b = 0; b < B; b++) {
+        const col = b % cols;
+        const row = Math.floor(b / cols);
+        const x = padX + col * (cellW + gapX);
+        const y = padY + row * (cellH + gapY);
+        bucketCenters.push({ x: x + cellW / 2, y: y + cellH / 2 });
+
+        ctx.fillStyle = "rgba(15,23,42,0.88)";
+        ctx.strokeStyle = "rgba(56,189,248,0.22)";
+        roundRect(ctx, x, y, cellW, cellH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Draw slots grid inside bucket
+        const sGap = 2;
+        const sw = Math.max(3, Math.floor((cellW - 8 - (S - 1) * sGap) / S));
+        const sh = Math.max(6, cellH - 14);
+        for (let s = 0; s < S; s++) {
+          const f = m2Table.front(b, s);
+          const sx = x + 4 + s * (sw + sGap);
+          const sy = y + 10;
+          if (f.countyPlus1 === 0) {
+            ctx.fillStyle = "rgba(30,41,59,0.55)";
+            ctx.fillRect(sx, sy, sw, sh);
+          } else {
+            ctx.fillStyle = f.alt === 0 ? "#38bdf8" : "#f97316";
+            ctx.fillRect(sx, sy, sw, sh);
+          }
+        }
+        ctx.fillStyle = "#64748b";
+        ctx.font = "600 8.5px var(--font-mono)";
+        ctx.fillText(`B${b}`, x + 3, y + 8);
+      }
+
+      // Draw kick animation arcs
+      if (m2AnimT > 0) m2AnimT = Math.max(0, m2AnimT - 0.012);
+      if (m2HighlightTrace.length > 0 && bucketCenters.length === B) {
+        for (let i = 0; i < m2HighlightTrace.length; i++) {
+          const tr = m2HighlightTrace[i];
+          const p = bucketCenters[tr.bucket];
+          if (!p) continue;
+          ctx.strokeStyle = tr.kind === "kick" ? "#fbbf24" : "#34d399";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 10 + 4 * Math.sin(tSec * 6), 0, Math.PI * 2);
+          ctx.stroke();
+          if (i > 0) {
+            const prev = bucketCenters[m2HighlightTrace[i - 1].bucket];
+            if (prev) {
+              ctx.beginPath();
+              ctx.moveTo(prev.x, prev.y);
+              ctx.quadraticCurveTo((prev.x + p.x) / 2, Math.min(prev.y, p.y) - 22, p.x, p.y);
+              ctx.stroke();
+            }
+          }
+          ctx.lineWidth = 1;
+        }
+      }
+
+      // Curve canvas
+      const c2 = setupCanvas(document.getElementById("cvM2Curve"));
+      c2.ctx.clearRect(0, 0, c2.w, c2.h);
+      c2.ctx.fillStyle = "#38bdf8";
+      c2.ctx.font = "700 11px -apple-system, sans-serif";
+      c2.ctx.fillText("填充率 (%) vs 单次踢笼步数 (越靠近 99% 链长陡增)", 10, 19);
+      const gx = 32, gy = 27, gw = c2.w - 46, gh = c2.h - 38;
+      c2.ctx.strokeStyle = "rgba(148,163,184,0.22)";
+      c2.ctx.strokeRect(gx, gy, gw, gh);
+      // 90% growth line
+      const x90 = gx + 0.9 * gw;
+      c2.ctx.strokeStyle = "rgba(251,191,36,0.5)";
+      c2.ctx.setLineDash([4, 3]);
+      c2.ctx.beginPath();
+      c2.ctx.moveTo(x90, gy);
+      c2.ctx.lineTo(x90, gy + gh);
+      c2.ctx.stroke();
+      c2.ctx.setLineDash([]);
+      c2.ctx.fillStyle = "#fbbf24";
+      c2.ctx.font = "600 9.5px var(--font-mono)";
+      c2.ctx.fillText("90% 倍增线", x90 - 52, gy + 12);
+
+      if (m2History.length > 1) {
+        const maxK = Math.max(10, ...m2History.map((d) => d.kicks));
+        c2.ctx.strokeStyle = "#34d399";
+        c2.ctx.lineWidth = 1.6;
+        c2.ctx.beginPath();
+        m2History.forEach((pt, idx) => {
+          const px = gx + (Math.min(100, pt.fillPct) / 100) * gw;
+          const py = gy + gh - (pt.kicks / maxK) * gh;
+          if (idx === 0) c2.ctx.moveTo(px, py);
+          else c2.ctx.lineTo(px, py);
+        });
+        c2.ctx.stroke();
+        c2.ctx.lineWidth = 1;
+      }
+    }
+
+    // ================== M3: STATELESS SYN COOKIE & EXACT-MATCH ==================
+    let m3Srv = new C1bMiniServer({ buckets: 16, keyBits: 48, seed: 0x333n });
+    let m3Scenario = "normal"; // normal | flood | blind
+    let m3Packets = []; // flying packet animations
+    let m3LastCookieHex = "0x--------";
+    let m3LastLegitAddr = null;
+
+    function updateM3UI() {
+      document.getElementById("m3CookiePill").textContent = `SipHash Cookie: ${m3LastCookieHex}`;
+      const ram = (m3Srv.table.len * 12.625).toFixed(1);
+      document.getElementById("m3MemPill").textContent = `Table RAM: ${ram} B (${m3Srv.table.len} conns)`;
+      document.getElementById("m3DefensePill").textContent = `Flood Blocked: ${m3Srv.stats.synFloodDropped} | Blind Rejected: ${m3Srv.stats.bareAcks}`;
+      document.getElementById("m3KpiSyns").textContent = String(m3Srv.stats.synsStateless);
+      document.getElementById("m3KpiFlood").textContent = String(m3Srv.stats.synFloodDropped);
+      document.getElementById("m3KpiAccepted").textContent = String(m3Srv.stats.accepted);
+      document.getElementById("m3KpiBare").textContent = String(m3Srv.stats.bareAcks);
+    }
+
+    const m3ScenBtns = {
+      normal: document.getElementById("btnM3Normal"),
+      flood: document.getElementById("btnM3Flood"),
+      blind: document.getElementById("btnM3Blind"),
+    };
+    Object.entries(m3ScenBtns).forEach(([k, btn]) => {
+      btn.addEventListener("click", () => {
+        m3Scenario = k;
+        Object.values(m3ScenBtns).forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const labels = {
+          normal: "MODE: 正常三步订阅",
+          flood: "MODE: 1M/s SYN Flood 泛洪",
+          blind: "MODE: 盲注 / 伪造 RST 攻击",
+        };
+        document.getElementById("m3ModePill").textContent = labels[k];
+      });
+    });
+
+    let m3PktLane = 0;
+    function spawnPkt(dir, label, color, delay = 0) {
+      const lane = m3PktLane++ % 5;
+      m3Packets.push({ dir, label, color, prog: -delay, lane });
+    }
+
+    document.getElementById("btnM3Fire").addEventListener("click", () => {
+      const now = 128000;
+      const logEl = document.getElementById("m3LogBox");
+      if (m3Scenario === "normal") {
+        const ip = `203.0.113.${20 + m3Srv.stats.accepted}:${51200 + m3Srv.stats.accepted}`;
+        const addr = parseIpv4Port(ip);
+        m3LastLegitAddr = addr;
+        const r1 = m3Srv.handleSegment({ addr, syn: true, seq: 5000 }, now);
+        m3LastCookieHex = `0x${r1.iss.toString(16).padStart(8, "0")}`;
+        const r2 = m3Srv.handleSegment(
+          { addr, ackFlag: true, seq: 5001, ack: (r1.iss + 1) >>> 0, payload: "GET /alerts/OKC109", county: 1234 },
+          now + 10
+        );
+        spawnPkt("right", `1. SYN (${ip})`, "#38bdf8", 0);
+        spawnPkt("left", `2. SYN|ACK (Cookie=${m3LastCookieHex}, 0B入表)`, "#a78bfa", 0.35);
+        spawnPkt("right", `3. ACK + GET /alerts/OKC109`, "#34d399", 0.7);
+        spawnPkt("left", `4. 200 OK SSE (写入 B${r2.bucket}[${r2.slot}]!)`, "#fbbf24", 1.05);
+        logEl.innerHTML =
+          `<span style="color:#a78bfa;">[SYN]</span> 算 SipHash Cookie=${m3LastCookieHex}，表内存增量 <b>0 B</b>！<br>` +
+          `<span style="color:#34d399;">[ACK+GET]</span> 验 Cookie 通过！此刻才写进 128B 桶 B${r2.bucket}[${r2.slot}] (+12.6B)`;
+      } else if (m3Scenario === "flood") {
+        for (let i = 0; i < 12; i++) {
+          const fakeIp = `198.51.100.${1 + Math.floor(Math.random() * 250)}:${10000 + i}`;
+          const addr = parseIpv4Port(fakeIp);
+          const r1 = m3Srv.handleSegment({ addr, syn: true, seq: 100 + i }, now);
+          m3LastCookieHex = `0x${r1.iss.toString(16).padStart(8, "0")}`;
+          m3Srv.handleSegment({ addr, ackFlag: true, seq: 101 + i, ack: 0xdeadbeef, payload: "FAKE" }, now);
+          spawnPkt("right", `SYN Flood #${i + 1}`, "#fb7185", i * 0.08);
+          spawnPkt("left", `RST / 无状态 SYN-ACK (0B)`, "#a78bfa", i * 0.08 + 0.25);
+        }
+        logEl.innerHTML =
+          `<span style="color:#fb7185;">🌊 拦下 12 波伪造泛洪包！</span><br>` +
+          `服务器无任何半开队列 (0 B 增长)，假 ACK 校验 SipHash 失败直接甩回 RST！`;
+      } else {
+        if (!m3LastLegitAddr) {
+          const addr = parseIpv4Port("203.0.113.99:51999");
+          m3LastLegitAddr = addr;
+          const r1 = m3Srv.handleSegment({ addr, syn: true, seq: 5000 }, now);
+          m3Srv.handleSegment({ addr, ackFlag: true, seq: 5001, ack: (r1.iss + 1) >>> 0, payload: "GET /alerts/OKC109", county: 1234 }, now + 5);
+        }
+        const blind = m3Srv.handleSegment({ addr: m3LastLegitAddr, rst: true, seq: 999999 }, now + 20);
+        spawnPkt("right", `伪造 RST (seq=999999 错!)`, "#fb7185", 0);
+        spawnPkt("left", `Exact-Match 退回裸 ACK (连接安然无恙!)`, "#fbbf24", 0.4);
+        logEl.innerHTML =
+          `<span style="color:#fbbf24;">🛡️ ${blind.action}</span><br>` +
+          `盲注 RST 必须精确命中 32-bit <code>rcv_nxt</code>，否则仅礼貌回裸 ACK，绝不掉线！`;
+      }
+      updateM3UI();
+    });
+
+    document.getElementById("btnM3Reset").addEventListener("click", () => {
+      m3Srv = new C1bMiniServer({ buckets: 16, keyBits: 48, seed: 0x333n });
+      m3LastCookieHex = "0x--------";
+      m3LastLegitAddr = null;
+      m3Packets = [];
+      updateM3UI();
+      document.getElementById("m3LogBox").innerHTML = "已清空门闸和实验连接表。";
+    });
+
+    function drawM3() {
+      const { ctx, w, h } = setupCanvas(document.getElementById("cvM3"));
+      ctx.clearRect(0, 0, w, h);
+
+      const boxW = Math.floor(w * 0.24);
+      const midW = Math.floor(w * 0.28);
+      const yTop = 36, boxH = h - 70;
+      const xLeft = 24;
+      const xMid = Math.floor((w - midW) / 2);
+      const xRight = w - boxW - 24;
+
+      // Left box: Client / Attacker
+      ctx.fillStyle = "rgba(15,23,42,0.85)";
+      ctx.strokeStyle = m3Scenario === "flood" ? "#fb7185" : "#38bdf8";
+      roundRect(ctx, xLeft, yTop, boxW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = m3Scenario === "flood" ? "#fb7185" : "#38bdf8";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText(m3Scenario === "flood" ? "🌊 泛洪攻击源 / 假客户端" : "💻 客户端 (Browser / Radio)", xLeft + 14, yTop + 26);
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "500 11px -apple-system, sans-serif";
+      ctx.fillText("• 先发 SYN (仅携带 addr + isn)", xLeft + 14, yTop + 54);
+      ctx.fillText("• 收到 SYN-ACK 才能算出正确 ack", xLeft + 14, yTop + 74);
+      ctx.fillText("• 必须带有效 HTTP GET 才建表", xLeft + 14, yTop + 94);
+
+      // Middle box: Stateless SipHash Gate
+      ctx.fillStyle = "rgba(30,27,75,0.65)";
+      ctx.strokeStyle = "#a78bfa";
+      roundRect(ctx, xMid, yTop, midW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#c4b5fd";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText("🔐 SipHash-2-4 无状态门闸", xMid + 14, yTop + 26);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 10.5px var(--font-mono)";
+      ctx.fillText("cookie = siphash24(key,", xMid + 14, yTop + 56);
+      ctx.fillText("  addr || client_isn || epoch)", xMid + 14, yTop + 72);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText(`最新计算: ${m3LastCookieHex}`, xMid + 14, yTop + 100);
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 11px -apple-system, sans-serif";
+      ctx.fillText("✓ 0 B 半开连接队列", xMid + 14, yTop + 132);
+      ctx.fillText("✓ epoch 窗长 64,000 ms", xMid + 14, yTop + 152);
+      ctx.fillText("✓ 盲注攻击 Exact-Match 拦截", xMid + 14, yTop + 172);
+
+      // Right box: 128B Table RAM
+      ctx.fillStyle = "rgba(6,28,26,0.72)";
+      ctx.strokeStyle = "#34d399";
+      roundRect(ctx, xRight, yTop, boxW, boxH, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#34d399";
+      ctx.font = "700 12px -apple-system, sans-serif";
+      ctx.fillText("🧠 128B 紧凑连接表", xRight + 14, yTop + 26);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 14px var(--font-mono)";
+      ctx.fillText(`${m3Srv.table.len} 条连接入表`, xRight + 14, yTop + 60);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.font = "600 11.5px var(--font-mono)";
+      ctx.fillText(`实占: ${(m3Srv.table.len * 12.625).toFixed(1)} Bytes`, xRight + 14, yTop + 82);
+
+      // Mini bucket cells inside Right box
+      const gx = xRight + 14, gy = yTop + 102;
+      const cellS = 14;
+      for (let b = 0; b < 16; b++) {
+        for (let s = 0; s < 10; s++) {
+          const occ = m3Srv.table.front(b, s).countyPlus1 !== 0;
+          ctx.fillStyle = occ ? "#34d399" : "rgba(30,41,59,0.7)";
+          ctx.fillRect(gx + s * (cellS + 2), gy + b * 11, cellS, 8);
+        }
+      }
+
+      // Wire lane lines
+      ctx.strokeStyle = "rgba(148,163,184,0.25)";
+      ctx.beginPath();
+      ctx.moveTo(xLeft + boxW, h / 2);
+      ctx.lineTo(xRight, h / 2);
+      ctx.stroke();
+
+      // Update & draw flying packets
+      m3Packets = m3Packets.filter((p) => p.prog < 1.0);
+      for (const p of m3Packets) {
+        p.prog += 0.016;
+        if (p.prog < 0) continue;
+        const px = p.dir === "right" ? xLeft + boxW + p.prog * (xMid - xLeft - boxW + midW * 0.4) : xMid + midW * 0.5 - p.prog * (xMid + midW * 0.5 - xLeft - boxW);
+        const laneOff = ((p.lane ?? 0) - 2) * 26;
+        const py = h * 0.54 + (p.dir === "right" ? -42 : 42) + laneOff;
+        ctx.font = "700 10px var(--font-mono)";
+        const tw = ctx.measureText(p.label).width;
+        const pw = Math.max(120, tw + 18);
+        ctx.fillStyle = p.color;
+        roundRect(ctx, px - pw / 2, py - 11, pw, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = "#050811";
+        ctx.fillText(p.label, px - pw / 2 + 9, py + 3);
+      }
+    }
+
+    // ================== M4: DUAL SWEEP CURSORS & 1GbE BUDGET ==================
+    let m4Srv = new C1bMiniServer({ buckets: 64, keyBits: 48, seed: 0x444n });
+    let m4SilentSet = new Set();
+    let m4FlashEvents = []; // { bucket, color, alpha }
+    let m4Rng = { s: 99999n };
+
+    function seedM4Subscribers() {
+      m4Srv = new C1bMiniServer({ buckets: 64, keyBits: 48, seed: 0x444n });
+      m4SilentSet.clear();
+      for (let i = 0; i < 420; i++) {
+        const addr = splitmix64(m4Rng) & ((1n << 48n) - 1n);
+        const c = C1B_BENCHMARK_FACTS.sampleCounties[i % 6];
+        const r = m4Srv.table.insert({ addr, county: c.idx, age: i % 2, sndNxt: 1000, rcvNxt: 2000 });
+        if (r.ok && i % 7 === 0) m4SilentSet.add(addr.toString());
+      }
+      updateM4StatsUI();
+    }
+    seedM4Subscribers();
+
+    function updateM4StatsUI() {
+      document.getElementById("m4AlivePill").textContent = `在线: ${m4Srv.table.len} (64桶)`;
+      document.getElementById("m4KeepPill").textContent = `Keepalive: B${m4Srv.keepalivePos} | 探:${m4Srv.stats.keepalivesSent} | 删:${m4Srv.stats.expired}`;
+      const f = m4Srv.fanouts[0];
+      document.getElementById("m4AlertPill").textContent = f
+        ? `Alert: B${f.pos} (${f.label}) | 达:${m4Srv.stats.alertsSent}`
+        : `Alert: 空闲 | 送达:${m4Srv.stats.alertsSent}`;
+      document.getElementById("m4FollowPill").textContent = `follow_moves 补:${m4Srv.stats.movedBehindOwed} / 跳:${m4Srv.stats.movedAheadSkipped}`;
+    }
+
+    function updateM4Budget() {
+      const clientsM = Number(document.getElementById("rngM4Clients").value);
+      const hours = Number(document.getElementById("rngM4Hours").value);
+      const keepMin = Number(document.getElementById("rngM4KeepMin").value);
+      document.getElementById("lblM4Clients").textContent = `${clientsM} M (${(clientsM / 1000).toFixed(2)}B)`;
+      document.getElementById("lblM4Hours").textContent = `${hours.toFixed(1)} 小时`;
+      document.getElementById("lblM4KeepMin").textContent = `${keepMin} 分钟`;
+
+      const b = computeLinkBudget({
+        clients: clientsM * 1_000_000,
+        avgSessionHours: hours,
+        keepaliveIntervalMin: keepMin,
+        linkMbps: 1000,
+      });
+
+      const outKeep = Math.min(100, b.keepaliveOutPct);
+      const outRec = Math.min(100 - outKeep, b.reconnectOutPct);
+      const outAlert = Math.max(0, 100 - outKeep - outRec);
+      document.getElementById("segOutKeep").style.width = `${outKeep.toFixed(1)}%`;
+      document.getElementById("segOutReconn").style.width = `${outRec.toFixed(1)}%`;
+      document.getElementById("segOutAlert").style.width = `${outAlert.toFixed(1)}%`;
+      document.getElementById("m4AlertRateLbl").textContent = `${Math.round(b.alertRatePerSec).toLocaleString()} alerts/s (纯闲 ${Math.round(b.pureIdleAlertRatePerSec).toLocaleString()}/s)`;
+
+      const inKeep = Math.min(100, b.keepaliveInPct);
+      const inRec = Math.min(100 - inKeep, b.reconnectInPct);
+      document.getElementById("segInKeep").style.width = `${inKeep.toFixed(1)}%`;
+      document.getElementById("segInReconn").style.width = `${inRec.toFixed(1)}%`;
+      const inLbl = document.getElementById("m4InPctLbl");
+      inLbl.textContent = b.inboundSaturated
+        ? `💥 入站爆表 ${b.totalInPct.toFixed(1)}% (>100%)`
+        : `${b.totalInPct.toFixed(1)}% 占用 (保活 ${b.keepaliveInPct.toFixed(1)}% + 重连 ${b.reconnectInPct.toFixed(1)}%)`;
+      inLbl.style.color = b.inboundSaturated ? "#fb7185" : "#34d399";
+
+      document.getElementById("m4BudgetSummary").textContent =
+        `推完 100万: ${b.time1MAlertsSec.toFixed(1)}s | 推完 ${clientsM}M: ${b.timeFullBroadcastMin.toFixed(1)}m | 幽灵死连占比: ~${b.vanishedFractionPct.toFixed(1)}%`;
+    }
+    ["rngM4Clients", "rngM4Hours", "rngM4KeepMin"].forEach((id) =>
+      document.getElementById(id).addEventListener("input", updateM4Budget)
+    );
+    updateM4Budget();
+
+    document.getElementById("btnM4AlertOKC").addEventListener("click", () => {
+      m4Srv.publishAlert([1234], "OKC109 龙卷风");
+      document.getElementById("m4LogBox").innerHTML = `<span style="color:#fb7185;">🚨 已在 4096-bit 县区位图置位 OKC109 (idx=1234)</span>，Alert 游标仅扫 Front 缓存行！`;
+      updateM4StatsUI();
+    });
+    document.getElementById("btnM4AlertTXC").addEventListener("click", () => {
+      m4Srv.publishAlert([2048], "TXC201 暴洪");
+      document.getElementById("m4LogBox").innerHTML = `<span style="color:#34d399;">⛈️ 已置位 TXC201 (idx=2048)</span>，启动全表扫瞄发射！`;
+      updateM4StatsUI();
+    });
+    document.getElementById("btnM4KeepPass").addEventListener("click", () => {
+      const silent = document.getElementById("chkM4Silent").checked ? m4SilentSet : new Set();
+      const evs = m4Srv.sweepKeepaliveBuckets(16, silent);
+      const del = evs.filter((e) => e.kind === "EXPIRED_DELETED").length;
+      document.getElementById("m4LogBox").innerHTML = `⏱️ Keepalive 前扫 16 桶：处理 ${evs.length} 槽，驱逐超时幽灵 ${del} 条。`;
+      updateM4StatsUI();
+    });
+    document.getElementById("btnM4ConcurrentKick").addEventListener("click", () => {
+      // Insert 18 new records to induce Cuckoo kicks and trigger follow_moves
+      let totalMoves = 0;
+      for (let i = 0; i < 18; i++) {
+        const addr = splitmix64(m4Rng) & ((1n << 48n) - 1n);
+        const ins = m4Srv.table.insert({ addr, county: 1234, age: 0, sndNxt: 100, rcvNxt: 200 });
+        if (ins.ok) {
+          totalMoves += ins.moves.length;
+          m4Srv._followMoves(ins.moves);
+          for (const mv of ins.moves) {
+            m4FlashEvents.push({ bucket: mv.to, color: "#fbbf24", alpha: 1.0 });
+          }
+        }
+      }
+      document.getElementById("m4LogBox").innerHTML =
+        `<span style="color:#fbbf24;">🔀 并发插表引发 ${totalMoves} 次 Cuckoo 位移！</span> follow_moves 补发=${m4Srv.stats.movedBehindOwed}，防重跳过=${m4Srv.stats.movedAheadSkipped}`;
+      updateM4StatsUI();
+    });
+
+    let m4TickCounter = 0;
+    function stepM4Auto() {
+      if (!document.getElementById("chkM4AutoSweep").checked) return;
+      m4TickCounter++;
+      if (m4TickCounter % 8 === 0) {
+        const silent = document.getElementById("chkM4Silent").checked ? m4SilentSet : new Set();
+        m4Srv.sweepKeepaliveBuckets(1, silent);
+        const dels = m4Srv.advanceAlertsBuckets(2);
+        for (const d of dels) {
+          m4FlashEvents.push({ bucket: d.bucket, color: "#fb7185", alpha: 1.0 });
+        }
+        updateM4StatsUI();
+      }
+    }
+
+    function drawM4() {
+      stepM4Auto();
+      const { ctx, w, h } = setupCanvas(document.getElementById("cvM4"));
+      ctx.clearRect(0, 0, w, h);
+
+      const B = 64, cols = 8, rows = 8;
+      const padX = 16, padY = 28;
+      const gapX = 6, gapY = 6;
+      const cellW = Math.floor((w - padX * 2 - (cols - 1) * gapX) / cols);
+      const cellH = Math.floor((h - padY - 12 - (rows - 1) * gapY) / rows);
+
+      ctx.fillStyle = "#93aac9";
+      ctx.font = "700 11.5px -apple-system, sans-serif";
+      ctx.fillText("64 桶无定时器实时巡检阵列  |  绿框=Keepalive 游标  红框=Alert 扫表游标  色点=县区订阅 (右下点=age 0..3)", padX, 18);
+
+      const colorMap = new Map(C1B_BENCHMARK_FACTS.sampleCounties.map((c) => [c.idx, c.color]));
+      const fPos = m4Srv.fanouts.length > 0 ? m4Srv.fanouts[0].pos : -1;
+
+      m4FlashEvents = m4FlashEvents.filter((fe) => fe.alpha > 0.05);
+      const flashMap = new Map();
+      for (const fe of m4FlashEvents) {
+        fe.alpha *= 0.92;
+        flashMap.set(fe.bucket, fe);
+      }
+
+      for (let b = 0; b < B; b++) {
+        const col = b % cols;
+        const row = Math.floor(b / cols);
+        const x = padX + col * (cellW + gapX);
+        const y = padY + row * (cellH + gapY);
+
+        const isKeep = b === m4Srv.keepalivePos;
+        const isAlert = b === fPos;
+        const fl = flashMap.get(b);
+
+        ctx.fillStyle = fl ? fl.color + "33" : "rgba(15,23,42,0.88)";
+        ctx.strokeStyle = isAlert ? "#fb7185" : isKeep ? "#34d399" : "rgba(56,189,248,0.18)";
+        ctx.lineWidth = isAlert || isKeep ? 2.2 : 1;
+        roundRect(ctx, x, y, cellW, cellH, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 1;
+
+        // Draw slots
+        const slots = m4Srv.table.layout.slots;
+        const sw = Math.max(4, Math.floor((cellW - 8 - (slots - 1) * 2) / slots));
+        for (let s = 0; s < slots; s++) {
+          const f = m4Srv.table.front(b, s);
+          const sx = x + 4 + s * (sw + 2);
+          const sy = y + 12;
+          const sh = Math.max(8, cellH - 18);
+          if (f.countyPlus1 === 0) {
+            ctx.fillStyle = "rgba(30,41,59,0.5)";
+            ctx.fillRect(sx, sy, sw, sh);
+          } else {
+            ctx.fillStyle = colorMap.get(f.countyPlus1 - 1) || "#38bdf8";
+            ctx.fillRect(sx, sy, sw, sh);
+            // tiny age indicator at bottom of slot
+            const ageCol = ["#34d399", "#38bdf8", "#fbbf24", "#fb7185"][f.age];
+            ctx.fillStyle = ageCol;
+            ctx.fillRect(sx, sy + sh - 3, sw, 3);
+          }
+        }
+        ctx.fillStyle = isAlert ? "#fb7185" : isKeep ? "#34d399" : "#64748b";
+        ctx.font = "600 8.5px var(--font-mono)";
+        ctx.fillText(`B${b}${isKeep ? " ⏱" : ""}${isAlert ? " 🚨" : ""}`, x + 3, y + 9);
+      }
+    }
+
+    // ================== MAIN RENDER LOOP ==================
+    function loop(ts) {
+      const tSec = ts * 0.001;
+      if (activeMod === "m1") drawM1(tSec);
+      else if (activeMod === "m2") drawM2(tSec);
+      else if (activeMod === "m3") drawM3();
+      else if (activeMod === "m4") drawM4();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

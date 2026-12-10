@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 54: 🔐🕵️ BadKeys · WebPKI 弱私钥猎手与 2026 后量子应急实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --card-bg: rgba(17, 24, 44, 0.90);
+      --border: rgba(56, 189, 248, 0.24);
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #eef4ff;
+      --muted: #93a7c8;
+      --mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: radial-gradient(circle at 50% 10%, #161d3b 0%, #070b17 65%, #04060d 100%);
+      color: var(--text);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(251, 113, 133, 0.28);
+      background: rgba(7, 11, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #fb7185, #fbbf24, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--amber);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(15, 22, 42, 0.94);
+      color: var(--text);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--cyan); color: var(--cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(251, 191, 36, 0.22));
+      border-color: var(--rose);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(251, 113, 133, 0.28);
+    }
+
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 14, 27, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--mono); font-weight: 800; font-size: 12px; color: var(--cyan); }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-val.rose { color: var(--rose); }
+    .kpi-val.violet { color: var(--violet); }
+
+    .grid-2 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 465px 1fr;
+      gap: 10px;
+      padding: 10px 14px 12px;
+      overflow: hidden;
+    }
+    .panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 6px;
+      flex-shrink: 0;
+    }
+    .sub-card {
+      background: var(--card-bg);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 9px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sec-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .act-btn {
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(21, 31, 58, 0.9);
+      color: var(--text);
+      transition: all 0.12s ease;
+    }
+    .act-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .act-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    .act-btn.danger { border-color: rgba(251, 113, 133, 0.48); color: #fda4af; }
+    .act-btn.danger.active, .act-btn.danger:hover { background: rgba(251, 113, 133, 0.24); border-color: var(--rose); color: #fff; }
+    .act-btn.primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.24));
+      border-color: var(--mint);
+      color: #fff;
+    }
+    .act-btn.primary:hover { filter: brightness(1.12); }
+
+    .mono-box {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.48;
+      background: rgba(4, 7, 16, 0.9);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 7px;
+      padding: 7px 9px;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+    .badge-chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+      white-space: nowrap;
+    }
+    .chip-mint { color: var(--mint); background: rgba(52, 211, 153, 0.12); }
+    .chip-rose { color: var(--rose); background: rgba(251, 113, 133, 0.14); }
+    .chip-amber { color: var(--amber); background: rgba(251, 191, 36, 0.14); }
+    .chip-cyan { color: var(--cyan); background: rgba(56, 189, 248, 0.14); }
+
+    .input-inline {
+      background: rgba(4, 8, 18, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 8px;
+      outline: none;
+    }
+    .input-inline:focus { border-color: var(--mint); }
+    .canvas-wrap {
+      position: relative;
+      background: rgba(4, 7, 16, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 9px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    table.data-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+    table.data-tbl th {
+      text-align: left;
+      color: var(--muted);
+      font-size: 9.5px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 4px 6px;
+    }
+    table.data-tbl td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      color: #dbeafe;
+      vertical-align: top;
+    }
+    tr.row-hit td {
+      background: rgba(52, 211, 153, 0.14);
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+    tr.row-warn td {
+      background: rgba(251, 113, 133, 0.14);
+      color: #fda4af;
+    }
+    .note-box {
+      font-size: 11px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.08);
+      border-left: 3px solid var(--cyan);
+      padding: 6px 9px;
+      border-radius: 0 7px 7px 0;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 10px;
+      font-size: 10.5px;
+      align-items: baseline;
+    }
+    .kv-k { color: var(--muted); font-family: var(--mono); font-size: 10px; }
+    .kv-v { color: #f1f5f9; font-family: var(--mono); font-size: 10.5px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-left">
+      <div class="badge-title">Lab 54: 🔐🕵️ BadKeys · WebPKI 弱私钥猎手与 2026 后量子应急实验室</div>
+      <div class="badge-sub">secp384r1 · BSGS · Wiener · RFC 10024</div>
+    </div>
+    <div class="top-right">
+      <button class="pill-btn active" data-mod="m1">1️⃣ eMudhra d=4 · BSGS</button>
+      <button class="pill-btn" data-mod="m2">2️⃣ CompleteFTP · Wiener</button>
+      <button class="pill-btn" data-mod="m3">3️⃣ k复用 & 1.1.1.1</button>
+      <button class="pill-btn" data-mod="m4">4️⃣ 2026 PQC 撤退台</button>
+      <a href="../index.html" class="pill-btn">← 猫窝</a>
+    </div>
+  </header>
+
+  <!-- ==================== MODULE 1 ==================== -->
+  <section id="m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">瞄准目标:</span><span id="m1TargetName" class="kpi-val rose">EM-OV-TLS-CA-G3C</span></div>
+        <div class="kpi"><span class="kpi-lbl">曲线参数:</span><span class="kpi-val">NIST P-384 (384-bit)</span></div>
+        <div class="kpi"><span class="kpi-lbl">捕获私钥 d:</span><span id="m1FoundD" class="kpi-val mint">4 (0x04)</span></div>
+        <div class="kpi"><span class="kpi-lbl">BSGS 总步数:</span><span id="m1Ops" class="kpi-val amber">17</span></div>
+        <div class="kpi"><span class="kpi-lbl">实算耗时:</span><span id="m1Time" class="kpi-val">0.5 ms</span></div>
+      </div>
+      <span id="m1SigBadge" class="badge-chip chip-mint">SHA-384 公开证明验签通过 ✅</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>🎯 2026-10 eMudhra 真机失陷清单 & BSGS 靶标</span>
+          <span class="badge-chip chip-rose">proof.zip 原件实破</span>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">真实 8 张可签发全网信任证书的 P-384 中级 CA（全部 1 字节！）</div>
+          <div id="m1CertBtns" class="btn-row"></div>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">自定义 P-384 弱私钥试验（最大支持 22-bit / 419 万现场 BSGS 对撞）</div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:11px; color:var(--muted);">私钥 d =</label>
+            <input id="m1CustomD" class="input-inline" type="number" min="1" max="4194303" value="738419" style="width:110px;">
+            <label style="font-size:11px; color:var(--muted);">搜索上界 B =</label>
+            <select id="m1BoundSel" class="input-inline">
+              <option value="256">256 (1-byte, m=16)</option>
+              <option value="65536">65,536 (16-bit, m=256)</option>
+              <option value="1048576" selected>1,048,576 (20-bit, m=1024)</option>
+              <option value="4194304">4,194,304 (22-bit, m=2048)</option>
+            </select>
+            <button id="m1RunCustomBtn" class="act-btn primary">⚡ 生成 Q=d·G 并 BSGS 捕杀</button>
+          </div>
+          <div class="btn-row" style="margin-top:2px;">
+            <button class="act-btn m1-quick-d" data-d="2" data-b="256">BoringSSL d=2</button>
+            <button class="act-btn m1-quick-d" data-d="3" data-b="256">BoringSSL d=3</button>
+            <button class="act-btn m1-quick-d" data-d="65537" data-b="1048576">EC d=65537</button>
+            <button class="act-btn m1-quick-d" data-d="3141592" data-b="4194304">22-bit d=3,141,592</button>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">原件透视与纯 JS 数学核对 (Wayne: "We have a problem here - Wayne")</div>
+          <div id="m1CertMeta" class="kv-grid"></div>
+          <div id="m1PubHex" class="mono-box" style="margin-top:2px; padding:5px 8px;"></div>
+        </div>
+
+        <div class="note-box" style="font-size:10.5px; line-height:1.42; padding:5px 8px;">
+          <strong>为什么选 Bleichenbacher BSGS？</strong> 1..256 虽可建黑名单，但巡检 2³²~2⁴⁰ 未知弱钥需把 m=⌈√B⌉ 小步 0G..(m-1)G 存表，再用大步 Q−j·(mG) 撞表，把 O(B) 暴力降至 O(√B)。
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>🧭 Baby-Step Giant-Step 碰撞平面 & 复杂度标尺</span>
+          <span id="m1FormulaTag" class="badge-chip chip-mint">d = j·m + i</span>
+        </div>
+        <div class="canvas-wrap" style="height: 295px;">
+          <canvas id="m1Canvas" width="760" height="295"></canvas>
+        </div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; min-height:0; flex:1;">
+          <div class="sub-card" style="overflow-y:auto;">
+            <div class="sec-lbl">Baby Steps 预计算桶 (i·G mod p)</div>
+            <table class="data-tbl">
+              <thead><tr><th>i</th><th>X 坐标前缀</th><th>Y 奇偶</th></tr></thead>
+              <tbody id="m1BabyBody"></tbody>
+            </table>
+          </div>
+          <div class="sub-card" style="overflow-y:auto;">
+            <div class="sec-lbl">Giant Steps 跳步追踪 (Q - j·m·G)</div>
+            <table class="data-tbl">
+              <thead><tr><th>j</th><th>X 坐标前缀</th><th>表查状态</th></tr></thead>
+              <tbody id="m1GiantBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 2 ==================== -->
+  <section id="m2" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">RSA 模式:</span><span id="m2ModeLbl" class="kpi-val rose">CompleteFTP 倒错 (d=65537)</span></div>
+        <div class="kpi"><span class="kpi-lbl">模数 N:</span><span id="m2BitsLbl" class="kpi-val">256-bit</span></div>
+        <div class="kpi"><span class="kpi-lbl">公开指数 e 位宽:</span><span id="m2EBits" class="kpi-val amber">255 bits</span></div>
+        <div class="kpi"><span class="kpi-lbl">攻破阶数 / 步数:</span><span id="m2HitStep" class="kpi-val mint">#11</span></div>
+        <div class="kpi"><span class="kpi-lbl">还原私钥 d:</span><span id="m2CrackD" class="kpi-val mint">65537</span></div>
+      </div>
+      <span id="m2RoundtripBadge" class="badge-chip chip-mint">"CAT" 加解密自证闭环 ✅</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>🧮 CompleteFTP Linux 公私颠倒 & Wiener / Fermat 破译台</span>
+          <span class="badge-chip chip-amber">纯 BigInt 真素数现生成</span>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">1. 选定脆弱密钥制造场景</div>
+          <div class="btn-row">
+            <button class="act-btn danger active m2-mode-btn" data-mode="completeftp_swap">🔥 CompleteFTP 倒错 (d=65537)</button>
+            <button class="act-btn danger m2-mode-btn" data-mode="wiener_small_d">🌀 Wiener 小私钥 (&lt; ⅓N^¼)</button>
+            <button class="act-btn danger m2-mode-btn" data-mode="fermat_close">👯 Fermat 邻近素数 (|p−q|小)</button>
+            <button class="act-btn m2-mode-btn" data-mode="secure">🛡️ 标准安全 RSA</button>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; margin-top:4px; flex-wrap:wrap;">
+            <span style="font-size:11px; color:var(--muted);">位宽:</span>
+            <button class="act-btn active m2-bits-btn" data-bits="256">256-bit (快)</button>
+            <button class="act-btn m2-bits-btn" data-bits="512">512-bit (真)</button>
+            <button id="m2RegenBtn" class="act-btn">🎲 换一对新素数</button>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">2. 发射攻击器（只输入公钥 (N, e)，绝不偷看私钥）</div>
+          <div class="btn-row">
+            <button id="m2RunWienerBtn" class="act-btn primary">⚡ 运行 Wiener 连分数逼近</button>
+            <button id="m2RunFermatBtn" class="act-btn">🧬 运行 Fermat 平方差分解</button>
+          </div>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">公开密钥对 (N, e) 与被破译出的真相</div>
+          <div id="m2KeyInfo" class="mono-box"></div>
+        </div>
+
+        <div class="note-box">
+          <strong>Hanno Böck 的意外收获：</strong><br>
+          CompleteFTP Linux 版把公钥 <code>e=65537</code> 和私钥 <code>d</code> 搞反了——RSA 公式对 <code>(e, d)</code> 完全对称，照样能加解密，但对外公开的 <code>e</code> 变成了几乎跟 <code>N</code> 一样大的随机数，而真正秘密的 <code>d=65537</code> 远小于 <code>⅓N^¼</code>！只需对 <code>e/N</code> 展开连分数，十来步之内就能瞬间还原 <code>d</code> 和素数 <code>p, q</code>。
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>📉 连分数渐近线 k/d 逼近误差 (log₁₀|e/N − k/d|) 与攻击轨迹</span>
+          <span id="m2AttackVerdict" class="badge-chip chip-mint">CRACKED</span>
+        </div>
+        <div class="canvas-wrap" style="height: 255px;">
+          <canvas id="m2Canvas" width="760" height="255"></canvas>
+        </div>
+        <div class="sub-card" style="flex:1; overflow-y:auto;">
+          <div id="m2TraceTitle" class="sec-lbl">连分数渐近分数序列 [a₀; a₁, a₂, …] 逐阶试探结果</div>
+          <table class="data-tbl">
+            <thead id="m2TraceHead"></thead>
+            <tbody id="m2TraceBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 3 ==================== -->
+  <section id="m3" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">靶标曲线:</span><span class="kpi-val">NIST P-384 (全熵 384-bit 私钥!)</span></div>
+        <div class="kpi"><span class="kpi-lbl">Nonce 策略:</span><span id="m3NonceModeLbl" class="kpi-val rose">⚠️ 重复复用同一 k</span></div>
+        <div class="kpi"><span class="kpi-lbl">签名 r1 vs r2:</span><span id="m3RMatchLbl" class="kpi-val amber">r1 === r2 (完全碰撞!)</span></div>
+        <div class="kpi"><span class="kpi-lbl">DNS 回文检测:</span><span id="m3DnsHud" class="kpi-val">10.2.0.1 → 1.0.2.10</span></div>
+      </div>
+      <span id="m3CrackBadge" class="badge-chip chip-rose">代数瞬破 384-bit 满熵私钥!</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>🧬 复用随机数 k 破私钥 & 1.1.1.1 回文字节序陷阱</span>
+          <span class="badge-chip chip-cyan">paranoid_crypto + nmrs</span>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">1. ECDSA Nonce k-Reuse 攻击演练（哪怕 d 是满熵 384 位也一秒破！）</div>
+          <div class="btn-row">
+            <button id="m3ReuseBtn" class="act-btn danger active">⚠️ 复用相同随机数 k (PS3 级灾难)</button>
+            <button id="m3FreshBtn" class="act-btn">🛡️ RFC 6979 每条独立随机 k</button>
+            <button id="m3RecoverBtn" class="act-btn primary">💥 联立方程组反解 k 与完整 d</button>
+          </div>
+          <div id="m3EcdsaBox" class="mono-box"></div>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">2. 今日极客街特邀彩蛋：为什么 1.1.1.1 掩盖了 7 个月 Bug？(nmrs Bug)</div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <input id="m3IpInput" class="input-inline" type="text" value="10.2.0.1" style="width:125px;">
+            <button class="act-btn m3-ip-preset" data-ip="1.1.1.1">1.1.1.1 (回文)</button>
+            <button class="act-btn m3-ip-preset" data-ip="8.8.8.8">8.8.8.8 (回文)</button>
+            <button class="act-btn m3-ip-preset" data-ip="1.0.0.1">1.0.0.1 (回文)</button>
+            <button class="act-btn danger active m3-ip-preset" data-ip="10.2.0.1">10.2.0.1 (暴露!)</button>
+          </div>
+          <div id="m3IpBox" class="mono-box"></div>
+        </div>
+
+        <div class="note-box">
+          <strong>两个教训完美呼应：</strong><br>
+          • <code>nmrs</code> 把大端 <code>u32::from(Ipv4Addr)</code> 塞给需要字节序的 D-Bus，小端机里写成了反序 <code>01 00 02 0a</code>，只因测试用 <code>8.8.8.8</code> 与 <code>1.1.1.1</code> 全是字节回文才逃过 7 个月！<br>
+          • 而 <code>badkeys</code> 没抓到 eMudhra 则是以为单字节 <code>d=4</code> 太显眼没人会犯——结果真实 CA 一犯就是 8 张，全被 <code>paranoid_crypto</code> 抓个正着。
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>📐 k-Reuse 双线交点几何 & 小端字节翻转流 + badkeys 五维体检表</span>
+          <span class="badge-chip chip-mint">5/5 检测雷达</span>
+        </div>
+        <div class="canvas-wrap" style="height: 245px;">
+          <canvas id="m3Canvas" width="760" height="245"></canvas>
+        </div>
+        <div class="sub-card" style="flex:1; overflow-y:auto;">
+          <div class="sec-lbl">badkeys × paranoid_crypto 五大弱密钥猎杀雷达全景</div>
+          <table class="data-tbl">
+            <thead><tr><th>漏洞家族</th><th>经典真实事故</th><th>检测算法</th><th>复杂度</th></tr></thead>
+            <tbody>
+              <tr class="row-hit"><td>ECDSA 小私钥 d</td><td>eMudhra 8 CA (d=4..237)</td><td>BSGS / Kangaroo</td><td>O(√B)</td></tr>
+              <tr><td>RSA 公私指数倒错</td><td>CompleteFTP Linux (d=65537)</td><td>Wiener 连分数</td><td>O(log N)</td></tr>
+              <tr><td>RSA 邻近素数 |p−q| 小</td><td>坏 PRNG 连续取素数</td><td>Fermat N=a²−b²</td><td>O(|p−q|²)</td></tr>
+              <tr><td>ECDSA Nonce k 复用</td><td>PS3 ECDSA / Android 随机数</td><td>联立求解 (z₁−z₂)/(s₁−s₂)</td><td>O(1) 1ms</td></tr>
+              <tr><td>低熵 PRNG / 块列表</td><td>Debian 2008 OpenSSL (PID 32K)</td><td>SHA-256 Blocklist + GCD</td><td>O(1) 查表</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 4 ==================== -->
+  <section id="m4" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">本机 OpenSSL 实测:</span><span class="kpi-val mint">v3.5.8 (Node 24.21 原生支持 ML-KEM/DSA)</span></div>
+        <div class="kpi"><span class="kpi-lbl">当前选定套件:</span><span id="m4SuiteName" class="kpi-val cyan">X25519MLKEM768</span></div>
+        <div class="kpi"><span class="kpi-lbl">SPKI 公钥:</span><span id="m4Spki" class="kpi-val amber">1,250 B</span></div>
+        <div class="kpi"><span class="kpi-lbl">ClientHello 估测:</span><span id="m4Hello" class="kpi-val rose">1,524 B (&gt; 1460 MSS!)</span></div>
+      </div>
+      <span id="m4QuantumBadge" class="badge-chip chip-mint">AI 攻击 + Shor 量子双免疫 ✅</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>🛡️ 2026-12 后量子紧急撤退令与 RFC 10024 算账台</span>
+          <span class="badge-chip chip-amber">实测字节数</span>
+        </div>
+
+        <div class="sub-card">
+          <div class="sec-lbl">切换密钥交换 / 签名套件，实时对照经典与后量子膨胀代价</div>
+          <div id="m4SuiteBtns" class="btn-row"></div>
+          <div id="m4SuiteDetail" class="mono-box" style="margin-top:4px;"></div>
+        </div>
+
+        <div class="sub-card" style="flex:1; overflow-y:auto;">
+          <div class="sec-lbl">2026-10 至 2026-12 密码学地震全景时间线</div>
+          <div id="m4Timeline" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">
+          <span>📊 公钥 / 密文签名膨胀 vs 1,460 B 以太网单包 MTU 红线</span>
+          <span class="badge-chip chip-rose">ClientHello 分片临界点</span>
+        </div>
+        <div class="canvas-wrap" style="height: 270px;">
+          <canvas id="m4Canvas" width="760" height="270"></canvas>
+        </div>
+        <div class="sub-card" style="flex:1; overflow-y:auto;">
+          <div class="sec-lbl">本机 OpenSSL 3.5.8 实测字节表（0 估算拍脑袋）</div>
+          <table class="data-tbl">
+            <thead><tr><th>算法套件</th><th>SPKI DER</th><th>密文/签名</th><th>ClientHello</th><th>2026-12 评估</th></tr></thead>
+            <tbody id="m4TableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<script type="module">
+import {
+  CURVES,
+  EMUDHRA_MESSAGE,
+  EMUDHRA_MSG_SHA384_HEX,
+  EMUDHRA_VECTORS,
+  ecMul,
+  pointToHex,
+  ecdsaVerifyHash,
+  bsgsCrack,
+  kangarooEstimates,
+  generateRsaCase,
+  wienerAttack,
+  fermatFactor,
+  ecdsaSignRaw,
+  recoverKeyFromReusedK,
+  simulatePalindromeDns,
+  PQC_ALGORITHMS,
+  TIMELINE_DEC_2026,
+} from './badkeys_engine.mjs';
+
+// ---------- Module Switching ----------
+const navBtns = document.querySelectorAll('.top-right .pill-btn[data-mod]');
+const panes = document.querySelectorAll('.mod-pane');
+function switchModule(id) {
+  navBtns.forEach(b => b.classList.toggle('active', b.dataset.mod === id));
+  panes.forEach(p => p.classList.toggle('active', p.id === id));
+  if (id === 'm1') drawM1Canvas();
+  if (id === 'm2') drawM2Canvas();
+  if (id === 'm3') drawM3Canvas();
+  if (id === 'm4') drawM4Canvas();
+}
+navBtns.forEach(b => b.addEventListener('click', () => switchModule(b.dataset.mod)));
+
+// ---------- M1: eMudhra & BSGS ----------
+let m1State = {
+  label: EMUDHRA_VECTORS[0].id,
+  cert: EMUDHRA_VECTORS[0],
+  dTrue: EMUDHRA_VECTORS[0].actualD,
+  bound: 256,
+  res: null,
+  sigOk: null,
+  pubHex: null,
+};
+
+function runM1ForTarget(label, dVal, bound, certObj = null) {
+  const pt = certObj
+    ? [BigInt('0x' + certObj.xHex), BigInt('0x' + certObj.yHex)]
+    : ecMul('secp384r1', dVal);
+  const res = bsgsCrack('secp384r1', pt, bound);
+  const hex = pointToHex('secp384r1', pt);
+  let sigOk = null;
+  if (certObj) {
+    sigOk = ecdsaVerifyHash('secp384r1', pt, EMUDHRA_MSG_SHA384_HEX, certObj.sigHex);
+  }
+  m1State = { label, cert: certObj, dTrue: dVal, bound, res, sigOk, pubHex: hex };
+  renderM1();
+}
+
+function renderM1() {
+  const { label, cert, res, sigOk, pubHex, bound } = m1State;
+  document.getElementById('m1TargetName').textContent = label;
+  const bits = res.d ? res.d.toString(2).length : '?';
+  document.getElementById('m1FoundD').textContent = `${res.d} (0x${res.d.toString(16)}, ${bits}-bit!)`;
+  document.getElementById('m1Ops').textContent = `${res.totalOps} (m=${res.m})`;
+  document.getElementById('m1Time').textContent = `${res.elapsedMs} ms`;
+  document.getElementById('m1FormulaTag').textContent = `d = ${res.matchedJ}·${res.m} + ${res.matchedI} = ${res.d}`;
+
+  const sigBadge = document.getElementById('m1SigBadge');
+  if (sigOk === true) {
+    sigBadge.textContent = 'SHA-384 公开证明验签通过 ✅';
+    sigBadge.className = 'badge-chip chip-mint';
+  } else if (sigOk === false) {
+    sigBadge.textContent = '签名校验失败 ❌';
+    sigBadge.className = 'badge-chip chip-rose';
+  } else {
+    sigBadge.textContent = `自定义 BSGS 秒破 (${bits}-bit / B=${bound}) ⚡`;
+    sigBadge.className = 'badge-chip chip-amber';
+  }
+
+  const metaEl = document.getElementById('m1CertMeta');
+  if (cert) {
+    metaEl.innerHTML = `
+      <span class="kv-k">Subject</span><span class="kv-v">${cert.subject}</span>
+      <span class="kv-k">Valid</span><span class="kv-v">${cert.validFrom} → ${cert.validTo}</span>
+      <span class="kv-k">Serial</span><span class="kv-v">${cert.serial}</span>
+      <span class="kv-k">SHA256</span><span class="kv-v">${cert.fingerprint256.slice(0, 47)}…</span>
+      <span class="kv-k">Note</span><span class="kv-v" style="color:var(--amber)">${cert.note}</span>
+    `;
+  } else {
+    metaEl.innerHTML = `
+      <span class="kv-k">Target</span><span class="kv-v">${label}</span>
+      <span class="kv-k">Space</span><span class="kv-v">搜索区间 [1 .. ${bound.toLocaleString()}]</span>
+      <span class="kv-k">Speedup</span><span class="kv-v" style="color:var(--mint)">BSGS 总算力 ${res.totalOps} 步 vs 暴力均值 ${Math.round(bound/2).toLocaleString()} 步 (${Math.round((bound/2)/res.totalOps)}× 加速)</span>
+    `;
+  }
+  document.getElementById('m1PubHex').innerHTML =
+    `<span style="color:var(--cyan)">Qx:</span> ${pubHex.xHex}<br>` +
+    `<span style="color:var(--violet)">Qy:</span> ${pubHex.yHex}` +
+    (cert ? `<br><span style="color:var(--mint)">Wayne Sig:</span> ${cert.sigHex.slice(0, 72)}…` : '');
+
+  const babyTbody = document.getElementById('m1BabyBody');
+  babyTbody.innerHTML = res.babyPointsPreview.map(row => {
+    const isHit = row.i === res.matchedI;
+    return `<tr class="${isHit ? 'row-hit' : ''}"><td>${row.i}</td><td>0x${row.xTop16}…</td><td>${row.yParity ? 'odd' : 'even'}</td></tr>`;
+  }).join('');
+
+  const giantTbody = document.getElementById('m1GiantBody');
+  giantTbody.innerHTML = res.giantTrace.map(row => {
+    return `<tr class="${row.hit ? 'row-hit' : ''}"><td>${row.j}</td><td>0x${row.xTop16}</td><td>${row.hit ? `💥 命中 i=${res.matchedI}` : '未命中'}</td></tr>`;
+  }).join('');
+
+  drawM1Canvas();
+}
+
+function drawM1Canvas() {
+  const cvs = document.getElementById('m1Canvas');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+  const { res, bound } = m1State;
+  if (!res) return;
+
+  // Left side: Collision Space (m x maxJ grid visualization)
+  const pad = 18;
+  const gridW = 460;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.fillRect(pad, 14, gridW, H - 28);
+  ctx.strokeRect(pad, 14, gridW, H - 28);
+
+  ctx.fillStyle = '#93a7c8';
+  ctx.font = 'bold 11px -apple-system, sans-serif';
+  ctx.fillText(`二维对撞格点图 (B = ${bound.toLocaleString()}, m = ${res.m})`, pad + 12, 34);
+
+  // Draw Baby Step axis (bottom bar)
+  const barX = pad + 24, barW = gridW - 48;
+  const babyY = H - 62;
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.fillRect(barX, babyY, barW, 18);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeRect(barX, babyY, barW, 18);
+  const babyRatio = res.matchedI / Math.max(1, res.m);
+  const hitX = barX + babyRatio * barW;
+
+  // Baby ticks
+  const ticks = Math.min(32, res.m);
+  for (let t = 0; t <= ticks; t++) {
+    const tx = barX + (t / ticks) * barW;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.beginPath(); ctx.moveTo(tx, babyY + 12); ctx.lineTo(tx, babyY + 18); ctx.stroke();
+  }
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '10px monospace';
+  ctx.fillText(`Baby Steps: 0·G → ${res.m - 1}·G (步长 1)`, barX, babyY + 34);
+
+  // Giant steps track from top
+  const giantY = 64;
+  const maxJ = Math.max(1, Math.ceil(bound / res.m));
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+  ctx.fillRect(barX, giantY, barW, 18);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeRect(barX, giantY, barW, 18);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText(`Giant Steps: Q − j·(${res.m}G)  [j = 0 .. ${res.matchedJ}]`, barX, giantY - 7);
+
+  // Draw hops j=0..matchedJ
+  const stepsVis = Math.min(18, res.matchedJ + 1);
+  for (let s = 0; s < stepsVis; s++) {
+    const sx = barX + (s / Math.max(1, stepsVis - 1)) * (hitX - barX);
+    ctx.fillStyle = s === stepsVis - 1 ? '#34d399' : '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(sx, giantY + 9, s === stepsVis - 1 ? 5 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Collision beam!
+  const beamGrad = ctx.createLinearGradient(hitX, giantY + 18, hitX, babyY);
+  beamGrad.addColorStop(0, '#fbbf24');
+  beamGrad.addColorStop(0.5, '#34d399');
+  beamGrad.addColorStop(1, '#38bdf8');
+  ctx.strokeStyle = beamGrad;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  ctx.moveTo(hitX, giantY + 18);
+  ctx.lineTo(hitX, babyY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Target explosion badge in middle
+  const midY = (giantY + 18 + babyY) / 2;
+  ctx.font = 'bold 11px monospace';
+  const tagTxt = `💥 命中! j=${res.matchedJ}, i=${res.matchedI} ⇒ d = ${res.d}`;
+  const tw = ctx.measureText(tagTxt).width + 24;
+  const bx = Math.min(barX + barW - tw, Math.max(barX, hitX - tw / 2));
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(bx, midY - 14, tw, 28);
+  ctx.strokeRect(bx, midY - 14, tw, 28);
+  ctx.fillStyle = '#6ee7b7';
+  ctx.fillText(tagTxt, bx + 12, midY + 4);
+
+  // Right side: Complexity Bar Comparison (Log scale)
+  const rx = pad + gridW + 14;
+  const rw = W - rx - pad;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.25)';
+  ctx.lineWidth = 1;
+  ctx.fillRect(rx, 14, rw, H - 28);
+  ctx.strokeRect(rx, 14, rw, H - 28);
+
+  ctx.fillStyle = '#c4b5fd';
+  ctx.font = 'bold 11px -apple-system, sans-serif';
+  ctx.fillText('对数算力 & 内存对比 (Ops)', rx + 12, 34);
+
+  const est = kangarooEstimates(bound);
+  const bars = [
+    { name: '暴力枚举 O(B)', val: Math.max(1, est.bruteAvgOps), mem: 'O(1)', color: '#fb7185' },
+    { name: 'BSGS 碰撞 O(√B)', val: Math.max(1, res.totalOps), mem: `${res.m} 点`, color: '#34d399' },
+    { name: 'Pollard 袋鼠 O(√B)', val: Math.max(1, est.kangarooExpectedOps), mem: '~32 DP', color: '#fbbf24' },
+  ];
+  const maxLog = Math.log10(Math.max(10, est.bruteAvgOps));
+  bars.forEach((b, idx) => {
+    const y = 62 + idx * 66;
+    const ratio = Math.max(0.08, Math.log10(Math.max(2, b.val)) / maxLog);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 10.5px sans-serif';
+    ctx.fillText(b.name, rx + 12, y);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px monospace';
+    ctx.fillText(`内存: ${b.mem}`, rx + rw - 82, y);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(rx + 12, y + 8, rw - 24, 18);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(rx + 12, y + 8, (rw - 24) * ratio, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText(`${b.val.toLocaleString()} ops`, rx + 18, y + 21);
+  });
+}
+
+// Setup M1 buttons
+const certBtnsWrap = document.getElementById('m1CertBtns');
+EMUDHRA_VECTORS.forEach((v, idx) => {
+  const b = document.createElement('button');
+  b.className = `act-btn danger ${idx === 0 ? 'active' : ''}`;
+  b.textContent = `${v.id.replace('EM-', '').replace('-CA-', ' ')} (d=${v.actualD})`;
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#m1CertBtns .act-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    runM1ForTarget(v.id, v.actualD, 256, v);
+  });
+  certBtnsWrap.appendChild(b);
+});
+
+document.getElementById('m1RunCustomBtn').addEventListener('click', () => {
+  const dVal = Math.max(1, Math.min(4194303, parseInt(document.getElementById('m1CustomD').value, 10) || 4));
+  let bVal = parseInt(document.getElementById('m1BoundSel').value, 10);
+  if (dVal >= bVal) {
+    bVal = Math.min(4194304, Math.pow(2, Math.ceil(Math.log2(dVal + 1))));
+    document.getElementById('m1BoundSel').value = String(bVal);
+  }
+  document.querySelectorAll('#m1CertBtns .act-btn').forEach(x => x.classList.remove('active'));
+  runM1ForTarget(`Custom-P384 (d=${dVal})`, dVal, bVal, null);
+});
+
+document.querySelectorAll('.m1-quick-d').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const dVal = parseInt(btn.dataset.d, 10);
+    const bVal = parseInt(btn.dataset.b, 10);
+    document.getElementById('m1CustomD').value = String(dVal);
+    document.getElementById('m1BoundSel').value = String(bVal);
+    document.querySelectorAll('#m1CertBtns .act-btn').forEach(x => x.classList.remove('active'));
+    runM1ForTarget(`${btn.textContent}`, dVal, bVal, null);
+  });
+});
+
+// ---------- M2: CompleteFTP + Wiener + Fermat ----------
+let m2State = {
+  mode: 'completeftp_swap',
+  bits: 256,
+  seed: 20261204,
+  rsa: null,
+  attackType: 'wiener',
+  attackRes: null,
+};
+
+function runM2(attackType = m2State.attackType) {
+  m2State.rsa = generateRsaCase(m2State.mode, m2State.bits, m2State.seed);
+  m2State.attackType = attackType;
+  if (attackType === 'wiener') {
+    m2State.attackRes = wienerAttack(m2State.rsa.N, m2State.rsa.e);
+  } else {
+    m2State.attackRes = fermatFactor(m2State.rsa.N, 40000);
+  }
+  renderM2();
+}
+
+function renderM2() {
+  const { rsa, attackType, attackRes } = m2State;
+  const modeNames = {
+    completeftp_swap: 'CompleteFTP 倒错 (d=65537)',
+    wiener_small_d: 'Wiener 小私钥陷阱',
+    fermat_close: 'Fermat 邻近素数',
+    secure: '标准安全 RSA (防破)',
+  };
+  document.getElementById('m2ModeLbl').textContent = modeNames[rsa.mode];
+  document.getElementById('m2BitsLbl').textContent = `${rsa.totalBits}-bit`;
+  document.getElementById('m2EBits').textContent = `${rsa.e.toString(2).length} bits`;
+
+  const verdictEl = document.getElementById('m2AttackVerdict');
+  const rtBadge = document.getElementById('m2RoundtripBadge');
+  if (attackType === 'wiener') {
+    if (attackRes.cracked) {
+      document.getElementById('m2HitStep').textContent = `#${attackRes.convergentIndex} 阶命中 (${attackRes.elapsedMs}ms)`;
+      document.getElementById('m2CrackD').textContent = attackRes.d.toString();
+      verdictEl.textContent = 'WIENER CRACKED 💥';
+      verdictEl.className = 'badge-chip chip-rose';
+      rtBadge.textContent = attackRes.verifiedRoundtrip ? '"CAT" 加解密自证闭环 ✅' : '校验失败';
+      rtBadge.className = 'badge-chip chip-mint';
+    } else {
+      document.getElementById('m2HitStep').textContent = '未命中 (Safe)';
+      document.getElementById('m2CrackD').textContent = '免疫 Wiener';
+      verdictEl.textContent = 'SAFE AGAINST WIENER 🛡️';
+      verdictEl.className = 'badge-chip chip-mint';
+      rtBadge.textContent = 'd > ⅓ N^¼ 防护有效 🛡️';
+      rtBadge.className = 'badge-chip chip-cyan';
+    }
+  } else {
+    if (attackRes.cracked) {
+      document.getElementById('m2HitStep').textContent = `${attackRes.steps} 步分解 (${attackRes.elapsedMs}ms)`;
+      document.getElementById('m2CrackD').textContent = '成功分解 p×q!';
+      verdictEl.textContent = 'FERMAT FACTORED 💥';
+      verdictEl.className = 'badge-chip chip-rose';
+      rtBadge.textContent = `p·q === N 验算一致 ✅`;
+      rtBadge.className = 'badge-chip chip-mint';
+    } else {
+      document.getElementById('m2HitStep').textContent = `>${attackRes.steps} 步未分解`;
+      document.getElementById('m2CrackD').textContent = '免疫浅层 Fermat';
+      verdictEl.textContent = 'SAFE AGAINST FERMAT 🛡️';
+      verdictEl.className = 'badge-chip chip-mint';
+      rtBadge.textContent = '|p−q| 距离足够远 🛡️';
+      rtBadge.className = 'badge-chip chip-cyan';
+    }
+  }
+
+  const nHex = rsa.N.toString(16);
+  const eHex = rsa.e.toString(16);
+  document.getElementById('m2KeyInfo').innerHTML =
+    `<span style="color:var(--amber)">场景:</span> ${rsa.desc}<br>` +
+    `<span style="color:var(--cyan)">N (${rsa.N.toString(2).length}b):</span> 0x${nHex.slice(0, 44)}…<br>` +
+    `<span style="color:var(--rose)">e (${rsa.e.toString(2).length}b):</span> 0x${eHex.length > 44 ? eHex.slice(0, 44) + '…' : eHex}<br>` +
+    `<span style="color:var(--mint)">真实 d (${rsa.d.toString(2).length}b):</span> ${rsa.d.toString().slice(0, 36)}${rsa.d.toString().length > 36 ? '…' : ''}`;
+
+  const thead = document.getElementById('m2TraceHead');
+  const tbody = document.getElementById('m2TraceBody');
+  if (attackType === 'wiener') {
+    document.getElementById('m2TraceTitle').textContent = '连分数渐近分数序列 [a₀; a₁, a₂, …] 逐阶试探结果';
+    thead.innerHTML = '<tr><th>阶 i</th><th>部分商 aᵢ</th><th>渐近分母 dᵢ</th><th>Δ 判别状态</th></tr>';
+    tbody.innerHTML = attackRes.trace.map(r => {
+      const hit = r.status === 'HIT!';
+      return `<tr class="${hit ? 'row-hit' : ''}"><td>#${r.step}</td><td>${r.a.length > 16 ? r.a.slice(0,14)+'…' : r.a}</td><td>${r.d.length > 22 ? r.d.slice(0,20)+'…' : r.d}</td><td>${r.status}</td></tr>`;
+    }).join('');
+  } else {
+    document.getElementById('m2TraceTitle').textContent = 'Fermat 平方差搜寻轨迹 (从 ⌈√N⌉ 起步验 b² = a² − N)';
+    thead.innerHTML = '<tr><th>步数</th><th>候选 a 前缀</th><th>b² = a² − N 前缀</th><th>完全平方?</th></tr>';
+    tbody.innerHTML = attackRes.trace.map(r => {
+      return `<tr class="${r.hit ? 'row-hit' : ''}"><td>#${r.step}</td><td>0x${r.aHex}</td><td>0x${r.b2Top}…</td><td>${r.hit ? '💥 完全平方! 分解成功' : '否'}</td></tr>`;
+    }).join('');
+  }
+
+  drawM2Canvas();
+}
+
+function drawM2Canvas() {
+  const cvs = document.getElementById('m2Canvas');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+  const { rsa, attackType, attackRes } = m2State;
+  if (!rsa || !attackRes) return;
+
+  const padL = 56, padR = 24, padT = 30, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(padL, padT, plotW, plotH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.strokeRect(padL, padT, plotW, plotH);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText(
+    attackType === 'wiener'
+      ? 'Wiener 连分数渐近逼近误差 |e/N − k/d| (指数越低越逼近真私钥)'
+      : 'Fermat 邻近素数：a² − N 残差收拢曲线',
+    padL, 18
+  );
+
+  const trace = attackRes.trace || [];
+  if (attackType === 'wiener' && trace.length > 0) {
+    const NFloat = Number(rsa.N.toString().slice(0, 15)) * Math.pow(10, Math.max(0, rsa.N.toString().length - 15));
+    const eFloat = Number(rsa.e.toString().slice(0, 15)) * Math.pow(10, Math.max(0, rsa.e.toString().length - 15));
+    const ratioTarget = eFloat / NFloat;
+    const ys = trace.map((r, idx) => {
+      const kF = Number(r.k || 0), dF = Number(r.d || 1);
+      if (!Number.isFinite(kF) || !Number.isFinite(dF) || dF === 0) return -12 - idx * 2;
+      const err = Math.abs(ratioTarget - kF / dF);
+      return err === 0 ? -36 : Math.max(-36, Math.log10(err));
+    });
+    const minY = Math.min(-18, ...ys) - 2;
+    const maxY = 1;
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    trace.forEach((r, i) => {
+      const x = padL + (i / Math.max(1, trace.length - 1)) * plotW;
+      const y = padT + ((maxY - ys[i]) / (maxY - minY)) * plotH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    trace.forEach((r, i) => {
+      const x = padL + (i / Math.max(1, trace.length - 1)) * plotW;
+      const y = padT + ((maxY - ys[i]) / (maxY - minY)) * plotH;
+      ctx.fillStyle = r.status === 'HIT!' ? '#34d399' : '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(x, y, r.status === 'HIT!' ? 6 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (r.status === 'HIT!') {
+        ctx.fillStyle = '#6ee7b7';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(`💥 #${r.step} HIT! d=${r.d}`, Math.max(padL + 8, x - 110), Math.max(padT + 18, y - 10));
+      }
+    });
+    ctx.fillStyle = '#93a7c8';
+    ctx.font = '10px monospace';
+    ctx.fillText('0', padL - 20, padT + 10);
+    ctx.fillText(`log₁₀≈${Math.round(minY)}`, padL - 52, padT + plotH);
+    ctx.fillText('阶数 step →', padL + plotW - 76, H - 10);
+  } else {
+    ctx.fillStyle = attackRes.cracked ? '#34d399' : '#fbbf24';
+    ctx.font = 'bold 13px monospace';
+    const msg = attackRes.cracked
+      ? `💥 Fermat 于第 ${attackRes.steps} 步在 ⌈√N⌉ 附近直接命中完全平方：N = (a+b)(a−b)`
+      : `🛡️ |p−q| 隔开足够远（>${attackRes.steps} 步未见平方），Fermat 攻击失效`;
+    ctx.fillText(msg, padL + 16, padT + plotH / 2);
+  }
+}
+
+document.querySelectorAll('.m2-mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.m2-mode-btn').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active');
+    m2State.mode = btn.dataset.mode;
+    runM2(m2State.mode === 'fermat_close' ? 'fermat' : 'wiener');
+  });
+});
+document.querySelectorAll('.m2-bits-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.m2-bits-btn').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active');
+    m2State.bits = parseInt(btn.dataset.bits, 10);
+    runM2();
+  });
+});
+document.getElementById('m2RegenBtn').addEventListener('click', () => {
+  m2State.seed = Math.floor(Math.random() * 999999) + 100;
+  runM2();
+});
+document.getElementById('m2RunWienerBtn').addEventListener('click', () => runM2('wiener'));
+document.getElementById('m2RunFermatBtn').addEventListener('click', () => runM2('fermat'));
+
+// ---------- M3: ECDSA Nonce k-Reuse + 1.1.1.1 Palindrome ----------
+const FULL_D = 0x5f3e19a87bc210099887766554433221100ffeeddccbbaa998877665544332211aabbccddeeff0011223344556677n % CURVES.secp384r1.n;
+const K_FIXED = 0xdeadbeefcafebabe11223344556677889900aabbccddeeff123456789abcdef0123456789abcdef0123456789abcdefn % CURVES.secp384r1.n;
+const K_ALT = 0x9182736455aabbccddeeff0011223344556677889900aabbccddeeff112233445566778899aabbccddeeff001122n % CURVES.secp384r1.n;
+const Z1 = 0x1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff11112222333344445555666677778888n;
+const Z2 = 0x9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa99998888777766665555444433332222n;
+
+let m3State = {
+  reuseK: true,
+  sig1: null,
+  sig2: null,
+  recovered: null,
+  dnsRes: null,
+};
+
+function runM3() {
+  const k2 = m3State.reuseK ? K_FIXED : K_ALT;
+  m3State.sig1 = ecdsaSignRaw('secp384r1', FULL_D, Z1, K_FIXED);
+  m3State.sig2 = ecdsaSignRaw('secp384r1', FULL_D, Z2, k2);
+  if (m3State.sig1.r === m3State.sig2.r) {
+    m3State.recovered = recoverKeyFromReusedK('secp384r1', m3State.sig1.r, m3State.sig1.s, Z1, m3State.sig2.s, Z2);
+  } else {
+    m3State.recovered = { cracked: false, reason: 'r1 ≠ r2，双随机 k 独立无法消元' };
+  }
+  m3State.dnsRes = simulatePalindromeDns(document.getElementById('m3IpInput').value);
+  renderM3();
+}
+
+function renderM3() {
+  const { reuseK, sig1, sig2, recovered, dnsRes } = m3State;
+  document.getElementById('m3NonceModeLbl').textContent = reuseK ? '⚠️ 重复复用同一 k' : '✅ RFC 6979 每次独立 k';
+  document.getElementById('m3NonceModeLbl').className = reuseK ? 'kpi-val rose' : 'kpi-val mint';
+  document.getElementById('m3RMatchLbl').textContent = sig1.r === sig2.r ? 'r1 === r2 (完全碰撞!)' : 'r1 ≠ r2 (互相独立)';
+  const crackBadge = document.getElementById('m3CrackBadge');
+  crackBadge.textContent = recovered.cracked ? '代数瞬破 384-bit 满熵私钥! 💥' : '无法代数解出私钥 🛡️';
+  crackBadge.className = recovered.cracked ? 'badge-chip chip-rose' : 'badge-chip chip-mint';
+
+  const r1Hex = sig1.r.toString(16).padStart(96, '0');
+  const r2Hex = sig2.r.toString(16).padStart(96, '0');
+  const dHex = FULL_D.toString(16).padStart(96, '0');
+  document.getElementById('m3EcdsaBox').innerHTML =
+    `<span style="color:var(--cyan)">Sig1 r1:</span> ${r1Hex.slice(0, 40)}…<br>` +
+    `<span style="color:${sig1.r === sig2.r ? 'var(--rose)' : 'var(--mint)'}">Sig2 r2:</span> ${r2Hex.slice(0, 40)}… (${sig1.r === sig2.r ? '同 r 泄密!' : '安全不同'})<br>` +
+    (recovered.cracked
+      ? `<span style="color:var(--mint)">💥 还原完整 384b 私钥 d:</span> ${recovered.dRecovered.toString(16).padStart(96, '0').slice(0, 40)}… (逐位全等: ${recovered.dRecovered === FULL_D})<br><span style="color:var(--muted)">真实私钥对照:</span> ${dHex.slice(0, 40)}…`
+      : `<span style="color:var(--mint)">🛡️ 结论:</span> ${recovered.reason}`);
+
+  if (dnsRes.valid) {
+    document.getElementById('m3DnsHud').textContent = `${dnsRes.input} → ${dnsRes.nmReadBuggy}`;
+    document.getElementById('m3IpBox').innerHTML =
+      `<span style="color:var(--cyan)">原 IPv4:</span> ${dnsRes.input} ([${dnsRes.octetsHex.join(' ')}]) &nbsp;|&nbsp; ` +
+      `<span style="color:var(--amber)">Rust u32::from:</span> ${dnsRes.hostU32Hex}<br>` +
+      `<span style="color:var(--rose)">小端内存 bytes:</span> [${dnsRes.leBytesHex.join(' ')}] → NetworkManager 读出: <b>${dnsRes.nmReadBuggy}</b> ` +
+      (dnsRes.isPalindrome ? '<span style="color:var(--amber)">(回文伪装成“没坏”!)</span>' : '<span style="color:var(--rose)">(瞬间原形毕露!)</span>') +
+      `<br><span style="color:var(--mint)">修复 from_ne_bytes:</span> ${dnsRes.fixedU32Hex} → NM 正确读出 ${dnsRes.nmReadFixed}`;
+  } else {
+    document.getElementById('m3IpBox').textContent = dnsRes.error;
+  }
+
+  drawM3Canvas();
+}
+
+function drawM3Canvas() {
+  const cvs = document.getElementById('m3Canvas');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+  const { sig1, sig2, recovered, dnsRes } = m3State;
+
+  // Left: k-Reuse Linear System
+  const lw = 370;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(14, 14, lw, H - 28);
+  ctx.strokeStyle = 'rgba(251, 113, 133, 0.25)';
+  ctx.strokeRect(14, 14, lw, H - 28);
+
+  ctx.fillStyle = '#fda4af';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('mod n 线性方程组消元视角 (k vs d)', 26, 34);
+
+  const cx = 14 + lw / 2, cy = H / 2 + 12;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath(); ctx.moveTo(30, cy); ctx.lineTo(lw, cy); ctx.moveTo(cx, 48); ctx.lineTo(cx, H - 24); ctx.stroke();
+
+  if (sig1.r === sig2.r) {
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(50, cy + 50); ctx.lineTo(lw - 30, cy - 45); ctx.stroke();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(50, cy - 35); ctx.lineTo(lw - 30, cy + 55); ctx.stroke();
+    // Intersection
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath(); ctx.arc(cx + 8, cy + 4, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6ee7b7'; ctx.font = 'bold 10.5px monospace';
+    ctx.fillText('唯一交点 (k, d) 瞬间锁定!', cx - 60, cy - 18);
+  } else {
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(50, cy + 40); ctx.lineTo(lw - 30, cy - 45); ctx.stroke();
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(50, cy + 15); ctx.lineTo(lw - 30, cy - 70); ctx.stroke();
+    ctx.fillStyle = '#6ee7b7'; ctx.font = 'bold 10.5px monospace';
+    ctx.fillText('3未知数(k1,k2,d)缺1方程 → 无法破解', 56, cy + 58);
+  }
+
+  // Right: 1.1.1.1 Byte Order Flip
+  const rx = lw + 26, rw = W - rx - 14;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(rx, 14, rw, H - 28);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.strokeRect(rx, 14, rw, H - 28);
+
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('Rust u32::from 在小端机内存里的字节颠倒流', rx + 12, 34);
+
+  if (dnsRes && dnsRes.valid) {
+    const colors = ['#38bdf8', '#34d399', '#fbbf24', '#fb7185'];
+    const labels = dnsRes.octetsHex;
+    const revLabels = dnsRes.leBytesHex;
+    for (let i = 0; i < 4; i++) {
+      const bx = rx + 26 + i * 76;
+      // Top row: original octets
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = colors[i];
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(bx, 58, 56, 36);
+      ctx.strokeRect(bx, 58, 56, 36);
+      ctx.fillStyle = colors[i];
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`0x${labels[i]}`, bx + 11, 80);
+
+      // Cross arrow to bottom reversed slot
+      const targetBx = rx + 26 + (3 - i) * 76;
+      ctx.strokeStyle = colors[i];
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath(); ctx.moveTo(bx + 28, 94); ctx.lineTo(targetBx + 28, 146); ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Bottom row: memory bytes
+      const rColor = colors[3 - i];
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = rColor;
+      ctx.fillRect(bx, 146, 56, 36);
+      ctx.strokeRect(bx, 146, 56, 36);
+      ctx.fillStyle = rColor;
+      ctx.fillText(`0x${revLabels[i]}`, bx + 11, 168);
+    }
+    ctx.fillStyle = dnsRes.isPalindrome ? '#fbbf24' : '#fda4af';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(`NM 实读: ${dnsRes.nmReadBuggy} ${dnsRes.isPalindrome ? '(回文骗过单测!)' : '(真实翻车!)'}`, rx + 26, 208);
+  }
+}
+
+document.getElementById('m3ReuseBtn').addEventListener('click', () => {
+  m3State.reuseK = true;
+  document.getElementById('m3ReuseBtn').classList.add('active');
+  document.getElementById('m3FreshBtn').classList.remove('active');
+  runM3();
+});
+document.getElementById('m3FreshBtn').addEventListener('click', () => {
+  m3State.reuseK = false;
+  document.getElementById('m3FreshBtn').classList.add('active');
+  document.getElementById('m3ReuseBtn').classList.remove('active');
+  runM3();
+});
+document.getElementById('m3RecoverBtn').addEventListener('click', () => runM3());
+document.getElementById('m3IpInput').addEventListener('input', () => {
+  m3State.dnsRes = simulatePalindromeDns(document.getElementById('m3IpInput').value);
+  renderM3();
+});
+document.querySelectorAll('.m3-ip-preset').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.m3-ip-preset').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('m3IpInput').value = btn.dataset.ip;
+    m3State.dnsRes = simulatePalindromeDns(btn.dataset.ip);
+    renderM3();
+  });
+});
+
+// ---------- M4: Dec 2026 PQC Emergency ----------
+let m4SelectedId = 'x25519mlkem768';
+
+function renderM4() {
+  const btns = document.getElementById('m4SuiteBtns');
+  btns.innerHTML = '';
+  PQC_ALGORITHMS.forEach(alg => {
+    const b = document.createElement('button');
+    b.className = `act-btn ${alg.id === m4SelectedId ? 'active' : ''}`;
+    b.textContent = alg.name.split(' (')[0].replace('NIST ', '');
+    b.addEventListener('click', () => {
+      m4SelectedId = alg.id;
+      renderM4();
+    });
+    btns.appendChild(b);
+  });
+
+  const sel = PQC_ALGORITHMS.find(a => a.id === m4SelectedId);
+  document.getElementById('m4SuiteName').textContent = sel.name;
+  document.getElementById('m4Spki').textContent = `${sel.spkiBytes.toLocaleString()} B`;
+  const overMtu = sel.clientHelloEstBytes > 1460;
+  document.getElementById('m4Hello').textContent = `${sel.clientHelloEstBytes.toLocaleString()} B (${overMtu ? '> 1460 MSS 跨包!' : '单包通过'})`;
+  document.getElementById('m4Hello').className = overMtu ? 'kpi-val rose' : 'kpi-val mint';
+
+  const qBadge = document.getElementById('m4QuantumBadge');
+  qBadge.textContent = sel.quantumSafe ? '抗量子 + 抗经典曲线预警 ✅' : '⚠️ 非后量子安全 (过渡或退出)';
+  qBadge.className = sel.quantumSafe ? 'badge-chip chip-mint' : 'badge-chip chip-amber';
+
+  document.getElementById('m4SuiteDetail').innerHTML =
+    `<span style="color:var(--cyan)">分类:</span> ${sel.category} &nbsp;|&nbsp; <span style="color:var(--amber)">SPKI DER:</span> ${sel.spkiBytes} B &nbsp;|&nbsp; <span style="color:var(--violet)">密文/签名:</span> ${sel.ctOrSigBytes} B<br>` +
+    `<span style="color:var(--rose)">AI/经典风险:</span> ${sel.aiEccRisk}<br>` +
+    `<span style="color:var(--mint)">2026-12 定论:</span> ${sel.statusDec2026}`;
+
+  const tl = document.getElementById('m4Timeline');
+  tl.innerHTML = TIMELINE_DEC_2026.map(item => `
+    <div style="border-left:2px solid var(--amber); padding-left:8px; font-size:10.5px;">
+      <div style="color:var(--amber); font-weight:800; font-family:var(--mono);">${item.date} · ${item.title}</div>
+      <div style="color:#cbd5e1; line-height:1.4;">${item.detail}</div>
+    </div>
+  `).join('');
+
+  const tbody = document.getElementById('m4TableBody');
+  tbody.innerHTML = PQC_ALGORITHMS.map(a => {
+    const cls = a.id === m4SelectedId ? 'row-hit' : (!a.quantumSafe && a.id === 'x25519' ? 'row-warn' : '');
+    return `<tr class="${cls}"><td>${a.name.split(' (')[0]}</td><td>${a.spkiBytes} B</td><td>${a.ctOrSigBytes} B</td><td>${a.clientHelloEstBytes} B</td><td>${a.quantumSafe ? '🛡️ PQC' : '⏳ 过渡/退场'}</td></tr>`;
+  }).join('');
+
+  drawM4Canvas();
+}
+
+function drawM4Canvas() {
+  const cvs = document.getElementById('m4Canvas');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const padL = 135, padR = 30, padT = 32, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fillRect(padL, padT, plotW, plotH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.strokeRect(padL, padT, plotW, plotH);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 11px sans-serif';
+  ctx.fillText('SPKI 公钥(蓝) + 密文/签名(紫) vs 以太网 1,460 B TCP MSS 单包红线', padL, 18);
+
+  const maxB = 5500;
+  const mtuX = padL + (1460 / maxB) * plotW;
+
+  const rowH = plotH / PQC_ALGORITHMS.length;
+  PQC_ALGORITHMS.forEach((a, idx) => {
+    const y = padT + idx * rowH + 6;
+    const h = rowH - 12;
+    const w1 = (a.spkiBytes / maxB) * plotW;
+    const w2 = (a.ctOrSigBytes / maxB) * plotW;
+    const isSel = a.id === m4SelectedId;
+
+    ctx.fillStyle = isSel ? '#34d399' : '#cbd5e1';
+    ctx.font = isSel ? 'bold 10.5px monospace' : '10px monospace';
+    ctx.fillText(a.name.split(' (')[0], 12, y + h / 2 + 4);
+
+    ctx.fillStyle = isSel ? '#38bdf8' : 'rgba(56, 189, 248, 0.75)';
+    ctx.fillRect(padL, y, w1, h);
+    ctx.fillStyle = isSel ? '#a78bfa' : 'rgba(167, 139, 250, 0.75)';
+    ctx.fillRect(padL + w1, y, w2, h);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '9.5px monospace';
+    ctx.fillText(`${a.spkiBytes + a.ctOrSigBytes} B`, padL + w1 + w2 + 6, y + h / 2 + 3.5);
+  });
+
+  // Draw 1460B TCP MSS line
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(mtuX, padT); ctx.lineTo(mtuX, padT + plotH); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fb7185';
+  ctx.font = 'bold 10px monospace';
+  ctx.fillText('1,460 B MSS 红线', mtuX + 5, padT + 14);
+}
+
+// Initial boot
+runM1ForTarget(EMUDHRA_VECTORS[0].id, EMUDHRA_VECTORS[0].actualD, 256, EMUDHRA_VECTORS[0]);
+runM2('wiener');
+runM3();
+renderM4();
+</script>
+</body>
+</html>

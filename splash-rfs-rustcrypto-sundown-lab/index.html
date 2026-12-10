@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 92 · Splash Metal 4.0 + DFlash 2 × 旋转傅里叶代理 RFS & ZGCM-1.5 × Pure Rust vs C 加密 × Sundown & 12:00 雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .range-row input { flex: 1; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+    .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; border: 1px solid rgba(255,255,255,0.25); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 92 · Splash Metal 4.0 × RFS 旋转傅里叶 &amp; ZGCM × Rust vs C 加密 × Sundown &amp; 12:00 雷达</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · Splash Metal 4</button>
+      <button class="nav-btn" data-mod="m2">M2 · RFS &amp; ZGCM</button>
+      <button class="nav-btn" data-mod="m3">M3 · Rust vs C 加密</button>
+      <button class="nav-btn" data-mod="m4">M4 · Sundown &amp; 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: Splash Metal 4.0 + DFlash 2 ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">C++20 引擎套件实跑</div>
+          <div class="kpi-val">14 / 14 PASS</div>
+          <div class="kpi-sub">ragged 64/64 · kernel 5,490×15</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Metal 4.0 gguf_rotate</div>
+          <div class="kpi-val">118.23 GB/s</div>
+          <div class="kpi-sub">bf16 Hadamard · 0.5676 ms (4096行)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Metal 4.0 short_conv</div>
+          <div class="kpi-val">76.00 GB/s</div>
+          <div class="kpi-sub">4-tap bf16 · 0.8830 ms (4096行)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">DFlash 2 平行草稿</div>
+          <div class="kpi-val">5.97 tok/步</div>
+          <div class="kpi-sub">仅 +1.3% 延迟 (+21% 接受长)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">DFlash 2 相邻路径选择器 &amp; 两抽头卷积仿真器</div>
+              <div class="panel-sub">切换候选宽度 K∈{1,4,16} 与两抽头卷积开关，观察位置条件召回与吞吐增益</div>
+            </div>
+            <div class="btn-row" id="m1CtrlBtns">
+              <button class="btn" data-k="1">K=1 (无选择器)</button>
+              <button class="btn" data-k="4">K=4</button>
+              <button class="btn active" data-k="16">K=16 (DFlash 2)</button>
+              <button class="btn active" id="m1ConvBtn" data-conv="1">2-tap Conv: ON</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>草稿长度 Block: <strong id="m1BlockLabel">7</strong></span>
+            <input type="range" id="m1BlockSlider" min="2" max="7" step="1" value="7" />
+          </div>
+          <canvas id="m1Canvas" width="760" height="270"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max Metal 4.0 运行时实测 &amp; C++ 三引擎对比</div>
+              <div class="panel-sub">MTLLanguageVersion.version4_0 编译 5 大生产库 · 无独立 Xcode 仍直调 GPU</div>
+            </div>
+          </div>
+          <table id="m1MetalTable">
+            <thead>
+              <tr><th>Metal 4.0 Kernel</th><th>Rows</th><th>平均耗时</th><th>有效带宽</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <table id="m1EngineTable">
+            <thead>
+              <tr><th>今日 C++ 榜引擎</th><th>Stars</th><th>定位 / 架构差异</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: Rotated Fourier Surrogate & ZGCM-1.5 ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">σ=3.0 高噪恢复率</div>
+          <div class="kpi-val">99.77% vs 82.47%</div>
+          <div class="kpi-sub">RFS A=0.2206 vs STE 震荡降 54×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">2-bit MPS Had+RFS</div>
+          <div class="kpi-val">MSE 9.58 → 3.36</div>
+          <div class="kpi-sub">STE 反弹至 5.57 / 无旋转 101.46</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RFS 良态条件界</div>
+          <div class="kpi-val">A &lt; 0.2251</div>
+          <div class="kpi-sub">κ=10 对应默认 A=0.184</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ZGCM-1.5 刷榜反差</div>
+          <div class="kpi-val">ID +15.3 / OOD -4.99</div>
+          <div class="kpi-sub">APEX 1.1 专家倒跌 -12.87 pp</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">45° 旋转三角波与 Fourier 代理梯度波形仪 (arXiv:2612.00568v2)</div>
+              <div class="panel-sub">调节振幅 A 与截断阶数 M，观察 g_RFS(x) 晶格调制与超界 A&gt;0.2251 奇点发散</div>
+            </div>
+            <div class="btn-row" id="m2PresetBtns">
+              <button class="btn" data-a="0.000" data-m="0">STE (A=0)</button>
+              <button class="btn active" data-a="0.184" data-m="0">RFS M=0 (κ=10)</button>
+              <button class="btn" data-a="0.220" data-m="0">RFS M=0 (κ=100)</button>
+              <button class="btn" data-a="0.140" data-m="1">2nd M=1</button>
+              <button class="btn" data-a="0.260" data-m="0">超限奇点 (A=0.26)</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>阻尼振幅 A: <strong id="m2ALabel">0.184</strong></span>
+            <input type="range" id="m2ASlider" min="0" max="0.28" step="0.004" value="0.184" />
+            <span>阶数 M: <strong id="m2MLabel">0</strong></span>
+            <input type="range" id="m2MSlider" min="0" max="3" step="1" value="0" />
+          </div>
+          <canvas id="m2Canvas" width="760" height="270"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max PyTorch MPS 2-bit QAT 实测 &amp; ZGCM-1.5 刷榜真相表</div>
+              <div class="panel-sub">左表: 离群值网络 300 步收敛 · 右下: ZGCM-1.5 收益 vs 退化实录</div>
+            </div>
+          </div>
+          <table id="m2RfsTable">
+            <thead>
+              <tr><th>配置</th><th>s0 MSE</th><th>s300 MSE</th><th>耗时</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <table id="m2ZgcmTable">
+            <thead>
+              <tr><th>ZGCM-1.5 评测</th><th>Base</th><th>ZGCM</th><th>Δ 结论</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: Pure Rust vs C/ASM Crypto ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Rust aegis::Aegis256</div>
+          <div class="kpi-val">11.714 GB/s</div>
+          <div class="kpi-sub">1.40 µs/16K · 反超 CommonCrypto</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">RustCrypto aes-gcm 陷阱</div>
+          <div class="kpi-val">0.239 → 2.542</div>
+          <div class="kpi-sub">默认慢 43× · 全开 cfg 仍慢 4.1×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rust sha2 去汇编暴跌</div>
+          <div class="kpi-val">3.291 → 0.580</div>
+          <div class="kpi-sub">依赖 sha2-asm .S 降后慢 5.67×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Rust blake3 纯模式</div>
+          <div class="kpi-val">2.455 GB/s</div>
+          <div class="kpi-sub">无 NEON feature 仍自动向量化</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 纯 Rust vs C/ARMv8 汇编加密实测对比仪</div>
+              <div class="panel-sub">切换载荷大小与算法族，检查 Kerkour 命题背后真实指令与默认编译陷阱</div>
+            </div>
+            <div class="btn-row" id="m3CtrlBtns">
+              <button class="btn active" data-payload="16k">16 KiB (20k次)</button>
+              <button class="btn" data-payload="1m">1 MiB (1k次)</button>
+              <button class="btn active" data-kind="all">全部算法</button>
+              <button class="btn" data-kind="aead">AEAD 对决</button>
+              <button class="btn" data-kind="hash">Hash 对决</button>
+            </div>
+          </div>
+          <canvas id="m3Canvas" width="760" height="290"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">otool -tvV 反汇编指令指纹 &amp; 实测全表</div>
+              <div class="panel-sub">实锤究竟是纯安全 Rust 还是依赖 .S 汇编 / std::arch intrinsics</div>
+            </div>
+          </div>
+          <table id="m3Table">
+            <thead>
+              <tr><th>实现方案</th><th>路径</th><th>GB/s</th><th>指令/证据</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: Sundown & 12:00 Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Sundown Workspace</div>
+          <div class="kpi-val">28 / 28 PASS</div>
+          <div class="kpi-sub">core 21 + platform 6 + hw 1 (0.01s)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">白点物理学计算</div>
+          <div class="kpi-val">Planck × CIE31</div>
+          <div class="kpi-sub">380–780nm 实时积分 · 6500K 归零</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">防闪烁 / 极昼极夜</div>
+          <div class="kpi-val">B01–B17 回归</div>
+          <div class="kpi-sub">QuartzGamma 无叠加隔离写表</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">12:00 午间档雷达</div>
+          <div class="kpi-val">6 项新线收齐</div>
+          <div class="kpi-sub">NanoBanana3 · OpenRouter · Wav2Nano</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Sundown NOAA 太阳高度角 &amp; Planck 黑体色温 LUT 仿真器</div>
+              <div class="panel-sub">调节纬度(含北极圈 B08) 与当地时间，实时计算太阳仰角与线性 sRGB 伽马倍率</div>
+            </div>
+            <div class="btn-row" id="m4PresetBtns">
+              <button class="btn active" data-lat="35.68" data-hr="21.5">东京 21:30 (35.7°)</button>
+              <button class="btn" data-lat="78.22" data-hr="12.0">斯瓦尔巴 极夜 (78.2°)</button>
+              <button class="btn" data-lat="-77.8" data-hr="0.0">南极 极昼 (77.8°S)</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>纬度: <strong id="m4LatVal">35.68°</strong></span>
+            <input type="range" id="m4LatSlider" min="-80" max="80" step="0.5" value="35.68" />
+            <span>时间: <strong id="m4HrVal">21.5h</strong></span>
+            <input type="range" id="m4HrSlider" min="0" max="24" step="0.25" value="21.5" />
+            <span>夜色温: <strong id="m4KVal">2700K</strong></span>
+            <input type="range" id="m4KSlider" min="1800" max="5500" step="100" value="2700" />
+          </div>
+          <canvas id="m4Canvas" width="760" height="230"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Sundown 回归实测 &amp; 关键 macOS API</div>
+              <div class="panel-sub">cargo test --workspace 全绿 · QuartzGamma 调用 CGSetDisplayTransferByTable</div>
+            </div>
+          </div>
+          <table id="m4TestTable">
+            <thead>
+              <tr><th>Crate / Suite</th><th>Pass</th><th>Ignored</th><th>耗时</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="mono-out" style="font-size:11px;">[sundown-platform/src/macos.rs] QuartzGamma:
+• CGGetOnlineDisplayList / CGDisplayGammaTableCapacity
+• CGGetDisplayTransferByTable → 读回检测冲突(B02/B12)
+• CGSetDisplayTransferByTable → 分屏独立 LUT(B06)
+• Drop &amp; Panic Hook → CGDisplayRestoreColorSyncSettings(B05)</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">2026-12-09 12:00 午间档六连极客雷达</div>
+          <div class="panel-sub">全部源自本轮实拉 HN / Show HN / Lobsters / HF Daily Papers 原始信息</div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      SPLASH_ENGINE_COMPARE, SPLASH_CPP_UNIT_TESTS, SPLASH_METAL4_BENCH, simulateDFlash2Draft,
+      RFS_EQ12_BENCH, RFS_2BIT_MPS_BENCH, ZGCM_BENCHMAXX_AUDIT, evalRfsSurrogate,
+      filterCryptoBench,
+      SUNDOWN_TEST_SUITES, sundownSolarState, GEEK_RADAR_1200,
+    } from "./engine.mjs";
+
+    // Tab switching
+    const navBtns = document.querySelectorAll(".nav-btn[data-mod]");
+    const panels = document.querySelectorAll(".mod-panel");
+    navBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        navBtns.forEach((x) => x.classList.remove("active"));
+        panels.forEach((p) => p.classList.remove("active"));
+        b.classList.add("active");
+        document.getElementById(b.dataset.mod).classList.add("active");
+        renderAll();
+      });
+    });
+
+    // State
+    const st = {
+      m1K: 16, m1Conv: true, m1Block: 7,
+      m2A: 0.184, m2M: 0,
+      m3Payload: "16k", m3Kind: "all",
+      m4Lat: 35.68, m4Hr: 21.5, m4K: 2700,
+    };
+
+    // Static tables population
+    document.querySelector("#m1MetalTable tbody").innerHTML = SPLASH_METAL4_BENCH.map((r) =>
+      `<tr><td>${r.kernel.split(" ")[0]}</td><td>${r.rows}</td><td>${r.avgMs.toFixed(4)} ms</td><td><span class="badge b-ok">${r.effGbps.toFixed(2)} GB/s</span></td></tr>`
+    ).join("");
+    document.querySelector("#m1EngineTable tbody").innerHTML = SPLASH_ENGINE_COMPARE.map((e) =>
+      `<tr><td>${e.name}</td><td>${e.stars.toLocaleString()}</td><td style="font-family:sans-serif;font-size:11px;">${e.target} · ${e.highlight}</td></tr>`
+    ).join("");
+
+    document.querySelector("#m2RfsTable tbody").innerHTML = RFS_2BIT_MPS_BENCH.map((r) => {
+      const cls = r.s300 < 4.0 ? "b-ok" : r.s300 > 10 ? "b-bad" : "b-warn";
+      return `<tr><td>${r.hadamard ? "Had+" : "Raw "} ${r.method}</td><td>${r.s0.toFixed(2)}</td><td><span class="badge ${cls}">${r.s300.toFixed(3)}</span></td><td>${r.ms}ms</td></tr>`;
+    }).join("");
+    document.querySelector("#m2ZgcmTable tbody").innerHTML = ZGCM_BENCHMAXX_AUDIT.map((z) => {
+      const cls = z.kind === "ID" || z.kind === "OOD-OK" ? "b-ok" : "b-bad";
+      return `<tr><td>${z.bench}</td><td>${z.base}</td><td>${z.zgcm}</td><td><span class="badge ${cls}">${z.delta}</span></td></tr>`;
+    }).join("");
+
+    document.querySelector("#m4TestTable tbody").innerHTML = SUNDOWN_TEST_SUITES.map((t) =>
+      `<tr><td>${t.crate}</td><td><span class="badge b-ok">${t.passed}</span></td><td>${t.ignored}</td><td>${t.ms} ms</td></tr>`
+    ).join("");
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1200.map((r) => `
+      <div class="radar-item">
+        <div class="radar-meta">${r.src}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.body}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始条目 →</a>
+      </div>
+    `).join("");
+
+    // M1 render & events
+    function renderM1() {
+      const sim = simulateDFlash2Draft({ blockSize: st.m1Block, candK: st.m1K, useShortConv: st.m1Conv });
+      const cv = document.getElementById("m1Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+
+      const pad = { l: 54, r: 24, t: 28, b: 38 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      // Grid
+      ctx.strokeStyle = "rgba(148,163,184,0.14)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px SF Mono, monospace";
+      for (let pct = 40; pct <= 100; pct += 15) {
+        const y = pad.t + ch * (1 - (pct - 30) / 70);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillText(pct + "%", 12, y + 4);
+      }
+
+      const xs = sim.posProbs.map((_, i) => pad.l + (i / Math.max(1, sim.n - 1)) * cw);
+      const yOf = (v) => pad.t + ch * (1 - (Math.max(0.3, Math.min(1.0, v)) - 0.3) / 0.7);
+
+      const drawCurve = (vals, color, dash = []) => {
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.setLineDash(dash);
+        ctx.beginPath();
+        vals.forEach((v, i) => { const x = xs[i], y = yOf(v); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        vals.forEach((v, i) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xs[i], yOf(v), 4, 0, Math.PI * 2); ctx.fill(); });
+        ctx.restore();
+      };
+
+      drawCurve(sim.posProbs.map((p) => p.r16), "#22d3ee", [5, 4]);
+      drawCurve(sim.posProbs.map((p) => p.r1), "#94a3b8", [2, 3]);
+      drawCurve(sim.posProbs.map((p) => p.pCond), "#f59e0b");
+
+      sim.posProbs.forEach((p, i) => {
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(`Pos ${p.pos}`, xs[i] - 16, H - 14);
+      });
+      ctx.fillStyle = "#22d3ee"; ctx.fillText("--- Recall@16 Oracle", W - 360, 18);
+      ctx.fillStyle = "#f59e0b"; ctx.fillText("━━ 当前生效条件接受率", W - 185, 18);
+
+      document.getElementById("m1Out").textContent =
+        `配置: Block=${sim.n} | 路径选择器 K=${sim.candK} | 2-tap 短卷积=${sim.useShortConv ? "ON" : "OFF"} (额外耗时 +${sim.overheadPct.toFixed(1)}%)\n` +
+        `期望接受长度 E[L] = ${sim.expectedAccept.toFixed(2)} tok/步 | 校验加速比 = ${sim.effectiveSpeedup.toFixed(2)}× | 估算吞吐 = ${sim.decodeTokPerSec.toFixed(1)} tok/s\n` +
+        `M5 Max 实证: 14/14 C++20 套件通过 (ragged-scheduler 64/64 · kernel-selection 5490×15) · gguf_rotate 118.23 GB/s · short_conv 76.00 GB/s`;
+    }
+
+    document.querySelectorAll("#m1CtrlBtns .btn[data-k]").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1CtrlBtns .btn[data-k]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m1K = Number(b.dataset.k);
+        renderM1();
+      });
+    });
+    document.getElementById("m1ConvBtn").addEventListener("click", (e) => {
+      st.m1Conv = !st.m1Conv;
+      e.target.classList.toggle("active", st.m1Conv);
+      e.target.textContent = `2-tap Conv: ${st.m1Conv ? "ON" : "OFF"}`;
+      renderM1();
+    });
+    document.getElementById("m1BlockSlider").addEventListener("input", (e) => {
+      st.m1Block = Number(e.target.value);
+      document.getElementById("m1BlockLabel").textContent = st.m1Block;
+      renderM1();
+    });
+
+    // M2 render & events
+    function renderM2() {
+      const cv = document.getElementById("m2Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      const pad = { l: 48, r: 20, t: 24, b: 32 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      const yMin = -1.5, yMax = 4.0;
+      const yOf = (v) => pad.t + ch * (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin));
+      const xOf = (x) => pad.l + ((x + 1.5) / 3.0) * cw;
+
+      // Grid & zero line
+      ctx.strokeStyle = "rgba(148,163,184,0.14)";
+      ctx.font = "11px SF Mono, monospace";
+      for (const yv of [-1, 0, 1, 2, 3]) {
+        const y = yOf(yv);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.fillText(yv.toFixed(0), 14, y + 4);
+      }
+
+      // STE line y=1
+      ctx.strokeStyle = "rgba(148,163,184,0.5)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(pad.l, yOf(1)); ctx.lineTo(W - pad.r, yOf(1)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // RFS curve
+      const probe0 = evalRfsSurrogate(0.0, st.m2A, st.m2M);
+      ctx.strokeStyle = probe0.wellConditioned ? "#34d399" : "#fb7185";
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      const N = 320;
+      for (let i = 0; i <= N; i++) {
+        const x = -1.5 + (3.0 * i) / N;
+        const r = evalRfsSurrogate(x, st.m2A, st.m2M);
+        const px = xOf(x), py = yOf(r.gRfs);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Labels
+      [-1, -0.5, 0, 0.5, 1].forEach((xv) => {
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(xv.toFixed(1), xOf(xv) - 10, H - 10);
+      });
+      ctx.fillStyle = "#94a3b8"; ctx.fillText("--- STE (g=1)", W - 265, 18);
+      ctx.fillStyle = probe0.wellConditioned ? "#34d399" : "#fb7185";
+      ctx.fillText(probe0.wellConditioned ? "━━ RFS 良态代理梯度" : "━━ 超限奇点反号区!", W - 155, 18);
+
+      const gMid = evalRfsSurrogate(0.49, st.m2A, st.m2M).gRfs;
+      const gInt = evalRfsSurrogate(0.0, st.m2A, st.m2M).gRfs;
+      document.getElementById("m2Out").textContent =
+        `公式: g_RFS(x, x_q) = (1 - √2·π·A·Σcos) / (1 + √2·π·A·Σcos) | A=${st.m2A.toFixed(3)}, 阶数 M=${st.m2M}\n` +
+        `条件界 A_max=${probe0.limitA.toFixed(4)} | 状态: ${probe0.wellConditioned ? "良态正定 (κ=" + probe0.kappa.toFixed(2) + ")" : "奇点突破! 分母变负反号发散"} | 格心梯度=${gInt.toFixed(3)}, 边界梯度=${gMid.toFixed(3)}\n` +
+        `M5 Max MPS 实测: σ=3.0 噪声下 RFS(A=0.2206) 恢复率 99.77% (STE 82.47%), Had+RFS 2-bit QAT 单调降至 MSE 3.357`;
+    }
+
+    document.querySelectorAll("#m2PresetBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2PresetBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m2A = Number(b.dataset.a);
+        st.m2M = Number(b.dataset.m);
+        document.getElementById("m2ASlider").value = st.m2A;
+        document.getElementById("m2MSlider").value = st.m2M;
+        document.getElementById("m2ALabel").textContent = st.m2A.toFixed(3);
+        document.getElementById("m2MLabel").textContent = st.m2M;
+        renderM2();
+      });
+    });
+    document.getElementById("m2ASlider").addEventListener("input", (e) => {
+      st.m2A = Number(e.target.value);
+      document.getElementById("m2ALabel").textContent = st.m2A.toFixed(3);
+      renderM2();
+    });
+    document.getElementById("m2MSlider").addEventListener("input", (e) => {
+      st.m2M = Number(e.target.value);
+      document.getElementById("m2MLabel").textContent = st.m2M;
+      renderM2();
+    });
+
+    // M3 render & events
+    function renderM3() {
+      const rows = filterCryptoBench(st.m3Payload, st.m3Kind);
+      document.querySelector("#m3Table tbody").innerHTML = rows.map((r) => {
+        const cls = r.gbps >= 9.0 ? "b-ok" : r.gbps >= 2.4 ? "b-info" : r.gbps < 0.7 ? "b-bad" : "b-warn";
+        return `<tr><td>${r.alg}</td><td>${r.kind}</td><td><span class="badge ${cls}">${r.gbps.toFixed(3)}</span></td><td>${r.asmInstrs}</td></tr>`;
+      }).join("");
+
+      const cv = document.getElementById("m3Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      const maxG = 12.5;
+      const padL = 250, padR = 66, top = 16;
+      const rowH = Math.min(26, (H - 28) / Math.max(1, rows.length));
+      ctx.font = "11px SF Mono, monospace";
+      rows.forEach((r, i) => {
+        const y = top + i * rowH;
+        const barW = ((W - padL - padR) * r.gbps) / maxG;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(r.alg.slice(0, 32), 10, y + 14);
+        ctx.fillStyle = r.kind.includes("C") ? "#22d3ee" : r.gbps >= 9 ? "#34d399" : r.gbps < 0.7 ? "#fb7185" : "#f59e0b";
+        ctx.fillRect(padL, y + 4, Math.max(3, barW), rowH - 9);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${r.gbps.toFixed(3)} GB/s`, padL + barW + 6, y + 14);
+      });
+
+      const fastest = rows.reduce((a, b) => (a.gbps > b.gbps ? a : b), rows[0]);
+      const slowest = rows.reduce((a, b) => (a.gbps < b.gbps ? a : b), rows[0]);
+      document.getElementById("m3Out").textContent =
+        `当前视图: ${st.m3Payload === "1m" ? "1 MiB (1,000次)" : "16 KiB (20,000次)"} · 最快: ${fastest.alg} (${fastest.gbps.toFixed(3)} GB/s) vs 最慢: ${slowest.alg} (${slowest.gbps.toFixed(3)} GB/s, 差距 ${(fastest.gbps / slowest.gbps).toFixed(1)}×)\n` +
+        `实测反转结论: Pure Rust aegis 凭借 vaeseq_u8 确可超越 CommonCrypto; 但 RustCrypto aes-gcm 默认仅 0.239 GB/s (需显式 --cfg aes_armv8 + polyval_armv8)，sha2 关掉 sha2-asm 后暴跌 5.67×！`;
+    }
+
+    document.querySelectorAll("#m3CtrlBtns .btn[data-payload]").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3CtrlBtns .btn[data-payload]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m3Payload = b.dataset.payload;
+        renderM3();
+      });
+    });
+    document.querySelectorAll("#m3CtrlBtns .btn[data-kind]").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3CtrlBtns .btn[data-kind]").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m3Kind = b.dataset.kind;
+        renderM3();
+      });
+    });
+
+    // M4 render & events
+    function renderM4() {
+      const s = sundownSolarState({ latitudeDeg: st.m4Lat, hourLocal: st.m4Hr, nightKelvin: st.m4K });
+      const cv = document.getElementById("m4Canvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.fillStyle = "#070a10"; ctx.fillRect(0, 0, W, H);
+      const pad = { l: 48, r: 22, t: 22, b: 30 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      const xOf = (hr) => pad.l + (hr / 24) * cw;
+      const yOf = (deg) => pad.t + ch * (1 - (deg + 90) / 180);
+
+      // Horizon line -0.833 deg
+      ctx.strokeStyle = "rgba(251,191,36,0.4)";
+      ctx.setLineDash([4, 4]);
+      const yHor = yOf(-0.833);
+      ctx.beginPath(); ctx.moveTo(pad.l, yHor); ctx.lineTo(W - pad.r, yHor); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px SF Mono, monospace";
+      ctx.fillText("0° 地平", 4, yHor + 4);
+
+      // 24h elevation curve
+      ctx.strokeStyle = "#22d3ee"; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const hr = (i * 24) / 96;
+        const pt = sundownSolarState({ latitudeDeg: st.m4Lat, hourLocal: hr, nightKelvin: st.m4K });
+        const px = xOf(hr), py = yOf(pt.elevDeg);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Current marker
+      const mx = xOf(st.m4Hr), my = yOf(s.elevDeg);
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill();
+
+      [0, 6, 12, 18, 24].forEach((h) => {
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(`${h}:00`, xOf(h) - 12, H - 8);
+      });
+
+      const r255 = Math.round(s.wp.r * 255), g255 = Math.round(s.wp.g * 255), b255 = Math.round(s.wp.b * 255);
+      document.getElementById("m4Out").innerHTML =
+        `纬度=${st.m4Lat.toFixed(1)}° | 当地时=${st.m4Hr.toFixed(2)}h | 太阳高度角=${s.elevDeg.toFixed(2)}° | 过渡权重=${(s.transition * 100).toFixed(0)}%\n` +
+        `色温=${s.curKelvin}K <span class="swatch" style="background:rgb(${r255},${g255},${b255})"></span> | Planck×CIE31 线性 LUT 倍率: R=${s.wp.r.toFixed(3)}, G=${s.wp.g.toFixed(3)}, B=${s.wp.b.toFixed(3)}`;
+    }
+
+    document.querySelectorAll("#m4PresetBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4PresetBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        st.m4Lat = Number(b.dataset.lat);
+        st.m4Hr = Number(b.dataset.hr);
+        document.getElementById("m4LatSlider").value = st.m4Lat;
+        document.getElementById("m4HrSlider").value = st.m4Hr;
+        document.getElementById("m4LatVal").textContent = st.m4Lat.toFixed(2) + "°";
+        document.getElementById("m4HrVal").textContent = st.m4Hr.toFixed(2) + "h";
+        renderM4();
+      });
+    });
+    document.getElementById("m4LatSlider").addEventListener("input", (e) => {
+      st.m4Lat = Number(e.target.value);
+      document.getElementById("m4LatVal").textContent = st.m4Lat.toFixed(2) + "°";
+      renderM4();
+    });
+    document.getElementById("m4HrSlider").addEventListener("input", (e) => {
+      st.m4Hr = Number(e.target.value);
+      document.getElementById("m4HrVal").textContent = st.m4Hr.toFixed(2) + "h";
+      renderM4();
+    });
+    document.getElementById("m4KSlider").addEventListener("input", (e) => {
+      st.m4K = Number(e.target.value);
+      document.getElementById("m4KVal").textContent = st.m4K + "K";
+      renderM4();
+    });
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

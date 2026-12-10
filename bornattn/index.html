@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 52: ⚛️🌀 Born Attention · 量子密度矩阵线性注意力与恒定状态实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060813;
+      --panel-bg: rgba(11, 15, 30, 0.96);
+      --card-bg: rgba(17, 24, 46, 0.88);
+      --border: rgba(56, 189, 248, 0.24);
+      --cyan: #38bdf8;
+      --violet: #a78bfa;
+      --mint: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --text: #eef4ff;
+      --muted: #94a8c9;
+      --mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: radial-gradient(circle at 50% 20%, #17183b 0%, #070a17 65%, #04060d 100%);
+      color: var(--text);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(167, 139, 250, 0.28);
+      background: rgba(7, 10, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--mint);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(167, 139, 250, 0.34);
+      background: rgba(15, 22, 42, 0.94);
+      color: var(--text);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--cyan); color: var(--cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(167, 139, 250, 0.28));
+      border-color: var(--cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 13, 26, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--mono); font-weight: 800; font-size: 12px; color: var(--cyan); }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-val.rose { color: var(--rose); }
+    .kpi-val.violet { color: var(--violet); }
+
+    .grid-2 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 455px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+    }
+    .grid-even {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+    }
+    .panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .panel-scroll { overflow-y: auto; }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding-bottom: 5px;
+      flex-shrink: 0;
+    }
+    .sub-tag {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .ctrl-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11px;
+    }
+    .ctrl-row label { color: var(--muted); font-size: 10.5px; display: inline-flex; align-items: center; gap: 5px; }
+    input[type="range"] { accent-color: var(--cyan); width: 105px; cursor: pointer; }
+    select, button.act-btn {
+      background: rgba(20, 29, 54, 0.95);
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.act-btn:hover { border-color: var(--mint); color: var(--mint); }
+    button.act-btn.primary {
+      background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(52,211,153,0.24));
+      border-color: var(--mint);
+    }
+    button.act-btn.active-tab {
+      background: rgba(56,189,248,0.25);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    .formula-box {
+      background: rgba(7, 11, 22, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.24);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.45;
+      color: #dbeafe;
+      flex-shrink: 0;
+    }
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      background: rgba(5, 8, 17, 0.9);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 9px;
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    table.mini-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+    table.mini-tbl th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 700;
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      font-size: 10px;
+    }
+    table.mini-tbl td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      color: var(--text);
+    }
+    .c-mint { color: var(--mint) !important; font-weight: 700; }
+    .c-cyan { color: var(--cyan) !important; font-weight: 700; }
+    .c-amber { color: var(--amber) !important; font-weight: 700; }
+    .c-rose { color: var(--rose) !important; font-weight: 700; }
+    .c-violet { color: var(--violet) !important; font-weight: 700; }
+    .note-strip {
+      font-size: 10.5px;
+      color: var(--muted);
+      line-height: 1.45;
+      background: rgba(15, 22, 40, 0.72);
+      border-left: 3px solid var(--violet);
+      padding: 6px 9px;
+      border-radius: 0 7px 7px 0;
+      flex-shrink: 0;
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .stat-card .sc-k { font-size: 10px; color: var(--muted); }
+    .stat-card .sc-v { font-family: var(--mono); font-size: 13px; font-weight: 800; color: var(--cyan); margin-top: 2px; }
+    .stat-card .sc-s { font-size: 9.5px; color: var(--muted); margin-top: 1px; font-family: var(--mono); }
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .right-stack > .panel { flex: 1; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-left">
+      <a href="../index.html" class="pill-btn">🐾 猫窝</a>
+      <span class="badge-title">⚛️🌀 Lab 52 · Born Attention 线性量子密度实验室</span>
+      <span class="badge-sub">arXiv:2612.02459 · M5 Max实测</span>
+    </div>
+    <nav class="top-right">
+      <button class="pill-btn active" data-mod="m1">M1 密度矩阵 ρₓ &amp; RoPE</button>
+      <button class="pill-btn" data-mod="m2">M2 T★=d² 交叉 &amp; 恒定解码</button>
+      <button class="pill-btn" data-mod="m3">M3 注意力稀释 &amp; 衰减/p=2</button>
+      <button class="pill-btn" data-mod="m4">M4 复数流干涉 &amp; 分块论文榜</button>
+    </nav>
+  </header>
+
+  <!-- ==================== M1: Density Matrix & RoPE Exactness ==================== -->
+  <section id="mod-m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">|⟨Q,K⟩|² vs tr(ρ_Q ρ_K):</span><span id="m1ErrTrace" class="kpi-val mint">0.00e+0</span></div>
+        <div class="kpi"><span class="kpi-lbl">RoPE 平移误差 (Born):</span><span id="m1RopeBornErr" class="kpi-val mint">0.00e+0</span></div>
+        <div class="kpi"><span class="kpi-lbl">RoPE 平移误差 (Performer):</span><span id="m1RopePerfErr" class="kpi-val rose">0.00</span></div>
+        <div class="kpi"><span class="kpi-lbl">U(1)特征压缩:</span><span id="m1FeatRatio" class="kpi-val amber">64 vs 136</span></div>
+      </div>
+      <div class="kpi"><span class="kpi-lbl">全序列等效验证 max|Quad−Lin|:</span><span id="m1SeqDiff" class="kpi-val violet">0.00e+0</span></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>① 为什么 Born 规则天然是有限维线性注意力？</span>
+          <span class="sub-tag">ρₓ = x x† ∈ ℂ^{d×d}</span>
+        </div>
+        <div class="ctrl-row">
+          <label>复头维 d:
+            <select id="m1Dim">
+              <option value="4">d=4 (d²=16)</option>
+              <option value="8" selected>d=8 (d²=64)</option>
+              <option value="16">d=16 (d²=256)</option>
+            </select>
+          </label>
+          <label>RoPE 平移 Δ:
+            <input type="range" id="m1Delta" min="1" max="60" value="17">
+            <span id="m1DeltaLbl" class="c-cyan" style="font-family:var(--mono);">+17</span>
+          </label>
+          <button id="m1Reseed" class="act-btn primary">🎲 重抽 Q/K/V</button>
+        </div>
+        <div class="formula-box">
+          s_{kj} = |⟨Q_k, K_j⟩|² = tr(ρ_{Q_k} ρ_{K_j}) = ⟨c(Q_k), c(K_j)⟩_{ℝ^{d²}}<br>
+          O_k = (c(Q_k)ᵀ M_k) / (c(Q_k)ᵀ Z_k + ε), &nbsp; Z_k = γZ_{k-1}+c(K_k), &nbsp; M_k = γM_{k-1}+c(K_k)V_kᵀ<br>
+          <span style="color:#34d399;">RoPE 精确不变性:</span> ρ_{R_k x} = R_k ρ_x R_k† ⇒ tr(ρ_{R_k Q} ρ_{R_j K}) = |⟨Q, R_{j-k} K⟩|²
+        </div>
+        <div class="panel-title" style="padding-top:2px;">
+          <span>RoPE 相对位置平移稳定性：Born (精确) vs Performer FAVOR+</span>
+          <span class="sub-tag">移位 +Δ 后偏差对比</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="m1RopeCanvas"></canvas>
+        </div>
+        <div class="note-strip">
+          <b>核心直觉：</b>exp(qᵀk) 没有有限维特征映射，Performer 用随机投影逼近会破坏 <code>R_k</code> 旋转对易性；而 Born 平方内积映射到 <b>d×d 厄米密度矩阵 ρₓ</b>，全局相位 U(1) 自动抵消，只需实二次核一半维度（如 d=32 需 1024 维 vs 实二次 2080 维），且完美保持 RoPE 相对距离！
+        </div>
+      </div>
+
+      <div class="right-stack">
+        <div class="panel">
+          <div class="panel-title">
+            <span>② 厄米密度矩阵解剖：对称实部 R = ccᵀ+eeᵀ 与反对称虚部 I = ecᵀ−ceᵀ</span>
+            <span id="m1TraceMeta" class="sub-tag">tr(ρ_Q)=1.000 · rank=1</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m1RhoCanvas"></canvas>
+          </div>
+        </div>
+        <div class="panel" style="flex: 0.92;">
+          <div class="panel-title">
+            <span>③ 实时逐 Token 等效性实测 (T=48, γ=0.985 + RoPE): Quadratic vs Linear vs Chunk16</span>
+            <span id="m1EquivBadge" class="sub-tag c-mint">MACHINE EPSILON EXACT</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m1EquivCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M2: Crossover & Constant-State Decode ==================== -->
+  <section id="mod-m2" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">算力交叉点 T★=d²:</span><span id="m2Tstar" class="kpi-val amber">1,024</span></div>
+        <div class="kpi"><span class="kpi-lbl">显存交叉点 T_mem:</span><span id="m2Tmem" class="kpi-val mint">1,040</span></div>
+        <div class="kpi"><span class="kpi-lbl">恒定状态/层:</span><span id="m2StateMB" class="kpi-val violet">3.05 MB</span></div>
+        <div class="kpi"><span class="kpi-lbl">bf16 KV Cache/层:</span><span id="m2KvMB" class="kpi-val rose">3,072 MB</span></div>
+      </div>
+      <div class="kpi"><span class="kpi-lbl">整层理论加速 [(1−f)+fd²/T]⁻¹:</span><span id="m2LayerSpd" class="kpi-val mint">7.91×</span></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel panel-scroll">
+        <div class="panel-title">
+          <span>① 头部几何与上下文预算计算器 (§4 &amp; Appendix B)</span>
+          <span class="sub-tag">d ≤ 32 黄金甜蜜区</span>
+        </div>
+        <div class="ctrl-row">
+          <button class="act-btn preset-btn active-tab" data-h="12" data-d="32" data-dv="64" data-dm="768">GPT-2 (12×d=32)</button>
+          <button class="act-btn preset-btn" data-h="32" data-d="64" data-dv="128" data-dm="4096">7B (32×d=64)</button>
+          <button class="act-btn preset-btn" data-h="8" data-d="128" data-dv="256" data-dm="2048">大头 (8×d=128)</button>
+          <button class="act-btn preset-btn" data-h="16" data-d="16" data-dv="32" data-dm="512">轻量 (16×d=16)</button>
+        </div>
+        <div class="ctrl-row">
+          <label>复头维 d: <input type="range" id="m2D" min="8" max="128" step="8" value="32"><span id="m2DLbl" class="c-cyan" style="font-family:var(--mono);">32</span></label>
+          <label>头数 H: <input type="range" id="m2H" min="4" max="32" step="4" value="12"><span id="m2HLbl" class="c-cyan" style="font-family:var(--mono);">12</span></label>
+          <label>上下文 T:
+            <select id="m2T">
+              <option value="1024">1k (1,024)</option>
+              <option value="4096">4k (4,096)</option>
+              <option value="16384">16k (16,384)</option>
+              <option value="32768">32k (32,768)</option>
+              <option value="131072">128k (131,072)</option>
+              <option value="1048576" selected>1M (1,048,576)</option>
+            </select>
+          </label>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="sc-k">密度特征维 d²</div><div id="m2CardF" class="sc-v">1,024</div><div id="m2CardFSub" class="sc-s">vs 实2080 (2.0×省)</div></div>
+          <div class="stat-card"><div class="sc-k">显存倍率 KV/State</div><div id="m2CardMemRatio" class="sc-v c-mint">1008×</div><div class="sc-s">fp32态 vs bf16 KV</div></div>
+          <div class="stat-card"><div class="sc-k">Attn 算力占比 f</div><div id="m2CardShare" class="sc-v c-amber">99.6%</div><div class="sc-s">T/(6·d_model+T)</div></div>
+          <div class="stat-card"><div class="sc-k">纯Attn加速 T/d²</div><div id="m2CardAttnSpd" class="sc-v c-violet">1024×</div><div class="sc-s">O(T²d) / O(Td²)</div></div>
+        </div>
+        <div class="panel-title" style="margin-top:2px;">
+          <span>② 本机 Apple M5 Max C++ 实测 vs 论文 A100 交叉表</span>
+          <button id="m2RunJsBench" class="act-btn primary">⚡ 浏览器实时测一组 JS 交叉</button>
+        </div>
+        <div id="m2JsBenchOut" class="formula-box" style="font-size:10px; color:#34d399;">
+          M5 Max clang++ -O3 实测(d=32, dv=64): 单步解码 T=256(14.7µs)→131k(2024µs)，而线性状态恒稳在 13.7–14.7µs (<b>137.6× 快, 260 KB 恒定 vs 64 MB</b>)；预填充 T=1024(0.59×)→2048(1.16×)→4096(2.26×)。点击上方按钮可在当前浏览器线程现场复测！
+        </div>
+        <table class="mini-tbl" id="m2Table">
+          <thead><tr><th>上下文 T</th><th>M5 Quad (µs)</th><th>M5 Lin (µs)</th><th>M5 加速</th><th>A100 FA-2</th><th>A100 编译Born</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="right-stack">
+        <div class="panel">
+          <div class="panel-title">
+            <span>③ 流式解码每 Token 耗时曲线：O(T) 线性爬升 vs O(1) 恒定平线</span>
+            <div class="ctrl-row">
+              <button class="act-btn active-tab" id="m2ChartM5Btn">Apple M5 Max C++ 实测</button>
+              <button class="act-btn" id="m2ChartA100Btn">A100-40GB 论文 1k→1M</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m2LatencyCanvas"></canvas>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">
+            <span>④ Prefill 预填充交叉点 (T★=d²) 与 KV 显存墙对比</span>
+            <span class="sub-tag">未融合 OOM@16k ⇄ 线性直通 1M (6.4 MB)</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m2MemoryCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M3: Attention Dilution, Decay & p=2 ==================== -->
+  <section id="mod-m3" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">T=1024 Plain 目标权重:</span><span id="m3PlainW" class="kpi-val rose">0.000</span></div>
+        <div class="kpi"><span class="kpi-lbl">T=1024 Decayed (γ):</span><span id="m3DecayW" class="kpi-val mint">0.000</span></div>
+        <div class="kpi"><span class="kpi-lbl">T=1024 p=2 锐化:</span><span id="m3P2W" class="kpi-val amber">0.000</span></div>
+        <div class="kpi"><span class="kpi-lbl">Softmax 参考权重:</span><span id="m3SmW" class="kpi-val cyan">0.000</span></div>
+      </div>
+      <div class="kpi"><span class="kpi-lbl">WikiText-103 衰减+p=2 追回差距:</span><span class="kpi-val violet">≈ 74% (3.381 vs 3.350)</span></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-title">
+          <span>① 为什么长上下文会“注意力稀释”？大海捞针实测控制台</span>
+          <span class="sub-tag">Σ_{j≤k} |⟨Q,K_j⟩|² ~ O(T) 背景淹没</span>
+        </div>
+        <div class="ctrl-row">
+          <label>振幅阻尼衰减 γ:
+            <input type="range" id="m3Gamma" min="0.920" max="1.000" step="0.005" value="0.965">
+            <span id="m3GammaLbl" class="c-mint" style="font-family:var(--mono);">0.965</span>
+          </label>
+          <label>目标针距今步数:
+            <input type="range" id="m3Age" min="4" max="48" step="2" value="12">
+            <span id="m3AgeLbl" class="c-cyan" style="font-family:var(--mono);">12</span>
+          </label>
+          <button id="m3RunNeedle" class="act-btn primary">🔬 重跑全扫描</button>
+        </div>
+        <div class="formula-box">
+          随机单位向量 E[|⟨Q,K⟩|²] = 1/d &gt; 0 ⇒ 随 T 增大，背景分母 Σ s_{kj} 按 O(T/d) 膨胀。<br>
+          • <span style="color:#34d399;">解法 A (衰减 γ &lt; 1):</span> Z_k = γZ_{k-1}+c(K_k)，保持 <b>O(d²) 恒定状态</b>，遗忘旧背景。<br>
+          • <span style="color:#fbbf24;">解法 B (锐化 p = 2):</span> s_{kj} = |⟨Q,K⟩|⁴，恢复 64% 差距，但需要 ρ^{⊗2} <b>O(d⁴)</b> 特征！
+        </div>
+        <div class="panel-title" style="padding-top:2px;">
+          <span>② 机制消融实测表 (WikiText-103, 3 颗随机种子, Step 5000)</span>
+          <span class="sub-tag">锐度 vs 状态体积的显式权衡</span>
+        </div>
+        <table class="mini-tbl" id="m3AblTbl">
+          <thead><tr><th>变体</th><th>Val Nats</th><th>差距</th><th>追回率</th><th>保持 O(d²) 线性?</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="note-strip">
+          <b>关键反转：</b>在 16k/128k 超长上下文 PG-19 上，没有遗忘的 Plain Born 会把全篇噪声混进 <code>Z_k</code> 导致大幅落后；加上固定衰减 γ 后（仍保持严格线性与恒定显存），128k 反而<b>反超 Softmax 0.32 nats</b>！
+        </div>
+      </div>
+
+      <div class="right-stack">
+        <div class="panel">
+          <div class="panel-title">
+            <span>③ 目标针注意力权重随序列长度 T (32 → 1024) 衰减曲线</span>
+            <span class="sub-tag">实算正交噪声干扰实验</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m3WeightCanvas"></canvas>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">
+            <span>④ 输出读出保真度 O_k[0] (目标值 +1.0 vs 背景干扰 −0.25)</span>
+            <span class="sub-tag">Plain 随 T 跌落，Decay 与 p=2 稳守 +1.0</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m3OutCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M4: Complex Stream, Chunkwise & Paper Leaderboard ==================== -->
+  <section id="mod-m4" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">当前相位 φ:</span><span id="m4PhiVal" class="kpi-val cyan">90°</span></div>
+        <div class="kpi"><span class="kpi-lbl">复数流 ℂ P(K_A):</span><span id="m4CompP" class="kpi-val mint">1.000</span></div>
+        <div class="kpi"><span class="kpi-lbl">实数流 ℝ P(K_A):</span><span id="m4RealP" class="kpi-val rose">0.500 (失明)</span></div>
+        <div class="kpi"><span class="kpi-lbl">PG-19 5MB流式:</span><span class="kpi-val amber">1.66 bpb (vs MBLM 2.45)</span></div>
+      </div>
+      <div class="kpi"><span class="kpi-lbl">Chunkwise 最大误差:</span><span id="m4ChunkErr" class="kpi-val violet">0.00e+0</span></div>
+    </div>
+
+    <div class="grid-even">
+      <div class="panel">
+        <div class="panel-title">
+          <span>① 为什么 Born 需要复数残差流？(ℂ 相干干涉 vs ℝ 相位擦除)</span>
+          <span class="sub-tag">Setting (R) vs Setting (C)</span>
+        </div>
+        <div class="ctrl-row">
+          <label>探测相位 φ:
+            <input type="range" id="m4Phi" min="0" max="360" step="5" value="90">
+            <span id="m4PhiLbl" class="c-cyan" style="font-family:var(--mono);">90°</span>
+          </label>
+          <button id="m4SweepToggle" class="act-btn primary">▶ 自动扫描相位</button>
+        </div>
+        <div class="formula-box">
+          正交共轭键 K_A = (e₀+i·e₁)/√2, &nbsp; K_B = (e₀−i·e₁)/√2, &nbsp; 探测 Q(φ) = (e₀+e^{iφ}e₁)/√2<br>
+          • <span style="color:#34d399;">ℂ 复数流:</span> P(K_A) = (1+sin φ)/2 在 <b>[0.00, 1.00]</b> 随相位精准选路！<br>
+          • <span style="color:#fb7185;">ℝ 实数流:</span> 跨层丢弃虚部相干性 ⇒ K_A, K_B 坍缩到同一实投影 e₀，恒为 <b>0.500</b>。
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="m4InterfCanvas"></canvas>
+        </div>
+        <div class="note-strip">
+          论文发现把 Born 硬塞进纯实数流 GPT（Setting R）会恒差 Softmax ~0.12 nats，但放在端到端携带相位的复数网络（Setting C）即可在 1k 上下文与 Softmax 打平（1.52 nats/char）。
+        </div>
+      </div>
+
+      <div class="panel panel-scroll">
+        <div class="panel-title">
+          <span>② 分块并行 Chunkwise 状态接力 &amp; 论文全量榜单</span>
+          <button id="m4RunChunk" class="act-btn primary">🧱 实跑 Chunk=16 分块校验</button>
+        </div>
+        <div class="canvas-wrap" style="min-height:175px; flex:none; height:185px;">
+          <canvas id="m4ChunkCanvas"></canvas>
+        </div>
+        <div class="panel-title" style="padding-top:2px;">
+          <span>PG-19 5M-byte 无限流式字节建模 (4M 复数参数 vs 350M MBLM)</span>
+          <span class="sub-tag">bpb 越低越强</span>
+        </div>
+        <table class="mini-tbl" id="m4Pg19Tbl">
+          <thead><tr><th>模型架构 (仅 RoPE 无限流式)</th><th>Bits/Byte (bpb)</th><th>推理状态复杂度</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="panel-title" style="padding-top:2px;">
+          <span>头维缩放边界实测 (A100-40GB, Fused Triton+FLA vs FlashAttention-2)</span>
+          <span class="sub-tag">d ≤ 32 胜，d = 128 失利</span>
+        </div>
+        <table class="mini-tbl" id="m4HeadTbl">
+          <thead><tr><th>头配置 (特征维 d²)</th><th>T</th><th>Born (ms)</th><th>FA-2 (ms)</th><th>GLA (ms)</th><th>vs FA-2</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script type="module">
+    import {
+      makeRng,
+      liftDensityFeatures,
+      densityMatrix,
+      frobeniusTrace,
+      bornScorePair,
+      applyRoPE,
+      defaultRopeFreqs,
+      quadraticBorn,
+      linearBorn,
+      chunkwiseBorn,
+      testRopeInvariance,
+      runNeedleSweep,
+      complexStreamInterferenceSweep,
+      computeGeometryTradeoff,
+      M5_MAX_MEASURED,
+      PAPER_DATA
+    } from "./born_engine.mjs";
+
+    // Tab switching
+    const modBtns = document.querySelectorAll(".top-right .pill-btn");
+    const modPanes = document.querySelectorAll(".mod-pane");
+    let currentMod = "m1";
+    modBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.mod;
+        currentMod = target;
+        modBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        modPanes.forEach((p) => p.classList.toggle("active", p.id === `mod-${target}`));
+        requestAnimationFrame(() => renderActive());
+      });
+    });
+
+    function prepCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(240, Math.floor(rect.width));
+      const h = Math.max(120, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return { ctx, w, h };
+    }
+
+    // ==================== M1 LOGIC ====================
+    let m1Seed = 20261204;
+    let m1State = null;
+
+    function computeM1() {
+      const d = Number(document.getElementById("m1Dim").value);
+      const delta = Number(document.getElementById("m1Delta").value);
+      document.getElementById("m1DeltaLbl").textContent = `+${delta}`;
+      const rng = makeRng(m1Seed + d * 31);
+
+      const qr = new Float64Array(d);
+      const qi = new Float64Array(d);
+      const kr = new Float64Array(d);
+      const ki = new Float64Array(d);
+      let nq = 0, nk = 0;
+      for (let a = 0; a < d; a++) {
+        qr[a] = rng.randn(1); qi[a] = rng.randn(1);
+        kr[a] = rng.randn(1); ki[a] = rng.randn(1);
+        nq += qr[a] * qr[a] + qi[a] * qi[a];
+        nk += kr[a] * kr[a] + ki[a] * ki[a];
+      }
+      for (let a = 0; a < d; a++) {
+        qr[a] /= Math.sqrt(nq); qi[a] /= Math.sqrt(nq);
+        kr[a] /= Math.sqrt(nk); ki[a] /= Math.sqrt(nk);
+      }
+
+      const rhoQ = densityMatrix(qr, qi);
+      const rhoK = densityMatrix(kr, ki);
+      const cq = liftDensityFeatures(qr, qi, d);
+      const ck = liftDensityFeatures(kr, ki, d);
+      let dotC = 0;
+      for (let i = 0; i < cq.length; i++) dotC += cq[i] * ck[i];
+      const direct = bornScorePair(qr, qi, kr, ki);
+      const tr = frobeniusTrace(rhoQ, rhoK);
+
+      const rope = testRopeInvariance(d, 24, delta, 64, m1Seed + 99);
+
+      // Sequence Equivalence check T=48, dv=16
+      const T = 48, dv = 16, gamma = 0.985, eps = 1e-6;
+      const Qr = new Float64Array(T * d), Qi = new Float64Array(T * d);
+      const Kr = new Float64Array(T * d), Ki = new Float64Array(T * d);
+      const V = new Float64Array(T * dv);
+      for (let i = 0; i < T * d; i++) {
+        Qr[i] = rng.randn(1 / Math.sqrt(d)); Qi[i] = rng.randn(1 / Math.sqrt(d));
+        Kr[i] = rng.randn(1 / Math.sqrt(d)); Ki[i] = rng.randn(1 / Math.sqrt(d));
+      }
+      for (let i = 0; i < T * dv; i++) V[i] = rng.randn(1);
+      const freqs = defaultRopeFreqs(d);
+      const Qrot = applyRoPE(Qr, Qi, T, d, freqs);
+      const Krot = applyRoPE(Kr, Ki, T, d, freqs);
+      const qOut = quadraticBorn(Qrot.re, Qrot.im, Krot.re, Krot.im, V, T, d, dv, gamma, eps);
+      const lOut = linearBorn(Qrot.re, Qrot.im, Krot.re, Krot.im, V, T, d, dv, gamma, eps);
+      const cOut = chunkwiseBorn(Qrot.re, Qrot.im, Krot.re, Krot.im, V, T, d, dv, 16, gamma, eps);
+
+      let maxQL = 0, maxQC = 0;
+      const seqDiffs = [];
+      for (let t = 0; t < T; t++) {
+        let rowMax = 0;
+        for (let u = 0; u < dv; u++) {
+          const d1 = Math.abs(qOut.O[t * dv + u] - lOut.O[t * dv + u]);
+          const d2 = Math.abs(qOut.O[t * dv + u] - cOut.O[t * dv + u]);
+          maxQL = Math.max(maxQL, d1);
+          maxQC = Math.max(maxQC, d2);
+          rowMax = Math.max(rowMax, d1, d2);
+        }
+        seqDiffs.push({ t, rowMax, o0Q: qOut.O[t * dv], o0L: lOut.O[t * dv], zNorm: lOut.stateNorms[t] });
+      }
+
+      const realDeg2 = (2 * d * (2 * d + 1)) / 2;
+      document.getElementById("m1ErrTrace").textContent = Math.max(Math.abs(dotC - direct), Math.abs(tr - direct)).toExponential(2);
+      document.getElementById("m1RopeBornErr").textContent = rope.maxBornShiftErr.toExponential(2);
+      document.getElementById("m1RopePerfErr").textContent = rope.maxPerfShiftErr.toFixed(4);
+      document.getElementById("m1FeatRatio").textContent = `${d * d} vs ${realDeg2}`;
+      document.getElementById("m1SeqDiff").textContent = `${maxQL.toExponential(2)}`;
+      document.getElementById("m1TraceMeta").textContent = `tr(ρ_Q)=1.000 · rank=1 · |⟨Q,K⟩|²=${direct.toFixed(4)}`;
+
+      m1State = { d, rhoQ, rhoK, rope, seqDiffs, maxQL, maxQC, direct };
+      drawM1();
+    }
+
+    function drawM1() {
+      if (!m1State) return;
+      const { d, rhoQ, rope, seqDiffs } = m1State;
+
+      // 1. RoPE canvas
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m1RopeCanvas"));
+        const pad = { l: 42, r: 16, t: 22, b: 24 };
+        const pw = w - pad.l - pad.r;
+        const ph = h - pad.t - pad.b;
+        const rows = rope.rows;
+        const maxErr = Math.max(0.15, ...rows.map((r) => r.perfErr)) * 1.15;
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+          ctx.fillStyle = "#94a8c9";
+          ctx.font = "10px monospace";
+          ctx.fillText((maxErr * (1 - i / 4)).toFixed(2), 4, y + 3);
+        }
+
+        // Performer drift bars/line
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        rows.forEach((r, idx) => {
+          const x = pad.l + (idx / (rows.length - 1)) * pw;
+          const y = pad.t + ph - (r.perfErr / maxErr) * ph;
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Born error line (flat 0)
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        rows.forEach((r, idx) => {
+          const x = pad.l + (idx / (rows.length - 1)) * pw;
+          const y = pad.t + ph - (Math.min(maxErr, r.bornErr) / maxErr) * ph;
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "10.5px sans-serif";
+        ctx.fillText(`● Performer FAVOR+ 平移误差 (max=${rope.maxPerfShiftErr.toFixed(3)})`, pad.l + 4, 14);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(`● 精确 Born 线性 (max=${rope.maxBornShiftErr.toExponential(1)})`, pad.l + 4, pad.t + ph - 8);
+        ctx.fillStyle = "#94a8c9";
+        ctx.fillText("相对距离 k−j (0 → 23)", pad.l + pw - 115, h - 6);
+      }
+
+      // 2. Density Matrix R & I Heatmaps
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m1RhoCanvas"));
+        const boxSize = Math.min(Math.floor((w - 75) / 2), h - 38);
+        const cell = boxSize / d;
+        const startY = 24;
+        const x1 = 18;
+        const x2 = x1 + boxSize + 36;
+
+        let maxAbs = 1e-6;
+        for (let a = 0; a < d; a++) {
+          for (let b = 0; b < d; b++) {
+            maxAbs = Math.max(maxAbs, Math.abs(rhoQ.R[a][b]), Math.abs(rhoQ.I[a][b]));
+          }
+        }
+
+        function drawMat(mat, ox, title, posColor, negColor) {
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = "bold 11px sans-serif";
+          ctx.fillText(title, ox, 15);
+          for (let a = 0; a < d; a++) {
+            for (let b = 0; b < d; b++) {
+              const v = mat[a][b] / maxAbs;
+              const alpha = Math.min(1, Math.abs(v) * 0.95 + 0.05);
+              ctx.fillStyle = v >= 0 ? `rgba(${posColor}, ${alpha})` : `rgba(${negColor}, ${alpha})`;
+              ctx.fillRect(ox + b * cell, startY + a * cell, Math.max(1, cell - 0.8), Math.max(1, cell - 0.8));
+            }
+          }
+          ctx.strokeStyle = "rgba(255,255,255,0.22)";
+          ctx.strokeRect(ox, startY, boxSize, boxSize);
+        }
+
+        drawMat(rhoQ.R, x1, `实部对称 R = ccᵀ + eeᵀ (${d}×${d})`, "56, 189, 248", "251, 113, 133");
+        drawMat(rhoQ.I, x2, `虚部反对称 I = ecᵀ − ceᵀ (对角恒0)`, "52, 211, 153", "167, 139, 250");
+      }
+
+      // 3. Equivalence trace canvas
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m1EquivCanvas"));
+        const pad = { l: 42, r: 16, t: 18, b: 22 };
+        const pw = w - pad.l - pad.r;
+        const ph = h - pad.t - pad.b;
+
+        let mn = Infinity, mx = -Infinity;
+        seqDiffs.forEach((s) => {
+          mn = Math.min(mn, s.o0Q, s.o0L);
+          mx = Math.max(mx, s.o0Q, s.o0L);
+        });
+        const span = Math.max(1e-3, mx - mn);
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.beginPath(); ctx.moveTo(pad.l, pad.t + ph / 2); ctx.lineTo(pad.l + pw, pad.t + ph / 2); ctx.stroke();
+
+        // Quadratic curve
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        seqDiffs.forEach((s, i) => {
+          const x = pad.l + (i / (seqDiffs.length - 1)) * pw;
+          const y = pad.t + ph - ((s.o0Q - mn) / span) * ph;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Linear overlay
+        ctx.strokeStyle = "#34d399";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        seqDiffs.forEach((s, i) => {
+          const x = pad.l + (i / (seqDiffs.length - 1)) * pw;
+          const y = pad.t + ph - ((s.o0L - mn) / span) * ph;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "10.5px sans-serif";
+        ctx.fillText("━━ Quadratic Born 输出 O_k[0]", pad.l + 4, 13);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(`╌╌ Exact Linear 密度递推 (重合误差 ${m1State.maxQL.toExponential(1)})`, pad.l + 195, 13);
+        ctx.fillStyle = "#94a8c9";
+        ctx.font = "10px monospace";
+        ctx.fillText(mx.toFixed(2), 4, pad.t + 8);
+        ctx.fillText(mn.toFixed(2), 4, pad.t + ph);
+      }
+    }
+
+    document.getElementById("m1Dim").addEventListener("change", computeM1);
+    document.getElementById("m1Delta").addEventListener("input", computeM1);
+    document.getElementById("m1Reseed").addEventListener("click", () => { m1Seed += 7; computeM1(); });
+
+    // ==================== M2 LOGIC ====================
+    let m2Mode = "m5";
+    function updateM2() {
+      const d = Number(document.getElementById("m2D").value);
+      const H = Number(document.getElementById("m2H").value);
+      const T = Number(document.getElementById("m2T").value);
+      document.getElementById("m2DLbl").textContent = d;
+      document.getElementById("m2HLbl").textContent = H;
+      const dModel = H * 2 * d;
+      const g = computeGeometryTradeoff({ H, d, dv: 2 * d, dModel, T, B: 1, stateBytes: 4, kvBytes: 2 });
+
+      document.getElementById("m2Tstar").textContent = g.tStar.toLocaleString();
+      document.getElementById("m2Tmem").textContent = Math.round(g.tMem).toLocaleString();
+      document.getElementById("m2StateMB").textContent = `${g.stateMB.toFixed(2)} MB`;
+      document.getElementById("m2KvMB").textContent = g.kvMB >= 1024 ? `${(g.kvMB / 1024).toFixed(2)} GB` : `${g.kvMB.toFixed(1)} MB`;
+      document.getElementById("m2LayerSpd").textContent = `${g.layerSpeedup.toFixed(2)}×`;
+
+      document.getElementById("m2CardF").textContent = g.F.toLocaleString();
+      document.getElementById("m2CardFSub").textContent = `vs 实${g.realDeg2F.toLocaleString()} (${g.featureCompressionVsRealDeg2.toFixed(2)}×省)`;
+      document.getElementById("m2CardMemRatio").textContent = g.memoryRatio >= 1 ? `${g.memoryRatio.toFixed(1)}×` : `${(1/g.memoryRatio).toFixed(1)}×劣`;
+      document.getElementById("m2CardShare").textContent = `${(g.attnShare * 100).toFixed(1)}%`;
+      document.getElementById("m2CardAttnSpd").textContent = `${g.attnSpeedup.toFixed(2)}×`;
+
+      // Populate M2 table
+      const tbody = document.querySelector("#m2Table tbody");
+      const rows = [
+        ["1k (1,024)", M5_MAX_MEASURED.decodeD32[1], PAPER_DATA.decodeA100[0]],
+        ["4k (4,096)", M5_MAX_MEASURED.decodeD32[2], PAPER_DATA.decodeA100[1]],
+        ["16k (16,384)", M5_MAX_MEASURED.decodeD32[3], PAPER_DATA.decodeA100[2]],
+        ["64k (65,536)", M5_MAX_MEASURED.decodeD32[5], PAPER_DATA.decodeA100[3]],
+        ["128k (131,072)", M5_MAX_MEASURED.decodeD32[6], PAPER_DATA.decodeA100[4]]
+      ];
+      tbody.innerHTML = rows.map(([lbl, m5, a100]) => `
+        <tr>
+          <td>${lbl}</td>
+          <td class="c-rose">${m5.quadUs.toFixed(1)}</td>
+          <td class="c-mint">${m5.linUs.toFixed(1)}</td>
+          <td class="c-amber">${m5.speedup.toFixed(1)}×</td>
+          <td>${a100.fa2Ms.toFixed(2)}ms (${a100.fa2MB}MB)</td>
+          <td class="c-cyan">${a100.linCompMs.toFixed(2)}ms (${a100.linMB}MB)</td>
+        </tr>
+      `).join("");
+
+      drawM2(g);
+    }
+
+    function drawM2(g) {
+      // 1. Latency chart
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m2LatencyCanvas"));
+        const pad = { l: 52, r: 18, t: 22, b: 24 };
+        const pw = w - pad.l - pad.r;
+        const ph = h - pad.t - pad.b;
+
+        const pts = m2Mode === "m5" ? M5_MAX_MEASURED.decodeD32 : PAPER_DATA.decodeA100;
+        const labels = pts.map((p) => (m2Mode === "m5" ? (p.T >= 1024 ? `${p.T/1024}k` : `${p.T}`) : p.T));
+        const qVals = pts.map((p) => (m2Mode === "m5" ? p.quadUs : p.fa2Ms));
+        const lVals = pts.map((p) => (m2Mode === "m5" ? p.linUs : p.linCompMs));
+        const unit = m2Mode === "m5" ? "µs" : "ms";
+        const mx = Math.max(...qVals, ...lVals) * 1.12;
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText(`${(mx * (1 - i/4)).toFixed(m2Mode==="m5"?0:2)}${unit}`, 4, y + 3);
+        }
+
+        const drawLine = (arr, color) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          arr.forEach((v, idx) => {
+            const x = pad.l + (idx / (arr.length - 1)) * pw;
+            const y = pad.t + ph - (v / mx) * ph;
+            if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          arr.forEach((v, idx) => {
+            const x = pad.l + (idx / (arr.length - 1)) * pw;
+            const y = pad.t + ph - (v / mx) * ph;
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+            if (idx === arr.length - 1) {
+              ctx.font = "bold 10px monospace";
+              ctx.fillText(`${v.toFixed(m2Mode==="m5"?1:2)}${unit}`, Math.min(w - 56, x - 18), Math.max(pad.t + 12, y - 8));
+            } else if (idx === 0) {
+              ctx.font = "bold 10px monospace";
+              const yOff = (color === "#34d399") ? -10 : 14;
+              ctx.fillText(`${v.toFixed(m2Mode==="m5"?1:2)}${unit}`, x + 6, Math.min(pad.t + ph - 4, Math.max(pad.t + 12, y + yOff)));
+            }
+          });
+        };
+
+        drawLine(qVals, "#fb7185");
+        drawLine(lVals, "#34d399");
+
+        labels.forEach((lb, idx) => {
+          const x = pad.l + (idx / (labels.length - 1)) * pw;
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText(lb, x - 10, h - 6);
+        });
+        ctx.fillStyle = "#fb7185"; ctx.font = "10.5px sans-serif";
+        ctx.fillText(m2Mode === "m5" ? "● Quadratic Born 扫描缓存 O(T)" : "● FlashAttention-2 (bf16 KV Cache)", pad.l + 4, 14);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(m2Mode === "m5" ? "● Linear 恒定状态 O(1) (~14µs)" : "● Compiled Linear Born (恒定 0.12ms)", pad.l + 240, 14);
+      }
+
+      // 2. Prefill & Memory Crossover canvas
+      {
+        const { ctx, w, h } = prepCanvas(document.getElementById("m2MemoryCanvas"));
+        const pad = { l: 52, r: 18, t: 22, b: 24 };
+        const pw = w - pad.l - pad.r;
+        const ph = h - pad.t - pad.b;
+
+        const pts = M5_MAX_MEASURED.prefillD32;
+        const mx = Math.max(...pts.map((p) => Math.max(p.quadMs, p.linMs))) * 1.1;
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText(`${(mx * (1 - i/4)).toFixed(0)}ms`, 4, y + 3);
+        }
+
+        const drawCurve = (vals, color) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          vals.forEach((v, i) => {
+            const x = pad.l + (i / (vals.length - 1)) * pw;
+            const y = pad.t + ph - (v / mx) * ph;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        };
+
+        drawCurve(pts.map((p) => p.quadMs), "#fb7185");
+        drawCurve(pts.map((p) => p.linMs), "#38bdf8");
+        drawCurve(pts.map((p) => p.chunkMs), "#a78bfa");
+
+        // Mark T* = 1024 (index 3)
+        const xCross = pad.l + (3 / (pts.length - 1)) * pw;
+        ctx.strokeStyle = "#fbbf24"; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(xCross, pad.t); ctx.lineTo(xCross, pad.t + ph); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fbbf24"; ctx.font = "bold 10px monospace";
+        ctx.fillText("T★=d²=1024", xCross + 5, pad.t + 14);
+
+        pts.forEach((p, i) => {
+          const x = pad.l + (i / (pts.length - 1)) * pw;
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText(`${p.T}`, x - 12, h - 6);
+        });
+        ctx.fillStyle = "#fb7185"; ctx.font = "10.5px sans-serif";
+        ctx.fillText("● M5 Prefill Quadratic O(T²)", pad.l + 4, 14);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText("● Linear O(Td²)", pad.l + 185, 14);
+        ctx.fillStyle = "#a78bfa";
+        ctx.fillText(`● 当前配置态/KV比: ${g.memoryRatio.toFixed(0)}×`, pad.l + 295, 14);
+      }
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((x) => x.classList.remove("active-tab"));
+        b.classList.add("active-tab");
+        document.getElementById("m2D").value = b.dataset.d;
+        document.getElementById("m2H").value = b.dataset.h;
+        updateM2();
+      });
+    });
+    document.getElementById("m2D").addEventListener("input", updateM2);
+    document.getElementById("m2H").addEventListener("input", updateM2);
+    document.getElementById("m2T").addEventListener("change", updateM2);
+    document.getElementById("m2ChartM5Btn").addEventListener("click", (e) => {
+      m2Mode = "m5";
+      e.target.classList.add("active-tab");
+      document.getElementById("m2ChartA100Btn").classList.remove("active-tab");
+      updateM2();
+    });
+    document.getElementById("m2ChartA100Btn").addEventListener("click", (e) => {
+      m2Mode = "a100";
+      e.target.classList.add("active-tab");
+      document.getElementById("m2ChartM5Btn").classList.remove("active-tab");
+      updateM2();
+    });
+    document.getElementById("m2RunJsBench").addEventListener("click", () => {
+      const d = 12, dv = 24;
+      const rng = makeRng(888);
+      const parts = [];
+      for (const T of [128, 256, 512, 1024]) {
+        const Qr = new Float64Array(T*d), Qi = new Float64Array(T*d), Kr = new Float64Array(T*d), Ki = new Float64Array(T*d), V = new Float64Array(T*dv);
+        for (let i = 0; i < T*d; i++) { Qr[i]=rng.randn(0.3); Qi[i]=rng.randn(0.3); Kr[i]=rng.randn(0.3); Ki[i]=rng.randn(0.3); }
+        for (let i = 0; i < T*dv; i++) V[i]=rng.randn(1);
+        const t0 = performance.now();
+        quadraticBorn(Qr, Qi, Kr, Ki, V, T, d, dv, 1.0, 1e-6);
+        const t1 = performance.now();
+        linearBorn(Qr, Qi, Kr, Ki, V, T, d, dv, 1.0, 1e-6);
+        const t2 = performance.now();
+        parts.push(`T=${T}: Quad ${(t1-t0).toFixed(1)}ms vs Lin ${(t2-t1).toFixed(1)}ms (${((t1-t0)/Math.max(0.05, t2-t1)).toFixed(2)}×)`);
+      }
+      document.getElementById("m2JsBenchOut").innerHTML = `<b>浏览器实时实测 (d=12, d²=144):</b> ` + parts.join(" ｜ ");
+    });
+
+    // ==================== M3 LOGIC ====================
+    let m3Rows = [];
+    function runM3() {
+      const gamma = Number(document.getElementById("m3Gamma").value);
+      const needleAge = Number(document.getElementById("m3Age").value);
+      document.getElementById("m3GammaLbl").textContent = gamma.toFixed(3);
+      document.getElementById("m3AgeLbl").textContent = `${needleAge}`;
+      m3Rows = runNeedleSweep({ lengths: [32, 64, 128, 256, 512, 1024], d: 16, gamma, needleAge, seed: 1234 });
+
+      const last = m3Rows[m3Rows.length - 1];
+      document.getElementById("m3PlainW").textContent = last.bornPlain.weight.toFixed(3);
+      document.getElementById("m3DecayW").textContent = last.bornDecay.weight.toFixed(3);
+      document.getElementById("m3P2W").textContent = last.bornP2.weight.toFixed(3);
+      document.getElementById("m3SmW").textContent = last.softmax.weight.toFixed(3);
+
+      const ablBody = document.querySelector("#m3AblTbl tbody");
+      ablBody.innerHTML = PAPER_DATA.ablationsWikiText.map((r) => `
+        <tr>
+          <td>${r.name}</td>
+          <td class="c-cyan">${r.val.toFixed(3)}±${r.std.toFixed(3)}</td>
+          <td>${r.gap.toFixed(3)}</td>
+          <td class="c-mint">${r.recovered}</td>
+          <td class="${r.linearExact ? 'c-mint' : 'c-rose'}">${r.linearExact ? '✓ 恒定 d²' : '✕ 需 d⁴ / O(T²)'}</td>
+        </tr>
+      `).join("");
+      drawM3();
+    }
+
+    function drawM3() {
+      if (!m3Rows.length) return;
+      const drawSeriesChart = (canvasId, extractor, yMin, yMax, titleRight) => {
+        const { ctx, w, h } = prepCanvas(document.getElementById(canvasId));
+        const pad = { l: 44, r: 28, t: 22, b: 24 };
+        const pw = w - pad.l - pad.r;
+        const ph = h - pad.t - pad.b;
+
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ph * i) / 4;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText((yMax - ((yMax - yMin) * i) / 4).toFixed(2), 4, y + 3);
+        }
+
+        const series = [
+          { key: "softmax", color: "#38bdf8", name: "Softmax" },
+          { key: "bornPlain", color: "#fb7185", name: "Plain Born (γ=1)" },
+          { key: "bornDecay", color: "#34d399", name: "Decayed Born" },
+          { key: "bornP2", color: "#fbbf24", name: "Sharpened p=2" }
+        ];
+
+        series.forEach((s) => {
+          ctx.strokeStyle = s.color; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          m3Rows.forEach((r, i) => {
+            const x = pad.l + (i / (m3Rows.length - 1)) * pw;
+            const val = Math.max(yMin, Math.min(yMax, extractor(r[s.key])));
+            const y = pad.t + ph - ((val - yMin) / (yMax - yMin)) * ph;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        });
+
+        m3Rows.forEach((r, i) => {
+          const x = pad.l + (i / (m3Rows.length - 1)) * pw;
+          ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+          ctx.fillText(`T=${r.T}`, Math.min(w - 42, x - 14), h - 6);
+        });
+
+        let lx = pad.l + 4;
+        series.forEach((s) => {
+          ctx.fillStyle = s.color; ctx.font = "10.5px sans-serif";
+          ctx.fillText(`● ${s.name}`, lx, 14);
+          lx += s.name.length * 7.2 + 24;
+        });
+        ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+        ctx.fillText(titleRight, w - 146, 14);
+      };
+
+      drawSeriesChart("m3WeightCanvas", (item) => item.weight, 0, 1.0, "目标权重 a_{T-1,needle}");
+      drawSeriesChart("m3OutCanvas", (item) => item.out0, -0.35, 1.05, "输出值 (+1.0 为满分)");
+    }
+
+    document.getElementById("m3Gamma").addEventListener("input", runM3);
+    document.getElementById("m3Age").addEventListener("input", runM3);
+    document.getElementById("m3RunNeedle").addEventListener("click", runM3);
+
+    // ==================== M4 LOGIC ====================
+    const m4Sweep = complexStreamInterferenceSweep(73);
+    let m4Timer = null;
+    let m4Chunks = null;
+
+    function updateM4() {
+      const deg = Number(document.getElementById("m4Phi").value);
+      document.getElementById("m4PhiLbl").textContent = `${deg}°`;
+      document.getElementById("m4PhiVal").textContent = `${deg}°`;
+      const nearest = m4Sweep.reduce((best, cur) => (Math.abs(cur.deg - deg) < Math.abs(best.deg - deg) ? cur : best), m4Sweep[0]);
+      document.getElementById("m4CompP").textContent = nearest.complexP1.toFixed(3);
+      document.getElementById("m4RealP").textContent = `${nearest.realP1.toFixed(3)} (失明)`;
+
+      // Populate Paper tables
+      document.querySelector("#m4Pg19Tbl tbody").innerHTML = PAPER_DATA.pg19Stream5M.map((r) => `
+        <tr>
+          <td>${r.model}</td>
+          <td class="${r.bpb < 1.7 ? 'c-mint' : 'c-amber'}">${r.bpb.toFixed(2)} bpb</td>
+          <td>${r.state}</td>
+        </tr>
+      `).join("");
+
+      document.querySelector("#m4HeadTbl tbody").innerHTML = PAPER_DATA.headScalingA100.map((r) => `
+        <tr>
+          <td>${r.geom}</td>
+          <td>${r.T}</td>
+          <td class="c-cyan">${r.bornFwdMs}</td>
+          <td>${r.fa2FwdMs}</td>
+          <td class="c-violet">${r.glaFwdMs}</td>
+          <td class="${r.ratioFa2.includes('快') || r.ratioFa2.includes('反超') ? 'c-mint' : (r.ratioFa2.includes('不划算') ? 'c-rose' : 'c-amber')}">${r.ratioFa2}</td>
+        </tr>
+      `).join("");
+
+      drawM4Interf(deg);
+    }
+
+    function runM4Chunk() {
+      const rng = makeRng(404);
+      const T = 96, d = 8, dv = 8, C = 16, gamma = 0.99;
+      const Qr = new Float64Array(T*d), Qi = new Float64Array(T*d), Kr = new Float64Array(T*d), Ki = new Float64Array(T*d), V = new Float64Array(T*dv);
+      for (let i = 0; i < T*d; i++) {
+        Qr[i] = rng.randn(1/Math.sqrt(d)); Qi[i] = rng.randn(1/Math.sqrt(d));
+        Kr[i] = rng.randn(1/Math.sqrt(d)); Ki[i] = rng.randn(1/Math.sqrt(d));
+      }
+      for (let i = 0; i < T*dv; i++) V[i] = rng.randn(1);
+      const q = quadraticBorn(Qr, Qi, Kr, Ki, V, T, d, dv, gamma, 1e-6);
+      const c = chunkwiseBorn(Qr, Qi, Kr, Ki, V, T, d, dv, C, gamma, 1e-6);
+      let mx = 0;
+      for (let i = 0; i < q.O.length; i++) mx = Math.max(mx, Math.abs(q.O[i] - c.O[i]));
+      document.getElementById("m4ChunkErr").textContent = mx.toExponential(2);
+      m4Chunks = c.chunkSnapshots;
+      drawM4Chunks();
+    }
+
+    function drawM4Interf(deg) {
+      const { ctx, w, h } = prepCanvas(document.getElementById("m4InterfCanvas"));
+      const pad = { l: 42, r: 16, t: 22, b: 24 };
+      const pw = w - pad.l - pad.r;
+      const ph = h - pad.t - pad.b;
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ph * i) / 4;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+        ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+        ctx.fillText((1 - i * 0.25).toFixed(2), 4, y + 3);
+      }
+
+      // Real-only flat 0.5
+      ctx.strokeStyle = "#fb7185"; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      m4Sweep.forEach((p, idx) => {
+        const x = pad.l + (p.deg / 360) * pw;
+        const y = pad.t + ph - p.realP1 * ph;
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Complex interference sine wave
+      ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      m4Sweep.forEach((p, idx) => {
+        const x = pad.l + (p.deg / 360) * pw;
+        const y = pad.t + ph - p.complexP1 * ph;
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Current phi marker
+      const cx = pad.l + (deg / 360) * pw;
+      const rad = (deg * Math.PI) / 180;
+      const cy = pad.t + ph - (0.5 * (1 + Math.sin(rad))) * ph;
+      ctx.strokeStyle = "rgba(56,189,248,0.55)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, pad.t + ph); ctx.stroke();
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+
+      [0, 90, 180, 270, 360].forEach((dMark) => {
+        const x = pad.l + (dMark / 360) * pw;
+        ctx.fillStyle = "#94a8c9"; ctx.font = "10px monospace";
+        ctx.fillText(`${dMark}°`, x - 10, h - 6);
+      });
+      ctx.fillStyle = "#34d399"; ctx.font = "10.5px sans-serif";
+      ctx.fillText("━━ 复数残差流 ℂ: P(K_A) = (1+sin φ)/2", pad.l + 4, 14);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText("╌╌ 实数流 ℝ: P(K_A) ≡ 0.500", pad.l + 245, 14);
+    }
+
+    function drawM4Chunks() {
+      if (!m4Chunks) return;
+      const { ctx, w, h } = prepCanvas(document.getElementById("m4ChunkCanvas"));
+      const pad = { l: 38, r: 16, t: 22, b: 22 };
+      const pw = w - pad.l - pad.r;
+      const ph = h - pad.t - pad.b;
+      const maxTr = Math.max(1, ...m4Chunks.map((c) => c.traceZ)) * 1.12;
+      const bw = pw / m4Chunks.length - 8;
+
+      m4Chunks.forEach((c, idx) => {
+        const x = pad.l + idx * (pw / m4Chunks.length) + 4;
+        const bh = (c.traceZ / maxTr) * ph;
+        const y = pad.t + ph - bh;
+        ctx.fillStyle = "rgba(167, 139, 250, 0.35)";
+        ctx.fillRect(x, y, bw, bh);
+        ctx.strokeStyle = "#a78bfa";
+        ctx.strokeRect(x, y, bw, bh);
+        ctx.fillStyle = "#eef4ff"; ctx.font = "10px monospace";
+        ctx.fillText(`tr=${c.traceZ.toFixed(1)}`, x + 4, Math.max(pad.t + 10, y - 4));
+        ctx.fillStyle = "#94a8c9";
+        ctx.fillText(`[${c.start}..${c.end-1}]`, x + 2, h - 6);
+      });
+      ctx.fillStyle = "#38bdf8"; ctx.font = "10.5px sans-serif";
+      ctx.fillText("块内 O(C²d) 局部矩阵 ✚ 块间排他前缀密度状态 tr(Z_chunk) 接力传递", pad.l, 14);
+    }
+
+    document.getElementById("m4Phi").addEventListener("input", updateM4);
+    document.getElementById("m4RunChunk").addEventListener("click", runM4Chunk);
+    document.getElementById("m4SweepToggle").addEventListener("click", (e) => {
+      if (m4Timer) {
+        clearInterval(m4Timer);
+        m4Timer = null;
+        e.target.textContent = "▶ 自动扫描相位";
+      } else {
+        e.target.textContent = "⏸ 暂停扫描";
+        m4Timer = setInterval(() => {
+          const inp = document.getElementById("m4Phi");
+          inp.value = (Number(inp.value) + 5) % 365;
+          updateM4();
+        }, 60);
+      }
+    });
+
+    function renderActive() {
+      if (currentMod === "m1") drawM1();
+      else if (currentMod === "m2") updateM2();
+      else if (currentMod === "m3") drawM3();
+      else if (currentMod === "m4") { updateM4(); drawM4Chunks(); }
+    }
+
+    window.addEventListener("resize", renderActive);
+
+    // Boot all modules cleanly
+    computeM1();
+    updateM2();
+    runM3();
+    runM4Chunk();
+    updateM4();
+  </script>
+</body>
+</html>

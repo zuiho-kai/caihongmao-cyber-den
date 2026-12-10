@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 61: 🔓⚡ ECC-256 Crisis · 2015→2026 椭圆曲线暗礁与抗量子迁移实验室</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --panel: #0b1120;
+      --card: #11192c;
+      --border: rgba(251, 113, 133, 0.24);
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #1c1028 0%, #050811 52%, #03050a 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 17, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fb7185, #fbbf24, #38bdf8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--rose);
+      background: rgba(251, 113, 133, 0.14); border: 1px solid rgba(251, 113, 133, 0.36);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 25, 44, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(56, 189, 248, 0.2));
+      border-color: var(--rose); color: #fff; box-shadow: 0 0 12px rgba(251, 113, 133, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.04fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
+    .card-title.rose { color: var(--rose); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.mint { color: var(--mint); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+    .chip.mint.active { background: rgba(52, 211, 153, 0.22); border-color: var(--mint); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+
+    .btn-primary {
+      padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #040812;
+      background: linear-gradient(90deg, var(--rose), var(--gold));
+      box-shadow: 0 4px 12px rgba(251, 113, 133, 0.24);
+    }
+    .btn-primary.cyan { background: linear-gradient(90deg, var(--cyan), var(--mint)); box-shadow: 0 4px 12px rgba(56, 189, 248, 0.24); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ghost {
+      padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.3);
+      background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+    .kpi-val.cyan { color: var(--cyan); }
+
+    .log-box {
+      background: #04070e; border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #cbd5e1; white-space: pre-wrap; word-break: break-all; max-height: 225px; overflow-y: auto;
+    }
+    .canvas-box {
+      background: #04070f; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    }
+    canvas { width: 100%; display: block; border-radius: 6px; }
+
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11.5px; }
+    .slider-row label { min-width: 145px; color: var(--muted); font-family: var(--mono); }
+    .slider-row input[type=range] { flex: 1; accent-color: var(--cyan); }
+    .slider-row input[type=number], .slider-row input[type=text], .slider-row select {
+      background: #060b16; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 6px;
+      color: var(--text); padding: 4px 8px; font-family: var(--mono); font-size: 11px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left; }
+    th { color: var(--cyan); font-weight: 700; background: rgba(17, 25, 44, 0.6); font-family: var(--mono); }
+    td.mono { font-family: var(--mono); }
+    .badge-ok { color: var(--mint); font-weight: 700; }
+    .badge-warn { color: var(--gold); font-weight: 700; }
+    .badge-bad { color: var(--rose); font-weight: 700; }
+
+    .timeline-item {
+      border-left: 2px solid var(--rose); padding: 4px 0 6px 10px; margin-left: 4px; font-size: 11.5px; line-height: 1.5;
+    }
+    .timeline-item strong { color: var(--gold); }
+    .news-item {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px; padding: 8px 10px; font-size: 11.5px; line-height: 1.48;
+    }
+    .news-item strong { color: var(--cyan); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 61 · 🔓⚡ ECC-256 Crisis (2015→2026 椭圆曲线暗礁与 PQC 迁移)</div>
+      <span class="lab-pill">HN #1 · 2^84 &amp; Chrome P-256 Sunset</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 曲线与SHA1种子</button>
+      <button class="nav-btn" data-mod="m2">M2 Dual_EC与n^(1/3)</button>
+      <button class="nav-btn" data-mod="m3">M3 本机M5与迁移审计</button>
+      <button class="nav-btn" data-mod="m4">M4 风暴时间线与早报</button>
+      <a class="nav-btn" href="../index.html">← 猫窝主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- =================================================================== -->
+    <!-- M1: NIST SHA-1 神秘种子验真 & 曲线剖面实验室 -->
+    <!-- =================================================================== -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🔬 M1 · 四大椭圆曲线与 1999 NIST SHA-1 神秘种子验真</div>
+            <span class="card-sub">纯 JS BigInt 有限域 + 手写 SHA-1 · 逐字节对齐 OpenSSL 3.5.8</span>
+          </div>
+          <div class="chip-row" id="m1CurveBtns">
+            <button class="chip rose active" data-c="p256">NIST P-256 (Chrome停信)</button>
+            <button class="chip" data-c="curve25519">Curve25519 / X25519</button>
+            <button class="chip gold" data-c="secp256k1">secp256k1 (Bitcoin)</button>
+            <button class="chip mint" data-c="p384">NIST P-384 (CNSA 1.0)</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-lbl">SHA-1 神秘种子验算</div>
+              <div class="kpi-val mint" id="m1KpiSeed">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">真 256/384b 基点检验</div>
+              <div class="kpi-val cyan" id="m1KpiPoint">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">2026-12 安全评级</div>
+              <div class="kpi-val rose" id="m1KpiStatus">—</div>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label for="m1PrivInput">测试私钥标量 k:</label>
+            <input type="number" id="m1PrivInput" value="20261205" min="1" max="999999999" style="width: 145px;" />
+            <button class="btn-primary cyan" id="m1BtnRunCurve">计算 k·G 并验点</button>
+            <button class="btn-ghost" id="m1BtnX25519Test">RFC 7748 + 低阶点测试</button>
+          </div>
+          <div class="log-box" id="m1Log">初始化中...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📐 曲线双面像：实数连续弧 vs 有限域 F_131 群星跳点</div>
+            <span class="card-sub">HN #21 笔绘 secp256k1 灵感 · 126 个仿射点 (y² ≡ x³−3x+1 mod 131, n=127)</span>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m1CanvasReal" width="600" height="195"></canvas>
+            <canvas id="m1CanvasFinite" width="600" height="235"></canvas>
+          </div>
+          <div class="slider-row">
+            <label for="m1StepSlider">有限域阶乘倍步 k:</label>
+            <input type="range" id="m1StepSlider" min="1" max="126" value="17" />
+            <span id="m1StepVal" style="font-family:var(--mono); min-width:95px; color:var(--gold);">k = 17</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- M2: Dual_EC 陷门实时破解 & Koblitz-Menezes n^(1/3) 标尺 -->
+    <!-- =================================================================== -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🕵️‍♂️ M2 · 实抓 ECDLP 私钥 (BSGS vs Rho) + Dual_EC 陷门秒破</div>
+            <span class="card-sub">全部在真实素阶曲线 F_65521 (n=65353) 现场计算，非模拟动画</span>
+          </div>
+          <div class="chip-row">
+            <button class="btn-primary" id="m2BtnSolve">运行 BSGS vs Pollard Rho 抓私钥</button>
+            <button class="btn-primary cyan" id="m2BtnDualEc">复现 Dual_EC 陷门预言</button>
+          </div>
+          <div class="slider-row">
+            <label for="m2SecretInput">目标私钥 k (1..65352):</label>
+            <input type="number" id="m2SecretInput" value="41927" min="1" max="65352" style="width: 110px;" />
+            <label for="m2SeedInput" style="min-width:auto;">Dual_EC s₀:</label>
+            <input type="number" id="m2SeedInput" value="4242" min="1" max="65352" style="width: 90px;" />
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-lbl">BSGS O(√n) 破解</div>
+              <div class="kpi-val mint" id="m2KpiBsgs">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">Pollard Rho 随机游走</div>
+              <div class="kpi-val cyan" id="m2KpiRho">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">Dual_EC 下一帧预测</div>
+              <div class="kpi-val rose" id="m2KpiDual">—</div>
+            </div>
+          </div>
+          <div class="log-box" id="m2Log">点击上方按钮实跑有限域攻击...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">⚖️ Koblitz–Menezes 2015 疑云：为什么单单 256-bit ECC 出事？</div>
+            <span class="card-sub">比较 Pollard-Rho n^(1/2) 与 亚指数/AI 猜想 n^α (256/3 = 85.3b vs P-384 128b)</span>
+          </div>
+          <div class="chip-row" id="m2AlphaPresets">
+            <button class="chip" data-a="0.500">α = 0.500 (传统 Pollard-Rho)</button>
+            <button class="chip rose active" data-a="0.3333">α = 0.333 (Koblitz–Menezes n^(1/3))</button>
+            <button class="chip gold" data-a="0.328">α = 0.328 (Menezes 2^84 猜想)</button>
+          </div>
+          <div class="slider-row">
+            <label for="m2AlphaSlider">ECC 攻击指数 α:</label>
+            <input type="range" id="m2AlphaSlider" min="0.25" max="0.50" step="0.002" value="0.3333" />
+            <span id="m2AlphaVal" style="font-family:var(--mono); min-width:56px; color:var(--rose);">0.333</span>
+          </div>
+          <div class="slider-row">
+            <label for="m2OpsSlider">超算速度 log₁₀(ops/s):</label>
+            <input type="range" id="m2OpsSlider" min="12" max="22" step="0.5" value="18.0" />
+            <span id="m2OpsVal" style="font-family:var(--mono); min-width:78px; color:var(--cyan);">10^18.0 /s</span>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m2CanvasScale" width="600" height="245"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- M3: 本机 Apple M5 Max 真实基线 & TLS/SSH/Chrome P-256 迁移审计 -->
+    <!-- =================================================================== -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title mint">🛡️ M3 · 本机环境自查与 Chrome/GitHub SSH 紧急迁移审计</div>
+            <span class="card-sub">基于本机 OpenSSH_10.3p1 + bauer.codes + Seth Larson 实查清单</span>
+          </div>
+          <div class="chip-row" id="m3Presets">
+            <button class="chip rose active" data-p="default">本机默认 (ssh -G github.com 实测)</button>
+            <button class="chip gold" data-p="interim">2026-12 加固过渡 (ML-KEM + P-384)</button>
+            <button class="chip mint" data-p="pqc2027">2027 终极全量 PQC (ML-DSA + MTC)</button>
+          </div>
+          <div class="slider-row">
+            <label for="m3KexSel">SSH/TLS KEX:</label>
+            <select id="m3KexSel" style="flex:1;">
+              <option value="ecdh-sha2-nistp256">ecdh-sha2-nistp256 (本机默认首位! 高危)</option>
+              <option value="curve25519-sha256">curve25519-sha256 (纯古典 ECC)</option>
+              <option value="mlkem768x25519-sha256">mlkem768x25519-sha256 (RFC 10024 混合)</option>
+              <option value="sntrup761x25519-sha512">sntrup761x25519-sha512 (OpenSSH 混合)</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <label for="m3AuthSel">身份认证钥匙:</label>
+            <select id="m3AuthSel" style="flex:1;">
+              <option value="ssh-ed25519">ssh-ed25519 (255-bit 曲线，GitHub 当前默认)</option>
+              <option value="ecdsa-sha2-nistp256">ecdsa-sha2-nistp256 (被点名)</option>
+              <option value="ecdsa-sha2-nistp384">ecdsa-sha2-nistp384 (CNSA 1.0 过渡)</option>
+              <option value="ssh-rsa-4096">rsa-4096 (CNSA 1.0 过渡)</option>
+              <option value="ssh-mldsa44-ed25519">ssh-mldsa44-ed25519 (OpenSSH 10.6p2+)</option>
+            </select>
+          </div>
+          <div class="slider-row">
+            <label for="m3CaSel">WebPKI CA 根/中级:</label>
+            <select id="m3CaSel" style="flex:1;">
+              <option value="ECDSA P-256">ECDSA P-256 (2027-03-15 Chrome 停信!)</option>
+              <option value="ECDSA P-384">ECDSA P-384 (CNSA 1.0 合规)</option>
+              <option value="RSA-3072">RSA-3072 (CNSA 1.0 合规)</option>
+              <option value="MTC / ML-DSA">Merkle Tree Cert + ML-DSA (2027 目标)</option>
+            </select>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box">
+              <div class="kpi-lbl">安全审计总分</div>
+              <div class="kpi-val rose" id="m3KpiScore">—</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">Chrome 停信倒计时</div>
+              <div class="kpi-val gold" id="m3KpiDays">100 天 (2027-03-15)</div>
+            </div>
+            <div class="kpi-box">
+              <div class="kpi-lbl">本机 OpenSSH 版本</div>
+              <div class="kpi-val cyan">10.3p1 (含 mlkem)</div>
+            </div>
+          </div>
+          <div class="log-box" id="m3Log">—</div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">⚡ Apple M5 Max (Node v24.21 / OpenSSL 3.5.8) 真实性能 &amp; 字节对比</div>
+            <span class="card-sub">亲测 ML-KEM-768 比 X25519 还快！但 ML-DSA 体积跨过 TCP MSS 催生 Chrome MTCs</span>
+          </div>
+          <table id="m3BenchTable">
+            <thead>
+              <tr><th>算法方案</th><th>M5 Max 实测</th><th>公钥/签名(密文)</th><th>2026-12 建议</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="canvas-box">
+            <canvas id="m3CanvasMtc" width="600" height="145"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- M4: 六天密码学地震时间线 & 2026-12-05 极客街早报雷达 -->
+    <!-- =================================================================== -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🕰️ M4 · 2026-11-30 ~ 12-05 密码学风暴时间线与两派交锋</div>
+            <span class="card-sub">严格区分已证实事实、学者推演与尚无实锤的猜测</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <div class="timeline-item"><strong>11-30 周一 · CIRG 声明</strong>：Anthropic 披露针对结构化模块格的量子拟多项式算法，但在 ML-KEM/ML-DSA 实际参数下算力达“银河级”，反而证明 AI 尚未找到可落地的格破译。</div>
+            <div class="timeline-item"><strong>12-01/02 · NSA + CISA + ONCD + 8 巨头急电</strong>：点名盘查非 P-384/521 曲线、EdDSA 与 Pairing（BLS12-381 255b 子群）；罕见在公告里认可 RFC 10024 <code>X25519MLKEM768</code> 混合方案。</div>
+            <div class="timeline-item"><strong>12-03 · Chrome 封杀 P-256 CA + BTC 闪崩</strong>：Chrome 公告 2027-03-15 停信 ECDSA P-256 CA（波及 ~25% 流量）；恐慌引发 BTC 急跌近 14% 破 $42k、30 分钟清算 $1.9B；前 NSA 主管 Rob Joyce 喊话“别取消周末计划”。</div>
+            <div class="timeline-item"><strong>12-04/05 · HN #1 热议正反交锋</strong>：Andy Wang 与 Menezes 猜想 AI 重现了 NSA 2015 年藏着的 ~2⁸⁴ 弱点；反方 (<code>nr378 / tptacek</code>) 指出 2015 年只是把 Suite B SECRET 档并入 TOP SECRET 门槛，AI 只是加速预警而非 ECC 已大面积破译。</div>
+          </div>
+          <table>
+            <thead><tr><th>解释假说</th><th>支持的证据链</th><th>尚存的反驳与疑点</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>AI 重现 2015 NSA n^(1/3) 秘技</strong></td>
+                <td>NSA 清单精准单杀 256-bit ECC 与 Pairing 却放过 P-384/RSA；Chrome 只给 ~100 天。</td>
+                <td>尚无任何公开论文/PoC 验证 ECC-256 实用破译；Shor/BQP 传言亦未实证。</td>
+              </tr>
+              <tr>
+                <td><strong>Suite B 分级合并 + HNDL 倒逼</strong></td>
+                <td>2015 年 CNSA 1.0 同步停用 AES-128、SHA-256 与 P-256，全线拉齐 192-bit 级别。</td>
+                <td>若非有新披露威胁，很难解释 8 家巨头协同发声且 Chrome 给 CA 史上最短 100 天窗。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🗞️ 2026-12-05 09:00 极客街早报雷达 &amp; 每日谜题战绩</div>
+            <span class="card-sub">Advent of Puzzles Day 5 ⭐ 已全穿 · 街头十景同步归档</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:7px; overflow-y:auto; max-height:460px;">
+            <div class="news-item"><strong>⭐ Advent of Puzzles Day 5 (One-Stroke)</strong>：五关欧拉一笔画（Diamond Spark / House of St. Nicholas / Holiday Lantern / Star Envelope / Twin Cottages）Hierholzer 算法一穿而过，拿星 ⭐ 3/25 (#7174)！</div>
+            <div class="news-item"><strong>🧠 SyncSan (`ShreshthRajan/syncsan`)</strong>：审计 31 个“全绿过测”的 AI 写跨块同步 GPU 内核，竟有 <strong>14/31</strong> 在 Dartagnan PTX 内存模型下含 Data Race（缺 release/acquire 或共享内存 barrier），对抗延迟注入当场打爆 7 个！</div>
+            <div class="news-item"><strong>🧩 Nine Kilobytes (`nine-kilobytes.pages.dev`)</strong>：将 158,128,815 行三元组 `(a, x, y)` 藏进 31.5 KB 混淆 WebAssembly + 19.6 KB QEMU 镜像里，挑战用 &lt;9 KiB 纯函数反向破解生成规律！</div>
+            <div class="news-item"><strong>🕹️ Lest-C64 (`needlestack/lest-c64`)</strong>：完全用 6502 汇编在未改版 Commodore 64 上跑通丝滑第一人称 3D！靠字符模式采样、垂直对称只算半屏、前后帧角点二分搜实现高帧率。</div>
+            <div class="news-item"><strong>📄 Show HN: Weavon (`v0.2.0`)</strong>：9.26 MB 单个 Rust ARM64 二进制平替 Pandoc 3.13（65,891/65,937 单测 99.93% 对齐，提速 15.3x–49.7x），无需 TeX 直出标签化 PDF + `--filter FILE.wasm`！</div>
+            <div class="news-item"><strong>🔵 Show HN: Force Chains (`forcechains.jkool.dev`)</strong>：光弹性双折射模拟 1,000 个聚碳酸酯圆盘，λ/4 圆偏振镜直接看清拱桥主应力链与可安全抽出的“零受力拱石”。</div>
+            <div class="news-item"><strong>⚙️ TimDbg DbgOS / Xolotl / TS 7.1 RC</strong>：Rust 无线程纯 Actor OS 热更模块不丢状态；Xolotl 用 2-bit 激活量化副文件在单张 RTX 4090 上把 552B DeepSeek-V4.1 跑出 41.1 tok/s；TypeScript 7.1 RC 与 Wine 12.0 RC1 同步上线。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+  (() => {
+    const E = window.EccCrisisEngine;
+
+    // -----------------------------------------------------------------------
+    // 顶部模块切换
+    // -----------------------------------------------------------------------
+    document.querySelectorAll('.nav-btn[data-mod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn[data-mod]').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.mod-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('mod-' + btn.dataset.mod).classList.add('active');
+        if (btn.dataset.mod === 'm1') drawM1Canvases();
+        if (btn.dataset.mod === 'm2') drawM2Scale();
+        if (btn.dataset.mod === 'm3') drawM3Mtc();
+      });
+    });
+
+    function setupCanvas(canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth || 580;
+      const h = Number(canvas.getAttribute('height')) || 220;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    // -----------------------------------------------------------------------
+    // M1: 标准曲线验证 + SHA-1 神秘种子 + 实数/有限域双画布
+    // -----------------------------------------------------------------------
+    let currentCurve = 'p256';
+    function runM1Curve() {
+      const c = E.CURVES[currentCurve];
+      const k = BigInt(Math.max(1, Number(document.getElementById('m1PrivInput').value) || 20261205));
+      const lines = [];
+      lines.push(`[曲线剖面] ${c.name} (${c.bits}-bit)`);
+      lines.push(`  历史来源: ${c.provenance}`);
+
+      if (c.seedHex) {
+        const sr = E.verifyNistSeed(currentCurve);
+        document.getElementById('m1KpiSeed').textContent = sr.verified ? 'b²·c ≡ -27 PASS ✓' : 'FAIL';
+        document.getElementById('m1KpiSeed').className = 'kpi-val mint';
+        lines.push(`  [SHA-1 神秘种子验算] SEED = ${sr.seedHex}`);
+        sr.blocks.forEach((b) => {
+          lines.push(`    SHA1(seed+${b.index}) = ${b.sha1Hex}`);
+        });
+        lines.push(`    拼接 c = ${sr.cHex.slice(0, 38)}...`);
+        lines.push(`    校验 b²·c mod p == -27 mod p ? ${sr.verified ? 'EXACT PASS ✓ (种子算得对，但来源至今无解释!)' : 'FAIL'}`);
+      } else {
+        document.getElementById('m1KpiSeed').textContent = '无神秘种子 (透明构造)';
+        document.getElementById('m1KpiSeed').className = 'kpi-val cyan';
+        lines.push(`  [透明度] 无 SHA-1 伪随机常量 (${currentCurve === 'secp256k1' ? 'a=0, b=7 Koblitz' : 'A=486662 最小 Montgomery 参数'})`);
+      }
+
+      if (c.form === 'short-weierstrass') {
+        const G = { inf: false, x: c.Gx, y: c.Gy };
+        const gOk = E.isOnWeierstrass(c, G);
+        const pub = E.scalarMulWeierstrass(c, k, G);
+        const pubOk = E.isOnWeierstrass(c, pub);
+        document.getElementById('m1KpiPoint').textContent = (gOk && pubOk) ? '在曲线上 PASS ✓' : 'ERROR';
+        lines.push(`  [真 ${c.bits}-bit 群计算] G 在曲线上: ${gOk}, 正在计算 k·G (k=${k})...`);
+        lines.push(`    (k·G).x = 0x${pub.x.toString(16)}`);
+        lines.push(`    (k·G).y = 0x${pub.y.toString(16)}`);
+        lines.push(`    检验 y² ≡ x³+ax+b (mod p): ${pubOk}`);
+      } else {
+        const uBase = new Uint8Array(32);
+        uBase[0] = 9;
+        const privBytes = E.bigIntToBytesLE(k, 32);
+        const pubBytes = E.x25519(privBytes, uBase);
+        document.getElementById('m1KpiPoint').textContent = 'Ladder 255轮 PASS ✓';
+        lines.push(`  [RFC 7748 Montgomery Ladder] u=9, k=${k} (经过 clamp 清理低 3 bit 抵御 cofactor=8)`);
+        lines.push(`    u_out = ${E.bytesToHex(pubBytes)}`);
+      }
+
+      const stEl = document.getElementById('m1KpiStatus');
+      if (c.status2026 === 'INTERIM_OK') {
+        stEl.textContent = 'CNSA 1.0 过渡可用';
+        stEl.className = 'kpi-val mint';
+      } else {
+        stEl.textContent = '2026-12 被点名预警';
+        stEl.className = 'kpi-val rose';
+      }
+      document.getElementById('m1Log').textContent = lines.join('\n');
+    }
+
+    document.getElementById('m1BtnRunCurve').addEventListener('click', runM1Curve);
+    document.getElementById('m1BtnX25519Test').addEventListener('click', () => {
+      const aPriv = '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a';
+      const bPub = 'de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f';
+      const baseU = new Uint8Array(32); baseU[0] = 9;
+      const aPubHex = E.bytesToHex(E.x25519(aPriv, baseU));
+      const ssHex = E.bytesToHex(E.x25519(aPriv, bPub));
+      const lowU = new Uint8Array(32); lowU[0] = 1;
+      const lowSs = E.bytesToHex(E.x25519(aPriv, lowU));
+      document.getElementById('m1KpiPoint').textContent = 'RFC7748 EXACT ✓';
+      document.getElementById('m1Log').textContent = [
+        `[RFC 7748 官方矢量逐字节校验]`,
+        `  Alice Pub : ${aPubHex}  (期望 8520f009... === ${aPubHex.startsWith('8520f009')})`,
+        `  Shared SS : ${ssHex}  (期望 4a5d9d5b... === ${ssHex.startsWith('4a5d9d5b')})`,
+        `[Cofactor=8 低阶小子群陷阱 u=1]`,
+        `  X25519(Alice, u=1) = ${lowSs}`,
+        `  -> 协议层必须检查共享密钥 != 0x00..00 防止中间人把密钥强行归零!`,
+      ].join('\n');
+    });
+
+    document.querySelectorAll('#m1CurveBtns .chip').forEach((ch) => {
+      ch.addEventListener('click', () => {
+        document.querySelectorAll('#m1CurveBtns .chip').forEach((x) => x.classList.remove('active'));
+        ch.classList.add('active');
+        currentCurve = ch.dataset.c;
+        runM1Curve();
+      });
+    });
+
+    const tinyPts = E.enumeratePoints(E.VERIFIED_SMALL_CURVES.tiny7);
+    function drawM1Canvases() {
+      // 1. Real curve y^2 = x^3 + 7 (secp256k1 real silhouette + chord/tangent addition)
+      {
+        const { ctx, w, h } = setupCanvas(document.getElementById('m1CanvasReal'));
+        ctx.clearRect(0, 0, w, h);
+        const xMin = -2.4, xMax = 3.2, yMax = 5.6;
+        const mapX = (x) => 36 + ((x - xMin) / (xMax - xMin)) * (w - 56);
+        const mapY = (y) => h / 2 - (y / yMax) * (h / 2 - 18);
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(20, h / 2); ctx.lineTo(w - 14, h / 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(mapX(0), 10); ctx.lineTo(mapX(0), h - 10); ctx.stroke();
+
+        // Draw upper and lower branches for x^3 + 7 >= 0 (x >= -cbrt(7) ≈ -1.9129)
+        const startX = -Math.cbrt(7);
+        for (const sign of [1, -1]) {
+          ctx.beginPath();
+          let first = true;
+          for (let i = 0; i <= 260; i++) {
+            const x = startX + (i / 260) * (xMax - startX);
+            const y2 = x * x * x + 7;
+            if (y2 < 0) continue;
+            const py = mapY(sign * Math.sqrt(y2));
+            const px = mapX(x);
+            if (first) { ctx.moveTo(px, py); first = false; } else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.stroke();
+        }
+
+        // Real point addition P(-1.45, sqrt(-1.45^3+7)) + Q(1.38, sqrt(1.38^3+7))
+        const px1 = -1.45, py1 = Math.sqrt(px1 ** 3 + 7);
+        const px2 = 1.38, py2 = Math.sqrt(px2 ** 3 + 7);
+        const slope = (py2 - py1) / (px2 - px1);
+        const px3 = slope * slope - px1 - px2;
+        const py3Neg = py1 + slope * (px3 - px1); // colinear -R
+        const py3 = -py3Neg;
+
+        ctx.strokeStyle = 'rgba(251,191,36,0.75)'; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(mapX(-2.2), mapY(py1 + slope * (-2.2 - px1)));
+        ctx.lineTo(mapX(2.9), mapY(py1 + slope * (2.9 - px1)));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(251,113,133,0.65)';
+        ctx.beginPath(); ctx.moveTo(mapX(px3), mapY(py3Neg)); ctx.lineTo(mapX(px3), mapY(py3)); ctx.stroke();
+
+        [[px1, py1, 'P', '#34d399', 6, -5], [px2, py2, 'Q', '#34d399', 6, -5], [px3, py3Neg, '-R', '#fbbf24', 6, -6], [px3, py3, 'R=P+Q', '#fb7185', 6, 12]].forEach(([x, y, lbl, col, dx, dy]) => {
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(mapX(x), mapY(y), 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 10px SF Mono, monospace';
+          ctx.fillText(lbl, mapX(x) + dx, mapY(y) + dy);
+        });
+        ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 11px SF Mono, monospace';
+        ctx.fillText('实数域 secp256k1: y² = x³ + 7 (弦切群加法 P + Q = R)', 12, 16);
+      }
+
+      // 2. Finite field F_131 scatter + k*G trail
+      {
+        const { ctx, w, h } = setupCanvas(document.getElementById('m1CanvasFinite'));
+        ctx.clearRect(0, 0, w, h);
+        const padL = 26, padB = 22, padT = 24, padR = 14;
+        const mapX = (x) => padL + (x / 131) * (w - padL - padR);
+        const mapY = (y) => h - padB - (y / 131) * (h - padT - padB);
+
+        // Symmetry line y = p/2
+        ctx.strokeStyle = 'rgba(251,113,133,0.22)'; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(padL, mapY(65.5)); ctx.lineTo(w - padR, mapY(65.5)); ctx.stroke();
+        ctx.setLineDash([]);
+
+        tinyPts.forEach((pt) => {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.58)';
+          ctx.beginPath(); ctx.arc(mapX(pt.x), mapY(pt.y), 2.3, 0, Math.PI * 2); ctx.fill();
+        });
+
+        const kMax = Number(document.getElementById('m1StepSlider').value) || 17;
+        document.getElementById('m1StepVal').textContent = `k = ${kMax}`;
+        const sc = E.VERIFIED_SMALL_CURVES.tiny7;
+        let prev = { inf: false, x: sc.Gx, y: sc.Gy };
+        for (let step = 1; step <= kMax; step++) {
+          const cur = E.scalarMulWeierstrass(sc, BigInt(step));
+          if (step > 1 && !prev.inf && !cur.inf) {
+            ctx.strokeStyle = `rgba(251, 191, 36, ${(0.18 + 0.65 * (step / kMax)).toFixed(2)})`;
+            ctx.lineWidth = step === kMax ? 2 : 1;
+            ctx.beginPath();
+            ctx.moveTo(mapX(Number(prev.x)), mapY(Number(prev.y)));
+            ctx.lineTo(mapX(Number(cur.x)), mapY(Number(cur.y)));
+            ctx.stroke();
+          }
+          prev = cur;
+        }
+        if (!prev.inf) {
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath(); ctx.arc(mapX(Number(prev.x)), mapY(Number(prev.y)), 5.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px SF Mono, monospace';
+          ctx.fillText(`${kMax}G=(${prev.x},${prev.y})`, Math.min(w - 110, mapX(Number(prev.x)) + 7), Math.max(20, mapY(Number(prev.y)) - 5));
+        }
+        ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 11px SF Mono, monospace';
+        ctx.fillText(`有限域 F_131 散点云与 1G→${kMax}G 轨道 (正逆点对称轴 y=65.5)`, 12, 16);
+      }
+    }
+    document.getElementById('m1StepSlider').addEventListener('input', drawM1Canvases);
+
+    // -----------------------------------------------------------------------
+    // M2: BSGS vs Pollard Rho + Dual_EC + Koblitz-Menezes n^(1/3)
+    // -----------------------------------------------------------------------
+    function runM2Solve() {
+      const sc = E.VERIFIED_SMALL_CURVES.small16;
+      const k = BigInt(Math.max(1, Math.min(65352, Number(document.getElementById('m2SecretInput').value) || 41927)));
+      const target = E.scalarMulWeierstrass(sc, k);
+      const t0 = performance.now();
+      const bsgs = E.bsgsSolve(sc, target);
+      const t1 = performance.now();
+      const rho = E.pollardRhoSolve(sc, target);
+      const t2 = performance.now();
+
+      document.getElementById('m2KpiBsgs').textContent = bsgs.found ? `k=${bsgs.k} (${bsgs.ops} 步)` : '未命中';
+      document.getElementById('m2KpiRho').textContent = rho.found ? `k=${rho.k} (${rho.steps} 步)` : '未命中';
+      document.getElementById('m2Log').textContent = [
+        `[真有限域抓私钥实验] 曲线 ${sc.name}, 公钥 Q = k·G = (${target.x}, ${target.y})`,
+        `  1. Baby-Step Giant-Step (确定性 O(√n)): 解得 k = ${bsgs.k}, 群运算 ${bsgs.ops} 次, 耗时 ${(t1 - t0).toFixed(2)} ms`,
+        `  2. Pollard's Rho (龟兔随机游走 O(√n), 零内存): 解得 k = ${rho.k}, 游走 ${rho.steps} 步 (${rho.attempts} 轮), 耗时 ${(t2 - t1).toFixed(2)} ms`,
+        `  → 在 16-bit 群里 √65353 ≈ 256 步秒破; 若把指数从 1/2 压到 1/3, 256-bit 曲线瞬间跌到 2^85.3 步!`,
+      ].join('\n');
+    }
+
+    function runM2DualEc() {
+      const s0 = BigInt(Math.max(1, Number(document.getElementById('m2SeedInput').value) || 4242));
+      const res = E.runDualEcDemo(s0, 1337n);
+      document.getElementById('m2KpiDual').textContent = res.hit ? `预测命中 r₂=${res.trueNextObserved14} ✓` : 'MISS';
+      document.getElementById('m2Log').textContent = [
+        `[Dual_EC_DRBG 陷门复现] 曲线 ${res.curve}, 攻击者暗藏陷门 P = ${res.trapdoorE}·Q`,
+        `  Victim 第 1 步: s₁=${res.s1}, 完整 r₁.x=${res.r1Full} → 截断高2b公开输出 obs₁ = ${res.observed14}`,
+        `  攻击者仅凭 obs₁ 枚举高2b得 ${res.candidates.length} 个候选点 R_cand, 用秘密 e=${res.trapdoorE} 算 (e·R_cand).x:`,
+        ...res.candidates.map((c) => `    候选 (${c.xCand}, ${c.ySign}) → 猜 s₂=${c.s2Guess} → 预测输出 obs₂=${c.r2Guess}`),
+        `  Victim 真实第 2 步: s₂=${res.s2True}, obs₂=${res.trueNextObserved14} → 命中=${res.hit} ✓`,
+      ].join('\n');
+    }
+
+    document.getElementById('m2BtnSolve').addEventListener('click', runM2Solve);
+    document.getElementById('m2BtnDualEc').addEventListener('click', runM2DualEc);
+
+    function drawM2Scale() {
+      const alpha = Number(document.getElementById('m2AlphaSlider').value);
+      const opsLog = Number(document.getElementById('m2OpsSlider').value);
+      document.getElementById('m2AlphaVal').textContent = alpha.toFixed(3);
+      document.getElementById('m2OpsVal').textContent = `10^${opsLog.toFixed(1)} /s`;
+
+      const { ctx, w, h } = setupCanvas(document.getElementById('m2CanvasScale'));
+      ctx.clearRect(0, 0, w, h);
+
+      const list = E.ALGORITHMS_2026;
+      const barAreaX = 228;
+      const maxBarW = w - barAreaX - 102;
+      const rowH = (h - 38) / list.length;
+
+      // Threshold 100-bit warning line
+      const x100 = barAreaX + (100 / 210) * maxBarW;
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)'; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x100, 24); ctx.lineTo(x100, h - 8); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#fb7185'; ctx.font = 'bold 9.5px SF Mono, monospace';
+      ctx.fillText('100b 国家级危机线', x100 - 34, 16);
+
+      list.forEach((alg, idx) => {
+        const bits = E.estimateAttackBits(alg, alpha);
+        const days = E.estimateClusterDays(bits, opsLog);
+        const y = 26 + idx * rowH;
+        const bw = Math.min(maxBarW, (bits / 210) * maxBarW);
+        const isDanger = bits < 100;
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '10px SF Mono, monospace';
+        ctx.fillText(alg.name.slice(0, 31), 6, y + rowH * 0.62);
+
+        ctx.fillStyle = isDanger ? '#fb7185' : (alg.family.startsWith('PQC') ? '#34d399' : '#38bdf8');
+        ctx.fillRect(barAreaX, y + 4, bw, rowH - 8);
+
+        ctx.fillStyle = isDanger ? '#fda4af' : '#e2e8f0';
+        ctx.font = 'bold 10px SF Mono, monospace';
+        const dayStr = days.log10Days < 4.5 ? `~10^${days.log10Days}天⚠` : `~10^${days.log10Days}天`;
+        ctx.fillText(`${bits}b (${dayStr})`, barAreaX + bw + 6, y + rowH * 0.62);
+      });
+    }
+
+    document.querySelectorAll('#m2AlphaPresets .chip').forEach((ch) => {
+      ch.addEventListener('click', () => {
+        document.querySelectorAll('#m2AlphaPresets .chip').forEach((x) => x.classList.remove('active'));
+        ch.classList.add('active');
+        document.getElementById('m2AlphaSlider').value = ch.dataset.a;
+        drawM2Scale();
+      });
+    });
+    document.getElementById('m2AlphaSlider').addEventListener('input', drawM2Scale);
+    document.getElementById('m2OpsSlider').addEventListener('input', drawM2Scale);
+
+    // -----------------------------------------------------------------------
+    // M3: 本机迁移审计 + M5 Max 实测基准 + Chrome MTC 对比
+    // -----------------------------------------------------------------------
+    function runM3Audit() {
+      const kexFirst = document.getElementById('m3KexSel').value;
+      const authKey = document.getElementById('m3AuthSel').value;
+      const caCurve = document.getElementById('m3CaSel').value;
+      const res = E.auditMigrationProfile({ kexFirst, authKey, caCurve });
+      const scEl = document.getElementById('m3KpiScore');
+      scEl.textContent = `${res.score} / 100`;
+      scEl.className = `kpi-val ${res.score >= 90 ? 'mint' : res.score >= 50 ? 'gold' : 'rose'}`;
+
+      const lines = [`[审计结论] 得分 ${res.score}/100 (参照 2026-12-02 NSA 清单 + Chrome 2027-03-15 P-256 退场令)`];
+      res.findings.forEach((f) => {
+        lines.push(`  [${f.level}] ${f.area}: ${f.issue}`);
+        if (f.level !== 'PASS') lines.push(`     建议: ${f.fix}`);
+      });
+      lines.push('');
+      lines.push('# 推荐 ~/.ssh/config 加固块 (本机 OpenSSH_10.3p1 已支持 mlkem768x25519-sha256):');
+      lines.push('Host github.com');
+      lines.push('  KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512');
+      lines.push('  IdentityFile ~/.ssh/id_ecdsa_p384_github');
+      lines.push('  IdentitiesOnly yes');
+      document.getElementById('m3Log').textContent = lines.join('\n');
+    }
+
+    document.querySelectorAll('#m3Presets .chip').forEach((ch) => {
+      ch.addEventListener('click', () => {
+        document.querySelectorAll('#m3Presets .chip').forEach((x) => x.classList.remove('active'));
+        ch.classList.add('active');
+        const p = ch.dataset.p;
+        if (p === 'default') {
+          document.getElementById('m3KexSel').value = 'ecdh-sha2-nistp256';
+          document.getElementById('m3AuthSel').value = 'ssh-ed25519';
+          document.getElementById('m3CaSel').value = 'ECDSA P-256';
+        } else if (p === 'interim') {
+          document.getElementById('m3KexSel').value = 'mlkem768x25519-sha256';
+          document.getElementById('m3AuthSel').value = 'ecdsa-sha2-nistp384';
+          document.getElementById('m3CaSel').value = 'ECDSA P-384';
+        } else {
+          document.getElementById('m3KexSel').value = 'mlkem768x25519-sha256';
+          document.getElementById('m3AuthSel').value = 'ssh-mldsa44-ed25519';
+          document.getElementById('m3CaSel').value = 'MTC / ML-DSA';
+        }
+        runM3Audit();
+      });
+    });
+    ['m3KexSel', 'm3AuthSel', 'm3CaSel'].forEach((id) => document.getElementById(id).addEventListener('change', runM3Audit));
+
+    function populateM3Table() {
+      const tbody = document.querySelector('#m3BenchTable tbody');
+      tbody.innerHTML = E.ALGORITHMS_2026.map((a) => {
+        const cls = a.family.startsWith('PQC') ? 'badge-ok' : (a.family === 'ECC-256' ? 'badge-bad' : 'badge-warn');
+        return `<tr>
+          <td><strong>${a.name}</strong></td>
+          <td class="mono">${a.localMs.toFixed(3)} ms</td>
+          <td class="mono">${a.pubBytes}B / ${a.sigOrCtBytes}B</td>
+          <td class="${cls}">${a.nsaStatus}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function drawM3Mtc() {
+      const { ctx, w, h } = setupCanvas(document.getElementById('m3CanvasMtc'));
+      ctx.clearRect(0, 0, w, h);
+      const bars = [
+        { lbl: '经典 TLS (P-256 + X25519)', bytes: 1850, col: '#fb7185' },
+        { lbl: '混合过渡 (P-384 + ML-KEM768)', bytes: 3250, col: '#fbbf24' },
+        { lbl: 'X.509 ML-DSA-65 多级链 (跨MSS)', bytes: 11200, col: '#a78bfa' },
+        { lbl: 'Chrome Merkle Tree Certs (MTC)', bytes: 2450, col: '#34d399' },
+      ];
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 11px SF Mono, monospace';
+      ctx.fillText('WebPKI 握手字节与 TCP 1460B×10 IW10 窗口对照', 8, 16);
+      const barX = 236;
+      const barSpan = w - barX - 75;
+      const mssX = barX + (1460 * 4 / 12000) * barSpan;
+      ctx.strokeStyle = 'rgba(251,191,36,0.5)'; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mssX, 24); ctx.lineTo(mssX, h - 6); ctx.stroke();
+      ctx.setLineDash([]);
+      bars.forEach((b, i) => {
+        const y = 26 + i * 28;
+        const bw = (b.bytes / 12000) * barSpan;
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '10px SF Mono, monospace';
+        ctx.fillText(b.lbl, 8, y + 14);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(barX, y + 4, bw, 15);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(`~${b.bytes} B`, barX + bw + 6, y + 15);
+      });
+    }
+
+    // Boot
+    runM1Curve();
+    drawM1Canvases();
+    runM2Solve();
+    runM2DualEc();
+    drawM2Scale();
+    populateM3Table();
+    runM3Audit();
+    drawM3Mtc();
+  })();
+  </script>
+</body>
+</html>

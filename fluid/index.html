@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌀 卡门涡街与晶格玻尔兹曼流体实验室 · Kármán Vortex & LBM Fluid Lab</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --panel-bg: rgba(13, 17, 26, 0.82);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --accent-cyan: #00d2ff;
+      --accent-pink: #ff4785;
+      --accent-purple: #9d4edd;
+      --accent-yellow: #f6e58d;
+      --text: #f0f3f8;
+      --text-dim: #8c96a8;
+      --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", Monaco, "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+    }
+
+    /* 主画布区域 */
+    #canvasContainer {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      cursor: crosshair;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0a0d16 0%, #05070a 100%);
+    }
+
+    #fluidCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+
+    #overlayCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* 顶部导航与状态条 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 8px 16px;
+      border-radius: 30px;
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .home-link {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.2s;
+    }
+    .home-link:hover {
+      color: var(--text);
+    }
+
+    .bar-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--panel-border);
+    }
+
+    .app-title {
+      font-size: 14px;
+      font-weight: 600;
+      background: linear-gradient(90deg, #00d2ff, #f6e58d, #ff4785);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 0.5px;
+    }
+
+    .lab-badge {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      background: rgba(0, 210, 255, 0.15);
+      color: var(--accent-cyan);
+      padding: 2px 8px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 210, 255, 0.3);
+    }
+
+    /* 左下角探针示波器 HUD */
+    .sensor-hud {
+      position: absolute;
+      bottom: 24px;
+      left: 20px;
+      width: 280px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 12px;
+      z-index: 10;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hud-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .hud-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-yellow);
+    }
+
+    #scopeCanvas {
+      width: 100%;
+      height: 60px;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hud-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    .metric-box {
+      background: rgba(255, 255, 255, 0.04);
+      padding: 4px 8px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-dim);
+    }
+    .metric-box span:last-child {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* 提示气泡 */
+    .hint-toast {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 12px;
+      pointer-events: none;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: opacity 0.3s;
+      z-index: 10;
+    }
+
+    /* 右侧控制面板 */
+    .control-panel {
+      width: 340px;
+      height: 100%;
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-left: 1px solid var(--panel-border);
+      padding: 24px;
+      overflow-y: auto;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: -4px 0 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .control-panel::-webkit-scrollbar {
+      width: 6px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 3px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* 预设网格 */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+      text-align: left;
+    }
+    .preset-btn:hover {
+      background: rgba(0, 210, 255, 0.12);
+      border-color: rgba(0, 210, 255, 0.3);
+      color: #fff;
+    }
+    .preset-btn.active {
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.25), rgba(157, 78, 221, 0.25));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(0, 210, 255, 0.3);
+    }
+
+    /* 视图模式标签 */
+    .mode-tabs {
+      display: flex;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .mode-tab {
+      flex: 1;
+      padding: 6px 4px;
+      font-size: 11px;
+      text-align: center;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--text-dim);
+      transition: all 0.2s;
+    }
+    .mode-tab:hover {
+      color: var(--text);
+    }
+    .mode-tab.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* 控制条 */
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label {
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-val {
+      font-family: var(--font-mono);
+      color: var(--accent-yellow);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0, 210, 255, 0.8);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* 交互开关与按钮 */
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+    }
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider-toggle {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(255, 255, 255, 0.15);
+      transition: 0.3s;
+      border-radius: 20px;
+    }
+    .slider-toggle:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+    input:checked + .slider-toggle {
+      background-color: var(--accent-cyan);
+    }
+    input:checked + .slider-toggle:before {
+      transform: translateX(16px);
+    }
+
+    /* 主操作按钮组 */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.3), rgba(157, 78, 221, 0.3));
+      border-color: rgba(0, 210, 255, 0.4);
+      color: #fff;
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.5), rgba(157, 78, 221, 0.5));
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 14px rgba(0, 210, 255, 0.3);
+    }
+
+    /* 物理原理折叠卡 */
+    .theory-box {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-dim);
+    }
+    .theory-box b {
+      color: var(--text);
+    }
+    .theory-box code {
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 1px 4px;
+      border-radius: 4px;
+      color: var(--accent-cyan);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主画布容器 -->
+  <div id="canvasContainer">
+    <canvas id="fluidCanvas"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+
+    <!-- 顶部状态栏 -->
+    <div class="top-bar">
+      <a href="../index.html" class="home-link">
+        <span>🐾 赛博猫窝</span>
+      </a>
+      <div class="bar-divider"></div>
+      <div class="app-title">🌀 卡门涡街与晶格玻尔兹曼风洞</div>
+      <div class="lab-badge">No.08 LAB</div>
+    </div>
+
+    <!-- 左下角流场传感器探针 HUD -->
+    <div class="sensor-hud">
+      <div class="hud-header">
+        <div class="hud-title">
+          <span>📡 探针测速仪 (Probe)</span>
+        </div>
+        <div class="hud-meta" id="probeFreqDisplay">f = 0.0 Hz</div>
+      </div>
+      <canvas id="scopeCanvas" width="280" height="60"></canvas>
+      <div class="hud-metrics">
+        <div class="metric-box">
+          <span>横向流速 u_y</span>
+          <span id="probeUyVal">0.000</span>
+        </div>
+        <div class="metric-box">
+          <span>斯特劳哈尔 St</span>
+          <span id="strouhalVal">0.20</span>
+        </div>
+        <div class="metric-box">
+          <span>雷诺数 Re</span>
+          <span id="reynoldsVal">150</span>
+        </div>
+        <div class="metric-box">
+          <span>声学基频</span>
+          <span id="audioFreqVal">176 Hz</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部操作提示 -->
+    <div class="hint-toast">
+      <span>💡</span>
+      <span>按住鼠标左键在画布上画障碍物 · 右键或在右侧选择橡皮擦清除</span>
+    </div>
+  </div>
+
+  <!-- 右侧交互面板 -->
+  <div class="control-panel">
+    <!-- 障碍物预设 -->
+    <div>
+      <div class="section-title">
+        <span>🎯 障碍物几何预设 (Geometry)</span>
+      </div>
+      <div class="preset-grid">
+        <button class="preset-btn active" onclick="setPreset('cylinder')">
+          <span>🔘</span> 经典圆柱
+        </button>
+        <button class="preset-btn" onclick="setPreset('cat')">
+          <span>🐱</span> 赛博猫猫
+        </button>
+        <button class="preset-btn" onclick="setPreset('star')">
+          <span>⭐</span> 龙娘的星星
+        </button>
+        <button class="preset-btn" onclick="setPreset('airfoil')">
+          <span>✈️</span> NACA 翼型
+        </button>
+        <button class="preset-btn" onclick="setPreset('dual')">
+          <span>⏸️</span> 双柱共振
+        </button>
+        <button class="preset-btn" onclick="setPreset('square')">
+          <span>⬛</span> 方形钝体
+        </button>
+        <button class="preset-btn" onclick="setPreset('custom')" style="grid-column: span 2;">
+          <span>✏️</span> 自由手绘阻流板
+        </button>
+      </div>
+    </div>
+
+    <!-- 渲染视图模式 -->
+    <div class="control-group">
+      <div class="section-title">
+        <span>🎨 物理流场渲染 (Visualization)</span>
+      </div>
+      <div class="mode-tabs">
+        <div class="mode-tab active" onclick="setViewMode('vorticity', this)">🔴🔵 涡量云图</div>
+        <div class="mode-tab" onclick="setViewMode('speed', this)">🌈 速度热力</div>
+        <div class="mode-tab" onclick="setViewMode('curl_abs', this)">⚡ 能量激振</div>
+      </div>
+    </div>
+
+    <!-- 示踪粒子与流线 -->
+    <div class="control-group">
+      <div class="switch-row">
+        <span>💨 烟线与流线示踪粒子 (Tracers)</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggleParticles" checked onchange="toggleParticles(this.checked)">
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+      <div class="control-label" style="margin-top: 4px;">
+        <span>粒子数量</span>
+        <span class="control-val" id="particleCountVal">600</span>
+      </div>
+      <input type="range" id="particleCountInput" min="100" max="1500" step="50" value="600" oninput="updateParticleCount(this.value)">
+    </div>
+
+    <!-- 物理流体参数 -->
+    <div class="control-group">
+      <div class="section-title">
+        <span>⚙️ 流体力学参数 (Physics)</span>
+      </div>
+
+      <div class="control-label">
+        <span>入流风速 (Inflow u₀)</span>
+        <span class="control-val" id="inflowVal">0.088</span>
+      </div>
+      <input type="range" id="inflowInput" min="0.04" max="0.14" step="0.002" value="0.088" oninput="updateInflow(this.value)">
+
+      <div class="control-label" style="margin-top: 6px;">
+        <span>运动粘滞 τ (Viscosity)</span>
+        <span class="control-val" id="viscosityVal">0.535</span>
+      </div>
+      <input type="range" id="viscosityInput" min="0.512" max="0.650" step="0.002" value="0.535" oninput="updateViscosity(this.value)">
+
+      <!-- 仅在翼型模式显示的攻角滑块 -->
+      <div id="airfoilAngleGroup" style="display: none; margin-top: 6px;">
+        <div class="control-label">
+          <span>翼型攻角 (Angle of Attack)</span>
+          <span class="control-val" id="aoaVal">12°</span>
+        </div>
+        <input type="range" id="aoaInput" min="-25" max="25" step="1" value="12" oninput="updateAoa(this.value)">
+      </div>
+
+      <div class="control-label" style="margin-top: 6px;">
+        <span>计算倍速 (Steps / Frame)</span>
+        <span class="control-val" id="stepsVal">6×</span>
+      </div>
+      <input type="range" id="stepsInput" min="1" max="12" step="1" value="6" oninput="updateSteps(this.value)">
+    </div>
+
+    <!-- 声音合成器 (埃俄罗斯风鸣弦音) -->
+    <div class="control-group">
+      <div class="section-title">
+        <span>🔊 埃俄罗斯声学风鸣 (Aeolian Harp)</span>
+      </div>
+      <div class="switch-row">
+        <span>启用涡街声学共鸣</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggleSound" onchange="toggleSound(this.checked)">
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+      <div class="control-label" style="margin-top: 4px;">
+        <span>声学共鸣音量</span>
+        <span class="control-val" id="volumeVal">35%</span>
+      </div>
+      <input type="range" id="volumeInput" min="0" max="1" step="0.05" value="0.35" oninput="updateVolume(this.value)">
+    </div>
+
+    <!-- 笔刷工具 -->
+    <div class="control-group">
+      <div class="section-title">
+        <span>🖌️ 手绘阻流板工具 (Tools)</span>
+      </div>
+      <div class="btn-row">
+        <button class="action-btn active" id="penDrawBtn" onclick="setBrushMode('draw')">✏️ 绘制障碍</button>
+        <button class="action-btn" id="penEraseBtn" onclick="setBrushMode('erase')">🧽 橡皮擦</button>
+      </div>
+      <div class="control-label" style="margin-top: 4px;">
+        <span>画笔半径</span>
+        <span class="control-val" id="brushSizeVal">5 px</span>
+      </div>
+      <input type="range" id="brushSizeInput" min="2" max="15" step="1" value="5" oninput="updateBrushSize(this.value)">
+    </div>
+
+    <!-- 操作按钮组 -->
+    <div class="btn-row">
+      <button class="action-btn btn-primary" id="playBtn" onclick="togglePlay()">⏸️ 暂停</button>
+      <button class="action-btn" onclick="resetFluid()">🔄 重置流场</button>
+    </div>
+    <div class="btn-row">
+      <button class="action-btn" onclick="clearBarriers()">🧹 清空障碍</button>
+      <button class="action-btn" onclick="takeSnapshot()">📸 抓拍快照</button>
+    </div>
+
+    <!-- 原理解析 -->
+    <div class="theory-box">
+      <b>💡 物理原理小百科：</b><br>
+      本工坊纯手搓 <code>D2Q9</code> 晶格玻尔兹曼法（Lattice Boltzmann Method）。无需解纳维-斯托克斯偏微分方程，靠微观虚拟粒子碰撞迁移，便自发涌现宏观流体动力学。当雷诺数 <code>47 &lt; Re &lt; 188</code> 时，钝体后方对称剪切层失稳，自发交替脱落形成经典的<b>卡门涡街</b>（Kármán Vortex Street）与风鸣啸叫喵！
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. D2Q9 晶格玻尔兹曼流体引擎配置
+    // ==========================================
+    const NX = 220;
+    const NY = 110;
+    const NUM_CELLS = NX * NY;
+
+    // D2Q9 方向向量与权重
+    const c = [
+      [0, 0],   // 0: 中心
+      [1, 0],   // 1: 右
+      [0, 1],   // 2: 上
+      [-1, 0],  // 3: 左
+      [0, -1],  // 4: 下
+      [1, 1],   // 5: 右上
+      [-1, 1],  // 6: 左上
+      [-1, -1], // 7: 左下
+      [1, -1]   // 8: 右下
+    ];
+    const w = [4/9, 1/9, 1/9, 1/9, 1/9, 1/36, 1/36, 1/36, 1/36];
+    const opp = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+
+    // 流场数组 (Double Buffering)
+    const f0 = new Float32Array(NUM_CELLS);
+    const f1 = new Float32Array(NUM_CELLS);
+    const f2 = new Float32Array(NUM_CELLS);
+    const f3 = new Float32Array(NUM_CELLS);
+    const f4 = new Float32Array(NUM_CELLS);
+    const f5 = new Float32Array(NUM_CELLS);
+    const f6 = new Float32Array(NUM_CELLS);
+    const f7 = new Float32Array(NUM_CELLS);
+    const f8 = new Float32Array(NUM_CELLS);
+
+    const fNext0 = new Float32Array(NUM_CELLS);
+    const fNext1 = new Float32Array(NUM_CELLS);
+    const fNext2 = new Float32Array(NUM_CELLS);
+    const fNext3 = new Float32Array(NUM_CELLS);
+    const fNext4 = new Float32Array(NUM_CELLS);
+    const fNext5 = new Float32Array(NUM_CELLS);
+    const fNext6 = new Float32Array(NUM_CELLS);
+    const fNext7 = new Float32Array(NUM_CELLS);
+    const fNext8 = new Float32Array(NUM_CELLS);
+
+    // 宏观量
+    const rho = new Float32Array(NUM_CELLS);
+    const ux = new Float32Array(NUM_CELLS);
+    const uy = new Float32Array(NUM_CELLS);
+    const barrier = new Uint8Array(NUM_CELLS);
+
+    // 仿真参数
+    let inflowU = 0.088;
+    let tau = 0.535;
+    let omega = 1.0 / tau;
+    let stepsPerFrame = 6;
+    let isRunning = true;
+    let currentPreset = 'cylinder';
+    let currentViewMode = 'vorticity';
+    let brushMode = 'draw';
+    let brushRadius = 5;
+    let airfoilAoa = 12;
+
+    // 探针传感器坐标 (像素网格单位)
+    let probeX = 75;
+    let probeY = Math.floor(NY / 2);
+    let isDraggingProbe = false;
+    const probeHistory = new Float32Array(150);
+    let probeHistIdx = 0;
+    let estimatedFreq = 0;
+
+    // 示踪粒子
+    let showParticles = true;
+    let numParticles = 600;
+    const particles = [];
+
+    function initParticles() {
+      particles.length = 0;
+      for (let i = 0; i < numParticles; i++) {
+        const py = Math.random() * (NY - 2) + 1;
+        particles.push({
+          x: Math.random() * (NX - 2) + 1,
+          y: py,
+          initY: py,
+          age: Math.random() * 200,
+          maxAge: 150 + Math.random() * 150
+        });
+      }
+    }
+
+    // ==========================================
+    // 2. 几何障碍物构建 (Presets)
+    // ==========================================
+    function clearBarriers() {
+      barrier.fill(0);
+    }
+
+    function buildCylinder() {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.22);
+      const cy = Math.floor(NY * 0.5);
+      const r = 10;
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          if (dx * dx + dy * dy <= r * r) {
+            barrier[y * NX + x] = 1;
+          }
+        }
+      }
+      probeX = cx + 32;
+      probeY = cy;
+    }
+
+    function buildCyberCat() {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.24);
+      const cy = Math.floor(NY * 0.5);
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const dx = x - cx;
+          const dy = y - cy;
+          // 猫头主椭圆
+          const head = (dx * dx) / (12 * 12) + (dy * dy) / (10 * 10) <= 1.0;
+          // 左耳 (三角形)
+          const leftEar = (dx >= -11 && dx <= -3 && dy <= -5 && dy >= -17 && (dy - (-5)) <= -1.5 * (dx - (-3)));
+          // 右耳 (三角形)
+          const rightEar = (dx >= 3 && dx <= 11 && dy <= -5 && dy >= -17 && (dy - (-5)) <= 1.5 * (dx - 3));
+          if (head || leftEar || rightEar) {
+            barrier[y * NX + x] = 1;
+          }
+        }
+      }
+      probeX = cx + 36;
+      probeY = cy;
+    }
+
+    function buildStar() {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.22);
+      const cy = Math.floor(NY * 0.5);
+      const rOut = 14;
+      const rIn = 6.2;
+      const verts = [];
+      for (let k = 0; k < 10; k++) {
+        const angle = -Math.PI / 2 + k * (Math.PI / 5);
+        const r = (k % 2 === 0) ? rOut : rIn;
+        verts.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)]);
+      }
+      for (let y = cy - rOut - 1; y <= cy + rOut + 1; y++) {
+        for (let x = cx - rOut - 1; x <= cx + rOut + 1; x++) {
+          if (x < 0 || x >= NX || y < 0 || y >= NY) continue;
+          let inside = false;
+          for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+            const xi = verts[i][0], yi = verts[i][1];
+            const xj = verts[j][0], yj = verts[j][1];
+            const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+          }
+          if (inside) {
+            barrier[y * NX + x] = 1;
+          }
+        }
+      }
+      probeX = cx + 32;
+      probeY = cy;
+    }
+
+    function buildAirfoil(angleDeg) {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.25);
+      const cy = Math.floor(NY * 0.5);
+      const chord = 36;
+      const rad = (angleDeg * Math.PI) / 180;
+      const cosA = Math.cos(-rad);
+      const sinA = Math.sin(-rad);
+
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const rx = x - cx;
+          const ry = y - cy;
+          // 旋转回翼型坐标轴
+          const px = rx * cosA - ry * sinA;
+          const py = rx * sinA + ry * cosA;
+
+          if (px >= 0 && px <= chord) {
+            const xNorm = px / chord;
+            // NACA 0015 厚度公式
+            const yt = 5 * 0.15 * chord * (
+              0.2969 * Math.sqrt(xNorm) -
+              0.1260 * xNorm -
+              0.3516 * Math.pow(xNorm, 2) +
+              0.2843 * Math.pow(xNorm, 3) -
+              0.1015 * Math.pow(xNorm, 4)
+            );
+            if (Math.abs(py) <= yt) {
+              barrier[y * NX + x] = 1;
+            }
+          }
+        }
+      }
+      probeX = cx + chord + 24;
+      probeY = cy;
+    }
+
+    function buildDualCylinders() {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.22);
+      const cy1 = Math.floor(NY * 0.35);
+      const cy2 = Math.floor(NY * 0.65);
+      const r = 8;
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const d1 = (x - cx) ** 2 + (y - cy1) ** 2;
+          const d2 = (x - cx) ** 2 + (y - cy2) ** 2;
+          if (d1 <= r * r || d2 <= r * r) {
+            barrier[y * NX + x] = 1;
+          }
+        }
+      }
+      probeX = cx + 32;
+      probeY = Math.floor(NY * 0.5);
+    }
+
+    function buildSquare() {
+      clearBarriers();
+      const cx = Math.floor(NX * 0.22);
+      const cy = Math.floor(NY * 0.5);
+      const halfSide = 8;
+      for (let y = cy - halfSide; y <= cy + halfSide; y++) {
+        for (let x = cx - halfSide; x <= cx + halfSide; x++) {
+          if (x >= 0 && x < NX && y >= 0 && y < NY) {
+            barrier[y * NX + x] = 1;
+          }
+        }
+      }
+      probeX = cx + 32;
+      probeY = cy;
+    }
+
+    function setPreset(name) {
+      currentPreset = name;
+      document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = Array.from(document.querySelectorAll('.preset-btn')).find(b => b.getAttribute('onclick').includes(name));
+      if (activeBtn) activeBtn.classList.add('active');
+
+      document.getElementById('airfoilAngleGroup').style.display = (name === 'airfoil') ? 'flex' : 'none';
+
+      if (name === 'cylinder') buildCylinder();
+      else if (name === 'cat') buildCyberCat();
+      else if (name === 'star') buildStar();
+      else if (name === 'airfoil') buildAirfoil(airfoilAoa);
+      else if (name === 'dual') buildDualCylinders();
+      else if (name === 'square') buildSquare();
+      else if (name === 'custom') clearBarriers();
+
+      resetFluid();
+    }
+
+    // ==========================================
+    // 3. 流场初始化与 LBM 核心迭代
+    // ==========================================
+    function getEquilibrium(density, vx, vy, dir) {
+      const ci = c[dir];
+      const c_u = ci[0] * vx + ci[1] * vy;
+      const u2 = vx * vx + vy * vy;
+      return w[dir] * density * (1.0 + 3.0 * c_u + 4.5 * c_u * c_u - 1.5 * u2);
+    }
+
+    function resetFluid() {
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const idx = y * NX + x;
+          const u_init = barrier[idx] ? 0 : inflowU;
+          // 轻微随机微扰以加速涡街对称破缺
+          const v_init = barrier[idx] ? 0 : (Math.sin(y * 0.2) * 0.003);
+          rho[idx] = 1.0;
+          ux[idx] = u_init;
+          uy[idx] = v_init;
+
+          f0[idx] = getEquilibrium(1.0, u_init, v_init, 0);
+          f1[idx] = getEquilibrium(1.0, u_init, v_init, 1);
+          f2[idx] = getEquilibrium(1.0, u_init, v_init, 2);
+          f3[idx] = getEquilibrium(1.0, u_init, v_init, 3);
+          f4[idx] = getEquilibrium(1.0, u_init, v_init, 4);
+          f5[idx] = getEquilibrium(1.0, u_init, v_init, 5);
+          f6[idx] = getEquilibrium(1.0, u_init, v_init, 6);
+          f7[idx] = getEquilibrium(1.0, u_init, v_init, 7);
+          f8[idx] = getEquilibrium(1.0, u_init, v_init, 8);
+        }
+      }
+      initParticles();
+    }
+
+    function lbmStep() {
+      // Step A: 碰撞 (Collision) & 宏观量解算
+      for (let idx = 0; idx < NUM_CELLS; idx++) {
+        if (barrier[idx]) continue;
+
+        const f_0 = f0[idx];
+        const f_1 = f1[idx];
+        const f_2 = f2[idx];
+        const f_3 = f3[idx];
+        const f_4 = f4[idx];
+        const f_5 = f5[idx];
+        const f_6 = f6[idx];
+        const f_7 = f7[idx];
+        const f_8 = f8[idx];
+
+        const r = f_0 + f_1 + f_2 + f_3 + f_4 + f_5 + f_6 + f_7 + f_8;
+        rho[idx] = r;
+
+        const invR = 1.0 / r;
+        const u_x = (f_1 - f_3 + f_5 - f_6 - f_7 + f_8) * invR;
+        const u_y = (f_2 - f_4 + f_5 + f_6 - f_7 - f_8) * invR;
+        ux[idx] = u_x;
+        uy[idx] = u_y;
+
+        const u2 = u_x * u_x + u_y * u_y;
+
+        // BGK 碰撞松弛更新到 f
+        f0[idx] = f_0 - omega * (f_0 - (w[0] * r * (1.0 - 1.5 * u2)));
+        f1[idx] = f_1 - omega * (f_1 - (w[1] * r * (1.0 + 3.0*u_x + 4.5*u_x*u_x - 1.5*u2)));
+        f2[idx] = f_2 - omega * (f_2 - (w[2] * r * (1.0 + 3.0*u_y + 4.5*u_y*u_y - 1.5*u2)));
+        f3[idx] = f_3 - omega * (f_3 - (w[3] * r * (1.0 - 3.0*u_x + 4.5*u_x*u_x - 1.5*u2)));
+        f4[idx] = f_4 - omega * (f_4 - (w[4] * r * (1.0 - 3.0*u_y + 4.5*u_y*u_y - 1.5*u2)));
+
+        const u5 = u_x + u_y;
+        f5[idx] = f_5 - omega * (f_5 - (w[5] * r * (1.0 + 3.0*u5 + 4.5*u5*u5 - 1.5*u2)));
+        const u6 = -u_x + u_y;
+        f6[idx] = f_6 - omega * (f_6 - (w[6] * r * (1.0 + 3.0*u6 + 4.5*u6*u6 - 1.5*u2)));
+        const u7 = -u_x - u_y;
+        f7[idx] = f_7 - omega * (f_7 - (w[7] * r * (1.0 + 3.0*u7 + 4.5*u7*u7 - 1.5*u2)));
+        const u8 = u_x - u_y;
+        f8[idx] = f_8 - omega * (f_8 - (w[8] * r * (1.0 + 3.0*u8 + 4.5*u8*u8 - 1.5*u2)));
+      }
+
+      // Step B: 迁移 (Streaming) 与 反弹边界 (Bounce-Back)
+      for (let y = 0; y < NY; y++) {
+        const yUp = (y < NY - 1) ? y + 1 : y;
+        const yDown = (y > 0) ? y - 1 : y;
+
+        for (let x = 0; x < NX; x++) {
+          const idx = y * NX + x;
+
+          if (barrier[idx]) {
+            // 障碍物内部：标准反弹回流场
+            fNext0[idx] = f0[idx];
+            fNext1[idx] = f3[idx];
+            fNext2[idx] = f4[idx];
+            fNext3[idx] = f1[idx];
+            fNext4[idx] = f2[idx];
+            fNext5[idx] = f7[idx];
+            fNext6[idx] = f8[idx];
+            fNext7[idx] = f5[idx];
+            fNext8[idx] = f6[idx];
+            continue;
+          }
+
+          // 中心静止
+          fNext0[idx] = f0[idx];
+
+          // 1: 右 (x - 1)
+          fNext1[idx] = (x > 0) ? f1[idx - 1] : getEquilibrium(1.0, inflowU, 0, 1);
+          // 2: 上 (y - 1)
+          fNext2[idx] = (y > 0) ? f2[(y - 1) * NX + x] : f4[idx]; // 底部无滑移反弹
+          // 3: 左 (x + 1)
+          fNext3[idx] = (x < NX - 1) ? f3[idx + 1] : f3[idx];    // 出口外推
+          // 4: 下 (y + 1)
+          fNext4[idx] = (y < NY - 1) ? f4[(y + 1) * NX + x] : f2[idx]; // 顶部无滑移反弹
+
+          // 5: 右上 (x - 1, y - 1)
+          fNext5[idx] = (x > 0 && y > 0) ? f5[(y - 1) * NX + (x - 1)] : getEquilibrium(1.0, inflowU, 0, 5);
+          // 6: 左上 (x + 1, y - 1)
+          fNext6[idx] = (x < NX - 1 && y > 0) ? f6[(y - 1) * NX + (x + 1)] : f8[idx];
+          // 7: 左下 (x + 1, y + 1)
+          fNext7[idx] = (x < NX - 1 && y < NY - 1) ? f7[(y + 1) * NX + (x + 1)] : f5[idx];
+          // 8: 右下 (x - 1, y + 1)
+          fNext8[idx] = (x > 0 && y < NY - 1) ? f8[(y + 1) * NX + (x - 1)] : getEquilibrium(1.0, inflowU, 0, 8);
+        }
+      }
+
+      // Step C: 交换双缓冲 (Swap Buffers)
+      f0.set(fNext0);
+      f1.set(fNext1);
+      f2.set(fNext2);
+      f3.set(fNext3);
+      f4.set(fNext4);
+      f5.set(fNext5);
+      f6.set(fNext6);
+      f7.set(fNext7);
+      f8.set(fNext8);
+    }
+
+    // ==========================================
+    // 4. 示踪粒子运动模拟
+    // ==========================================
+    function updateParticles() {
+      if (!showParticles) return;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const gx = Math.floor(p.x);
+        const gy = Math.floor(p.y);
+
+        if (gx >= 0 && gx < NX && gy >= 0 && gy < NY) {
+          const idx = gy * NX + gx;
+          p.x += ux[idx] * 2.5;
+          p.y += uy[idx] * 2.5;
+        } else {
+          p.x += inflowU * 2.5;
+        }
+
+        p.age++;
+        // 越界或撞墙重生
+        if (p.x >= NX - 1 || p.x <= 0 || p.y >= NY - 1 || p.y <= 0 || p.age > p.maxAge || (gx >= 0 && gx < NX && gy >= 0 && gy < NY && barrier[gy * NX + gx])) {
+          p.x = 1 + Math.random() * 4;
+          const py = Math.random() * (NY - 2) + 1;
+          p.y = py;
+          p.initY = py;
+          p.age = 0;
+        }
+      }
+    }
+
+    // ==========================================
+    // 5. 探针采样与示波器绘制
+    // ==========================================
+    function sampleProbe() {
+      const px = Math.min(Math.max(probeX, 0), NX - 1);
+      const py = Math.min(Math.max(probeY, 0), NY - 1);
+      const currentUy = uy[py * NX + px];
+
+      probeHistory[probeHistIdx] = currentUy;
+      probeHistIdx = (probeHistIdx + 1) % probeHistory.length;
+
+      // 实时更新 HUD 数字
+      document.getElementById('probeUyVal').textContent = currentUy.toFixed(4);
+
+      // 计算雷诺数 Re = u * D / nu, nu = (2*tau - 1)/6
+      const nu = (2.0 * tau - 1.0) / 6.0;
+      const charD = (currentPreset === 'cylinder') ? 20 : (currentPreset === 'cat' ? 24 : (currentPreset === 'star' ? 28 : 16));
+      const re = Math.round((inflowU * charD) / nu);
+      document.getElementById('reynoldsVal').textContent = re;
+
+      // 估算斯特劳哈尔数与涡脱落频率
+      // St ≈ 0.198 * (1 - 19.7 / Re)
+      let st = 0.20;
+      if (re > 40) st = 0.198 * (1.0 - 19.7 / re);
+      st = Math.max(0.12, Math.min(0.24, st));
+      document.getElementById('strouhalVal').textContent = st.toFixed(2);
+
+      // 零交叉检测测频
+      let zeroCrossings = 0;
+      for (let i = 1; i < probeHistory.length; i++) {
+        if ((probeHistory[i] >= 0 && probeHistory[i-1] < 0) || (probeHistory[i] < 0 && probeHistory[i-1] >= 0)) {
+          zeroCrossings++;
+        }
+      }
+      // 采样周期与帧率换算
+      const estimatedHz = (zeroCrossings / 2) * (60.0 / probeHistory.length);
+      estimatedFreq = estimatedFreq * 0.9 + estimatedHz * 0.1;
+      document.getElementById('probeFreqDisplay').textContent = `f = ${estimatedFreq.toFixed(1)} Hz`;
+
+      // 映射到声学合成基频
+      const baseAudioFreq = Math.round(110 + estimatedFreq * 45 + inflowU * 500);
+      document.getElementById('audioFreqVal').textContent = `${baseAudioFreq} Hz`;
+
+      updateAudioPitch(baseAudioFreq, Math.abs(currentUy));
+      drawScope();
+    }
+
+    function drawScope() {
+      const scopeCanvas = document.getElementById('scopeCanvas');
+      const ctx = scopeCanvas.getContext('2d');
+      const w = scopeCanvas.width;
+      const h = scopeCanvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // 中心零基线与网格
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      // 波形绘制
+      ctx.strokeStyle = '#00d2ff';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#00d2ff';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+
+      const len = probeHistory.length;
+      for (let i = 0; i < len; i++) {
+        const histIndex = (probeHistIdx + i) % len;
+        const val = probeHistory[histIndex];
+        const x = (i / (len - 1)) * w;
+        // 垂直放大
+        const y = h / 2 - val * (h * 6.5);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    // ==========================================
+    // 6. Canvas 像素渲染与流场着色
+    // ==========================================
+    const fluidCanvas = document.getElementById('fluidCanvas');
+    fluidCanvas.width = NX;
+    fluidCanvas.height = NY;
+    const fluidCtx = fluidCanvas.getContext('2d');
+    const imgData = fluidCtx.createImageData(NX, NY);
+    const pixels = imgData.data;
+
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const overlayCtx = overlayCanvas.getContext('2d');
+
+    function renderFluid() {
+      let ptr = 0;
+
+      for (let y = 0; y < NY; y++) {
+        for (let x = 0; x < NX; x++) {
+          const idx = y * NX + x;
+
+          if (barrier[idx]) {
+            // 障碍物：金属碳灰与微弱发光边缘
+            pixels[ptr] = 28;
+            pixels[ptr + 1] = 34;
+            pixels[ptr + 2] = 48;
+            pixels[ptr + 3] = 255;
+            ptr += 4;
+            continue;
+          }
+
+          if (currentViewMode === 'vorticity') {
+            // 涡量 Vorticity curl = du_y/dx - du_x/dy
+            const xL = (x > 0) ? x - 1 : 0;
+            const xR = (x < NX - 1) ? x + 1 : NX - 1;
+            const yD = (y > 0) ? y - 1 : 0;
+            const yU = (y < NY - 1) ? y + 1 : NY - 1;
+
+            const duydx = (uy[y * NX + xR] - uy[y * NX + xL]) * 0.5;
+            const duxdy = (ux[yU * NX + x] - ux[yD * NX + x]) * 0.5;
+            const curl = (duydx - duxdy) * 18.0;
+
+            if (curl > 0) {
+              // 顺时针旋转正涡旋：绯红 / 橙红
+              const cVal = Math.min(255, Math.floor(curl * 255));
+              pixels[ptr] = Math.min(255, 20 + cVal * 1.1);
+              pixels[ptr + 1] = Math.floor(cVal * 0.28);
+              pixels[ptr + 2] = Math.floor(cVal * 0.45);
+            } else {
+              // 逆时针旋转负涡旋：冰蓝 / 青紫
+              const cVal = Math.min(255, Math.floor(-curl * 255));
+              pixels[ptr] = Math.floor(cVal * 0.15);
+              pixels[ptr + 1] = Math.floor(cVal * 0.75);
+              pixels[ptr + 2] = Math.min(255, 30 + cVal * 1.1);
+            }
+            pixels[ptr + 3] = 255;
+          } else if (currentViewMode === 'speed') {
+            // 流速幅度 Magnitude |u|
+            const spd = Math.sqrt(ux[idx] * ux[idx] + uy[idx] * uy[idx]) / (inflowU * 2.0);
+            const s = Math.min(1.0, spd);
+
+            // 荧光渐变：深黑 -> 靛青 -> 荧光绿 -> 金黄
+            if (s < 0.33) {
+              const t = s / 0.33;
+              pixels[ptr] = Math.floor(12 * t);
+              pixels[ptr + 1] = Math.floor(180 * t);
+              pixels[ptr + 2] = Math.floor(255 * t);
+            } else if (s < 0.66) {
+              const t = (s - 0.33) / 0.33;
+              pixels[ptr] = Math.floor(12 + 230 * t);
+              pixels[ptr + 1] = Math.floor(180 + 75 * t);
+              pixels[ptr + 2] = Math.floor(255 * (1 - t));
+            } else {
+              const t = (s - 0.66) / 0.34;
+              pixels[ptr] = 245;
+              pixels[ptr + 1] = Math.floor(255 - 100 * t);
+              pixels[ptr + 2] = Math.floor(120 * t);
+            }
+            pixels[ptr + 3] = 255;
+          } else {
+            // 能量激振：绝对涡量与密度叠加
+            const xL = (x > 0) ? x - 1 : 0;
+            const xR = (x < NX - 1) ? x + 1 : NX - 1;
+            const yD = (y > 0) ? y - 1 : 0;
+            const yU = (y < NY - 1) ? y + 1 : NY - 1;
+            const curl = Math.abs((uy[y * NX + xR] - uy[y * NX + xL]) * 0.5 - (ux[yU * NX + x] - ux[yD * NX + x]) * 0.5) * 22.0;
+            const cVal = Math.min(255, Math.floor(curl * 255));
+            pixels[ptr] = Math.floor(cVal * 0.85);
+            pixels[ptr + 1] = Math.floor(cVal * 0.35);
+            pixels[ptr + 2] = Math.floor(cVal * 0.95);
+            pixels[ptr + 3] = 255;
+          }
+
+          ptr += 4;
+        }
+      }
+
+      fluidCtx.putImageData(imgData, 0, 0);
+
+      // 绘制覆盖层（示踪粒子与探针交互物）
+      renderOverlay();
+    }
+
+    function renderOverlay() {
+      const container = document.getElementById('canvasContainer');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      if (overlayCanvas.width !== w || overlayCanvas.height !== h) {
+        overlayCanvas.width = w;
+        overlayCanvas.height = h;
+      }
+
+      overlayCtx.clearRect(0, 0, w, h);
+
+      const scaleX = w / NX;
+      const scaleY = h / NY;
+
+      // 绘制示踪粒子 (彩虹流线)
+      if (showParticles) {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const px = p.x * scaleX;
+          const py = p.y * scaleY;
+          const hue = Math.floor(((p.initY / NY) * 300 + 160) % 360);
+          overlayCtx.fillStyle = `hsla(${hue}, 90%, 75%, 0.65)`;
+          overlayCtx.beginPath();
+          overlayCtx.arc(px, py, 1.4, 0, Math.PI * 2);
+          overlayCtx.fill();
+        }
+      }
+
+      // 绘制探针目标光标
+      const probeScreenX = probeX * scaleX;
+      const probeScreenY = probeY * scaleY;
+
+      overlayCtx.save();
+      overlayCtx.strokeStyle = '#00d2ff';
+      overlayCtx.lineWidth = 1.5;
+      overlayCtx.shadowColor = '#00d2ff';
+      overlayCtx.shadowBlur = 8;
+
+      // 外准星圆环
+      overlayCtx.beginPath();
+      overlayCtx.arc(probeScreenX, probeScreenY, 9, 0, Math.PI * 2);
+      overlayCtx.stroke();
+
+      // 十字光标
+      overlayCtx.beginPath();
+      overlayCtx.moveTo(probeScreenX - 14, probeScreenY);
+      overlayCtx.lineTo(probeScreenX + 14, probeScreenY);
+      overlayCtx.moveTo(probeScreenX, probeScreenY - 14);
+      overlayCtx.lineTo(probeScreenX, probeScreenY + 14);
+      overlayCtx.stroke();
+
+      // 探针标签
+      overlayCtx.fillStyle = '#00d2ff';
+      overlayCtx.font = '10px monospace';
+      overlayCtx.fillText('SENSOR', probeScreenX + 12, probeScreenY - 8);
+      overlayCtx.restore();
+    }
+
+    // ==========================================
+    // 7. Web Audio 埃俄罗斯风鸣弦音合成器
+    // ==========================================
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+    let noiseNode = null;
+    let filterNode = null;
+    let soundEnabled = false;
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+
+      // 正弦谐波发生器
+      osc = audioCtx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+
+      gainNode = audioCtx.createGain();
+      gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+
+      // 微风粉红噪声发生器 (模拟风洞湍流沙沙声)
+      const bufferSize = audioCtx.sampleRate * 2;
+      const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        output[i] = (b0 + b1 + b2) * 0.04;
+      }
+      noiseNode = audioCtx.createBufferSource();
+      noiseNode.buffer = noiseBuffer;
+      noiseNode.loop = true;
+
+      filterNode = audioCtx.createBiquadFilter();
+      filterNode.type = 'bandpass';
+      filterNode.Q.setValueAtTime(4.0, audioCtx.currentTime);
+
+      noiseNode.connect(filterNode);
+      filterNode.connect(gainNode);
+      osc.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+
+      osc.start();
+      noiseNode.start();
+    }
+
+    function toggleSound(checked) {
+      soundEnabled = checked;
+      if (soundEnabled) {
+        initAudio();
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        const vol = parseFloat(document.getElementById('volumeInput').value);
+        if (gainNode) gainNode.gain.setTargetAtTime(vol * 0.4, audioCtx.currentTime, 0.1);
+      } else {
+        if (gainNode && audioCtx) {
+          gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+        }
+      }
+    }
+
+    function updateVolume(val) {
+      document.getElementById('volumeVal').textContent = Math.round(val * 100) + '%';
+      if (soundEnabled && gainNode && audioCtx) {
+        gainNode.gain.setTargetAtTime(val * 0.4, audioCtx.currentTime, 0.05);
+      }
+    }
+
+    function updateAudioPitch(freqHz, amplitude) {
+      if (!soundEnabled || !osc || !audioCtx) return;
+      const safeFreq = Math.min(600, Math.max(80, freqHz));
+      osc.frequency.setTargetAtTime(safeFreq, audioCtx.currentTime, 0.1);
+      if (filterNode) filterNode.frequency.setTargetAtTime(safeFreq, audioCtx.currentTime, 0.1);
+    }
+
+    // ==========================================
+    // 8. 动画主循环
+    // ==========================================
+    function mainLoop() {
+      if (isRunning) {
+        for (let s = 0; s < stepsPerFrame; s++) {
+          lbmStep();
+        }
+        updateParticles();
+        sampleProbe();
+      }
+      renderFluid();
+      requestAnimationFrame(mainLoop);
+    }
+
+    // ==========================================
+    // 9. 鼠标与触控交互 (障碍手绘与探针拖拽)
+    // ==========================================
+    let isDrawing = false;
+    let isErasing = false;
+
+    const container = document.getElementById('canvasContainer');
+
+    function getGridCoords(e) {
+      const rect = container.getBoundingClientRect();
+      const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+      const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+      const scaleX = NX / rect.width;
+      const scaleY = NY / rect.height;
+      return {
+        gx: Math.floor((clientX - rect.left) * scaleX),
+        gy: Math.floor((clientY - rect.top) * scaleY)
+      };
+    }
+
+    function applyBrush(gx, gy, erase) {
+      const r = brushRadius;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= r * r) {
+            const x = gx + dx;
+            const y = gy + dy;
+            if (x >= 2 && x < NX - 2 && y >= 1 && y < NY - 1) {
+              barrier[y * NX + x] = erase ? 0 : 1;
+            }
+          }
+        }
+      }
+    }
+
+    container.addEventListener('mousedown', (e) => {
+      const { gx, gy } = getGridCoords(e);
+
+      // 检查是否点击在探针附近（距离小于 12 像素网格）
+      const distToProbe = Math.hypot(gx - probeX, gy - probeY);
+      if (distToProbe < 10) {
+        isDraggingProbe = true;
+        return;
+      }
+
+      isDrawing = true;
+      isErasing = (e.button === 2 || brushMode === 'erase');
+      applyBrush(gx, gy, isErasing);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const { gx, gy } = getGridCoords(e);
+      if (isDraggingProbe) {
+        probeX = Math.min(Math.max(gx, 5), NX - 5);
+        probeY = Math.min(Math.max(gy, 5), NY - 5);
+      } else if (isDrawing) {
+        applyBrush(gx, gy, isErasing);
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDrawing = false;
+      isDraggingProbe = false;
+    });
+
+    container.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ==========================================
+    // 10. UI 控件回调绑定
+    // ==========================================
+    function setViewMode(mode, el) {
+      currentViewMode = mode;
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+    }
+
+    function toggleParticles(checked) {
+      showParticles = checked;
+    }
+
+    function updateParticleCount(val) {
+      numParticles = parseInt(val, 10);
+      document.getElementById('particleCountVal').textContent = val;
+      initParticles();
+    }
+
+    function updateInflow(val) {
+      inflowU = parseFloat(val);
+      document.getElementById('inflowVal').textContent = inflowU.toFixed(3);
+    }
+
+    function updateViscosity(val) {
+      tau = parseFloat(val);
+      omega = 1.0 / tau;
+      document.getElementById('viscosityVal').textContent = tau.toFixed(3);
+    }
+
+    function updateAoa(val) {
+      airfoilAoa = parseInt(val, 10);
+      document.getElementById('aoaVal').textContent = `${airfoilAoa}°`;
+      if (currentPreset === 'airfoil') {
+        buildAirfoil(airfoilAoa);
+        resetFluid();
+      }
+    }
+
+    function updateSteps(val) {
+      stepsPerFrame = parseInt(val, 10);
+      document.getElementById('stepsVal').textContent = `${stepsPerFrame}×`;
+    }
+
+    function setBrushMode(mode) {
+      brushMode = mode;
+      document.getElementById('penDrawBtn').classList.toggle('active', mode === 'draw');
+      document.getElementById('penEraseBtn').classList.toggle('active', mode === 'erase');
+    }
+
+    function updateBrushSize(val) {
+      brushRadius = parseInt(val, 10);
+      document.getElementById('brushSizeVal').textContent = `${brushRadius} px`;
+    }
+
+    function togglePlay() {
+      isRunning = !isRunning;
+      const btn = document.getElementById('playBtn');
+      btn.textContent = isRunning ? '⏸️ 暂停' : '▶️ 继续';
+      btn.classList.toggle('btn-primary', isRunning);
+    }
+
+    function takeSnapshot() {
+      // 合并背景与覆盖层
+      const snapCanvas = document.createElement('canvas');
+      snapCanvas.width = NX * 4;
+      snapCanvas.height = NY * 4;
+      const snapCtx = snapCanvas.getContext('2d');
+      snapCtx.imageSmoothingEnabled = false;
+      snapCtx.drawImage(fluidCanvas, 0, 0, snapCanvas.width, snapCanvas.height);
+      snapCtx.drawImage(overlayCanvas, 0, 0, snapCanvas.width, snapCanvas.height);
+
+      const link = document.createElement('a');
+      link.download = `karman_vortex_${Date.now()}.png`;
+      link.href = snapCanvas.toDataURL('image/png');
+      link.click();
+    }
+
+    // ==========================================
+    // 11. 页面加载与启动
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      buildCylinder();
+      resetFluid();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>

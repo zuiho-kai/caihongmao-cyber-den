@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 12: 👾🎹 Bytebeat Algorithmic Symphony & CRT Oscilloscope | 单行公式算法音乐与复古示波器实验室</title>
+  <style>
+    :root {
+      --bg-dark: #07090e;
+      --panel-bg: rgba(14, 18, 28, 0.88);
+      --panel-border: rgba(0, 255, 136, 0.3);
+      --crt-glow-green: #00ff88;
+      --crt-glow-cyan: #00f0ff;
+      --crt-glow-amber: #ffb830;
+      --crt-glow-pink: #ff2a85;
+      --accent-color: var(--crt-glow-green);
+      --text-main: #eef5fc;
+      --text-muted: #8395a7;
+      --font-mono: "SF Mono", Monaco, "Courier New", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 主视口布局 */
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: #020408;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 顶部导航与状态栏 */
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 18px;
+      right: 398px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(18, 24, 38, 0.85);
+      border: 1px solid rgba(0, 255, 136, 0.35);
+      color: var(--accent-color);
+      padding: 7px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: rgba(0, 255, 136, 0.15);
+      border-color: var(--accent-color);
+      box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .lab-badge {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #07090e;
+      background: var(--accent-color);
+      padding: 4px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      box-shadow: 0 0 12px rgba(0, 255, 136, 0.4);
+    }
+
+    /* 实时遥测 HUD */
+    .telemetry-hud {
+      display: flex;
+      gap: 10px;
+      background: rgba(10, 14, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 14px;
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      min-width: 65px;
+    }
+    .hud-label {
+      font-size: 9px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .hud-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-color);
+    }
+
+    /* 仿真主画布与 CRT 特效层 */
+    .screen-container {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at center, #071018 0%, #020306 90%);
+    }
+
+    canvas#crtCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* CRT 屏幕微凸与扫描线噪点层 */
+    .crt-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%, 
+        rgba(0, 0, 0, 0.28) 50%
+      ), linear-gradient(
+        90deg,
+        rgba(255, 0, 0, 0.03),
+        rgba(0, 255, 0, 0.01),
+        rgba(0, 0, 255, 0.03)
+      );
+      background-size: 100% 3px, 6px 100%;
+      box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.7);
+      opacity: 0.85;
+      transition: opacity 0.3s;
+    }
+
+    .crt-vignette {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.9), inset 0 0 20px rgba(0, 255, 136, 0.05);
+    }
+
+    /* 底部毕达哥拉斯单弦琴交互托盘 */
+    .monochord-tray {
+      position: absolute;
+      bottom: 14px;
+      left: 18px;
+      right: 398px;
+      background: rgba(11, 16, 26, 0.92);
+      border: 1px solid rgba(0, 255, 136, 0.25);
+      border-radius: 12px;
+      padding: 10px 16px;
+      backdrop-filter: blur(12px);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .monochord-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .monochord-title {
+      font-weight: 700;
+      color: var(--accent-color);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .monochord-hint {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .string-track {
+      position: relative;
+      height: 38px;
+      background: rgba(5, 8, 14, 0.8);
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: crosshair;
+      overflow: hidden;
+    }
+
+    .string-nodes {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      pointer-events: none;
+    }
+
+    .string-node {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.15);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 8px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      padding: 2px 0;
+    }
+    .string-node.octave {
+      background: rgba(0, 255, 136, 0.5);
+      color: var(--accent-color);
+      font-weight: bold;
+    }
+
+    canvas#stringCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* 右侧控制台面板 */
+    .control-panel {
+      width: 380px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 18px;
+      gap: 16px;
+      overflow-y: auto;
+      z-index: 30;
+      box-shadow: -5px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 自定义滚动条 */
+    .control-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(0, 255, 136, 0.25);
+      border-radius: 3px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .panel-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-main);
+    }
+    .panel-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    /* 视效模式与配色切换 */
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-color);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .mode-btn {
+      background: rgba(20, 26, 40, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .mode-btn:hover {
+      background: rgba(30, 40, 60, 0.7);
+      color: var(--text-main);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .mode-btn.active {
+      background: rgba(0, 255, 136, 0.12);
+      border-color: var(--accent-color);
+      color: var(--accent-color);
+      box-shadow: 0 0 12px rgba(0, 255, 136, 0.25);
+    }
+
+    /* 公式编辑器区域 */
+    .formula-box {
+      background: #03060a;
+      border: 1px solid rgba(0, 255, 136, 0.3);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+    }
+
+    .formula-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    textarea#formulaInput {
+      width: 100%;
+      height: 52px;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--accent-color);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+      resize: none;
+      word-break: break-all;
+    }
+
+    .formula-status {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: #00ff88;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .formula-status.error {
+      color: #ff4757;
+    }
+
+    /* 经典算法预设选择器 */
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 190px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .preset-list::-webkit-scrollbar {
+      width: 4px;
+    }
+    .preset-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+    }
+
+    .preset-card {
+      background: rgba(16, 22, 34, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: all 0.2s;
+    }
+    .preset-card:hover {
+      background: rgba(26, 35, 54, 0.85);
+      border-color: rgba(0, 255, 136, 0.3);
+      transform: translateX(2px);
+    }
+    .preset-card.active {
+      background: rgba(0, 255, 136, 0.12);
+      border-color: var(--accent-color);
+    }
+    .preset-card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .preset-rate {
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--accent-color);
+      background: rgba(0, 255, 136, 0.15);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .preset-card-code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 播放控制条与滑块 */
+    .play-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .main-btn {
+      flex: 1;
+      background: linear-gradient(135deg, var(--accent-color) 0%, #00b894 100%);
+      color: #050810;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 16px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 15px rgba(0, 255, 136, 0.3);
+      transition: all 0.2s;
+    }
+    .main-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(0, 255, 136, 0.45);
+    }
+    .main-btn:active {
+      transform: translateY(1px);
+    }
+
+    .secondary-btn {
+      background: rgba(24, 32, 50, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: all 0.2s;
+    }
+    .secondary-btn:hover {
+      background: rgba(35, 45, 70, 0.9);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* 声学调节滑块组 */
+    .knob-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(10, 14, 24, 0.6);
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(0, 255, 136, 0.6);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* 荧光色温选择器 */
+    .color-swatches {
+      display: flex;
+      gap: 8px;
+    }
+    .swatch {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.2s;
+    }
+    .swatch:hover {
+      transform: scale(1.15);
+    }
+    .swatch.active {
+      border-color: #fff;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    /* 底部极客冷知识与说明 */
+    .geek-footer {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+    }
+    .geek-footer span {
+      color: var(--accent-color);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主仿真视口 -->
+  <div class="viewport">
+    
+    <!-- 顶部状态栏 -->
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">🐾 赛博猫窝</a>
+        <div class="lab-badge">No.12 LAB (NEW)</div>
+      </div>
+
+      <!-- 实时遥测 HUD -->
+      <div class="telemetry-hud">
+        <div class="hud-stat">
+          <div class="hud-label">时间变量 (t)</div>
+          <div class="hud-value" id="hudT">0</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">采样率 (Rate)</div>
+          <div class="hud-value" id="hudRate">8000 Hz</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">当前字节 (v&0xFF)</div>
+          <div class="hud-value" id="hudByte">0x00</div>
+        </div>
+        <div class="hud-stat">
+          <div class="hud-label">声学输出</div>
+          <div class="hud-value" id="hudAudioState">STANDBY</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 仿真主画布与 CRT 视效层 -->
+    <div class="screen-container">
+      <canvas id="crtCanvas"></canvas>
+      <div class="crt-overlay" id="crtOverlay"></div>
+      <div class="crt-vignette"></div>
+    </div>
+
+    <!-- 底部毕达哥拉斯交互单弦琴音板 -->
+    <div class="monochord-tray">
+      <div class="monochord-header">
+        <div class="monochord-title">
+          <span>🎻 毕达哥拉斯单弦琴谐波调制器 (Pythagorean Monochord)</span>
+        </div>
+        <div class="monochord-hint">
+          在琴弦上滑动/拨动：体验公元前 500 年纯五度 (3:2) 与八度 (2:1) 整数弦长共鸣
+        </div>
+      </div>
+      <div class="string-track" id="stringTrack">
+        <div class="string-nodes" id="stringNodes">
+          <!-- JS 自动生成各级古希腊纯律刻度 -->
+        </div>
+        <canvas id="stringCanvas"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 右侧控制台面板 -->
+  <div class="control-panel">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span>👾🎹 Bytebeat 实验室</span>
+      </div>
+      <div class="panel-subtitle">Algorithmic Symphony & CRT Oscilloscope</div>
+    </div>
+
+    <!-- 视效模式与荧光管切换 -->
+    <div>
+      <div class="section-label">
+        <span>📊 示波器视效模式</span>
+        <div class="color-swatches">
+          <div class="swatch active" style="background: #00ff88; color: #00ff88;" onclick="setCRTColor('#00ff88', this)" title="经典磷光绿"></div>
+          <div class="swatch" style="background: #00f0ff; color: #00f0ff;" onclick="setCRTColor('#00f0ff', this)" title="赛博霓虹青"></div>
+          <div class="swatch" style="background: #ffb830; color: #ffb830;" onclick="setCRTColor('#ffb830', this)" title="复古琥珀暖金"></div>
+          <div class="swatch" style="background: #ff2a85; color: #ff2a85;" onclick="setCRTColor('#ff2a85', this)" title="故障赛博紫"></div>
+        </div>
+      </div>
+      <div class="mode-grid">
+        <button class="mode-btn active" onclick="setViewMode('oscilloscope', this)">
+          <span>⚡ CRT 示波器</span>
+        </button>
+        <button class="mode-btn" onclick="setViewMode('matrix', this)">
+          <span>🧱 字节分形瀑布</span>
+        </button>
+        <button class="mode-btn" onclick="setViewMode('lissajous', this)">
+          <span>🌀 李萨如相图</span>
+        </button>
+        <button class="mode-btn" onclick="setViewMode('spectrum', this)">
+          <span>📶 傅里叶全谱</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 播放与时间控制 -->
+    <div class="play-controls">
+      <button class="main-btn" id="playBtn" onclick="togglePlay()">
+        <span id="playIcon">▶</span>
+        <span id="playText">启动芯片声学引擎</span>
+      </button>
+      <button class="secondary-btn" onclick="resetTime()" title="将时间变量 t 归零">
+        <span>⏮ 重置</span>
+      </button>
+      <button class="secondary-btn" onclick="mutateFormula()" title="随机量子位变异生成全新公式">
+        <span>🎲 变异</span>
+      </button>
+    </div>
+
+    <!-- 公式编辑器 -->
+    <div class="formula-box">
+      <div class="formula-meta">
+        <span>公式 (单行 JavaScript 表达式: t => sample)</span>
+        <span id="formulaExecTime">0.02ms</span>
+      </div>
+      <textarea id="formulaInput" spellcheck="false" oninput="onFormulaChange()">(t*(t>>12|t>>8)&63&t>>4)</textarea>
+      <div class="formula-status" id="formulaStatus">
+        <span>● 表达式编译成功 (8-Bit 位运算就绪)</span>
+      </div>
+    </div>
+
+    <!-- 声学与速度旋钮 -->
+    <div class="knob-group">
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>速度倍率 (Clock Speed)</span>
+          <span class="slider-val" id="valSpeed">1.00x</span>
+        </div>
+        <input type="range" id="sliderSpeed" min="0.25" max="3.0" step="0.05" value="1.0" oninput="updateSpeed(this.value)">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>低通温润滤波 (Lowpass Cutoff)</span>
+          <span class="slider-val" id="valFilter">3200 Hz</span>
+        </div>
+        <input type="range" id="sliderFilter" min="400" max="12000" step="100" value="3200" oninput="updateFilter(this.value)">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>空间回声深度 (Stereo Space Delay)</span>
+          <span class="slider-val" id="valDelay">25%</span>
+        </div>
+        <input type="range" id="sliderDelay" min="0" max="0.75" step="0.05" value="0.25" oninput="updateDelay(this.value)">
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>示波器扫描辉光强度 (CRT Persistence)</span>
+          <span class="slider-val" id="valGlow">85%</span>
+        </div>
+        <input type="range" id="sliderGlow" min="0.3" max="0.98" step="0.02" value="0.85" oninput="updateGlow(this.value)">
+      </div>
+    </div>
+
+    <!-- 经典算法音乐库 -->
+    <div>
+      <div class="section-label">
+        <span>💾 经典 Bytebeat 算法曲库</span>
+      </div>
+      <div class="preset-list" id="presetList">
+        <!-- JS 动态填充预设 -->
+      </div>
+    </div>
+
+    <!-- 底部硬核冷知识 -->
+    <div class="geek-footer">
+      💡 <span>硬核极客冷知识</span>：2011年芬兰极客 <span>Viznut</span> 发现只需一行 C 代码 <code>(t*(t>>12|t>>8)&63&t>>4)</code>，仅凭一个单调自增的时钟变量 <code>t</code> 与二进制定点位运算，就能在没有任何乐器采样的情况下从无序中自发涌现出节奏、底鼓、琶音与复调旋律！其本质是 1D 离散细胞自动机在时间域的混沌分形投影。
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 经典 Bytebeat 曲库预设定义
+    // ==========================================
+    const PRESETS = [
+      {
+        id: "viznut_classic",
+        title: "Viznut 经典芯片交响",
+        rate: 8000,
+        formula: "(t*(t>>12|t>>8)&63&t>>4)",
+        desc: "最传奇的单行公式！包含清晰的底鼓底切、踩镲与上行琶音复调。"
+      },
+      {
+        id: "the_42",
+        title: "42 号宇宙跳动",
+        rate: 8000,
+        formula: "t*(42&t>>10)",
+        desc: "极简律动！利用位掩码 42 截取高位，生成魔性跳动的低保真琶音步进。"
+      },
+      {
+        id: "sierpinski",
+        title: "谢尔宾斯基分形音阶",
+        rate: 8000,
+        formula: "(t*(t>>8|t>>9)&46&t>>8)^(t&t>>13|t>>6)",
+        desc: "复杂的自相似多维嵌套分形，如晶体一般层层展开的纯数学乐章。"
+      },
+      {
+        id: "bitwise_techno",
+        title: "硬核赛博铁轨 (Techno)",
+        rate: 8000,
+        formula: "(t*(t>>5|t>>8))>>(t>>16)",
+        desc: "拥有凶悍的工业重低音与节奏推进，适合在暗黑网络隧道中狂飙。"
+      },
+      {
+        id: "lost_in_space",
+        title: "迷失深空电报机",
+        rate: 8000,
+        formula: "(t*5&t>>7)|(t*3&t>>10)",
+        desc: "深邃空灵，犹如旅行者一号穿越太阳系日光层顶发送回来的无线电脉冲。"
+      },
+      {
+        id: "pythagoras_pure",
+        title: "毕达哥拉斯纯律共鸣",
+        rate: 11025,
+        formula: "((t*5/4)&(t>>7))|((t*3/2)&(t>>8))|(t*2&128)",
+        desc: "融合古希腊 3:2 纯五度与 5:4 纯三度比率，位运算中流淌出协和钟鸣。"
+      },
+      {
+        id: "cyber_purr",
+        title: "赛博猫咪呼噜节拍",
+        rate: 8000,
+        formula: "((t>>7|t|t>>6)*10+4*(t&t>>13|t>>6))",
+        desc: "活泼跳跃的 8-bit 复古电子游戏 BGM，宛如像素小猫在键盘上轻快漫步。"
+      }
+    ];
+
+    // ==========================================
+    // 毕达哥拉斯纯律刻度比例
+    // ==========================================
+    const MONOCHORD_RATIOS = [
+      { name: "原音 1:1 (C)", ratio: 1.0, fraction: "1/1", semitones: 0 },
+      { name: "大二度 9:8 (D)", ratio: 9/8, fraction: "9/8", semitones: 2 },
+      { name: "纯四度 4:3 (F)", ratio: 4/3, fraction: "4/3", semitones: 5 },
+      { name: "纯五度 3:2 (G)", ratio: 3/2, fraction: "3/2", semitones: 7, special: true },
+      { name: "大六度 27:16 (A)", ratio: 27/16, fraction: "27/16", semitones: 9 },
+      { name: "高八度 2:1 (C')", ratio: 2.0, fraction: "2/1", semitones: 12, special: true },
+      { name: "高五度 3:1 (G')", ratio: 3.0, fraction: "3/1", semitones: 19 },
+      { name: "双八度 4:1 (C'')", ratio: 4.0, fraction: "4/1", semitones: 24, special: true }
+    ];
+
+    // ==========================================
+    // 全局状态与声学引擎变量
+    // ==========================================
+    let isPlaying = false;
+    let audioCtx = null;
+    let scriptNode = null;
+    let filterNode = null;
+    let delayNode = null;
+    let delayFeedback = null;
+    let masterGain = null;
+    let analyserNode = null;
+
+    let sampleRate = 8000;
+    let timeStep = 0;
+    let speedMultiplier = 1.0;
+    let formulaFn = null;
+    let activePresetId = "viznut_classic";
+
+    let viewMode = "oscilloscope"; // 'oscilloscope' | 'matrix' | 'lissajous' | 'spectrum'
+    let crtColor = "#00ff88";
+    let persistence = 0.85;
+
+    // 单弦琴声学与振动仿真
+    let monochordFreq = 220; // A3 基频
+    let monochordOsc = null;
+    let monochordGain = null;
+    let stringVibration = 0;
+    let stringPluckPos = 0.5;
+
+    // 缓冲区供可视化消费
+    const BUFFER_SIZE = 1024;
+    let audioDataBuffer = new Float32Array(BUFFER_SIZE);
+    let byteHistoryMatrix = [];
+    const MATRIX_ROWS = 64;
+    const MATRIX_COLS = 64;
+
+    // Canvas 画布引用
+    const crtCanvas = document.getElementById("crtCanvas");
+    const crtCtx = crtCanvas.getContext("2d");
+    const stringCanvas = document.getElementById("stringCanvas");
+    const strCtx = stringCanvas.getContext("2d");
+
+    // ==========================================
+    // 初始化与页面加载
+    // ==========================================
+    function init() {
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+
+      // 渲染预设列表
+      renderPresetList();
+
+      // 渲染单弦琴刻度标尺
+      renderMonochordRuler();
+
+      // 编译初始公式
+      compileFormula(document.getElementById("formulaInput").value);
+
+      // 启动 Canvas 实时渲染循环
+      requestAnimationFrame(renderLoop);
+
+      // 初始化矩阵历史缓存
+      for (let i = 0; i < MATRIX_ROWS; i++) {
+        byteHistoryMatrix.push(new Uint8Array(MATRIX_COLS));
+      }
+
+      // 初始化单弦琴事件
+      initMonochordInteraction();
+    }
+
+    function resizeCanvas() {
+      const container = crtCanvas.parentElement;
+      crtCanvas.width = container.clientWidth;
+      crtCanvas.height = container.clientHeight;
+
+      const strContainer = stringCanvas.parentElement;
+      stringCanvas.width = strContainer.clientWidth;
+      stringCanvas.height = strContainer.clientHeight;
+    }
+
+    // ==========================================
+    // 公式编译与容错机制
+    // ==========================================
+    function compileFormula(exprStr) {
+      const statusEl = document.getElementById("formulaStatus");
+      const timeEl = document.getElementById("formulaExecTime");
+
+      try {
+        // 创建闭包函数执行表达式
+        const cleanExpr = exprStr.replace(/[\n\r]/g, " ");
+        const testFn = new Function("t", `return (${cleanExpr}) | 0;`);
+        
+        // 性能微基准测试
+        const t0 = performance.now();
+        for (let i = 0; i < 100; i++) testFn(i * 128);
+        const elapsed = (performance.now() - t0).toFixed(3);
+        timeEl.textContent = `${elapsed}ms / 100次`;
+
+        formulaFn = testFn;
+        statusEl.className = "formula-status";
+        statusEl.innerHTML = `<span>● 表达式编译成功 (8-Bit 算法实时就绪)</span>`;
+        return true;
+      } catch (err) {
+        statusEl.className = "formula-status error";
+        statusEl.innerHTML = `<span>▲ 语法错误: ${err.message}</span>`;
+        return false;
+      }
+    }
+
+    function onFormulaChange() {
+      const expr = document.getElementById("formulaInput").value;
+      compileFormula(expr);
+    }
+
+    // ==========================================
+    // Web Audio 芯片声学引擎流水线
+    // ==========================================
+    function initAudio() {
+      if (audioCtx) return;
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContextClass();
+
+      // 创建脚本处理节点 (保证跨浏览器最高的纯整数实时计算兼容性)
+      const bufferLength = 2048;
+      scriptNode = audioCtx.createScriptProcessor(bufferLength, 0, 1);
+
+      // 双二阶低通滤波器
+      filterNode = audioCtx.createBiquadFilter();
+      filterNode.type = "lowpass";
+      filterNode.frequency.value = parseFloat(document.getElementById("sliderFilter").value);
+      filterNode.Q.value = 1.2;
+
+      // 空间立体声延迟回声节点
+      delayNode = audioCtx.createDelay();
+      delayNode.delayTime.value = 0.28; // 280ms 节奏回声
+      delayFeedback = audioCtx.createGain();
+      delayFeedback.gain.value = parseFloat(document.getElementById("sliderDelay").value);
+      delayNode.connect(delayFeedback);
+      delayFeedback.connect(delayNode);
+
+      // 主增益与限幅
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.45; // 保护听觉的温和增益
+
+      // 实时频域与时域分析节点
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 1024;
+      analyserNode.smoothingTimeConstant = 0.8;
+
+      // 音频数据处理核心回调
+      scriptNode.onaudioprocess = function (audioProcessingEvent) {
+        if (!isPlaying || !formulaFn) {
+          const out = audioProcessingEvent.outputBuffer.getChannelData(0);
+          out.fill(0);
+          return;
+        }
+
+        const out = audioProcessingEvent.outputBuffer.getChannelData(0);
+        const len = out.length;
+        const currentSpeed = speedMultiplier;
+
+        let lastVal = 0;
+        for (let i = 0; i < len; i++) {
+          try {
+            // 计算当前时间步长处的离散整数值
+            const v = formulaFn(timeStep | 0);
+            lastVal = v;
+            // 8-bit 字节规范化为 [-1.0, 1.0] 的音频样本
+            const rawByte = (v & 0xff);
+            const sample = (rawByte / 127.5) - 1.0;
+            out[i] = sample;
+
+            // 每隔一定步长记录矩阵切片
+            if (i % 32 === 0 && byteHistoryMatrix.length > 0) {
+              const row = byteHistoryMatrix[byteHistoryMatrix.length - 1];
+              const colIdx = ((timeStep / 8) % MATRIX_COLS) | 0;
+              row[colIdx] = rawByte;
+            }
+          } catch (e) {
+            out[i] = 0;
+          }
+
+          timeStep += currentSpeed;
+        }
+
+        // 更新最新字节至遥测 HUD
+        document.getElementById("hudByte").textContent = `0x${(lastVal & 0xff).toString(16).toUpperCase().padStart(2, "0")}`;
+        document.getElementById("hudT").textContent = (timeStep | 0).toLocaleString();
+
+        // 矩阵行滚动
+        if (byteHistoryMatrix.length >= MATRIX_ROWS) {
+          const old = byteHistoryMatrix.shift();
+          old.fill(0);
+          byteHistoryMatrix.push(old);
+        }
+      };
+
+      // 连接节点图拓扑
+      scriptNode.connect(filterNode);
+      filterNode.connect(masterGain);
+      
+      // 混响并联支路
+      filterNode.connect(delayNode);
+      delayNode.connect(masterGain);
+
+      // 输出至分析器与扬声器
+      masterGain.connect(analyserNode);
+      analyserNode.connect(audioCtx.destination);
+    }
+
+    function togglePlay() {
+      if (!audioCtx) initAudio();
+
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+
+      isPlaying = !isPlaying;
+      const btn = document.getElementById("playBtn");
+      const icon = document.getElementById("playIcon");
+      const text = document.getElementById("playText");
+      const hudAudio = document.getElementById("hudAudioState");
+
+      if (isPlaying) {
+        btn.style.background = "linear-gradient(135deg, #ff4757 0%, #ff6b81 100%)";
+        icon.textContent = "⏸";
+        text.textContent = "暂停芯片声学引擎";
+        hudAudio.textContent = "PLAYING";
+        hudAudio.style.color = "var(--accent-color)";
+      } else {
+        btn.style.background = `linear-gradient(135deg, var(--accent-color) 0%, #00b894 100%)`;
+        icon.textContent = "▶";
+        text.textContent = "启动芯片声学引擎";
+        hudAudio.textContent = "PAUSED";
+        hudAudio.style.color = "var(--text-muted)";
+      }
+    }
+
+    function resetTime() {
+      timeStep = 0;
+      document.getElementById("hudT").textContent = "0";
+      document.getElementById("hudByte").textContent = "0x00";
+    }
+
+    // 随机公式量子变异
+    function mutateFormula() {
+      const ops = ["&", "|", "^", "+", "*", "%"];
+      const shifts = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+      const s1 = shifts[Math.floor(Math.random() * shifts.length)];
+      const s2 = shifts[Math.floor(Math.random() * shifts.length)];
+      const s3 = shifts[Math.floor(Math.random() * shifts.length)];
+      const op1 = ops[Math.floor(Math.random() * ops.length)];
+      const op2 = ops[Math.floor(Math.random() * ops.length)];
+      const mask = [15, 31, 42, 63, 127, 255][Math.floor(Math.random() * 6)];
+
+      const newFormula = `(t*${mask}&t>>${s1})${op1}(t*3${op2}t>>${s2})^((t>>${s3})%42)`;
+      document.getElementById("formulaInput").value = newFormula;
+      compileFormula(newFormula);
+      
+      // 取消预设的高亮
+      document.querySelectorAll(".preset-card").forEach(c => c.classList.remove("active"));
+    }
+
+    // ==========================================
+    // 参数滑块调节
+    // ==========================================
+    function updateSpeed(val) {
+      speedMultiplier = parseFloat(val);
+      document.getElementById("valSpeed").textContent = `${speedMultiplier.toFixed(2)}x`;
+    }
+
+    function updateFilter(val) {
+      const freq = parseFloat(val);
+      document.getElementById("valFilter").textContent = `${freq} Hz`;
+      if (filterNode) {
+        filterNode.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.05);
+      }
+    }
+
+    function updateDelay(val) {
+      const d = parseFloat(val);
+      document.getElementById("valDelay").textContent = `${Math.round(d * 100)}%`;
+      if (delayFeedback) {
+        delayFeedback.gain.setTargetAtTime(d, audioCtx.currentTime, 0.05);
+      }
+    }
+
+    function updateGlow(val) {
+      persistence = parseFloat(val);
+      document.getElementById("valGlow").textContent = `${Math.round(persistence * 100)}%`;
+    }
+
+    function setViewMode(mode, btn) {
+      viewMode = mode;
+      document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    function setCRTColor(color, swatch) {
+      crtColor = color;
+      document.documentElement.style.setProperty("--accent-color", color);
+      document.querySelectorAll(".swatch").forEach(s => s.classList.remove("active"));
+      swatch.classList.add("active");
+    }
+
+    // ==========================================
+    // 经典预设载入
+    // ==========================================
+    function renderPresetList() {
+      const listEl = document.getElementById("presetList");
+      listEl.innerHTML = PRESETS.map(p => `
+        <div class="preset-card ${p.id === activePresetId ? 'active' : ''}" onclick="selectPreset('${p.id}')">
+          <div class="preset-card-title">
+            <span>${p.title}</span>
+            <span class="preset-rate">${p.rate}Hz</span>
+          </div>
+          <div class="preset-card-code">${p.formula}</div>
+        </div>
+      `).join("");
+    }
+
+    function selectPreset(presetId) {
+      const p = PRESETS.find(item => item.id === presetId);
+      if (!p) return;
+
+      activePresetId = presetId;
+      document.getElementById("formulaInput").value = p.formula;
+      sampleRate = p.rate;
+      document.getElementById("hudRate").textContent = `${p.rate} Hz`;
+
+      compileFormula(p.formula);
+      renderPresetList();
+    }
+
+    // ==========================================
+    // 毕达哥拉斯单弦琴交互与渲染
+    // ==========================================
+    function renderMonochordRuler() {
+      const nodesContainer = document.getElementById("stringNodes");
+      nodesContainer.innerHTML = MONOCHORD_RATIOS.map(item => {
+        // 弦长比例对应位置 1 / ratio
+        const posPercent = (1 / item.ratio) * 100;
+        return `
+          <div class="string-node ${item.special ? 'octave' : ''}" style="left: ${posPercent.toFixed(1)}%;">
+            <span>${item.fraction}</span>
+            <span>${item.name.split(' ')[0]}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function initMonochordInteraction() {
+      const track = document.getElementById("stringTrack");
+
+      function handlePluck(e) {
+        const rect = track.getBoundingClientRect();
+        const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+        if (!clientX) return;
+
+        let normX = (clientX - rect.left) / rect.width;
+        normX = Math.max(0.05, Math.min(0.95, normX));
+
+        stringPluckPos = normX;
+        stringVibration = 1.0;
+
+        // 解算音高：弦长越短，频率越高 f = f0 / L
+        const ratio = 1 / normX;
+        playMonochordSound(220 * ratio);
+      }
+
+      track.addEventListener("mousedown", (e) => {
+        handlePluck(e);
+        const onMove = (ev) => handlePluck(ev);
+        const onUp = () => {
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+        };
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
+
+      track.addEventListener("touchstart", (e) => {
+        handlePluck(e);
+      }, { passive: true });
+    }
+
+    function playMonochordSound(freq) {
+      if (!audioCtx) initAudio();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      // 毕达哥拉斯纯正弦+微量三次谐波
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+      const now = audioCtx.currentTime;
+      gain.gain.setValueAtTime(0.0, now);
+      gain.gain.linearRampToValueAtTime(0.35, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+
+      osc.connect(gain);
+      gain.connect(masterGain || audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 1.3);
+    }
+
+    // ==========================================
+    // 实时 Canvas 渲染主循环 (示波器/矩阵/李萨如/频谱)
+    // ==========================================
+    let frameCount = 0;
+    function renderLoop() {
+      requestAnimationFrame(renderLoop);
+      frameCount++;
+
+      const w = crtCanvas.width;
+      const h = crtCanvas.height;
+
+      // 1. 半透明余辉清屏 (模拟 CRT 荧光粉发光衰减)
+      crtCtx.fillStyle = `rgba(3, 6, 12, ${1.0 - persistence * 0.75})`;
+      crtCtx.fillRect(0, 0, w, h);
+
+      // 绘制背景微细网格
+      drawScopeGrid(crtCtx, w, h);
+
+      // 提取音频时域与频域数据
+      let timeData = new Uint8Array(BUFFER_SIZE);
+      let freqData = new Uint8Array(BUFFER_SIZE / 2);
+      if (analyserNode && isPlaying) {
+        analyserNode.getByteTimeDomainData(timeData);
+        analyserNode.getByteFrequencyData(freqData);
+      } else {
+        // 静态微弱噪声
+        for (let i = 0; i < BUFFER_SIZE; i++) timeData[i] = 128 + Math.sin(i * 0.08 + frameCount * 0.05) * 6;
+      }
+
+      // 根据当前视图模式渲染主画面
+      switch (viewMode) {
+        case "oscilloscope":
+          drawOscilloscope(crtCtx, w, h, timeData);
+          break;
+        case "matrix":
+          drawByteMatrix(crtCtx, w, h);
+          break;
+        case "lissajous":
+          drawLissajous(crtCtx, w, h, timeData);
+          break;
+        case "spectrum":
+          drawSpectrum(crtCtx, w, h, freqData);
+          break;
+      }
+
+      // 渲染单弦琴正弦驻波振动
+      renderStringAnimation();
+    }
+
+    // 绘制示波器工程标尺网格
+    function drawScopeGrid(ctx, w, h) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 255, 136, 0.06)";
+      ctx.lineWidth = 1;
+
+      const step = 40;
+      for (let x = 0; x < w; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 中心十字十字线
+      ctx.strokeStyle = "rgba(0, 255, 136, 0.15)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w / 2, h);
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 模式 1: 经典磷光 CRT 示波器波形
+    function drawOscilloscope(ctx, w, h, timeData) {
+      ctx.save();
+      ctx.strokeStyle = crtColor;
+      ctx.lineWidth = 2.2;
+      ctx.shadowColor = crtColor;
+      ctx.shadowBlur = 12;
+
+      ctx.beginPath();
+      const sliceWidth = w / (BUFFER_SIZE / 2);
+      let x = 0;
+
+      for (let i = 0; i < BUFFER_SIZE / 2; i++) {
+        const v = timeData[i] / 128.0;
+        const y = (v * h) / 2;
+
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+
+        x += sliceWidth;
+      }
+
+      ctx.stroke();
+
+      // 双层高亮发光内核
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 0.8;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // 模式 2: 二进制 8-Bit 分形矩阵瀑布
+    function drawByteMatrix(ctx, w, h) {
+      ctx.save();
+      const cellW = w / MATRIX_COLS;
+      const cellH = h / MATRIX_ROWS;
+
+      for (let r = 0; r < MATRIX_ROWS; r++) {
+        const rowData = byteHistoryMatrix[r];
+        if (!rowData) continue;
+
+        for (let c = 0; c < MATRIX_COLS; c++) {
+          const val = rowData[c];
+          if (val === 0) continue;
+
+          const alpha = (val / 255) * 0.9 + 0.1;
+          ctx.fillStyle = crtColor;
+          ctx.globalAlpha = alpha;
+
+          // 呈现 1D 细胞自动机状态方块
+          ctx.fillRect(c * cellW + 1, r * cellH + 1, cellW - 2, cellH - 2);
+        }
+      }
+      ctx.restore();
+    }
+
+    // 模式 3: 李萨如相空间轨道 (Phase Space Limit Cycle)
+    function drawLissajous(ctx, w, h, timeData) {
+      ctx.save();
+      ctx.translate(w / 2, h / 2);
+      ctx.strokeStyle = crtColor;
+      ctx.shadowColor = crtColor;
+      ctx.shadowBlur = 15;
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      const delayOffset = 48; // 延迟步长构成相图正交基
+      const scale = Math.min(w, h) * 0.42;
+
+      for (let i = 0; i < BUFFER_SIZE - delayOffset; i += 2) {
+        const xVal = (timeData[i] - 128) / 128;
+        const yVal = (timeData[i + delayOffset] - 128) / 128;
+
+        const px = xVal * scale;
+        const py = yVal * scale;
+
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 模式 4: 傅里叶 64 频段全谱柱状图
+    function drawSpectrum(ctx, w, h, freqData) {
+      ctx.save();
+      const bars = 64;
+      const barWidth = (w / bars) - 3;
+      const step = Math.floor(freqData.length / bars);
+
+      for (let i = 0; i < bars; i++) {
+        const val = freqData[i * step] || 0;
+        const barHeight = (val / 255) * (h * 0.75);
+        const x = i * (barWidth + 3) + 2;
+        const y = h - barHeight - 20;
+
+        const grad = ctx.createLinearGradient(0, y, 0, h);
+        grad.addColorStop(0, crtColor);
+        grad.addColorStop(1, "rgba(0,0,0,0.2)");
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, y, barWidth, barHeight);
+
+        // 顶端微光峰值
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x, y - 2, barWidth, 2);
+      }
+      ctx.restore();
+    }
+
+    // 单弦琴驻波衰减与动画
+    function renderStringAnimation() {
+      const sw = stringCanvas.width;
+      const sh = stringCanvas.height;
+      strCtx.clearRect(0, 0, sw, sh);
+
+      const midY = sh / 2;
+      strCtx.save();
+      strCtx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+      strCtx.lineWidth = 1;
+
+      // 静止参考弦
+      strCtx.beginPath();
+      strCtx.moveTo(0, midY);
+      strCtx.lineTo(sw, midY);
+      strCtx.stroke();
+
+      // 振动驻波
+      if (stringVibration > 0.005) {
+        strCtx.beginPath();
+        strCtx.strokeStyle = crtColor;
+        strCtx.shadowColor = crtColor;
+        strCtx.shadowBlur = 8;
+        strCtx.lineWidth = 2.5;
+
+        const waveAmp = stringVibration * (sh * 0.35);
+        const harmonics = 2; // 驻波模式
+
+        for (let x = 0; x <= sw; x += 4) {
+          const normX = x / sw;
+          const y = midY + Math.sin(normX * Math.PI * harmonics) * Math.sin(frameCount * 0.4) * waveAmp;
+          if (x === 0) strCtx.moveTo(x, y);
+          else strCtx.lineTo(x, y);
+        }
+        strCtx.stroke();
+
+        stringVibration *= 0.94; // 阻尼衰减
+      }
+
+      strCtx.restore();
+    }
+
+    // 页面启动
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>

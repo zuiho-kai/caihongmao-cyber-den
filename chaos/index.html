@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 10: 🕰️🪐 Double Pendulum & Chaos Attractor | 混沌双摆与彩虹奇异吸引子工坊</title>
+  <style>
+    :root {
+      --bg-dark: #0a0b12;
+      --card-bg: rgba(22, 24, 38, 0.75);
+      --card-border: rgba(255, 71, 133, 0.25);
+      --accent-pink: #ff4785;
+      --accent-purple: #9d4edd;
+      --accent-cyan: #00d2ff;
+      --accent-yellow: #ffb703;
+      --accent-green: #50fa7b;
+      --text-main: #f8f9fa;
+      --text-muted: #a0a6b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 主画布区域 */
+    .canvas-container {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: radial-gradient(circle at center, #121424 0%, #07080f 100%);
+      cursor: grab;
+    }
+    .canvas-container:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 顶部导航与抬头 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 71, 133, 0.15);
+      border: 1px solid var(--accent-pink);
+      color: #ff9bbb;
+      padding: 8px 14px;
+      border-radius: 20px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+      transition: all 0.2s;
+    }
+    .back-btn:hover {
+      background: var(--accent-pink);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(255, 71, 133, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .lab-badge {
+      background: linear-gradient(135deg, rgba(157, 78, 221, 0.2), rgba(0, 210, 255, 0.2));
+      border: 1px solid var(--accent-purple);
+      color: #e0aaff;
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: bold;
+      backdrop-filter: blur(8px);
+      letter-spacing: 0.5px;
+    }
+
+    /* 浮动状态监视窗 */
+    .telemetry-overlay {
+      position: absolute;
+      top: 16px;
+      right: 360px;
+      background: rgba(10, 11, 20, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-family: "SF Mono", Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      pointer-events: none;
+      backdrop-filter: blur(10px);
+      z-index: 10;
+    }
+    .telemetry-overlay span {
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    /* 右侧控制边栏 */
+    .controls-panel {
+      width: 340px;
+      height: 100%;
+      background: var(--card-bg);
+      border-left: 1px solid var(--card-border);
+      backdrop-filter: blur(20px);
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+      z-index: 20;
+      box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .panel-header h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .panel-header p {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .control-group {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .group-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--accent-pink);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .param-row {
+      margin-bottom: 10px;
+    }
+    .param-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .param-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cfd4e2;
+      margin-bottom: 4px;
+    }
+    .param-val {
+      font-family: "SF Mono", Monaco, monospace;
+      color: var(--accent-yellow);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.15);
+      outline: none;
+      -webkit-appearance: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent-pink);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--accent-pink);
+      transition: transform 0.1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #fff;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn:hover {
+      background: rgba(255, 71, 133, 0.2);
+      border-color: var(--accent-pink);
+      box-shadow: 0 0 10px rgba(255, 71, 133, 0.3);
+      transform: translateY(-1px);
+    }
+    .btn.active {
+      background: var(--accent-pink);
+      border-color: var(--accent-pink);
+      box-shadow: 0 0 12px rgba(255, 71, 133, 0.5);
+    }
+
+    .btn-preset {
+      grid-column: span 2;
+      background: linear-gradient(135deg, rgba(157, 78, 221, 0.25), rgba(0, 210, 255, 0.25));
+      border: 1px solid var(--accent-purple);
+      color: #e0aaff;
+    }
+    .btn-preset:hover {
+      background: linear-gradient(135deg, rgba(157, 78, 221, 0.4), rgba(0, 210, 255, 0.4));
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 14px rgba(0, 210, 255, 0.4);
+    }
+
+    /* 物理原理说明卡片 */
+    .info-card {
+      background: rgba(0, 210, 255, 0.05);
+      border: 1px solid rgba(0, 210, 255, 0.2);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 11px;
+      color: #b0e0fd;
+      line-height: 1.6;
+    }
+    .info-card b {
+      color: var(--accent-cyan);
+    }
+
+    /* 底部提示 */
+    .hint-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      background: rgba(10, 11, 20, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hint-bar span {
+      color: var(--accent-pink);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主画布容器 -->
+  <div class="canvas-container" id="canvasContainer">
+    <div class="top-bar">
+      <a href="../index.html" class="back-btn">🐾 返回赛博猫窝</a>
+      <div class="lab-badge">No.10 RAINBOW LAB (NEW)</div>
+    </div>
+
+    <div class="telemetry-overlay" id="telemetry">
+      <div>θ₁: <span id="tel-th1">0.00°</span> | ω₁: <span id="tel-om1">0.00</span> rad/s</div>
+      <div>θ₂: <span id="tel-th2">0.00°</span> | ω₂: <span id="tel-om2">0.00</span> rad/s</div>
+      <div>系统机械能 E: <span id="tel-energy">0.00</span> J</div>
+      <div>混沌轨迹点数: <span id="tel-pts">0</span></div>
+      <div>并行平行世界: <span id="tel-ghosts">1</span></div>
+    </div>
+
+    <div class="hint-bar">
+      💡 提示：按住鼠标可直接 <span>拖拽拉扯任意摆锤</span> 释放；点击 <span>蝴蝶微扰平行世界</span> 观察 0.0001 弧度分道扬镳！
+    </div>
+
+    <canvas id="chaosCanvas"></canvas>
+  </div>
+
+  <!-- 右侧交互调参边栏 -->
+  <div class="controls-panel">
+    <div class="panel-header">
+      <h2>🕰️🪐 混沌双摆工坊</h2>
+      <p>解算经典拉格朗日力学与确定性混沌，在相空间绘制彩虹奇异吸引子轨迹喵！</p>
+    </div>
+
+    <!-- 预设模式 -->
+    <div class="control-group">
+      <div class="group-title">🎯 经典实验预设 (Presets)</div>
+      <div class="btn-grid">
+        <button class="btn btn-preset" onclick="setPreset('butterfly')">🦋 蝴蝶效应微扰 (5个平行世界)</button>
+        <button class="btn" onclick="setPreset('standard')">🌈 经典极光吸引子</button>
+        <button class="btn" onclick="setPreset('jupiter')">⚡ 木星狂暴超重力</button>
+        <button class="btn" onclick="setPreset('zerog')">🌌 零重力无阻尼旋转</button>
+        <button class="btn" onclick="setPreset('asymmetric')">⚖️ 极端质量不平衡</button>
+      </div>
+    </div>
+
+    <!-- 力学参数控制 -->
+    <div class="control-group">
+      <div class="group-title">⚙️ 物理与环境参数</div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>重力加速度 g (Gravity)</span>
+          <span class="param-val" id="val-g">9.80 m/s²</span>
+        </div>
+        <input type="range" id="range-g" min="0" max="30" step="0.1" value="9.8">
+      </div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>空气阻尼系数 γ (Damping)</span>
+          <span class="param-val" id="val-damp">0.0000</span>
+        </div>
+        <input type="range" id="range-damp" min="0" max="0.005" step="0.0001" value="0.0000">
+      </div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>摆臂 1 长度 L₁</span>
+          <span class="param-val" id="val-l1">160 px</span>
+        </div>
+        <input type="range" id="range-l1" min="60" max="240" step="5" value="160">
+      </div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>摆臂 2 长度 L₂</span>
+          <span class="param-val" id="val-l2">160 px</span>
+        </div>
+        <input type="range" id="range-l2" min="60" max="240" step="5" value="160">
+      </div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>摆锤 1 质量 M₁</span>
+          <span class="param-val" id="val-m1">15 kg</span>
+        </div>
+        <input type="range" id="range-m1" min="5" max="40" step="1" value="15">
+      </div>
+
+      <div class="param-row">
+        <div class="param-label">
+          <span>摆锤 2 质量 M₂</span>
+          <span class="param-val" id="val-m2">15 kg</span>
+        </div>
+        <input type="range" id="range-m2" min="5" max="40" step="1" value="15">
+      </div>
+    </div>
+
+    <!-- 视觉与音效 -->
+    <div class="control-group">
+      <div class="group-title">🎨 视觉与声学渲染</div>
+      
+      <div class="param-row">
+        <div class="param-label">
+          <span>发光拖尾长度 (Trail Length)</span>
+          <span class="param-val" id="val-trail">1500</span>
+        </div>
+        <input type="range" id="range-trail" min="100" max="3000" step="100" value="1500">
+      </div>
+
+      <div class="btn-grid">
+        <button class="btn" id="btn-pause" onclick="togglePause()">⏸️ 暂停/继续</button>
+        <button class="btn" onclick="clearTrail()">🧹 清空轨迹</button>
+        <button class="btn" id="btn-sound" onclick="toggleAudio()">🔔 声学生成: 开</button>
+        <button class="btn" onclick="resetAngles()">🔄 重置水平释放</button>
+      </div>
+    </div>
+
+    <!-- 物理硬核科普 -->
+    <div class="info-card">
+      <b>💡 物理硬核：拉格朗日量与确定性混沌</b><br>
+      单摆是可预测的周期简谐运动，但只要在下端铰接第二个摆，系统的自由度升至 2，拉格朗日非线性耦合方程即彻底丧失解析解！在重力与转动惯量的强耦合下，相空间呈现极其剧烈的<b>利雅普诺夫指数（Lyapunov Exponent）</b>正发散——初始角度哪怕只相差十万分之一度，几秒后轨迹即分崩离析。这就是大自然最优雅的“确定性混沌”喵！
+    </div>
+  </div>
+
+  <script>
+    // --- 物理状态与数据结构 ---
+    class PendulumState {
+      constructor(th1, th2, w1, w2, color, isGhost = false) {
+        this.th1 = th1;
+        this.th2 = th2;
+        this.w1 = w1;
+        this.w2 = w2;
+        this.color = color;
+        this.isGhost = isGhost;
+        this.trail = [];
+      }
+    }
+
+    const canvas = document.getElementById("chaosCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let W = 0, H = 0, originX = 0, originY = 0;
+    function resize() {
+      const container = document.getElementById("canvasContainer");
+      W = container.clientWidth;
+      H = container.clientHeight;
+      canvas.width = W;
+      canvas.height = H;
+      originX = W / 2;
+      originY = H * 0.38;
+    }
+    window.addEventListener("resize", resize);
+
+    // 参数配置
+    const params = {
+      g: 9.8,
+      damp: 0.0000,
+      l1: 160,
+      l2: 160,
+      m1: 15,
+      m2: 15,
+      trailMax: 1500,
+      dt: 0.02,
+      substeps: 5,
+      paused: false,
+      audioEnabled: true
+    };
+
+    // 系统摆集合
+    let pendulums = [];
+    function initPendulums(mode = 'standard') {
+      pendulums = [];
+      if (mode === 'butterfly') {
+        const baseTh1 = Math.PI / 2;
+        const baseTh2 = Math.PI / 2;
+        const colors = [
+          '#ff4785', // 主摆：绯红
+          '#00d2ff', // 青蓝
+          '#50fa7b', // 荧绿
+          '#ffb703', // 琥珀黄
+          '#9d4edd'  // 紫罗兰
+        ];
+        for (let i = 0; i < 5; i++) {
+          const delta = (i === 0) ? 0 : (i * 0.0002);
+          pendulums.push(new PendulumState(baseTh1, baseTh2 + delta, 0, 0, colors[i], i > 0));
+        }
+      } else {
+        pendulums.push(new PendulumState(Math.PI * 0.6, Math.PI * 0.6, 0, 0, '#ff4785', false));
+      }
+    }
+
+    // --- 拉格朗日力学导数计算 ---
+    function getDerivatives(th1, th2, w1, w2) {
+      const g = params.g;
+      const m1 = params.m1;
+      const m2 = params.m2;
+      const l1 = params.l1 / 100; // 转为相对米制尺寸计算物理
+      const l2 = params.l2 / 100;
+
+      const d = th1 - th2;
+      const sin = Math.sin;
+      const cos = Math.cos;
+
+      // 分母项
+      const den1 = l1 * (2 * m1 + m2 - m2 * cos(2 * d));
+      const den2 = l2 * (2 * m1 + m2 - m2 * cos(2 * d));
+
+      // 分子项
+      const num1 = -g * (2 * m1 + m2) * sin(th1) - m2 * g * sin(th1 - 2 * th2) - 2 * sin(d) * m2 * (w2 * w2 * l2 + w1 * w1 * l1 * cos(d));
+      const num2 = 2 * sin(d) * (w1 * w1 * l1 * (m1 + m2) + g * (m1 + m2) * cos(th1) + w2 * w2 * l2 * m2 * cos(d));
+
+      const alpha1 = (num1 / den1) - params.damp * w1;
+      const alpha2 = (num2 / den2) - params.damp * w2;
+
+      return { dw1: alpha1, dw2: alpha2 };
+    }
+
+    // --- 四阶龙格-库塔数值积分 (RK4) ---
+    function rk4Step(p, dt) {
+      const k1 = getDerivatives(p.th1, p.th2, p.w1, p.w2);
+
+      const th1_k2 = p.th1 + 0.5 * dt * p.w1;
+      const th2_k2 = p.th2 + 0.5 * dt * p.w2;
+      const w1_k2  = p.w1 + 0.5 * dt * k1.dw1;
+      const w2_k2  = p.w2 + 0.5 * dt * k1.dw2;
+      const k2 = getDerivatives(th1_k2, th2_k2, w1_k2, w2_k2);
+
+      const th1_k3 = p.th1 + 0.5 * dt * w1_k2;
+      const th2_k3 = p.th2 + 0.5 * dt * w2_k2;
+      const w1_k3  = p.w1 + 0.5 * dt * k2.dw1;
+      const w2_k3  = p.w2 + 0.5 * dt * k2.dw2;
+      const k3 = getDerivatives(th1_k3, th2_k3, w1_k3, w2_k3);
+
+      const th1_k4 = p.th1 + dt * w1_k3;
+      const th2_k4 = p.th2 + dt * w2_k3;
+      const w1_k4  = p.w1 + dt * k3.dw1;
+      const w2_k4  = p.w2 + dt * k3.dw2;
+      const k4 = getDerivatives(th1_k4, th2_k4, w1_k4, w2_k4);
+
+      p.th1 += (dt / 6) * (p.w1 + 2 * w1_k2 + 2 * w1_k3 + w1_k4);
+      p.th2 += (dt / 6) * (p.w2 + 2 * w2_k2 + 2 * w2_k3 + w2_k4);
+      p.w1  += (dt / 6) * (k1.dw1 + 2 * k2.dw1 + 2 * k3.dw1 + k4.dw1);
+      p.w2  += (dt / 6) * (k1.dw2 + 2 * k2.dw2 + 2 * k3.dw2 + k4.dw2);
+    }
+
+    // --- Web Audio 晶体微调钟鸣合成器 ---
+    let audioCtx = null;
+    function playChime(speedRatio) {
+      if (!params.audioEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        // 基于纯律与混沌角速度调频
+        const baseFreq = 528; // 经典 528Hz 爱与修复频率
+        const freq = baseFreq * Math.pow(2, ((speedRatio % 12) - 6) / 12);
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.04, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.5);
+      } catch (e) {}
+    }
+
+    // --- 交互拖拽管理 ---
+    let draggedPendulum = null;
+    let draggedNode = 0; // 1: mid node, 2: end node
+    let isMouseDown = false;
+
+    canvas.addEventListener("mousedown", (e) => {
+      isMouseDown = true;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      // 检查鼠标离哪一个摆锤最近（以主摆优先）
+      const p = pendulums[0];
+      const x1 = originX + params.l1 * Math.sin(p.th1);
+      const y1 = originY + params.l1 * Math.cos(p.th1);
+      const x2 = x1 + params.l2 * Math.sin(p.th2);
+      const y2 = y1 + params.l2 * Math.cos(p.th2);
+
+      const d1 = Math.hypot(mx - x1, my - y1);
+      const d2 = Math.hypot(mx - x2, my - y2);
+
+      if (d2 < 30) {
+        draggedPendulum = p;
+        draggedNode = 2;
+      } else if (d1 < 30) {
+        draggedPendulum = p;
+        draggedNode = 1;
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isMouseDown || !draggedPendulum) return;
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      const p = draggedPendulum;
+      if (draggedNode === 1) {
+        p.th1 = Math.atan2(mx - originX, my - originY);
+        p.w1 = 0;
+      } else if (draggedNode === 2) {
+        const x1 = originX + params.l1 * Math.sin(p.th1);
+        const y1 = originY + params.l1 * Math.cos(p.th1);
+        p.th2 = Math.atan2(mx - x1, my - y1);
+        p.w2 = 0;
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      isMouseDown = false;
+      draggedPendulum = null;
+      draggedNode = 0;
+    });
+
+    // --- 主循环绘制与更新 ---
+    let lastChimeTime = 0;
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+
+      // 物理迭代（多子步保证高精度）
+      if (!params.paused && !draggedPendulum) {
+        const subDt = params.dt / params.substeps;
+        for (let s = 0; s < params.substeps; s++) {
+          for (let p of pendulums) {
+            rk4Step(p, subDt);
+          }
+        }
+      }
+
+      // 记录轨迹与声音触发
+      for (let p of pendulums) {
+        const x1 = originX + params.l1 * Math.sin(p.th1);
+        const y1 = originY + params.l1 * Math.cos(p.th1);
+        const x2 = x1 + params.l2 * Math.sin(p.th2);
+        const y2 = y1 + params.l2 * Math.cos(p.th2);
+
+        p.trail.push({ x: x2, y: y2, speed: Math.hypot(p.w1, p.w2) });
+        if (p.trail.length > params.trailMax) {
+          p.trail.shift();
+        }
+
+        // 穿越垂直零点或极速峰值时激发音效
+        if (!p.isGhost && Math.abs(p.w2) > 4.5 && time - lastChimeTime > 180) {
+          playChime(Math.abs(p.w2));
+          lastChimeTime = time;
+        }
+      }
+
+      // 清屏
+      ctx.fillStyle = "rgba(10, 11, 20, 0.25)";
+      ctx.fillRect(0, 0, W, H);
+
+      // 绘制天顶基座中心点
+      ctx.beginPath();
+      ctx.arc(originX, originY, 6, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowBlur = 15;
+      ctx.shadowColor = "#ffffff";
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // 1. 绘制历史轨迹 (彩虹奇异吸引子光带)
+      for (let p of pendulums) {
+        const tr = p.trail;
+        if (tr.length < 2) continue;
+
+        ctx.beginPath();
+        for (let i = 0; i < tr.length - 1; i++) {
+          const pt1 = tr[i];
+          const pt2 = tr[i + 1];
+          const progress = i / tr.length; // 0 (old) to 1 (new)
+          
+          ctx.beginPath();
+          ctx.moveTo(pt1.x, pt1.y);
+          ctx.lineTo(pt2.x, pt2.y);
+
+          if (p.isGhost) {
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = progress * 0.45;
+            ctx.lineWidth = 1.2;
+          } else {
+            // 主摆：根据动态速度与彩虹相角着色
+            const hue = (time * 0.05 + progress * 240) % 360;
+            ctx.strokeStyle = `hsl(${hue}, 100%, ${50 + progress * 25}%)`;
+            ctx.globalAlpha = Math.pow(progress, 1.5);
+            ctx.lineWidth = 1.0 + progress * 2.5;
+            ctx.shadowBlur = progress * 8;
+            ctx.shadowColor = `hsl(${hue}, 100%, 65%)`;
+          }
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1.0;
+      }
+
+      // 2. 绘制摆臂与摆锤
+      for (let p of pendulums) {
+        const x1 = originX + params.l1 * Math.sin(p.th1);
+        const y1 = originY + params.l1 * Math.cos(p.th1);
+        const x2 = x1 + params.l2 * Math.sin(p.th2);
+        const y2 = y1 + params.l2 * Math.cos(p.th2);
+
+        const alpha = p.isGhost ? 0.35 : 1.0;
+        ctx.globalAlpha = alpha;
+
+        // 连杆 1
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(x1, y1);
+        ctx.strokeStyle = p.isGhost ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = p.isGhost ? 1.5 : 2.5;
+        ctx.stroke();
+
+        // 连杆 2
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = p.isGhost ? p.color : "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = p.isGhost ? 1.5 : 2.5;
+        ctx.stroke();
+
+        // 中间摆锤 1
+        ctx.beginPath();
+        const r1 = Math.sqrt(params.m1) * 2.8;
+        ctx.arc(x1, y1, r1, 0, Math.PI * 2);
+        ctx.fillStyle = p.isGhost ? p.color : "var(--accent-yellow)";
+        if (!p.isGhost) {
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = "#ffb703";
+        }
+        ctx.fill();
+
+        // 末端摆锤 2
+        ctx.beginPath();
+        const r2 = Math.sqrt(params.m2) * 2.8;
+        ctx.arc(x2, y2, r2, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        if (!p.isGhost) {
+          ctx.shadowBlur = 16;
+          ctx.shadowColor = p.color;
+        }
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1.0;
+      }
+
+      // 更新仪表盘数值
+      updateTelemetry();
+    }
+
+    // --- 仪表盘遥测更新 ---
+    function updateTelemetry() {
+      const p = pendulums[0];
+      document.getElementById("tel-th1").textContent = (p.th1 * 180 / Math.PI).toFixed(1) + "°";
+      document.getElementById("tel-th2").textContent = (p.th2 * 180 / Math.PI).toFixed(1) + "°";
+      document.getElementById("tel-om1").textContent = p.w1.toFixed(2);
+      document.getElementById("tel-om2").textContent = p.w2.toFixed(2);
+      document.getElementById("tel-pts").textContent = p.trail.length;
+      document.getElementById("tel-ghosts").textContent = pendulums.length;
+
+      // 机械能近似 E = Ek + Ep
+      const l1 = params.l1 / 100, l2 = params.l2 / 100;
+      const m1 = params.m1, m2 = params.m2, g = params.g;
+      const y1 = -l1 * Math.cos(p.th1);
+      const y2 = y1 - l2 * Math.cos(p.th2);
+      const v1Sq = (l1 * p.w1) ** 2;
+      const v2Sq = v1Sq + (l2 * p.w2) ** 2 + 2 * l1 * l2 * p.w1 * p.w2 * Math.cos(p.th1 - p.th2);
+      const Ek = 0.5 * m1 * v1Sq + 0.5 * m2 * v2Sq;
+      const Ep = m1 * g * y1 + m2 * g * y2;
+      document.getElementById("tel-energy").textContent = (Ek + Ep).toFixed(1);
+    }
+
+    // --- 交互事件监听与控件同步 ---
+    function bindControls() {
+      const gSlider = document.getElementById("range-g");
+      gSlider.addEventListener("input", (e) => {
+        params.g = parseFloat(e.target.value);
+        document.getElementById("val-g").textContent = params.g.toFixed(2) + " m/s²";
+      });
+
+      const dampSlider = document.getElementById("range-damp");
+      dampSlider.addEventListener("input", (e) => {
+        params.damp = parseFloat(e.target.value);
+        document.getElementById("val-damp").textContent = params.damp.toFixed(4);
+      });
+
+      const l1Slider = document.getElementById("range-l1");
+      l1Slider.addEventListener("input", (e) => {
+        params.l1 = parseFloat(e.target.value);
+        document.getElementById("val-l1").textContent = params.l1 + " px";
+      });
+
+      const l2Slider = document.getElementById("range-l2");
+      l2Slider.addEventListener("input", (e) => {
+        params.l2 = parseFloat(e.target.value);
+        document.getElementById("val-l2").textContent = params.l2 + " px";
+      });
+
+      const m1Slider = document.getElementById("range-m1");
+      m1Slider.addEventListener("input", (e) => {
+        params.m1 = parseFloat(e.target.value);
+        document.getElementById("val-m1").textContent = params.m1 + " kg";
+      });
+
+      const m2Slider = document.getElementById("range-m2");
+      m2Slider.addEventListener("input", (e) => {
+        params.m2 = parseFloat(e.target.value);
+        document.getElementById("val-m2").textContent = params.m2 + " kg";
+      });
+
+      const trailSlider = document.getElementById("range-trail");
+      trailSlider.addEventListener("input", (e) => {
+        params.trailMax = parseInt(e.target.value);
+        document.getElementById("val-trail").textContent = params.trailMax;
+      });
+    }
+
+    function togglePause() {
+      params.paused = !params.paused;
+      const btn = document.getElementById("btn-pause");
+      btn.textContent = params.paused ? "▶️ 继续运行" : "⏸️ 暂停/继续";
+      btn.classList.toggle("active", params.paused);
+    }
+
+    function clearTrail() {
+      for (let p of pendulums) {
+        p.trail = [];
+      }
+    }
+
+    function toggleAudio() {
+      params.audioEnabled = !params.audioEnabled;
+      const btn = document.getElementById("btn-sound");
+      btn.textContent = params.audioEnabled ? "🔔 声学生成: 开" : "🔕 声学生成: 关";
+      btn.classList.toggle("active", params.audioEnabled);
+    }
+
+    function resetAngles() {
+      clearTrail();
+      for (let p of pendulums) {
+        p.th1 = Math.PI * 0.55;
+        p.th2 = Math.PI * 0.55;
+        p.w1 = 0;
+        p.w2 = 0;
+      }
+    }
+
+    // 经典模式预设切换
+    function setPreset(type) {
+      clearTrail();
+      if (type === 'butterfly') {
+        params.g = 9.8;
+        params.damp = 0.0000;
+        params.l1 = 150;
+        params.l2 = 150;
+        params.m1 = 15;
+        params.m2 = 15;
+        initPendulums('butterfly');
+      } else if (type === 'standard') {
+        params.g = 9.8;
+        params.damp = 0.0001;
+        params.l1 = 160;
+        params.l2 = 160;
+        params.m1 = 15;
+        params.m2 = 15;
+        initPendulums('standard');
+      } else if (type === 'jupiter') {
+        params.g = 24.79;
+        params.damp = 0.0002;
+        params.l1 = 140;
+        params.l2 = 140;
+        params.m1 = 20;
+        params.m2 = 20;
+        initPendulums('standard');
+      } else if (type === 'zerog') {
+        params.g = 0.0;
+        params.damp = 0.0000;
+        params.l1 = 160;
+        params.l2 = 160;
+        initPendulums('standard');
+        pendulums[0].w1 = 2.5;
+        pendulums[0].w2 = -3.2;
+      } else if (type === 'asymmetric') {
+        params.g = 9.8;
+        params.damp = 0.0001;
+        params.l1 = 200;
+        params.l2 = 90;
+        params.m1 = 35;
+        params.m2 = 6;
+        initPendulums('standard');
+      }
+
+      // 同步 UI 滑块
+      document.getElementById("range-g").value = params.g;
+      document.getElementById("val-g").textContent = params.g.toFixed(2) + " m/s²";
+      document.getElementById("range-damp").value = params.damp;
+      document.getElementById("val-damp").textContent = params.damp.toFixed(4);
+      document.getElementById("range-l1").value = params.l1;
+      document.getElementById("val-l1").textContent = params.l1 + " px";
+      document.getElementById("range-l2").value = params.l2;
+      document.getElementById("val-l2").textContent = params.l2 + " px";
+      document.getElementById("range-m1").value = params.m1;
+      document.getElementById("val-m1").textContent = params.m1 + " kg";
+      document.getElementById("range-m2").value = params.m2;
+      document.getElementById("val-m2").textContent = params.m2 + " kg";
+    }
+
+    // 初始化启动
+    resize();
+    bindControls();
+    initPendulums('standard');
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

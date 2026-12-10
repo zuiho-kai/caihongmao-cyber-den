@@ -1,0 +1,1635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚛️ 氢原子电子云与薛定谔波函数实验室 · Quantum Orbitals & Wavefunction Lab</title>
+  <style>
+    :root {
+      --bg: #06080e;
+      --panel-bg: rgba(11, 15, 25, 0.82);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --cyan: #00d2ff;
+      --pink: #ff3377;
+      --purple: #9d4edd;
+      --yellow: #ffd166;
+      --text: #f0f4fc;
+      --text-dim: #8b9bb4;
+      --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", Monaco, "Cascadia Code", Consolas, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+    }
+
+    /* 3D 渲染主画布容器 */
+    #canvasContainer {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      cursor: grab;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0a0e1a 0%, #040609 100%);
+    }
+
+    #canvasContainer:active {
+      cursor: grabbing;
+    }
+
+    #glCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 顶部导航与快捷栏 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      pointer-events: auto;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 14px;
+      border-radius: 20px;
+      backdrop-filter: blur(12px);
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+
+    .back-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      transform: translateY(-1px);
+    }
+
+    .lab-title-badge {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .lab-title-badge h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(90deg, #00d2ff, #c084fc, #ff3377);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .lab-title-badge span {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .glass-btn {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 18px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+
+    .glass-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .glass-btn.active {
+      background: rgba(0, 210, 255, 0.18);
+      border-color: var(--cyan);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(0, 210, 255, 0.4);
+    }
+
+    /* 底部预设抽屉 */
+    .preset-bar {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      background: var(--panel-bg);
+      padding: 8px 12px;
+      border-radius: 28px;
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(16px);
+      z-index: 90;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      max-width: 90vw;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .preset-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .preset-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-dim);
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preset-chip:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .preset-chip.active {
+      background: linear-gradient(135deg, rgba(0, 210, 255, 0.25), rgba(157, 78, 221, 0.25));
+      border-color: var(--cyan);
+      color: #fff;
+      box-shadow: 0 0 10px rgba(0, 210, 255, 0.3);
+      font-weight: 600;
+    }
+
+    /* 右侧主交互悬浮面板 */
+    .side-panel {
+      width: 370px;
+      height: 100%;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      backdrop-filter: blur(20px);
+      display: flex;
+      flex-direction: column;
+      z-index: 100;
+      box-shadow: -6px 0 24px rgba(0,0,0,0.4);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .side-panel.collapsed {
+      transform: translateX(100%);
+    }
+
+    .panel-toggle-btn {
+      position: absolute;
+      left: -38px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 38px;
+      height: 48px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-right: none;
+      border-radius: 10px 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: -4px 4px 12px rgba(0,0,0,0.3);
+    }
+
+    .panel-toggle-btn:hover {
+      color: var(--cyan);
+    }
+
+    .panel-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .panel-header h2 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: 0.5px;
+    }
+
+    .state-badge {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--yellow);
+      background: rgba(255, 209, 102, 0.12);
+      border: 1px solid rgba(255, 209, 102, 0.3);
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.2) transparent;
+    }
+
+    /* 区域模块卡片 */
+    .section-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 量子数滑块行 */
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .control-label {
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .control-slider {
+      flex: 1;
+      margin: 0 14px;
+      accent-color: var(--cyan);
+      height: 4px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .control-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      min-width: 32px;
+      text-align: right;
+    }
+
+    /* 渲染模式按钮组 */
+    .tab-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: rgba(0,0,0,0.3);
+      padding: 4px;
+      border-radius: 8px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+
+    .tab-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+
+    /* 2D 截面剖析小窗 */
+    .slice-container {
+      position: relative;
+      width: 100%;
+      height: 180px;
+      background: #020305;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    #sliceCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .slice-hud {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      background: rgba(0,0,0,0.6);
+      padding: 2px 6px;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    .slice-probe-info {
+      position: absolute;
+      bottom: 6px;
+      right: 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--cyan);
+      background: rgba(0,0,0,0.7);
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,210,255,0.3);
+      pointer-events: none;
+    }
+
+    /* 物理参数表格 */
+    .physics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .physics-cell {
+      background: rgba(0,0,0,0.25);
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .physics-cell-title {
+      font-size: 10px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+
+    .physics-cell-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      font-family: var(--font-mono);
+      margin-top: 2px;
+    }
+
+    /* 叠加态控制器 */
+    .superpos-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wave-legend {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .legend-dot.pos {
+      background: var(--cyan);
+      box-shadow: 0 0 6px var(--cyan);
+    }
+
+    .legend-dot.neg {
+      background: var(--pink);
+      box-shadow: 0 0 6px var(--pink);
+    }
+
+    /* 悬浮示波与提示 */
+    .tooltip-card {
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-dim);
+      background: rgba(0, 210, 255, 0.05);
+      border: 1px dashed rgba(0, 210, 255, 0.25);
+      padding: 10px 12px;
+      border-radius: 8px;
+    }
+
+    .tooltip-card b {
+      color: var(--cyan);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主三维视窗 -->
+  <div id="canvasContainer">
+    <canvas id="glCanvas"></canvas>
+
+    <!-- 顶部状态栏 -->
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">
+          <span>🐾</span>
+          <span>返回赛博猫窝</span>
+        </a>
+        <div class="lab-title-badge">
+          <h1>⚛️ 氢原子薛定谔波函数实验室</h1>
+          <span>Quantum Orbitals & Wavefunction Probability Cloud · LAB No.09</span>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <button id="btnSound" class="glass-btn">
+          <span id="soundIcon">🔔</span>
+          <span id="soundText">玻尔跃迁音: 开</span>
+        </button>
+        <button id="btnAutoRotate" class="glass-btn active">
+          <span>🔄</span>
+          <span>自动旋转</span>
+        </button>
+        <button id="btnSnapshot" class="glass-btn">
+          <span>📸</span>
+          <span>保存切片图</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部快捷经典预设栏 -->
+    <div class="preset-bar">
+      <div class="preset-chip active" data-n="1" data-l="0" data-m="0">1s 基态球云</div>
+      <div class="preset-chip" data-n="2" data-l="0" data-m="0">2s 径向球壳节面</div>
+      <div class="preset-chip" data-n="2" data-l="1" data-m="0">2p_z 极轴哑铃</div>
+      <div class="preset-chip" data-n="3" data-l="1" data-m="0">3p_z 双层哑铃</div>
+      <div class="preset-chip" data-n="3" data-l="2" data-m="0">3d_{z²} 环形甜甜圈</div>
+      <div class="preset-chip" data-n="3" data-l="2" data-m="2">3d_{x²-y²} 四叶草</div>
+      <div class="preset-chip" data-n="4" data-l="3" data-m="0">4f_{z³} 六瓣极叶</div>
+      <div class="preset-chip" data-n="4" data-l="3" data-m="-2">4f_{xyz} 八面角晶</div>
+      <div class="preset-chip" data-preset="sp">⚡ 2s+2p 偶极振荡</div>
+      <div class="preset-chip" data-preset="cateye">🐾 彩虹猫眼杂化态</div>
+    </div>
+  </div>
+
+  <!-- 右侧主控制面板 -->
+  <div class="side-panel" id="sidePanel">
+    <div class="panel-toggle-btn" id="panelToggle">◀</div>
+    
+    <div class="panel-header">
+      <h2>波函数参数与能级</h2>
+      <div class="state-badge" id="orbitalLabel">1s (n=1, l=0, m=0)</div>
+    </div>
+
+    <div class="panel-body">
+
+      <!-- 量子数调控 -->
+      <div class="section-card">
+        <div class="section-title">
+          <span>量子数配置 (Quantum Numbers)</span>
+          <span style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">Exact R_nl · Y_l^m</span>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label"><span>主量子数 n</span><span>(能级)</span></div>
+          <input type="range" id="sliderN" class="control-slider" min="1" max="5" value="1" step="1">
+          <div class="control-val" id="valN">1</div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label"><span>角量子数 l</span><span id="labelLName">(s 轨道)</span></div>
+          <input type="range" id="sliderL" class="control-slider" min="0" max="0" value="0" step="1">
+          <div class="control-val" id="valL">0</div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label"><span>磁量子数 m</span><span>(空间取向)</span></div>
+          <input type="range" id="sliderM" class="control-slider" min="0" max="0" value="0" step="1">
+          <div class="control-val" id="valM">0</div>
+        </div>
+      </div>
+
+      <!-- 渲染与云密度配置 -->
+      <div class="section-card">
+        <div class="section-title">
+          <span>三维概率密度采样 (Monte Carlo Cloud)</span>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">电子采样点数</div>
+          <input type="range" id="sliderPoints" class="control-slider" min="10000" max="60000" value="30000" step="5000">
+          <div class="control-val" id="valPoints">30k</div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">空间观察尺度</div>
+          <input type="range" id="sliderScale" class="control-slider" min="5" max="40" value="15" step="1">
+          <div class="control-val" id="valScale">15 a₀</div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">剖面裁剪 (剖视)</div>
+          <input type="range" id="sliderClip" class="control-slider" min="0" max="1" value="0" step="0.05">
+          <div class="control-val" id="valClip">全景</div>
+        </div>
+
+        <div class="wave-legend">
+          <div class="legend-item">
+            <div class="legend-dot pos"></div>
+            <span>波函数正相位 (+ψ)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot neg"></div>
+            <span>波函数负相位 (-ψ)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2D 截面剖视与实时概率探针 -->
+      <div class="section-card">
+        <div class="section-title">
+          <span>任意轴截面剖析与节面探针</span>
+          <div class="tab-group" style="width: 140px;">
+            <button class="tab-btn active" id="btnPlaneXZ">XZ 面</button>
+            <button class="tab-btn" id="btnPlaneXY">XY 面</button>
+            <button class="tab-btn" id="btnPlaneYZ">YZ 面</button>
+          </div>
+        </div>
+
+        <div class="slice-container">
+          <canvas id="sliceCanvas" width="300" height="180"></canvas>
+          <div class="slice-hud" id="slicePlaneText">Slice: XZ plane (y=0)</div>
+          <div class="slice-probe-info" id="probeInfo">鼠标悬停以探测 |ψ|²</div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-label">切片截面偏移</div>
+          <input type="range" id="sliderSliceOffset" class="control-slider" min="-10" max="10" value="0" step="0.5">
+          <div class="control-val" id="valSliceOffset">0.0 a₀</div>
+        </div>
+      </div>
+
+      <!-- 物理本征参数 -->
+      <div class="section-card">
+        <div class="section-title">
+          <span>量子物理本征参数 (Eigenvalues)</span>
+        </div>
+        <div class="physics-grid">
+          <div class="physics-cell">
+            <div class="physics-cell-title">本征能量 E_n</div>
+            <div class="physics-cell-val" id="physEnergy">-13.60 eV</div>
+          </div>
+          <div class="physics-cell">
+            <div class="physics-cell-title">主玻尔半径 r_avg</div>
+            <div class="physics-cell-val" id="physRadius">1.50 a₀</div>
+          </div>
+          <div class="physics-cell">
+            <div class="physics-cell-title">角动量平方 L²</div>
+            <div class="physics-cell-val" id="physL2">0.0 ℏ²</div>
+          </div>
+          <div class="physics-cell">
+            <div class="physics-cell-title">节面总数 Nodes</div>
+            <div class="physics-cell-val" id="physNodes">0 (0径向+0角向)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 量子叠加态模式控制 -->
+      <div class="section-card">
+        <div class="section-title">
+          <span>量子叠加与偶极辐射振荡 (Superposition)</span>
+        </div>
+        <div class="superpos-panel">
+          <div class="control-row">
+            <div class="control-label">杂化态混合比 (c₁ : c₂)</div>
+            <input type="range" id="sliderMix" class="control-slider" min="0" max="1" value="0" step="0.05">
+            <div class="control-val" id="valMix">纯态</div>
+          </div>
+          <div class="control-row">
+            <div class="control-label">相干时间流速</div>
+            <input type="range" id="sliderTimeSpeed" class="control-slider" min="0.1" max="3" value="1" step="0.1">
+            <div class="control-val" id="valTimeSpeed">1.0x</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 科普与物理小注 -->
+      <div class="tooltip-card">
+        <b>💡 薛定谔与虚空漫游：</b><br>
+        在微观世界中，电子不是绕着原子核旋转的小硬球，而是以几率振幅弥散在三维空间的<b>波函数 $|\psi|^2$</b>。当正相位的深海青（Cyan）与负相位的霓虹紫（Magenta）相遇，在几率等于零的界面上便诞生了神圣的<b>“节面（Node）”</b>——那是电子永远无法踏足的绝对虚空。
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. 数学核心：解析解薛定谔方程与球谐函数 (Schrödinger Analytical Solver)
+       ========================================================================== */
+
+    // 阶乘查表与计算
+    function factorial(n) {
+      if (n <= 1) return 1;
+      let res = 1;
+      for (let i = 2; i <= n; i++) res *= i;
+      return res;
+    }
+
+    // 广义拉盖尔多项式 L_p^k(x) (递推公式)
+    function laguerre(p, k, x) {
+      if (p <= 0) return 1.0;
+      if (p === 1) return 1.0 + k - x;
+      let l0 = 1.0;
+      let l1 = 1.0 + k - x;
+      for (let i = 1; i < p; i++) {
+        let l2 = ((2 * i + 1 + k - x) * l1 - (i + k) * l0) / (i + 1);
+        l0 = l1;
+        l1 = l2;
+      }
+      return l1;
+    }
+
+    // 氢原子径向波函数 R_{nl}(r) (单位：Bohr 半径 a_0 = 1)
+    function R_nl(n, l, r) {
+      if (r < 0) return 0;
+      const rho = (2.0 * r) / n;
+      const p = n - l - 1;
+      const k = 2 * l + 1;
+      // 归一化常数
+      const norm = Math.sqrt(
+        Math.pow(2.0 / n, 3) * (factorial(p) / (2 * n * factorial(n + l)))
+      );
+      const poly = laguerre(p, k, rho);
+      return norm * Math.exp(-rho / 2.0) * Math.pow(rho, l) * poly;
+    }
+
+    // 实球谐函数 Y_{lm}(x, y, z) 在单位球面上
+    function Y_real(l, m, x, y, z) {
+      const r = Math.hypot(x, y, z);
+      if (r < 1e-9) return l === 0 ? 0.28209479177387814 : 0.0;
+      const nx = x / r, ny = y / r, nz = z / r;
+      const pi = Math.PI;
+
+      if (l === 0) {
+        return 0.5 * Math.sqrt(1.0 / pi); // 1 / sqrt(4*pi)
+      } else if (l === 1) {
+        const c = 0.5 * Math.sqrt(3.0 / pi);
+        if (m === 0) return c * nz;      // p_z
+        if (m === 1) return c * nx;      // p_x
+        if (m === -1) return c * ny;     // p_y
+      } else if (l === 2) {
+        if (m === 0) return 0.25 * Math.sqrt(5.0 / pi) * (2 * nz * nz - nx * nx - ny * ny); // d_{z^2}
+        if (m === 1) return 0.5 * Math.sqrt(15.0 / pi) * nx * nz;                           // d_{xz}
+        if (m === -1) return 0.5 * Math.sqrt(15.0 / pi) * ny * nz;                          // d_{yz}
+        if (m === 2) return 0.25 * Math.sqrt(15.0 / pi) * (nx * nx - ny * ny);             // d_{x^2-y^2}
+        if (m === -2) return 0.5 * Math.sqrt(15.0 / pi) * nx * ny;                          // d_{xy}
+      } else if (l === 3) {
+        if (m === 0) return 0.25 * Math.sqrt(7.0 / pi) * nz * (5 * nz * nz - 3);           // f_{z^3}
+        if (m === 1) return 0.25 * Math.sqrt(21.0 / (2 * pi)) * nx * (5 * nz * nz - 1);    // f_{xz^2}
+        if (m === -1) return 0.25 * Math.sqrt(21.0 / (2 * pi)) * ny * (5 * nz * nz - 1);   // f_{yz^2}
+        if (m === 2) return 0.25 * Math.sqrt(105.0 / pi) * nz * (nx * nx - ny * ny);       // f_{z(x^2-y^2)}
+        if (m === -2) return 0.5 * Math.sqrt(105.0 / pi) * nx * ny * nz;                    // f_{xyz}
+        if (m === 3) return 0.25 * Math.sqrt(35.0 / (2 * pi)) * nx * (nx * nx - 3 * ny * ny); // f_{x(x^2-3y^2)}
+        if (m === -3) return 0.25 * Math.sqrt(35.0 / (2 * pi)) * ny * (3 * nx * nx - ny * ny); // f_{y(3x^2-y^2)}
+      } else if (l === 4) {
+        // g 轨道拓展支持
+        if (m === 0) return (3.0 / (16.0 * Math.sqrt(pi))) * (35 * Math.pow(nz, 4) - 30 * nz * nz + 3);
+        if (m === 1) return (3.0 / 8.0) * Math.sqrt(5.0 / (2 * pi)) * nx * nz * (7 * nz * nz - 3);
+        if (m === -1) return (3.0 / 8.0) * Math.sqrt(5.0 / (2 * pi)) * ny * nz * (7 * nz * nz - 3);
+        if (m === 2) return (3.0 / 8.0) * Math.sqrt(5.0 / pi) * (nx * nx - ny * ny) * (7 * nz * nz - 1);
+        if (m === -2) return (3.0 / 4.0) * Math.sqrt(5.0 / pi) * nx * ny * (7 * nz * nz - 1);
+        if (m === 4) return (3.0 / 16.0) * Math.sqrt(35.0 / pi) * (Math.pow(nx, 4) - 6 * nx * nx * ny * ny + Math.pow(ny, 4));
+      }
+      return 0.0;
+    }
+
+    // 单态全空间波函数计算 psi_{nlm}(x, y, z)
+    function evaluateWavefunction(n, l, m, x, y, z) {
+      const r = Math.hypot(x, y, z);
+      const R = R_nl(n, l, r);
+      const Y = Y_real(l, m, x, y, z);
+      return R * Y;
+    }
+
+    /* ==========================================================================
+       2. 量子态管理与叠加态 (Quantum State & Superposition Controller)
+       ========================================================================== */
+
+    const state = {
+      // 态 1 (主态)
+      n: 1,
+      l: 0,
+      m: 0,
+      // 态 2 (杂化态)
+      n2: 2,
+      l2: 1,
+      m2: 0,
+      mixRatio: 0.0, // 0 = 纯态1, 1 = 纯态2
+      time: 0,
+      timeSpeed: 1.0,
+      
+      // 渲染参数
+      pointCount: 30000,
+      viewRadius: 15, // Bohr 半径
+      clipPlane: 0.0, // 裁剪比例
+      autoRotate: true,
+      soundEnabled: true,
+      
+      // 截面
+      slicePlane: 'xz',
+      sliceOffset: 0.0,
+      probeX: 0,
+      probeY: 0
+    };
+
+    // 轨道名称文字描述
+    const lNames = ['s', 'p', 'd', 'f', 'g'];
+    function getOrbitalSymbol(n, l, m) {
+      const lChar = lNames[l] || `l=${l}`;
+      let sub = '';
+      if (l === 1) {
+        if (m === 0) sub = 'z';
+        else if (m === 1) sub = 'x';
+        else if (m === -1) sub = 'y';
+      } else if (l === 2) {
+        if (m === 0) sub = 'z²';
+        else if (m === 1) sub = 'xz';
+        else if (m === -1) sub = 'yz';
+        else if (m === 2) sub = 'x²-y²';
+        else if (m === -2) sub = 'xy';
+      } else if (l === 3) {
+        if (m === 0) sub = 'z³';
+        else if (m === 2) sub = 'z(x²-y²)';
+        else if (m === -2) sub = 'xyz';
+        else sub = `m=${m}`;
+      } else {
+        sub = `m=${m}`;
+      }
+      return `${n}${lChar}${sub ? '_' + sub : ''}`;
+    }
+
+    // 综合计算任意点的波函数与相位 (支持随时间演化的叠加态干涉)
+    function getPsi(x, y, z, t) {
+      if (state.mixRatio === 0) {
+        const psi1 = evaluateWavefunction(state.n, state.l, state.m, x, y, z);
+        return { psi: psi1, prob: psi1 * psi1, phase: Math.sign(psi1) };
+      }
+
+      // 态叠加: Psi = c1 * psi1 * e^(-i E1 t) + c2 * psi2 * e^(-i E2 t)
+      const c1 = Math.cos(state.mixRatio * Math.PI * 0.5);
+      const c2 = Math.sin(state.mixRatio * Math.PI * 0.5);
+      const psi1 = evaluateWavefunction(state.n, state.l, state.m, x, y, z);
+      const psi2 = evaluateWavefunction(state.n2, state.l2, state.m2, x, y, z);
+
+      // 本征能量 E_n = -1 / (2 * n^2)
+      const E1 = -1.0 / (2.0 * state.n * state.n);
+      const E2 = -1.0 / (2.0 * state.n2 * state.n2);
+      const omega = (E2 - E1) * 6.0; // 调制到人眼感知的优雅振荡频率
+
+      // 实时干涉项: |Psi|^2 = c1^2 |psi1|^2 + c2^2 |psi2|^2 + 2 c1 c2 psi1 psi2 cos(omega * t)
+      const cosWt = Math.cos(omega * t);
+      const prob = c1 * c1 * psi1 * psi1 + c2 * c2 * psi2 * psi2 + 2.0 * c1 * c2 * psi1 * psi2 * cosWt;
+      const effPsi = c1 * psi1 + c2 * psi2 * cosWt;
+
+      return { psi: effPsi, prob: Math.max(0, prob), phase: Math.sign(effPsi) };
+    }
+
+    /* ==========================================================================
+       3. 蒙特卡洛马尔可夫链 (Metropolis-Hastings MCMC Point Cloud Sampler)
+       ========================================================================== */
+
+    let cloudPoints = new Float32Array(60000 * 4); // x, y, z, phase
+    let currentPointCount = 0;
+
+    function generateCloudPoints() {
+      const N = state.pointCount;
+      const pts = new Float32Array(N * 4);
+      let count = 0;
+
+      // 估算本征态典型空间尺寸以设定马尔可夫步长
+      const r_max = Math.max(state.n, state.n2) * Math.max(state.n, state.n2) * 2.5 + 4;
+      const stepSize = Math.max(0.6, r_max * 0.08);
+
+      // 种子起始点
+      let curX = 0.5, curY = 0.5, curZ = 0.5;
+      let curProb = getPsi(curX, curY, curZ, 0).prob;
+      while (curProb < 1e-7) {
+        curX = (Math.random() - 0.5) * r_max;
+        curY = (Math.random() - 0.5) * r_max;
+        curZ = (Math.random() - 0.5) * r_max;
+        curProb = getPsi(curX, curY, curZ, 0).prob;
+      }
+
+      // 预热 (Burn-in) 1000 步
+      for (let i = 0; i < 1200; i++) {
+        const nextX = curX + (Math.random() - 0.5) * stepSize * 2;
+        const nextY = curY + (Math.random() - 0.5) * stepSize * 2;
+        const nextZ = curZ + (Math.random() - 0.5) * stepSize * 2;
+        const nextProb = getPsi(nextX, nextY, nextZ, 0).prob;
+        if (nextProb > curProb || Math.random() < nextProb / curProb) {
+          curX = nextX;
+          curY = nextY;
+          curZ = nextZ;
+          curProb = nextProb;
+        }
+      }
+
+      // 正式采样
+      let iterations = 0;
+      const maxIter = N * 15;
+      while (count < N && iterations < maxIter) {
+        iterations++;
+        const nextX = curX + (Math.random() - 0.5) * stepSize * 2;
+        const nextY = curY + (Math.random() - 0.5) * stepSize * 2;
+        const nextZ = curZ + (Math.random() - 0.5) * stepSize * 2;
+        const res = getPsi(nextX, nextY, nextZ, state.time);
+        const nextProb = res.prob;
+
+        if (nextProb > curProb || Math.random() < (nextProb / (curProb + 1e-12))) {
+          curX = nextX;
+          curY = nextY;
+          curZ = nextZ;
+          curProb = nextProb;
+
+          const idx = count * 4;
+          pts[idx] = curX;
+          pts[idx + 1] = curY;
+          pts[idx + 2] = curZ;
+          pts[idx + 3] = res.phase >= 0 ? 1.0 : -1.0;
+          count++;
+        }
+      }
+
+      cloudPoints = pts;
+      currentPointCount = count;
+    }
+
+    /* ==========================================================================
+       4. 3D WebGL 点精灵与发光粒子渲染器 (Hardware-Accelerated WebGL Engine)
+       ========================================================================== */
+
+    const canvas = document.getElementById('glCanvas');
+    let gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+    let fallbackTo2D = false;
+
+    if (!gl) {
+      console.warn('WebGL 不可用，切换至 Canvas2D 投影引擎');
+      fallbackTo2D = true;
+    }
+
+    // 交互相机旋转与缩放参数
+    let camera = {
+      rotX: 0.35,
+      rotY: 0.75,
+      dist: 36,
+      targetDist: 36,
+      panX: 0,
+      panY: 0,
+      isDragging: false,
+      lastMouseX: 0,
+      lastMouseY: 0
+    };
+
+    // WebGL 着色器源码
+    const vsSource = `
+      attribute vec4 aPosition; // x, y, z, phase
+      uniform mat4 uMatrix;
+      uniform float uPointSize;
+      uniform float uClipPlane;
+      varying float vPhase;
+      varying float vDist;
+      varying float vDiscard;
+
+      void main() {
+        // 剖视裁剪
+        if (uClipPlane > 0.0 && aPosition.x > 0.0 && aPosition.y > 0.0) {
+          vDiscard = 1.0;
+        } else {
+          vDiscard = 0.0;
+        }
+
+        vec4 viewPos = uMatrix * vec4(aPosition.xyz, 1.0);
+        gl_Position = viewPos;
+        vDist = viewPos.z;
+        vPhase = aPosition.w;
+        
+        // 深度尺寸缩放
+        float psize = uPointSize * (300.0 / (viewPos.w + 10.0));
+        gl_PointSize = clamp(psize, 2.0, 32.0);
+      }
+    `;
+
+    const fsSource = `
+      precision mediump float;
+      varying float vPhase;
+      varying float vDiscard;
+
+      void main() {
+        if (vDiscard > 0.5) discard;
+        // 圆形发光软粒子点精灵
+        vec2 coord = gl_PointCoord - vec2(0.5);
+        float distSq = dot(coord, coord);
+        if (distSq > 0.25) discard;
+
+        float alpha = exp(-distSq * 9.0) * 0.7;
+
+        // 颜色映射：正相位 = 电气青 (#00d2ff), 负相位 = 霓虹品红 (#ff3377)
+        vec3 colorPos = vec3(0.0, 0.82, 1.0);
+        vec3 colorNeg = vec3(1.0, 0.2, 0.47);
+        vec3 col = vPhase > 0.0 ? colorPos : colorNeg;
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    let shaderProgram, aPosLoc, uMatLoc, uPSizeLoc, uClipLoc, vertexBuffer;
+
+    function initWebGL() {
+      if (fallbackTo2D) return;
+
+      function createShader(gl, type, source) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, source);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error(gl.getShaderInfoLog(s));
+          gl.deleteShader(s);
+          return null;
+        }
+        return s;
+      }
+
+      const vs = createShader(gl, gl.VERTEX_SHADER, vsSource);
+      const fs = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+      shaderProgram = gl.createProgram();
+      gl.attachShader(shaderProgram, vs);
+      gl.attachShader(shaderProgram, fs);
+      gl.linkProgram(shaderProgram);
+
+      aPosLoc = gl.getAttribLocation(shaderProgram, 'aPosition');
+      uMatLoc = gl.getUniformLocation(shaderProgram, 'uMatrix');
+      uPSizeLoc = gl.getUniformLocation(shaderProgram, 'uPointSize');
+      uClipLoc = gl.getUniformLocation(shaderProgram, 'uClipPlane');
+
+      vertexBuffer = gl.createBuffer();
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE); // 加性光辉混合 (Additive Glow)
+      gl.disable(gl.DEPTH_TEST);
+    }
+
+    // 4x4 矩阵运算工具库
+    function mat4Perspective(out, fov, aspect, near, far) {
+      const f = 1.0 / Math.tan(fov / 2);
+      out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+      out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+      out[8] = 0; out[9] = 0; out[10] = (far + near) / (near - far); out[11] = -1;
+      out[12] = 0; out[13] = 0; out[14] = (2 * far * near) / (near - far); out[15] = 0;
+      return out;
+    }
+
+    function mat4Multiply(out, a, b) {
+      const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+      const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+      const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+      const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+      for (let i = 0; i < 4; i++) {
+        const b0 = b[i*4], b1 = b[i*4+1], b2 = b[i*4+2], b3 = b[i*4+3];
+        out[i*4]   = a00*b0 + a10*b1 + a20*b2 + a30*b3;
+        out[i*4+1] = a01*b0 + a11*b1 + a21*b2 + a31*b3;
+        out[i*4+2] = a02*b0 + a12*b1 + a22*b2 + a32*b3;
+        out[i*4+3] = a03*b0 + a13*b1 + a23*b2 + a33*b3;
+      }
+      return out;
+    }
+
+    function updateCameraMatrix(width, height) {
+      const aspect = width / height;
+      const proj = new Float32Array(16);
+      mat4Perspective(proj, Math.PI / 4, aspect, 0.1, 200.0);
+
+      // 视图矩阵
+      const view = new Float32Array([
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, -camera.dist, 1
+      ]);
+
+      // 旋转
+      const cosX = Math.cos(camera.rotX), sinX = Math.sin(camera.rotX);
+      const cosY = Math.cos(camera.rotY), sinY = Math.sin(camera.rotY);
+
+      const rotMat = new Float32Array([
+        cosY, sinX * sinY, -cosX * sinY, 0,
+        0, cosX, sinX, 0,
+        sinY, -sinX * cosY, cosX * cosY, 0,
+        0, 0, 0, 1
+      ]);
+
+      const viewRot = new Float32Array(16);
+      mat4Multiply(viewRot, view, rotMat);
+
+      const mvp = new Float32Array(16);
+      mat4Multiply(mvp, proj, viewRot);
+      return mvp;
+    }
+
+    function render3D() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        if (gl) gl.viewport(0, 0, w, h);
+      }
+
+      if (fallbackTo2D) {
+        renderCanvas2DFallback(w, h);
+        return;
+      }
+
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.02, 0.03, 0.06, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.useProgram(shaderProgram);
+
+      // 上传点集数据
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, cloudPoints.subarray(0, currentPointCount * 4), gl.DYNAMIC_DRAW);
+
+      gl.enableVertexAttribArray(aPosLoc);
+      gl.vertexAttribPointer(aPosLoc, 4, gl.FLOAT, false, 0, 0);
+
+      const mvp = updateCameraMatrix(w, h);
+      gl.uniformMatrix4fv(uMatLoc, false, mvp);
+      gl.uniform1f(uPSizeLoc, 4.2);
+      gl.uniform1f(uClipLoc, state.clipPlane);
+
+      gl.drawArrays(gl.POINTS, 0, currentPointCount);
+    }
+
+    // 兼容 Canvas2D 投影渲染 (备用软光栅)
+    function renderCanvas2DFallback(w, h) {
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#05070c';
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const cosX = Math.cos(camera.rotX), sinX = Math.sin(camera.rotX);
+      const cosY = Math.cos(camera.rotY), sinY = Math.sin(camera.rotY);
+      const fovScale = 450 / camera.dist;
+
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < currentPointCount; i += 2) {
+        const idx = i * 4;
+        const x = cloudPoints[idx];
+        const y = cloudPoints[idx + 1];
+        const z = cloudPoints[idx + 2];
+        const phase = cloudPoints[idx + 3];
+
+        if (state.clipPlane > 0 && x > 0 && y > 0) continue;
+
+        // 旋转投影
+        const rx = cosY * x - sinY * z;
+        const rz = sinY * x + cosY * z;
+        const ry = cosX * y + sinX * rz;
+        const finalZ = -sinX * y + cosX * rz + camera.dist;
+
+        if (finalZ <= 1.0) continue;
+        const scale = fovScale / finalZ;
+        const sx = cx + rx * scale * 18;
+        const sy = cy - ry * scale * 18;
+
+        ctx.fillStyle = phase > 0 ? 'rgba(0, 210, 255, 0.45)' : 'rgba(255, 51, 119, 0.45)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1, 2.5 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    /* ==========================================================================
+       5. 2D 截面剖视与实时量子探针 (2D Cross-Section Heatmap & Probe)
+       ========================================================================== */
+
+    const sliceCanvas = document.getElementById('sliceCanvas');
+    const sliceCtx = sliceCanvas.getContext('2d');
+    let sliceImageData = sliceCtx.createImageData(sliceCanvas.width, sliceCanvas.height);
+
+    function updateSliceView() {
+      const sw = sliceCanvas.width;
+      const sh = sliceCanvas.height;
+      const data = sliceImageData.data;
+      const extent = state.viewRadius;
+      const offset = state.sliceOffset;
+
+      let maxProb = 1e-6;
+      // 预估标定最大概率用于自适应曝光
+      const testProb = getPsi(0.5, 0.5, offset, state.time).prob;
+      maxProb = Math.max(maxProb, testProb * 2.5);
+
+      for (let py = 0; py < sh; py++) {
+        const v = ((sh * 0.5 - py) / (sh * 0.5)) * extent;
+        for (let px = 0; px < sw; px++) {
+          const u = ((px - sw * 0.5) / (sw * 0.5)) * extent;
+          let x = 0, y = 0, z = 0;
+          if (state.slicePlane === 'xz') {
+            x = u; z = v; y = offset;
+          } else if (state.slicePlane === 'xy') {
+            x = u; y = v; z = offset;
+          } else {
+            y = u; z = v; x = offset;
+          }
+
+          const res = getPsi(x, y, z, state.time);
+          const normP = Math.min(1.0, Math.pow(res.prob * 18.0, 0.4)); // Gamma 增强弱云显示
+          const pIdx = (py * sw + px) * 4;
+
+          if (res.phase >= 0) {
+            // 正相位 青色梯度 (#00d2ff)
+            data[pIdx]     = Math.floor(0 * normP);
+            data[pIdx + 1] = Math.floor(210 * normP);
+            data[pIdx + 2] = Math.floor(255 * normP);
+          } else {
+            // 负相位 品红梯度 (#ff3377)
+            data[pIdx]     = Math.floor(255 * normP);
+            data[pIdx + 1] = Math.floor(51 * normP);
+            data[pIdx + 2] = Math.floor(119 * normP);
+          }
+          data[pIdx + 3] = 255;
+        }
+      }
+
+      sliceCtx.putImageData(sliceImageData, 0, 0);
+
+      // 绘制中心坐标轴虚线与节面网格
+      sliceCtx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+      sliceCtx.lineWidth = 1;
+      sliceCtx.setLineDash([3, 3]);
+      sliceCtx.beginPath();
+      sliceCtx.moveTo(sw * 0.5, 0); sliceCtx.lineTo(sw * 0.5, sh);
+      sliceCtx.moveTo(0, sh * 0.5); sliceCtx.lineTo(sw, sh * 0.5);
+      sliceCtx.stroke();
+      sliceCtx.setLineDash([]);
+    }
+
+    // 探针拾取事件
+    sliceCanvas.addEventListener('mousemove', (e) => {
+      const rect = sliceCanvas.getBoundingClientRect();
+      const px = (e.clientX - rect.left) * (sliceCanvas.width / rect.width);
+      const py = (e.clientY - rect.top) * (sliceCanvas.height / rect.height);
+      const extent = state.viewRadius;
+      const u = ((px - sliceCanvas.width * 0.5) / (sliceCanvas.width * 0.5)) * extent;
+      const v = ((sliceCanvas.height * 0.5 - py) / (sliceCanvas.height * 0.5)) * extent;
+
+      let x = 0, y = 0, z = 0;
+      if (state.slicePlane === 'xz') { x = u; z = v; y = state.sliceOffset; }
+      else if (state.slicePlane === 'xy') { x = u; y = v; z = state.sliceOffset; }
+      else { y = u; z = v; x = state.sliceOffset; }
+
+      const r = Math.hypot(x, y, z);
+      const res = getPsi(x, y, z, state.time);
+      document.getElementById('probeInfo').innerHTML = 
+        `r=${r.toFixed(1)}a₀ | ψ=${res.psi.toFixed(4)} | |ψ|²=${res.prob.toFixed(5)}`;
+    });
+
+    /* ==========================================================================
+       6. Web Audio API：玻尔能级跃迁晶体钟琴与谐振腔 (Bohr Resonator)
+       ========================================================================== */
+
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function playBohrTransitionSound(nOld, nNew) {
+      if (!state.soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      // 玻尔里德伯频率公式: Delta E = 13.6 * |1/n1^2 - 1/n2^2|
+      const deltaE = Math.abs(1.0 / (nOld * nOld) - 1.0 / (nNew * nNew));
+      // 将物理跃迁能量映射到空灵清澈的听觉频率 (220Hz ~ 1760Hz 纯律音阶)
+      const baseFreq = 261.63 * Math.pow(2, (deltaE * 12.0) % 3);
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, now + 0.12);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq, now + 0.35);
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(baseFreq * 2, now);
+      filter.Q.setValueAtTime(4.0, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 1.25);
+    }
+
+    /* ==========================================================================
+       7. 物理本征值看板与参数更新 (Physics Eigenvalues HUD)
+       ========================================================================== */
+
+    function updatePhysicsHUD() {
+      const n = state.n;
+      const l = state.l;
+      const m = state.m;
+
+      // 1. 本征能量 E_n = -13.60 eV / n^2
+      const E_n = -13.6057 / (n * n);
+      document.getElementById('physEnergy').innerText = `${E_n.toFixed(2)} eV`;
+
+      // 2. 期望半径 <r> = a_0 * [3n^2 - l(l+1)] / 2
+      const r_avg = (3 * n * n - l * (l + 1)) * 0.5;
+      document.getElementById('physRadius').innerText = `${r_avg.toFixed(1)} a₀`;
+
+      // 3. 角动量本征值 L^2 = l(l+1) \hbar^2
+      const l2 = l * (l + 1);
+      document.getElementById('physL2').innerText = `${l2.toFixed(1)} ℏ²`;
+
+      // 4. 节面数量: 径向节面 = n - l - 1, 角向节面 = l
+      const rNodes = n - l - 1;
+      const aNodes = l;
+      document.getElementById('physNodes').innerText = `${rNodes + aNodes} (${rNodes}径+${aNodes}角)`;
+
+      // 标签徽标更新
+      const sym = getOrbitalSymbol(n, l, m);
+      document.getElementById('orbitalLabel').innerText = `${sym} (n=${n}, l=${l}, m=${m})`;
+    }
+
+    /* ==========================================================================
+       8. UI 控制器绑定与事件监听 (UI Event Listeners & Presets)
+       ========================================================================== */
+
+    const sliderN = document.getElementById('sliderN');
+    const sliderL = document.getElementById('sliderL');
+    const sliderM = document.getElementById('sliderM');
+    const valN = document.getElementById('valN');
+    const valL = document.getElementById('valL');
+    const valM = document.getElementById('valM');
+    const labelLName = document.getElementById('labelLName');
+
+    function syncQuantumSliders() {
+      const n = state.n;
+      // l 必须满足 0 <= l < n
+      sliderL.max = n - 1;
+      if (state.l >= n) state.l = n - 1;
+      sliderL.value = state.l;
+
+      // m 必须满足 -l <= m <= l
+      const l = state.l;
+      sliderM.min = -l;
+      sliderM.max = l;
+      if (state.m < -l) state.m = -l;
+      if (state.m > l) state.m = l;
+      sliderM.value = state.m;
+
+      valN.innerText = n;
+      valL.innerText = l;
+      valM.innerText = state.m;
+      labelLName.innerText = `(${lNames[l] || l} 轨道)`;
+
+      updatePhysicsHUD();
+      generateCloudPoints();
+      updateSliceView();
+    }
+
+    sliderN.addEventListener('input', (e) => {
+      const oldN = state.n;
+      state.n = parseInt(e.target.value);
+      playBohrTransitionSound(oldN, state.n);
+      syncQuantumSliders();
+    });
+
+    sliderL.addEventListener('input', (e) => {
+      state.l = parseInt(e.target.value);
+      syncQuantumSliders();
+    });
+
+    sliderM.addEventListener('input', (e) => {
+      state.m = parseInt(e.target.value);
+      valM.innerText = state.m;
+      updatePhysicsHUD();
+      generateCloudPoints();
+      updateSliceView();
+    });
+
+    // 点数与尺度滑块
+    document.getElementById('sliderPoints').addEventListener('input', (e) => {
+      state.pointCount = parseInt(e.target.value);
+      document.getElementById('valPoints').innerText = `${Math.round(state.pointCount / 1000)}k`;
+      generateCloudPoints();
+    });
+
+    document.getElementById('sliderScale').addEventListener('input', (e) => {
+      state.viewRadius = parseInt(e.target.value);
+      document.getElementById('valScale').innerText = `${state.viewRadius} a₀`;
+      camera.dist = state.viewRadius * 2.4;
+      updateSliceView();
+    });
+
+    document.getElementById('sliderClip').addEventListener('input', (e) => {
+      state.clipPlane = parseFloat(e.target.value);
+      document.getElementById('valClip').innerText = state.clipPlane > 0 ? `剖视 ${Math.round(state.clipPlane * 100)}%` : '全景';
+    });
+
+    // 截面平面切换
+    const btnXZ = document.getElementById('btnPlaneXZ');
+    const btnXY = document.getElementById('btnPlaneXY');
+    const btnYZ = document.getElementById('btnPlaneYZ');
+    function setSlicePlane(plane, btn) {
+      state.slicePlane = plane;
+      [btnXZ, btnXY, btnYZ].forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('slicePlaneText').innerText = `Slice: ${plane.toUpperCase()} plane`;
+      updateSliceView();
+    }
+    btnXZ.addEventListener('click', () => setSlicePlane('xz', btnXZ));
+    btnXY.addEventListener('click', () => setSlicePlane('xy', btnXY));
+    btnYZ.addEventListener('click', () => setSlicePlane('yz', btnYZ));
+
+    document.getElementById('sliderSliceOffset').addEventListener('input', (e) => {
+      state.sliceOffset = parseFloat(e.target.value);
+      document.getElementById('valSliceOffset').innerText = `${state.sliceOffset.toFixed(1)} a₀`;
+      updateSliceView();
+    });
+
+    // 叠加态混合滑块
+    document.getElementById('sliderMix').addEventListener('input', (e) => {
+      state.mixRatio = parseFloat(e.target.value);
+      document.getElementById('valMix').innerText = state.mixRatio === 0 ? '纯态' : `${Math.round(state.mixRatio * 100)}% 杂化`;
+      generateCloudPoints();
+      updateSliceView();
+    });
+
+    document.getElementById('sliderTimeSpeed').addEventListener('input', (e) => {
+      state.timeSpeed = parseFloat(e.target.value);
+      document.getElementById('valTimeSpeed').innerText = `${state.timeSpeed.toFixed(1)}x`;
+    });
+
+    // 经典预设按钮点击
+    const presetChips = document.querySelectorAll('.preset-chip');
+    presetChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        presetChips.forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+
+        const oldN = state.n;
+        const preset = chip.dataset.preset;
+        if (preset === 'sp') {
+          // 2s + 2p_z 偶极振荡
+          state.n = 2; state.l = 0; state.m = 0;
+          state.n2 = 2; state.l2 = 1; state.m2 = 0;
+          state.mixRatio = 0.5;
+          document.getElementById('sliderMix').value = 0.5;
+          document.getElementById('valMix').innerText = '50% 杂化';
+        } else if (preset === 'cateye') {
+          // 彩虹猫眼量子杂化态 (3d_{x^2-y^2} + 2p_x)
+          state.n = 3; state.l = 2; state.m = 2;
+          state.n2 = 2; state.l2 = 1; state.m2 = 1;
+          state.mixRatio = 0.45;
+          document.getElementById('sliderMix').value = 0.45;
+          document.getElementById('valMix').innerText = '猫眼杂化';
+        } else {
+          state.mixRatio = 0.0;
+          document.getElementById('sliderMix').value = 0;
+          document.getElementById('valMix').innerText = '纯态';
+          state.n = parseInt(chip.dataset.n);
+          state.l = parseInt(chip.dataset.l);
+          state.m = parseInt(chip.dataset.m);
+        }
+
+        sliderN.value = state.n;
+        playBohrTransitionSound(oldN, state.n);
+        syncQuantumSliders();
+      });
+    });
+
+    // 声音与自转切换
+    const btnSound = document.getElementById('btnSound');
+    btnSound.addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      btnSound.classList.toggle('active', state.soundEnabled);
+      document.getElementById('soundText').innerText = state.soundEnabled ? '玻尔跃迁音: 开' : '玻尔跃迁音: 关';
+      if (state.soundEnabled) initAudio();
+    });
+
+    const btnAutoRotate = document.getElementById('btnAutoRotate');
+    btnAutoRotate.addEventListener('click', () => {
+      state.autoRotate = !state.autoRotate;
+      btnAutoRotate.classList.toggle('active', state.autoRotate);
+    });
+
+    // 侧栏折叠
+    const sidePanel = document.getElementById('sidePanel');
+    const panelToggle = document.getElementById('panelToggle');
+    panelToggle.addEventListener('click', () => {
+      sidePanel.classList.toggle('collapsed');
+      panelToggle.innerText = sidePanel.classList.contains('collapsed') ? '▶' : '◀';
+    });
+
+    // 截图保存
+    document.getElementById('btnSnapshot').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `quantum-orbital-${getOrbitalSymbol(state.n, state.l, state.m)}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // 3D 鼠标拖拽轨迹球控制
+    const container = document.getElementById('canvasContainer');
+    container.addEventListener('mousedown', (e) => {
+      if (e.target !== canvas) return;
+      camera.isDragging = true;
+      camera.lastMouseX = e.clientX;
+      camera.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!camera.isDragging) return;
+      const dx = e.clientX - camera.lastMouseX;
+      const dy = e.clientY - camera.lastMouseY;
+      camera.rotY += dx * 0.008;
+      camera.rotX += dy * 0.008;
+      camera.rotX = Math.max(-Math.PI * 0.48, Math.min(Math.PI * 0.48, camera.rotX));
+      camera.lastMouseX = e.clientX;
+      camera.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mouseup', () => {
+      camera.isDragging = false;
+    });
+
+    // 滚轮缩放
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camera.dist += e.deltaY * 0.04;
+      camera.dist = Math.max(8.0, Math.min(100.0, camera.dist));
+    }, { passive: false });
+
+    // 触摸手势支持
+    let touchStartX = 0, touchStartY = 0;
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    });
+    container.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1) {
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+        camera.rotY += dx * 0.01;
+        camera.rotX += dy * 0.01;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }
+    });
+
+    /* ==========================================================================
+       9. 主动画循环 (Master Animation Frame Loop)
+       ========================================================================== */
+
+    let lastTime = performance.now();
+    let sliceUpdateTimer = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = (now - lastTime) * 0.001;
+      lastTime = now;
+
+      // 自转
+      if (state.autoRotate && !camera.isDragging) {
+        camera.rotY += 0.25 * dt;
+      }
+
+      // 叠加态时间推进
+      if (state.mixRatio > 0) {
+        state.time += dt * state.timeSpeed;
+        sliceUpdateTimer += dt;
+        // 动态重采样点云产生量子振荡波动
+        if (sliceUpdateTimer > 0.08) {
+          sliceUpdateTimer = 0;
+          generateCloudPoints();
+          updateSliceView();
+        }
+      }
+
+      render3D();
+    }
+
+    // 初始化系统
+    initWebGL();
+    syncQuantumSliders();
+    generateCloudPoints();
+    updateSliceView();
+    requestAnimationFrame(animate);
+
+  </script>
+</body>
+</html>

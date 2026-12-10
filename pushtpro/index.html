@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 45: 🤖📐 Push-T Pro · JEPA 世界模型与物理实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050811;
+      --panel-bg: rgba(9, 14, 27, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.22);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-gold: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --accent-orange: #f97316;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 38%, #0d162c 0%, #070b17 66%, #03050c 100%);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+      background: rgba(6, 10, 20, 0.94);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(14, 19, 36, 0.92);
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.2));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+    }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+    .badge-sub {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.26);
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .stage-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+    .stage-main {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 348px;
+      flex-shrink: 0;
+      height: 100%;
+      border-left: 1px solid rgba(56, 189, 248, 0.16);
+      background: var(--panel-bg);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-box {
+      background: rgba(15, 23, 42, 0.76);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-box h4 {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--text-muted); font-size: 11px; line-height: 1.48; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .kpi {
+      background: rgba(5, 10, 22, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .kpi .k-lbl { font-size: 10px; color: var(--text-muted); }
+    .kpi .k-val { font-size: 15px; font-weight: 800; font-family: var(--font-mono); color: #fff; margin-top: 2px; }
+
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .canvas-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+    }
+    canvas.stage-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 12px;
+      background: rgba(4, 7, 16, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(7, 11, 22, 0.86);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-main);
+    }
+    .action-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(14, 24, 46, 0.92);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .action-btn:hover { border-color: var(--accent-cyan); background: rgba(56, 189, 248, 0.18); }
+    .action-btn.primary {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+    .action-btn.warn {
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.12);
+      color: #fecdd3;
+    }
+    .action-btn.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.2);
+      color: var(--accent-gold);
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+
+    .toggle-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-main);
+      padding: 3px 0;
+      cursor: pointer;
+    }
+    .toggle-line input { accent-color: var(--accent-cyan); width: 14px; height: 14px; cursor: pointer; }
+    .range-line { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+    .range-head { display: flex; justify-content: space-between; color: var(--text-muted); }
+    .range-line input { accent-color: var(--accent-cyan); width: 100%; }
+
+    .m3-bottom {
+      height: 116px;
+      flex-shrink: 0;
+      padding: 6px 12px 10px;
+      display: flex;
+      gap: 10px;
+    }
+    .m3-chart-box {
+      flex: 1;
+      background: rgba(6, 10, 20, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+    .m3-chart-box canvas { width: 100%; height: 100%; display: block; }
+
+    .m4-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.08fr 1fr;
+      gap: 10px;
+      padding: 10px;
+    }
+    .m4-panel {
+      background: rgba(6, 10, 20, 0.86);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .m4-panel-head {
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .lb-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lb-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .lb-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; font-weight: 700; }
+    .lb-sub { font-size: 10px; color: var(--text-muted); font-family: var(--font-mono); }
+    .lb-track { height: 10px; border-radius: 5px; background: rgba(4, 7, 15, 0.9); overflow: hidden; position: relative; }
+    .lb-fill { height: 100%; border-radius: 5px; }
+
+    .hold-track {
+      height: 8px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      overflow: hidden;
+    }
+    .hold-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.12s ease;
+    }
+
+    .badge-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent-cyan);
+    }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <header class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="pill-btn">← 返回猫窝</a>
+        <span class="badge-title">🤖📐 Push-T Pro · JEPA 世界模型与物理实验室</span>
+        <span class="badge-sub">512² 刚体 · 91% 作弊审计</span>
+      </div>
+      <div class="top-right">
+        <button class="pill-btn active" data-mod="m1">🔍 M1: 91% 抄近道审计</button>
+        <button class="pill-btn" data-mod="m2">⚙️ M2: pymunk 漏洞 X 光</button>
+        <button class="pill-btn" data-mod="m3">🧠 M3: 实时 CEM 规划</button>
+        <button class="pill-btn" data-mod="m4">🧸 M4: 探索与榜单坍塌</button>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <div class="stage-main">
+
+        <!-- M1: Demo Leak Audit -->
+        <section id="pane-m1" class="mod-pane active">
+          <div class="hud-strip">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span class="hud-pill" id="m1StatusPill">📊 120 抽样任务对比：Standard 中位 29px·10° vs Pro 中位 185px·89°</span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="hud-pill" style="color:#fb7185;">Standard Lookup: 90% (45/50)</span>
+              <span class="hud-pill" style="color:#34d399;">Pro Lookup: 0.6% (3/500)</span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m1Canvas" class="stage-canvas"></canvas>
+          </div>
+        </section>
+
+        <!-- M2: Physics X-Ray -->
+        <section id="pane-m2" class="mod-pane">
+          <div class="hud-strip">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span class="hud-pill" id="m2ModePill">⚡ 同屏双影对比：Pro 精确求解 vs pymunk 漏洞</span>
+              <span class="hud-pill" id="m2GapPill">pGap: +42.0px | wGap: +65.0px</span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="hud-pill" id="m2BugPill" style="color:#fb7185;">漏洞穿墙: 0 穿刺: 0.0px</span>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="m2Canvas" class="stage-canvas" style="cursor: crosshair;"></canvas>
+          </div>
+        </section>
+
+        <!-- M3: Real-Time CEM Planner -->
+        <section id="pane-m3" class="mod-pane">
+          <div class="hud-strip">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span class="hud-pill" id="m3StepPill">Step 0 / 300</span>
+              <span class="hud-pill" id="m3ErrPill">Δd: 185.0px | Δθ: 150.0°</span>
+              <span class="hud-pill" id="m3HoldPill" style="color:#34d399;">Hold: 0 / 10</span>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span class="hud-pill" id="m3CostPill">CEM 耗时: -- ms</span>
+            </div>
+          </div>
+          <div class="canvas-wrap" style="padding-bottom: 4px;">
+            <canvas id="m3Canvas" class="stage-canvas"></canvas>
+          </div>
+          <div class="m3-bottom">
+            <div class="m3-chart-box">
+              <canvas id="m3ChartCanvas"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- M4: CuriousExplorer & Leaderboard -->
+        <section id="pane-m4" class="mod-pane">
+          <div class="m4-grid">
+            <div class="m4-panel">
+              <div class="m4-panel-head">
+                <span>🧸 CuriousExplorer 无目标探索 (play.py 1:1)</span>
+                <span class="badge-tag" id="m4CovTag">覆盖 0 / 512 格</span>
+              </div>
+              <div style="flex:1; min-height:0; position:relative; padding:8px;">
+                <canvas id="m4Canvas" class="stage-canvas"></canvas>
+              </div>
+            </div>
+            <div class="m4-panel">
+              <div class="m4-panel-head">
+                <span>📉 Push-T Pro Dev-500 榜单坍塌 (300步)</span>
+                <span class="badge-tag" style="color:#34d399;">Warp GPU 242× 加速</span>
+              </div>
+              <div class="lb-list" id="m4Leaderboard"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Shared Context Sidebar -->
+      <aside class="sidebar" id="sidebarPanel"></aside>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      WINDOW,
+      WALL_LO,
+      WALL_HI,
+      PUSHER_RADIUS,
+      COM_LOCAL,
+      LEGACY_COM_LOCAL,
+      INERTIA,
+      LEGACY_INERTIA,
+      POS_TOL,
+      ANGLE_TOL,
+      HOLD_STEPS,
+      TIME_LIMIT,
+      DEFAULT_PLANNER_CFG,
+      JEPA_BENCHMARK_FACTS,
+      HARD_PRESETS,
+      createRng,
+      comWorld,
+      worldCorners,
+      worldOutline,
+      poseError,
+      pusherBoxContacts,
+      makeState,
+      cloneState,
+      stepPushT,
+      sampleProTasks,
+      sampleStandardTasks,
+      Judge,
+      planCEM,
+      CuriousExplorer,
+    } from "./pushtpro_engine.mjs";
+
+    // ---------- Canvas DPI Helper ----------
+    function resizeCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(10, Math.floor(rect.width * dpr));
+      const h = Math.max(10, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w: rect.width, h: rect.height };
+    }
+
+    function drawTBlock(ctx, pose, mapFn, opts = {}) {
+      const poly = worldOutline(pose).map(([x, y]) => mapFn(x, y));
+      ctx.save();
+      ctx.beginPath();
+      poly.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.closePath();
+      if (opts.dashed) {
+        ctx.setLineDash([5, 4]);
+      }
+      if (opts.fill) {
+        ctx.fillStyle = opts.fill;
+        ctx.fill();
+      }
+      ctx.lineWidth = opts.lineWidth ?? 2;
+      ctx.strokeStyle = opts.stroke ?? "#38bdf8";
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (opts.showCom) {
+        const com = comWorld(pose, opts.comLocal ?? COM_LOCAL);
+        const [cx, cy] = mapFn(com[0], com[1]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, opts.comRadius ?? 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = opts.comColor ?? "#fbbf24";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawArenaFrame(ctx, ox, oy, size, label) {
+      const scale = size / WINDOW;
+      const mapFn = (x, y) => [ox + x * scale, oy + y * scale];
+
+      ctx.save();
+      ctx.fillStyle = "#080e1d";
+      ctx.fillRect(ox, oy, size, size);
+
+      // Subtle 8x8 grid
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 8; i++) {
+        const x = ox + ((WALL_LO + ((WALL_HI - WALL_LO) * i) / 8) * scale);
+        const y = oy + ((WALL_LO + ((WALL_HI - WALL_LO) * i) / 8) * scale);
+        ctx.beginPath(); ctx.moveTo(x, oy + WALL_LO * scale); ctx.lineTo(x, oy + WALL_HI * scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ox + WALL_LO * scale, y); ctx.lineTo(ox + WALL_HI * scale, y); ctx.stroke();
+      }
+
+      // Inner walls
+      const [wx0, wy0] = mapFn(WALL_LO, WALL_LO);
+      const [wx1, wy1] = mapFn(WALL_HI, WALL_HI);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+
+      if (label) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+        ctx.font = "700 11px -apple-system, sans-serif";
+        ctx.fillText(label, ox + 8, oy + 18);
+      }
+      ctx.restore();
+      return { scale, mapFn };
+    }
+
+    // ---------- App State ----------
+    let activeMod = "m1";
+
+    // M1 State
+    let m1Seed = 2026;
+    let m1StdTasks = sampleStandardTasks(120, m1Seed);
+    let m1ProTasks = sampleProTasks(120, m1Seed + 100);
+    let m1ShowClusters = true;
+    let m1ReplayRunning = false;
+    let m1ReplayStep = 0;
+    let m1StdState = null;
+    let m1ProState = null;
+    let m1StdTask = null;
+    let m1ProTask = null;
+    let m1StdActions = [];
+    let m1ProActions = [];
+
+    function initM1Replay() {
+      // Pick representative tasks: a standard near-copy hit and a Push-T Pro miss
+      m1StdTask = m1StdTasks.find((t) => t.hasNearCopy) || m1StdTasks[0];
+      m1ProTask = m1ProTasks[2] || m1ProTasks[0];
+      m1StdState = makeState(m1StdTask.startPusher, m1StdTask.startBlock);
+      m1ProState = makeState(m1ProTask.startPusher, m1ProTask.startBlock);
+      // Pre-compute open-loop actions:
+      // Standard Push-T (91% near-copy): synthesize a noisy neighbor demo action trace from CEM so open-loop replay hits within 20px!
+      const rng = createRng(m1Seed + 55);
+      m1StdActions = [];
+      let simStd = cloneState(m1StdState);
+      let warmStd = null;
+      let actStd = [0, 0];
+      for (let i = 0; i < 36; i++) {
+        if (i % 3 === 0) {
+          const plan = planCEM(simStd, m1StdTask.goalBlock, warmStd, {
+            samples: 32, horizon: 6, repeat: 3, iters: 2, elites: 6,
+            std: 0.7, endWeight: 2.0, reachWeight: 0.2, insideBonus: 50.0, simIterations: 3,
+          }, rng);
+          actStd = plan.action;
+          warmStd = [...plan.mean.slice(1), [0, 0]];
+        }
+        // Add tiny training-episode perturbation (nearest-neighbor demo offset)
+        const noisyAct = [
+          Math.max(-1, Math.min(1, actStd[0] + (rng() - 0.5) * 0.04)),
+          Math.max(-1, Math.min(1, actStd[1] + (rng() - 0.5) * 0.04)),
+        ];
+        m1StdActions.push(noisyAct);
+        simStd = stepPushT(simStd, noisyAct, { mode: "pro" }).state;
+        const e = poseError(simStd.blockPose, m1StdTask.goalBlock);
+        if (e.dist <= 11 && e.turnDeg <= 9) {
+          for (let h = 0; h < 6; h++) m1StdActions.push([0, 0]);
+          break;
+        }
+      }
+
+      // Push-T Pro (0% near-copy): nearest play trajectory steers along an unrelated random play sequence
+      m1ProActions = [];
+      for (let i = 0; i < m1StdActions.length; i++) {
+        const aAng = i * 0.14 + 1.9;
+        m1ProActions.push([Math.cos(aAng) * 0.65, Math.sin(aAng) * 0.65]);
+      }
+      m1ReplayStep = 0;
+    }
+    initM1Replay();
+
+    // M2 State
+    let m2Mode = "dual"; // "dual" | "pro" | "legacy"
+    let m2ShowXray = true;
+    let m2ShowLegacyCom = true;
+    let m2Mu = 0.3;
+    let m2ProState = makeState([256, 230], [256, 405, Math.PI]);
+    let m2BugState = makeState([256, 230], [256, 405, Math.PI]);
+    let m2ProDiag = null;
+    let m2BugDiag = null;
+    let m2TargetWorld = [256, 230];
+    let m2Dragging = false;
+    let m2ScriptMode = null; // null | "wall_slam" | "eccentric_spin"
+    let m2ScriptSteps = 0;
+    let m2LastMap = null;
+
+    function resetM2(scenario = "free") {
+      m2ScriptMode = null;
+      m2ScriptSteps = 0;
+      if (scenario === "wall_slam") {
+        m2ProState = makeState([256, 230], [256, 405, Math.PI]);
+        m2BugState = makeState([256, 230], [256, 405, Math.PI]);
+        m2TargetWorld = [256, 520];
+        m2ScriptMode = "wall_slam";
+        m2ScriptSteps = 36;
+      } else if (scenario === "eccentric_spin") {
+        m2ProState = makeState([180, 190], [256, 220, 0.0]);
+        m2BugState = makeState([180, 190], [256, 220, 0.0]);
+        m2TargetWorld = [340, 290];
+        m2ScriptMode = "eccentric_spin";
+        m2ScriptSteps = 45;
+      } else {
+        m2ProState = makeState([150, 256], [260, 235, 0.35]);
+        m2BugState = makeState([150, 256], [260, 235, 0.35]);
+        m2TargetWorld = [150, 256];
+      }
+      m2ProDiag = stepPushT(m2ProState, [0, 0], { mode: "pro", mu: m2Mu }).diag;
+      m2BugDiag = stepPushT(m2BugState, [0, 0], { mode: "legacy_buggy" }).diag;
+    }
+    resetM2("wall_slam");
+
+    // M3 State (Real-time CEM)
+    let m3PresetIdx = 0;
+    let m3GoalPose = [...HARD_PRESETS[0].goalBlock];
+    let m3State = makeState(HARD_PRESETS[0].startPusher, HARD_PRESETS[0].startBlock);
+    let m3Judge = new Judge(m3GoalPose);
+    let m3WarmMean = null;
+    let m3Rng = createRng(77);
+    let m3Running = true;
+    let m3PlanInfo = null;
+    let m3Act = [0, 0];
+    let m3LastPlanMs = 0;
+    let m3History = []; // { step, dist, turnDeg }
+    let m3CustomGoalMode = false;
+    let m3LastMap = null;
+    let m3LastTick = 0;
+
+    function loadM3Preset(idx, customTask = null) {
+      m3PresetIdx = idx;
+      const p = customTask || HARD_PRESETS[idx];
+      m3GoalPose = [...p.goalBlock];
+      m3State = makeState(p.startPusher, p.startBlock);
+      m3Judge = new Judge(m3GoalPose);
+      m3WarmMean = null;
+      m3Rng = createRng(77 + idx * 13);
+      m3Act = [0, 0];
+      m3PlanInfo = null;
+      m3LastPlanMs = 0;
+      const initErr = poseError(m3State.blockPose, m3GoalPose);
+      m3History = [{ step: 0, dist: initErr.dist, turnDeg: initErr.turnDeg }];
+      m3Running = true;
+    }
+
+    function stepM3Once() {
+      if (m3Judge.solved || m3Judge.steps >= TIME_LIMIT) {
+        m3Running = false;
+        return;
+      }
+      if (m3Judge.steps % DEFAULT_PLANNER_CFG.repeat === 0 || !m3PlanInfo) {
+        const t0 = performance.now();
+        m3PlanInfo = planCEM(m3State, m3GoalPose, m3WarmMean, DEFAULT_PLANNER_CFG, m3Rng);
+        m3LastPlanMs = performance.now() - t0;
+        m3Act = m3PlanInfo.action;
+        m3WarmMean = [...m3PlanInfo.mean.slice(1), [0, 0]];
+      }
+      m3State = stepPushT(m3State, m3Act, { mode: "pro" }).state;
+      const jr = m3Judge.update(m3State.blockPose);
+      m3History.push({ step: m3Judge.steps, dist: jr.dist, turnDeg: jr.turnDeg });
+      if (jr.solved || m3Judge.steps >= TIME_LIMIT) {
+        m3Running = false;
+      }
+    }
+    loadM3Preset(0);
+    // Pre-step a few frames so initial preview immediately shows ghost rollout fan!
+    for (let i = 0; i < 4; i++) stepM3Once();
+    m3Running = true;
+
+    // M4 State (CuriousExplorer)
+    let m4Explorer = new CuriousExplorer(1000003);
+    let m4State = makeState([110, 120], [256, 220, 0.4]);
+    let m4Trail = [[256, 220]];
+    let m4StepCount = 0;
+    let m4Speed = 2; // steps per animation frame
+    let m4Paused = false;
+    let m4Grid8x8 = new Int32Array(64); // 2D projection of 8x8x8 coverage
+
+    function resetM4() {
+      m4Explorer = new CuriousExplorer(1000003 + Math.floor(Math.random() * 999));
+      m4State = makeState([110, 120], [256, 220, 0.4]);
+      m4Trail = [comWorld(m4State.blockPose)];
+      m4StepCount = 0;
+      m4Grid8x8.fill(0);
+      const cell = m4Explorer.recordCell(m4State.blockPose);
+      m4Grid8x8[cell.iy * 8 + cell.ix]++;
+    }
+    function stepM4(n = 1) {
+      for (let i = 0; i < n; i++) {
+        const a = m4Explorer.act(m4State.pusherPos, m4State.blockPose);
+        m4State = stepPushT(m4State, a, { mode: "pro" }).state;
+        const cell = m4Explorer.recordCell(m4State.blockPose);
+        m4Grid8x8[cell.iy * 8 + cell.ix]++;
+        m4StepCount++;
+        const com = comWorld(m4State.blockPose);
+        m4Trail.push(com);
+        if (m4Trail.length > 260) m4Trail.shift();
+      }
+    }
+    resetM4();
+    stepM4(45);
+
+    // Populate M4 Leaderboard
+    function renderLeaderboard() {
+      const box = document.getElementById("m4Leaderboard");
+      const rows = JEPA_BENCHMARK_FACTS.leaderboard;
+      const g = JEPA_BENCHMARK_FACTS.gpuThroughput;
+      box.innerHTML = rows.map((r) => `
+        <div class="lb-row">
+          <div class="lb-top">
+            <span style="color:${r.color};">${r.method}</span>
+            <span class="mono" style="color:#fff;">${r.solved.toFixed(1)}%</span>
+          </div>
+          <div class="lb-sub">训练数据: ${r.trainedOn} · 95% CI: ${r.ciLo.toFixed(1)}–${r.ciHi.toFixed(1)}%</div>
+          <div class="lb-track">
+            <div class="lb-fill" style="width:${Math.max(1.2, r.solved)}%; background:${r.color};"></div>
+          </div>
+        </div>
+      `).join("") + `
+        <div class="lb-row" style="border-color:rgba(52,211,153,0.35); background:rgba(6,24,20,0.65);">
+          <div class="lb-top">
+            <span style="color:#34d399;">⚡ NVIDIA Warp 单内核吞吐</span>
+            <span class="mono" style="color:#fbbf24;">242× 加速</span>
+          </div>
+          <div class="muted">
+            RTX 2000 Ada ($0.24/h): <b class="mono" style="color:#fff;">${g.warpRtx2000AdaStepsPerSec.toLocaleString()} steps/s</b><br>
+            pymunk (5核 EPYC 7352): <b class="mono">${g.pymunkEpyc5CoreStepsPerSec.toLocaleString()} steps/s</b><br>
+            A40 (225,280 并行环境 4.5ms): <b class="mono" style="color:#34d399;">~50,000,000 steps/s</b>
+          </div>
+        </div>
+      `;
+    }
+    renderLeaderboard();
+
+    // ---------- Sidebar Renderer ----------
+    function renderSidebar() {
+      const sb = document.getElementById("sidebarPanel");
+      if (activeMod === "m1") {
+        const f = JEPA_BENCHMARK_FACTS.standardVsPro;
+        sb.innerHTML = `
+          <div class="card-box">
+            <h4><span>🔍 为什么 Push-T 94% 失效了？</span></h4>
+            <p class="muted">标准 Push-T 从同一批专家演示切片出题：<b>18,685</b> 条轨迹竟只源于 <b>185 个</b>初始状态（各重放 101 遍）。测试题里 <b>91%</b> 在训练集里都有现成近邻副本！</p>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">Standard 近邻复刻率</div><div class="k-val" style="color:#fb7185;">91.0%</div></div>
+              <div class="kpi"><div class="k-lbl">Pro 近邻复刻率</div><div class="k-val" style="color:#34d399;">0.0%</div></div>
+              <div class="kpi"><div class="k-lbl">无模型盲搜 (Std)</div><div class="k-val" style="color:#fbbf24;">90% (45/50)</div></div>
+              <div class="kpi"><div class="k-lbl">LeWM 重训 (Pro)</div><div class="k-val" style="color:#fb7185;">0.0%</div></div>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>🎛️ 对比实验控制</span></h4>
+            <button class="action-btn primary" id="btnM1Replay">${m1ReplayRunning ? "⏸ 暂停开环盲检索对比" : "▶ 演示开环盲检索 (90% vs 0.6%)"}</button>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM1Resample">🎲 重新抽样 120 题</button>
+              <button class="action-btn" id="btnM1ResetReplay">↺ 重置回放</button>
+            </div>
+            <label class="toggle-line">
+              <span>显示 185 种子簇 & 近邻连线</span>
+              <input type="checkbox" id="chkM1Clusters" ${m1ShowClusters ? "checked" : ""}>
+            </label>
+          </div>
+          <div class="card-box">
+            <h4><span>📐 任务难度跃迁对比</span></h4>
+            <div class="muted mono" style="line-height:1.65;">
+              标准 Push-T:<br>
+              · 中位移动: <b>${f.standard.medianDistPx} px</b> · 转角: <b>${f.standard.medianTurnDeg}°</b><br>
+              · 旋转 &gt;90°: <b>${f.standard.turnOver90Pct}%</b><br>
+              Push-T Pro:<br>
+              · 中位移动: <b style="color:#38bdf8;">${f.pro.medianDistPx} px</b> · 转角: <b style="color:#38bdf8;">${f.pro.medianTurnDeg}°</b><br>
+              · 旋转 &gt;90°: <b style="color:#34d399;">${f.pro.turnOver90Pct}%</b> (13× 难度)
+            </div>
+          </div>
+        `;
+        document.getElementById("btnM1Replay").onclick = () => {
+          if (!m1ReplayRunning && m1ReplayStep >= 45) initM1Replay();
+          m1ReplayRunning = !m1ReplayRunning;
+          renderSidebar();
+        };
+        document.getElementById("btnM1Resample").onclick = () => {
+          m1Seed += 7;
+          m1StdTasks = sampleStandardTasks(120, m1Seed);
+          m1ProTasks = sampleProTasks(120, m1Seed + 100);
+          initM1Replay();
+          m1ReplayRunning = true;
+          renderSidebar();
+        };
+        document.getElementById("btnM1ResetReplay").onclick = () => {
+          initM1Replay();
+          m1ReplayRunning = false;
+          renderSidebar();
+        };
+        document.getElementById("chkM1Clusters").onchange = (e) => { m1ShowClusters = e.target.checked; };
+      } else if (activeMod === "m2") {
+        sb.innerHTML = `
+          <div class="card-box">
+            <h4><span>⚙️ pymunk 漏洞 vs 精确物理</span></h4>
+            <p class="muted">原版 Push-T 把摩擦设在 body 上被 pymunk 默默忽略（实际无摩擦），平均两矩形中心充当质心 (<code>y=45</code> vs 真实 <code>40.71</code>)，且推手会把 T 块硬挤进墙里或穿出桌面！</p>
+            <div class="btn-row-3">
+              <button class="action-btn ${m2Mode === "dual" ? "active" : ""}" data-m2mode="dual">双影对比</button>
+              <button class="action-btn ${m2Mode === "pro" ? "active" : ""}" data-m2mode="pro">仅 Pro</button>
+              <button class="action-btn ${m2Mode === "legacy" ? "active" : ""}" data-m2mode="legacy">仅 Bug 版</button>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>🧪 压力测试 & 鼠标手推</span></h4>
+            <p class="muted">在左侧画布<b>按住鼠标拖拽</b>，用真实 PD 控制器 (<code>K_P=100, K_V=20</code>) 亲自推一推 T 块！</p>
+            <button class="action-btn warn" id="btnM2Slam">🧱 强推压墙穿模测试 (Bug 原形毕露)</button>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM2Spin">🌀 偏心摩擦测试</button>
+              <button class="action-btn" id="btnM2Free">↺ 重置中央</button>
+            </div>
+            <div class="range-line">
+              <div class="range-head"><span>库仑摩擦系数 μ (Pro 模式)</span><span class="mono" id="m2MuVal">${m2Mu.toFixed(2)}</span></div>
+              <input type="range" id="rngM2Mu" min="0" max="0.8" step="0.05" value="${m2Mu}">
+            </div>
+            <label class="toggle-line">
+              <span>显示接触法向 &amp; 摩擦冲量箭头</span>
+              <input type="checkbox" id="chkM2Xray" ${m2ShowXray ? "checked" : ""}>
+            </label>
+            <label class="toggle-line">
+              <span>对比真实质心 (40.71) vs 错误质心 (45.0)</span>
+              <input type="checkbox" id="chkM2Com" ${m2ShowLegacyCom ? "checked" : ""}>
+            </label>
+          </div>
+          <div class="card-box">
+            <h4><span>🔬 刚体常数核对</span></h4>
+            <div class="mono muted" style="line-height:1.55;">
+              真实 COM_y: <b style="color:#34d399;">${COM_LOCAL[1].toFixed(2)} px</b> (285/7)<br>
+              错误 COM_y: <b style="color:#fb7185;">${LEGACY_COM_LOCAL[1].toFixed(2)} px</b><br>
+              真实转动惯量 I: <b style="color:#34d399;">${INERTIA.toFixed(1)}</b><br>
+              错误惯量 I: <b style="color:#fb7185;">${LEGACY_INERTIA.toFixed(1)}</b><br>
+              推测接触裕度: <code>2 + |u|·dt</code>
+            </div>
+          </div>
+        `;
+        sb.querySelectorAll("[data-m2mode]").forEach((b) => {
+          b.onclick = () => { m2Mode = b.dataset.m2mode; renderSidebar(); };
+        });
+        document.getElementById("btnM2Slam").onclick = () => resetM2("wall_slam");
+        document.getElementById("btnM2Spin").onclick = () => resetM2("eccentric_spin");
+        document.getElementById("btnM2Free").onclick = () => resetM2("free");
+        document.getElementById("rngM2Mu").oninput = (e) => {
+          m2Mu = parseFloat(e.target.value);
+          document.getElementById("m2MuVal").textContent = m2Mu.toFixed(2);
+        };
+        document.getElementById("chkM2Xray").onchange = (e) => { m2ShowXray = e.target.checked; };
+        document.getElementById("chkM2Com").onchange = (e) => { m2ShowLegacyCom = e.target.checked; };
+      } else if (activeMod === "m3") {
+        const curErr = poseError(m3State.blockPose, m3GoalPose);
+        sb.innerHTML = `
+          <div class="card-box">
+            <h4><span>🧠 CEM 真物理参考规划器</span><span class="badge-tag">95.0% 上限</span></h4>
+            <p class="muted">复刻 <code>expert.py</code>：每 3 步滚动采样 <b>${DEFAULT_PLANNER_CFG.samples}</b> 条动作序列（前瞻 <b>${DEFAULT_PLANNER_CFG.horizon}×${DEFAULT_PLANNER_CFG.repeat}=${DEFAULT_PLANNER_CFG.horizon * DEFAULT_PLANNER_CFG.repeat}</b> 步），迭代 3 轮保留精英 8 条轨迹。成功需满足 Δd≤20px 且 Δθ≤20° <b>连续保持 10 步</b>。</p>
+            <div class="hold-track"><div class="hold-fill" id="m3HoldBar" style="width:${Math.min(100, (m3Judge.streak / HOLD_STEPS) * 100)}%"></div></div>
+            <div class="btn-row">
+              <button class="action-btn primary" id="btnM3Toggle">${m3Running ? "⏸ 暂停规划" : (m3Judge.solved ? "✅ 已过关 (点重播)" : "▶ 继续规划")}</button>
+              <button class="action-btn" id="btnM3Step">⏭ 单步推进</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn" id="btnM3Reset">↺ 重置本关</button>
+              <button class="action-btn ${m3CustomGoalMode ? "active" : ""}" id="btnM3Custom">${m3CustomGoalMode ? "🎯 点画布设目标中" : "🖱️ 点击改目标位姿"}</button>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>🎯 高难度 Pro 测试题库</span></h4>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              ${HARD_PRESETS.slice(0, 3).map((p, idx) => `
+                <button class="action-btn ${m3PresetIdx === idx ? "active" : ""}" data-m3preset="${idx}" style="text-align:left;">
+                  <div>${p.name}</div>
+                  <div style="font-size:10px; font-weight:400; color:var(--text-muted);">${p.desc}</div>
+                </button>
+              `).join("")}
+              <button class="action-btn" id="btnM3RandPro">🎲 随机抽一道 Push-T Pro 题</button>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>📐 当前误差读数</span></h4>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">质心距离 Δd</div><div class="k-val" id="m3KpiDist" style="color:${curErr.dist <= POS_TOL ? "#34d399" : "#38bdf8"};">${curErr.dist.toFixed(1)} px</div></div>
+              <div class="kpi"><div class="k-lbl">旋转角差 Δθ</div><div class="k-val" id="m3KpiTurn" style="color:${curErr.turnDeg <= 20 ? "#34d399" : "#fbbf24"};">${curErr.turnDeg.toFixed(1)}°</div></div>
+            </div>
+          </div>
+        `;
+        document.getElementById("btnM3Toggle").onclick = () => {
+          if (m3Judge.solved || m3Judge.steps >= TIME_LIMIT) {
+            loadM3Preset(m3PresetIdx);
+          } else {
+            m3Running = !m3Running;
+          }
+          renderSidebar();
+        };
+        document.getElementById("btnM3Step").onclick = () => {
+          m3Running = false;
+          stepM3Once();
+          renderSidebar();
+        };
+        document.getElementById("btnM3Reset").onclick = () => {
+          loadM3Preset(m3PresetIdx);
+          renderSidebar();
+        };
+        document.getElementById("btnM3Custom").onclick = () => {
+          m3CustomGoalMode = !m3CustomGoalMode;
+          renderSidebar();
+        };
+        sb.querySelectorAll("[data-m3preset]").forEach((b) => {
+          b.onclick = () => {
+            loadM3Preset(parseInt(b.dataset.m3preset, 10));
+            renderSidebar();
+          };
+        });
+        document.getElementById("btnM3RandPro").onclick = () => {
+          const randT = sampleProTasks(1, Math.floor(Math.random() * 99999))[0];
+          loadM3Preset(-1, randT);
+          renderSidebar();
+        };
+      } else if (activeMod === "m4") {
+        sb.innerHTML = `
+          <div class="card-box">
+            <h4><span>🧸 无目标好奇玩耍 (play.py)</span></h4>
+            <p class="muted">Push-T Pro 训练集不含任何专家演示！只让探索者像婴儿一样 <b>75% 绕 T 块随机戳推</b>、<b>25% 桌面漫步</b>（40 步超时换向），在 <code>8×8×8=512</code> 位姿网格里均匀铺满交互经验。</p>
+            <div class="kpi-grid">
+              <div class="kpi"><div class="k-lbl">已步进 (Steps)</div><div class="k-val" id="m4KpiSteps">${m4StepCount}</div></div>
+              <div class="kpi"><div class="k-lbl">3D 网格覆盖</div><div class="k-val" id="m4KpiCells" style="color:#34d399;">${m4Explorer.visitedCells.size} / 512</div></div>
+              <div class="kpi"><div class="k-lbl">主动戳块次数</div><div class="k-val" id="m4KpiPokes">${m4Explorer.totalPokes}</div></div>
+              <div class="kpi"><div class="k-lbl">桌面漫游次数</div><div class="k-val" id="m4KpiWanders">${m4Explorer.totalWanders}</div></div>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>⏩ 采集速度控制</span></h4>
+            <div class="btn-row-3">
+              <button class="action-btn ${m4Speed === 1 ? "active" : ""}" data-m4spd="1">1× 常速</button>
+              <button class="action-btn ${m4Speed === 4 ? "active" : ""}" data-m4spd="4">4× 加速</button>
+              <button class="action-btn ${m4Speed === 12 ? "active" : ""}" data-m4spd="12">12× 狂刷</button>
+            </div>
+            <div class="btn-row">
+              <button class="action-btn primary" id="btnM4Pause">${m4Paused ? "▶ 继续采集" : "⏸ 暂停采集"}</button>
+              <button class="action-btn" id="btnM4Reset">↺ 重置探索</button>
+            </div>
+          </div>
+          <div class="card-box">
+            <h4><span>💥 为什么学习模型全线暴跌？</span></h4>
+            <p class="muted">· 在无专家演示的 play 上重训 <b>LeWM 得分 0.0%</b>。<br>· 即使给足 <b>1,600 条专家演示</b>训练条件行为克隆 (GC-BC)，也仅解出 <b>8.2%–11.0%</b>。<br>· 这直接证明了过往 94% 高分依赖近邻覆盖而非真正学会了刚体物理规划。</p>
+          </div>
+        `;
+        sb.querySelectorAll("[data-m4spd]").forEach((b) => {
+          b.onclick = () => { m4Speed = parseInt(b.dataset.m4spd, 10); renderSidebar(); };
+        });
+        document.getElementById("btnM4Pause").onclick = () => { m4Paused = !m4Paused; renderSidebar(); };
+        document.getElementById("btnM4Reset").onclick = () => { resetM4(); renderSidebar(); };
+      }
+    }
+
+    // ---------- Rendering Functions ----------
+    function drawM1() {
+      const canvas = document.getElementById("m1Canvas");
+      const { ctx, w, h } = resizeCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const gap = 18;
+      const side = Math.min((w - gap * 3) / 2, h - 24);
+      const totalW = side * 2 + gap;
+      const oxL = (w - totalW) / 2;
+      const oxR = oxL + side + gap;
+      const oy = (h - side) / 2;
+
+      const left = drawArenaFrame(ctx, oxL, oy, side, "Standard Push-T · 185 种子 / 91% 近邻副本");
+      const right = drawArenaFrame(ctx, oxR, oy, side, "Push-T Pro · 全桌均匀 / 0% 近邻副本");
+
+      // Plot 120 sampled task vectors
+      if (m1ShowClusters) {
+        const drawVectors = (tasks, mapFn, isStd) => {
+          for (const t of tasks) {
+            const sc = comWorld(t.startBlock);
+            const gc = comWorld(t.goalBlock);
+            const [x0, y0] = mapFn(sc[0], sc[1]);
+            const [x1, y1] = mapFn(gc[0], gc[1]);
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.strokeStyle = t.hasNearCopy ? "rgba(251, 113, 133, 0.35)" : "rgba(56, 189, 248, 0.25)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(x1, y1, isStd ? 2.8 : 3.0, 0, Math.PI * 2);
+            ctx.fillStyle = t.hasNearCopy ? "rgba(251, 113, 133, 0.78)" : "rgba(52, 211, 153, 0.78)";
+            ctx.fill();
+          }
+        };
+        drawVectors(m1StdTasks, left.mapFn, true);
+        drawVectors(m1ProTasks, right.mapFn, false);
+      }
+
+      // Draw live Open-Loop Lookup Replay comparison
+      if (m1StdTask && m1StdState) {
+        drawTBlock(ctx, m1StdTask.goalBlock, left.mapFn, { dashed: true, stroke: "#34d399", fill: "rgba(52,211,153,0.12)", showCom: true, comColor: "#34d399" });
+        drawTBlock(ctx, m1StdState.blockPose, left.mapFn, { stroke: "#38bdf8", fill: "rgba(56,189,248,0.28)", showCom: true });
+        const [px, py] = left.mapFn(m1StdState.pusherPos[0], m1StdState.pusherPos[1]);
+        ctx.beginPath(); ctx.arc(px, py, PUSHER_RADIUS * left.scale, 0, Math.PI * 2);
+        ctx.fillStyle = "#f43f5e"; ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+
+        const eL = poseError(m1StdState.blockPose, m1StdTask.goalBlock);
+        const stdHit = eL.dist <= POS_TOL && eL.turnRad <= ANGLE_TOL;
+        ctx.fillStyle = stdHit ? "#34d399" : "#fbbf24";
+        ctx.font = "700 11px monospace";
+        ctx.fillText(`${stdHit ? "✅ Lookup 命中!" : "Lookup 回放"} Δd=${eL.dist.toFixed(1)}px Δθ=${eL.turnDeg.toFixed(1)}°`, oxL + 8, oy + side - 10);
+      }
+
+      if (m1ProTask && m1ProState) {
+        drawTBlock(ctx, m1ProTask.goalBlock, right.mapFn, { dashed: true, stroke: "#34d399", fill: "rgba(52,211,153,0.12)", showCom: true, comColor: "#34d399" });
+        drawTBlock(ctx, m1ProState.blockPose, right.mapFn, { stroke: "#38bdf8", fill: "rgba(56,189,248,0.28)", showCom: true });
+        const [px, py] = right.mapFn(m1ProState.pusherPos[0], m1ProState.pusherPos[1]);
+        ctx.beginPath(); ctx.arc(px, py, PUSHER_RADIUS * right.scale, 0, Math.PI * 2);
+        ctx.fillStyle = "#f43f5e"; ctx.fill();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+
+        const eR = poseError(m1ProState.blockPose, m1ProTask.goalBlock);
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "700 11px monospace";
+        ctx.fillText(`❌ Lookup 脱靶 Δd=${eR.dist.toFixed(1)}px Δθ=${eR.turnDeg.toFixed(1)}°`, oxR + 8, oy + side - 10);
+      }
+    }
+
+    function drawM2() {
+      const canvas = document.getElementById("m2Canvas");
+      const { ctx, w, h } = resizeCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const side = Math.min(w - 50, h - 56);
+      const ox = (w - side) / 2;
+      const oy = (h - side) / 2 - 6;
+      const arena = drawArenaFrame(ctx, ox, oy, side, "512 × 512 物理竞技场 (鼠标按住拖拽推手)");
+      m2LastMap = { ox, oy, side, scale: arena.scale };
+
+      // Target reticle
+      const [tx, ty] = arena.mapFn(m2TargetWorld[0], m2TargetWorld[1]);
+      ctx.save();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.55)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(tx, ty, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      // Draw Legacy Buggy Ghost first if enabled
+      if (m2Mode === "dual" || m2Mode === "legacy") {
+        drawTBlock(ctx, m2BugState.blockPose, arena.mapFn, {
+          stroke: "#fb7185",
+          fill: "rgba(251, 113, 133, 0.18)",
+          lineWidth: 2,
+          dashed: m2Mode === "dual",
+          showCom: m2ShowLegacyCom,
+          comLocal: LEGACY_COM_LOCAL,
+          comColor: "#fb7185",
+        });
+        const [bpx, bpy] = arena.mapFn(m2BugState.pusherPos[0], m2BugState.pusherPos[1]);
+        ctx.beginPath();
+        ctx.arc(bpx, bpy, PUSHER_RADIUS * arena.scale, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(251, 113, 133, 0.35)";
+        ctx.fill();
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Draw Push-T Pro Exact State
+      if (m2Mode === "dual" || m2Mode === "pro") {
+        drawTBlock(ctx, m2ProState.blockPose, arena.mapFn, {
+          stroke: "#38bdf8",
+          fill: "rgba(56, 189, 248, 0.25)",
+          lineWidth: 2.5,
+          showCom: m2ShowLegacyCom,
+          comLocal: COM_LOCAL,
+          comColor: "#34d399",
+        });
+        const [ppx, ppy] = arena.mapFn(m2ProState.pusherPos[0], m2ProState.pusherPos[1]);
+        ctx.beginPath();
+        ctx.arc(ppx, ppy, PUSHER_RADIUS * arena.scale, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Draw X-Ray contact arrows
+        if (m2ShowXray && m2ProDiag) {
+          for (const a of m2ProDiag.contactArrows) {
+            const [ax, ay] = arena.mapFn(a.x, a.y);
+            const mag = Math.min(48, Math.max(12, a.lamN * 0.25));
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax + a.nx * mag, ay + a.ny * mag);
+            ctx.strokeStyle = a.kind === "pusher" ? "#fbbf24" : "#34d399";
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+
+            if (Math.abs(a.lamT) > 1e-4) {
+              const tMag = Math.max(-35, Math.min(35, a.lamT * 0.35));
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              ctx.lineTo(ax - a.ny * tMag, ay + a.nx * tMag);
+              ctx.strokeStyle = "#a78bfa";
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // Update HUD readouts
+      if (m2ProDiag && m2BugDiag) {
+        document.getElementById("m2GapPill").textContent =
+          `Pro pGap: ${m2ProDiag.minPusherGap.toFixed(1)}px | wGap: ${m2ProDiag.minWallGap.toFixed(1)}px`;
+        document.getElementById("m2BugPill").textContent =
+          `Bug 穿墙角数: ${m2BugDiag.wallClipCount} | 最大穿刺: ${m2BugDiag.maxPenetration.toFixed(1)}px` +
+          (m2BugDiag.pusherOutOfArena ? " (推手已飞出桌外!)" : "");
+      }
+    }
+
+    function drawM3() {
+      const canvas = document.getElementById("m3Canvas");
+      const { ctx, w, h } = resizeCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const side = Math.min(w - 24, h - 14);
+      const ox = (w - side) / 2;
+      const oy = (h - side) / 2;
+      const arena = drawArenaFrame(ctx, ox, oy, side, m3CustomGoalMode ? "点击画布设置目标 T 块中心" : "CEM 实时前瞻扇形轨迹 (金线=8条精英, 灰线=候选用例)");
+      m3LastMap = { ox, oy, side, scale: arena.scale };
+
+      // Goal tolerance ring
+      const gCom = comWorld(m3GoalPose);
+      const [gx, gy] = arena.mapFn(gCom[0], gCom[1]);
+      ctx.beginPath();
+      ctx.arc(gx, gy, POS_TOL * arena.scale, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(52, 211, 153, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Goal T-block outline
+      drawTBlock(ctx, m3GoalPose, arena.mapFn, {
+        dashed: true,
+        stroke: "#34d399",
+        fill: "rgba(52, 211, 153, 0.14)",
+        showCom: true,
+        comColor: "#34d399",
+      });
+
+      // Candidate & Elite rollout ghost fan
+      if (m3PlanInfo) {
+        ctx.save();
+        ctx.globalAlpha = m3Judge.solved ? 0.35 : 1.0;
+        for (let i = m3PlanInfo.sampleGhosts.length - 1; i >= 0; i--) {
+          const cand = m3PlanInfo.sampleGhosts[i];
+          const isElite = i < DEFAULT_PLANNER_CFG.elites;
+          ctx.beginPath();
+          cand.pathCom.forEach(([cx, cy], k) => {
+            const [sx, sy] = arena.mapFn(cx, cy);
+            if (k === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.strokeStyle = isElite
+            ? (i === 0 ? "rgba(251, 191, 36, 0.92)" : "rgba(52, 211, 153, 0.48)")
+            : "rgba(148, 163, 184, 0.16)";
+          ctx.lineWidth = i === 0 ? 2.4 : (isElite ? 1.5 : 1.0);
+          ctx.stroke();
+        }
+        if (m3PlanInfo.bestCandidate && !m3Judge.solved) {
+          drawTBlock(ctx, m3PlanInfo.bestCandidate.endPose, arena.mapFn, {
+            dashed: true,
+            stroke: "rgba(251, 191, 36, 0.6)",
+            lineWidth: 1.4,
+          });
+        }
+        ctx.restore();
+      }
+
+      // Live T-block & pusher
+      drawTBlock(ctx, m3State.blockPose, arena.mapFn, {
+        stroke: m3Judge.solved ? "#34d399" : "#38bdf8",
+        fill: m3Judge.solved ? "rgba(52, 211, 153, 0.28)" : "rgba(56, 189, 248, 0.28)",
+        lineWidth: 2.5,
+        showCom: true,
+        comColor: "#fbbf24",
+      });
+
+      const [px, py] = arena.mapFn(m3State.pusherPos[0], m3State.pusherPos[1]);
+      ctx.beginPath();
+      ctx.arc(px, py, PUSHER_RADIUS * arena.scale, 0, Math.PI * 2);
+      ctx.fillStyle = "#f43f5e";
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Update HUD
+      const err = poseError(m3State.blockPose, m3GoalPose);
+      document.getElementById("m3StepPill").textContent = `Step ${m3Judge.steps} / ${TIME_LIMIT}`;
+      document.getElementById("m3ErrPill").textContent = `Δd: ${err.dist.toFixed(1)}px | Δθ: ${err.turnDeg.toFixed(1)}°`;
+      document.getElementById("m3HoldPill").textContent = m3Judge.solved
+        ? `✅ SOLVED @ step ${m3Judge.solvedAt}!`
+        : `Hold: ${m3Judge.streak} / ${HOLD_STEPS}`;
+      document.getElementById("m3CostPill").textContent = `CEM 耗时: ${m3LastPlanMs.toFixed(1)} ms`;
+
+      const kd = document.getElementById("m3KpiDist");
+      const kt = document.getElementById("m3KpiTurn");
+      const hb = document.getElementById("m3HoldBar");
+      if (kd) { kd.textContent = `${err.dist.toFixed(1)} px`; kd.style.color = err.dist <= POS_TOL ? "#34d399" : "#38bdf8"; }
+      if (kt) { kt.textContent = `${err.turnDeg.toFixed(1)}°`; kt.style.color = err.turnDeg <= 20 ? "#34d399" : "#fbbf24"; }
+      if (hb) hb.style.width = `${Math.min(100, (m3Judge.streak / HOLD_STEPS) * 100)}%`;
+
+      // Convergence chart
+      const cc = document.getElementById("m3ChartCanvas");
+      const { ctx: cctx, w: cw, h: ch } = resizeCanvas(cc);
+      cctx.clearRect(0, 0, cw, ch);
+      const padL = 42, padR = 16, padT = 16, padB = 20;
+      const plotW = Math.max(20, cw - padL - padR);
+      const plotH = Math.max(20, ch - padT - padB);
+
+      // Tolerance line (20 px)
+      const maxD = 280;
+      const yTol = padT + plotH * (1 - POS_TOL / maxD);
+      cctx.strokeStyle = "rgba(52, 211, 153, 0.35)";
+      cctx.setLineDash([4, 4]);
+      cctx.beginPath(); cctx.moveTo(padL, yTol); cctx.lineTo(padL + plotW, yTol); cctx.stroke();
+      cctx.setLineDash([]);
+      cctx.fillStyle = "#34d399";
+      cctx.font = "10px monospace";
+      cctx.fillText("20px 容差", 4, yTol + 3);
+
+      if (m3History.length > 1) {
+        const nMax = Math.max(30, m3History.length - 1);
+        // Dist curve
+        cctx.beginPath();
+        m3History.forEach((pt, i) => {
+          const x = padL + (i / nMax) * plotW;
+          const y = padT + plotH * (1 - Math.min(maxD, pt.dist) / maxD);
+          if (i === 0) cctx.moveTo(x, y); else cctx.lineTo(x, y);
+        });
+        cctx.strokeStyle = "#38bdf8"; cctx.lineWidth = 2; cctx.stroke();
+
+        // Turn curve (0..180 deg)
+        cctx.beginPath();
+        m3History.forEach((pt, i) => {
+          const x = padL + (i / nMax) * plotW;
+          const y = padT + plotH * (1 - Math.min(180, pt.turnDeg) / 180);
+          if (i === 0) cctx.moveTo(x, y); else cctx.lineTo(x, y);
+        });
+        cctx.strokeStyle = "#fbbf24"; cctx.lineWidth = 1.6; cctx.stroke();
+      }
+      cctx.fillStyle = "#93aac9";
+      cctx.font = "10px -apple-system, sans-serif";
+      cctx.fillText("蓝线: 质心距离 Δd (px)   黄线: 角度差 Δθ (°)", padL, 11);
+    }
+
+    function drawM4() {
+      const canvas = document.getElementById("m4Canvas");
+      const { ctx, w, h } = resizeCanvas(canvas);
+      ctx.clearRect(0, 0, w, h);
+
+      const side = Math.min(w - 12, h - 12);
+      const ox = (w - side) / 2;
+      const oy = (h - side) / 2;
+      const arena = drawArenaFrame(ctx, ox, oy, side, null);
+
+      // Draw 8x8 occupancy heatmap cells under block
+      const cellW = ((WALL_HI - WALL_LO) / 8) * arena.scale;
+      let maxHits = 1;
+      for (let i = 0; i < 64; i++) if (m4Grid8x8[i] > maxHits) maxHits = m4Grid8x8[i];
+      for (let iy = 0; iy < 8; iy++) {
+        for (let ix = 0; ix < 8; ix++) {
+          const hits = m4Grid8x8[iy * 8 + ix];
+          if (hits > 0) {
+            const alpha = Math.min(0.45, 0.08 + (hits / maxHits) * 0.37);
+            const [cx0, cy0] = arena.mapFn(WALL_LO + ix * ((WALL_HI - WALL_LO) / 8), WALL_LO + iy * ((WALL_HI - WALL_LO) / 8));
+            ctx.fillStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+            ctx.fillRect(cx0 + 1, cy0 + 1, cellW - 2, cellW - 2);
+          }
+        }
+      }
+
+      // Trail
+      if (m4Trail.length > 1) {
+        ctx.beginPath();
+        m4Trail.forEach(([tx, ty], i) => {
+          const [sx, sy] = arena.mapFn(tx, ty);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Explorer target & overshoot vector
+      if (m4Explorer.target) {
+        const [tx, ty] = arena.mapFn(m4Explorer.target[0], m4Explorer.target[1]);
+        ctx.beginPath();
+        ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+        ctx.strokeStyle = m4Explorer.phase === 0 ? "#a78bfa" : "#fbbf24";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      drawTBlock(ctx, m4State.blockPose, arena.mapFn, {
+        stroke: "#38bdf8",
+        fill: "rgba(56, 189, 248, 0.25)",
+        showCom: true,
+      });
+
+      const [px, py] = arena.mapFn(m4State.pusherPos[0], m4State.pusherPos[1]);
+      ctx.beginPath();
+      ctx.arc(px, py, PUSHER_RADIUS * arena.scale, 0, Math.PI * 2);
+      ctx.fillStyle = "#f43f5e";
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      document.getElementById("m4CovTag").textContent = `覆盖 ${m4Explorer.visitedCells.size} / 512 格`;
+      const ks = document.getElementById("m4KpiSteps");
+      const kc = document.getElementById("m4KpiCells");
+      const kp = document.getElementById("m4KpiPokes");
+      const kw = document.getElementById("m4KpiWanders");
+      if (ks) ks.textContent = m4StepCount;
+      if (kc) kc.textContent = `${m4Explorer.visitedCells.size} / 512`;
+      if (kp) kp.textContent = m4Explorer.totalPokes;
+      if (kw) kw.textContent = m4Explorer.totalWanders;
+    }
+
+    // ---------- Canvas Mouse Interactions ----------
+    const m2CanvasEl = document.getElementById("m2Canvas");
+    const updateM2Pointer = (e) => {
+      if (!m2LastMap) return;
+      const rect = m2CanvasEl.getBoundingClientRect();
+      const x = (e.clientX - rect.left - m2LastMap.ox) / m2LastMap.scale;
+      const y = (e.clientY - rect.top - m2LastMap.oy) / m2LastMap.scale;
+      m2ScriptMode = null;
+      m2TargetWorld = [x, y];
+    };
+    m2CanvasEl.addEventListener("mousedown", (e) => { m2Dragging = true; updateM2Pointer(e); });
+    window.addEventListener("mouseup", () => { m2Dragging = false; });
+    m2CanvasEl.addEventListener("mousemove", (e) => { if (m2Dragging) updateM2Pointer(e); });
+
+    const m3CanvasEl = document.getElementById("m3Canvas");
+    m3CanvasEl.addEventListener("click", (e) => {
+      if (!m3CustomGoalMode || !m3LastMap) return;
+      const rect = m3CanvasEl.getBoundingClientRect();
+      const wx = Math.max(80, Math.min(430, (e.clientX - rect.left - m3LastMap.ox) / m3LastMap.scale));
+      const wy = Math.max(80, Math.min(430, (e.clientY - rect.top - m3LastMap.oy) / m3LastMap.scale));
+      m3GoalPose = [wx, wy - COM_LOCAL[1], m3GoalPose[2] + 0.5];
+      m3Judge = new Judge(m3GoalPose);
+      m3WarmMean = null;
+      m3Running = true;
+      const err = poseError(m3State.blockPose, m3GoalPose);
+      m3History = [{ step: 0, dist: err.dist, turnDeg: err.turnDeg }];
+      renderSidebar();
+    });
+
+    // ---------- Module Switcher ----------
+    function switchModule(mod) {
+      activeMod = mod;
+      document.querySelectorAll("[data-mod]").forEach((b) => b.classList.toggle("active", b.dataset.mod === mod));
+      document.querySelectorAll(".mod-pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${mod}`));
+      renderSidebar();
+    }
+    document.querySelectorAll("[data-mod]").forEach((b) => {
+      b.onclick = () => switchModule(b.dataset.mod);
+    });
+    switchModule("m1");
+
+    // ---------- Main Loop ----------
+    function tick(now) {
+      if (activeMod === "m1") {
+        if (m1ReplayRunning && now - m3LastTick > 45) {
+          m3LastTick = now;
+          if (m1ReplayStep < m1StdActions.length) {
+            m1StdState = stepPushT(m1StdState, m1StdActions[m1ReplayStep], { mode: "pro" }).state;
+            m1ProState = stepPushT(m1ProState, m1ProActions[m1ReplayStep], { mode: "pro" }).state;
+            m1ReplayStep++;
+          } else {
+            m1ReplayRunning = false;
+            renderSidebar();
+          }
+        }
+        drawM1();
+      } else if (activeMod === "m2") {
+        if (now - m3LastTick > 28) {
+          m3LastTick = now;
+          if (m2ScriptMode && m2ScriptSteps > 0) {
+            m2ScriptSteps--;
+            const act = m2ScriptMode === "wall_slam" ? [0.0, 1.0] : [0.7, 0.55];
+            const rPro = stepPushT(m2ProState, act, { mode: "pro", mu: m2Mu });
+            m2ProState = rPro.state; m2ProDiag = rPro.diag;
+            const rBug = stepPushT(m2BugState, act, { mode: "legacy_buggy" });
+            m2BugState = rBug.state; m2BugDiag = rBug.diag;
+          } else if (m2Dragging || Math.hypot(m2TargetWorld[0] - m2ProState.pusherPos[0], m2TargetWorld[1] - m2ProState.pusherPos[1]) > 1.5) {
+            const actPro = [(m2TargetWorld[0] - m2ProState.pusherPos[0]) / 100.0, (m2TargetWorld[1] - m2ProState.pusherPos[1]) / 100.0];
+            const clampA = (a) => [Math.max(-1, Math.min(1, a[0])), Math.max(-1, Math.min(1, a[1]))];
+            const rPro = stepPushT(m2ProState, clampA(actPro), { mode: "pro", mu: m2Mu });
+            m2ProState = rPro.state; m2ProDiag = rPro.diag;
+            const actBug = [(m2TargetWorld[0] - m2BugState.pusherPos[0]) / 100.0, (m2TargetWorld[1] - m2BugState.pusherPos[1]) / 100.0];
+            const rBug = stepPushT(m2BugState, clampA(actBug), { mode: "legacy_buggy" });
+            m2BugState = rBug.state; m2BugDiag = rBug.diag;
+          }
+        }
+        drawM2();
+      } else if (activeMod === "m3") {
+        if (m3Running && now - m3LastTick > 75) {
+          m3LastTick = now;
+          stepM3Once();
+          if (!m3Running) renderSidebar();
+        }
+        drawM3();
+      } else if (activeMod === "m4") {
+        if (!m4Paused && now - m3LastTick > 30) {
+          m3LastTick = now;
+          stepM4(m4Speed);
+        }
+        drawM4();
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

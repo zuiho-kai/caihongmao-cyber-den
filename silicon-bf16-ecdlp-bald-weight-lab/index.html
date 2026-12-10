@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 79: Apple M5 Max BF16 实测 × ecdlp.live &amp; 苏黎世密码碑 × bald-macho / Autotune × WeightMCP 审计工坊</title>
+  <style>
+    :root {
+      --bg: #080c16;
+      --surface: #101727;
+      --surface-alt: #162035;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 22, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070b14; border: 1px solid var(--border); }
+    .mono-out {
+      background: #060911; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .ctrl-input, .ctrl-select, textarea.ctrl-input {
+      background: #060911; border: 1px solid var(--border); border-radius: 6px; color: #fff;
+      padding: 6px 9px; font-family: var(--mono); font-size: 12px;
+    }
+    textarea.ctrl-input { width: 100%; min-height: 68px; resize: vertical; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item {
+      border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 79 · Apple M5 Max BF16 实测 × ecdlp.live &amp; 苏黎世密码碑 × bald-macho / Autotune × WeightMCP 审计</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 硅基 BF16 实测</button>
+      <button class="nav-btn" data-mod="m2">M2 曲线与密码学图谱</button>
+      <button class="nav-btn" data-mod="m3">M3 链接器与编译器审计</button>
+      <button class="nav-btn" data-mod="m4">M4 WeightMCP 与雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1 -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max PyTorch MPS BF16 矩阵乘</div>
+          <div class="kpi-val">62.51 TFLOPS</div>
+          <div class="kpi-sub">2.20 ms/iter · 4096×4096</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">vs MacBook Air M2 BF16</div>
+          <div class="kpi-val">50.0×</div>
+          <div class="kpi-sub">1.25 → 62.51 TFLOPS (告别回退)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Attention 16×1024×1024 (BF16)</div>
+          <div class="kpi-val">5.42M tok/s</div>
+          <div class="kpi-sub">3.02 ms · 领先 Intel Xe3 35×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Metal 标量 ALU vs 矩阵引擎</div>
+          <div class="kpi-val">5.81 vs 62.51</div>
+          <div class="kpi-sub">10.8× 算力跃迁（仅矩阵触发）</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max (40 GPU 核) 跨后端精度实测</div>
+              <div class="panel-sub">复跑 Lobsters 热文 laptop_gpu_bench 与 deepsweet/metal-fp32-bf16-fp16</div>
+            </div>
+            <div class="btn-row" id="m1ChartBtns">
+              <button class="btn active" data-view="matmul">4096×4096 MatMul</button>
+              <button class="btn" data-view="workloads">MLP / Attn / 训练</button>
+              <button class="btn" data-view="metal">Metal 标量 vs 矩阵</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" height="270"></canvas>
+          <div id="m1Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">为什么 M2 BF16 慢、M5 Max 猛冲 62.5 TFLOPS？</div>
+              <div class="panel-sub">源码级核验 + MLX 0.32.3 对照</div>
+            </div>
+          </div>
+          <table id="m1Table"></table>
+          <div class="mono-out">源码审伪记录：
+1. deepsweet/metal-fp32-bf16-fp16/shaders.metal 的 bench_bf16 先将 bfloat 转为 float，随后跑 2,048 次纯标量 float FMA，结尾再转回 bfloat——它测的是标量着色器 ALU（M5 Max 实测 5,810 GFLOPS ≈ FP32 6,026 GFLOPS），测不到矩阵单元。
+2. 唯有 4096×4096 MatMul 与 Attention 激活 M5 Max GPU 内嵌神经矩阵加速器：PyTorch 2.15 MPS 与 MLX 0.32.3 的 BF16 均追平 FP16（62.51 / 57.58 TFLOPS），不再像 M2 那样回退到 FP32（1.25 TFLOPS）。
+3. 隐藏差距：PyTorch MPS FP32 MatMul 为 14.69 TFLOPS (9.35 ms)，而 MLX FP32 跑出 41.19 TFLOPS (3.34 ms)。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">ecdlp.live · 18 线程 Crandall Pollard rho 实跑 &amp; 曲线安全余量</div>
+              <div class="panel-sub">2026-12-07 真实 drand round 34599412 本地求解（19/19 Rust 单测全过）</div>
+            </div>
+            <div class="btn-row" id="m2MarginModelBtns">
+              <button class="btn active" data-model="rho">经典 Pollard rho (N/2)</button>
+              <button class="btn" data-model="third">讨论假说 (N/3)</button>
+              <button class="btn" data-model="mov128">SS-128 配对降维 (MOV)</button>
+            </div>
+          </div>
+          <table id="m2BenchTable"></table>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">目标曲线:</label>
+            <select id="m2CurveSelect" class="ctrl-select">
+              <option value="52">ecdlp-52 (52-bit)</option>
+              <option value="64">ecdlp-64 (64-bit)</option>
+              <option value="252">Ed25519 (252-bit)</option>
+              <option value="256" selected>P-256 / secp256k1 (256-bit)</option>
+              <option value="384">P-384 (384-bit)</option>
+              <option value="128">SS-128 配对曲线 (k=2)</option>
+            </select>
+          </div>
+          <div id="m2MarginOut" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">苏黎世律所橱窗密码《Jali》与 Enigma 转子机</div>
+              <div class="panel-sub">Urs Beat Roth (2015) · 4 角 × 4 左高 × 3 右高 = 48 符号（省去 14/41）</div>
+            </div>
+            <div class="btn-row" id="m2JaliViewBtns">
+              <button class="btn active" data-view="out">窗外视角 (转录原序)</button>
+              <button class="btn" data-view="in">室内视角 (12→42 升序)</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <input id="m2JaliInput" class="ctrl-input" value="ANNO DOMINI MMXV" style="flex:1;" aria-label="Jali 明文输入" />
+          </div>
+          <canvas id="m2JaliCanvas" height="122"></canvas>
+          <div id="m2JaliOut" class="mono-out"></div>
+          <div class="panel-hd" style="margin-top:4px;">
+            <div class="panel-title" style="font-size:12.5px;">Enigma I (转子 I-II-III / Reflector B) 自反检验</div>
+          </div>
+          <div class="btn-row">
+            <input id="m2EnigmaInput" class="ctrl-input" value="CAIHONGMAO" style="flex:1;" aria-label="Enigma 明文输入" />
+          </div>
+          <div id="m2EnigmaOut" class="mono-out"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">bald-macho 1.0.1 vs Apple ld · Autotune LLVM 流水线审计</div>
+              <div class="panel-sub">201 个 Mach-O 目标文件真实链接与 C 内核多优化档位实测</div>
+            </div>
+            <div class="btn-row" id="m3ChartBtns">
+              <button class="btn active" data-chart="bald">bald-macho vs Apple ld</button>
+              <button class="btn" data-chart="autotune">Autotune vs Clang -O3</button>
+            </div>
+          </div>
+          <canvas id="m3Canvas" height="240"></canvas>
+          <div id="m3AuditOut" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">TinyGo //go:inline 与 LLVM minsize 冲突模拟器</div>
+              <div class="panel-sub">复现 Dave Cheney (2026-12-07)：为什么 -opt=z 下 //go:inline 完全失效</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3OptBtns">
+            <button class="btn active" data-opt="z">-opt=z (默认最小)</button>
+            <button class="btn" data-opt="s">-opt=s</button>
+            <button class="btn" data-opt="0">-opt=0</button>
+            <button class="btn" data-opt="1">-opt=1</button>
+            <button class="btn" data-opt="2">-opt=2</button>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">被调函数 IR 代价: <strong id="m3CostVal" style="color:#fff;">120</strong></label>
+            <input id="m3CostSlider" type="range" min="1" max="400" value="120" style="flex:1;" />
+          </div>
+          <div id="m3TinyGoOut" class="mono-out"></div>
+          <table id="m3TinyGoTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4 -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">WeightMCP 单遍 O(n) 权重编译器：实时剖析与 5 处实码缺陷复现</div>
+            <div class="panel-sub">Node 24 原生 TS 实测 4,000 字符 DoS 仅 0.158 ms；同时审出 5 处解析边缘缺陷</div>
+          </div>
+          <div class="btn-row" id="m4PresetBtns"></div>
+        </div>
+        <textarea id="m4PromptInput" class="ctrl-input" aria-label="WeightMCP 提示词输入"></textarea>
+        <div class="grid-2">
+          <div id="m4FindingOut" class="mono-out"></div>
+          <div id="m4ParseJsonOut" class="mono-out"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">2026-12-07 极客街早九点开源与论文雷达</div>
+          <div class="panel-sub">6 条实核要点与直达来源</div>
+        </div>
+        <div id="m4RadarGrid" class="radar-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      M1_BENCH,
+      ECDLP_BENCH,
+      computeCurveMargin,
+      JALI_PANEL1_FLIPPED,
+      jaliEncodeWord,
+      enigmaStepAndEncrypt,
+      M3_BUILD_AUDIT,
+      parseWeightPromptAudit,
+      WEIGHTMCP_PRESETS,
+      RADAR_ITEMS,
+    } from "./engine.mjs";
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+    let curMod = "m1";
+    let curM1View = "matmul";
+    let curMarginModel = "rho";
+    let curJaliView = "out";
+    let curM3Chart = "bald";
+    let curTinyOpt = "z";
+
+    function fitCanvas(canvas, height) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(320, Math.floor(canvas.parentElement.clientWidth - 28));
+      canvas.width = w * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${height}px`;
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, height);
+      return { ctx, w, h: height };
+    }
+
+    // Navigation
+    $$(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        curMod = btn.dataset.mod;
+        $$(".nav-btn[data-mod]").forEach((b) => b.classList.toggle("active", b === btn));
+        $$(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `mod-${curMod}`));
+        if (curMod === "m1") drawM1();
+        if (curMod === "m2") { drawJali(); updateEnigma(); updateMargin(); }
+        if (curMod === "m3") { drawM3(); updateTinyGo(); }
+      });
+    });
+
+    // ==================== M1 ====================
+    function drawM1() {
+      const { ctx, w, h } = fitCanvas($("#m1Canvas"), 270);
+      const padL = 222, padR = 112, padT = 38, padB = 26;
+      const pw = w - padL - padR;
+
+      if (curM1View === "matmul") {
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText("4096×4096 矩阵乘法算力对比 (TFLOPS，越高越快)", 14, 22);
+        const rows = M1_BENCH.matmul4096;
+        const maxV = 70;
+        const rowH = (h - padT - padB) / rows.length;
+        rows.forEach((r, i) => {
+          const y0 = padT + i * rowH;
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif";
+          ctx.fillText(r.label, 12, y0 + 25);
+          [
+            { k: "fp32", c: "#64748b", val: r.fp32 },
+            { k: "fp16", c: "#38bdf8", val: r.fp16 },
+            { k: "bf16", c: "#34d399", val: r.bf16 },
+          ].forEach((bar, j) => {
+            const by = y0 + 4 + j * 14;
+            const bw = Math.max(3, (bar.val / maxV) * pw);
+            ctx.fillStyle = bar.c;
+            ctx.fillRect(padL, by, bw, 11);
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "10px SF Mono, Menlo, monospace";
+            ctx.fillText(`${bar.k.toUpperCase()} ${bar.val.toFixed(2)}`, padL + bw + 6, by + 9);
+          });
+        });
+        $("#m1Out").textContent =
+          "M5 Max PyTorch 2.15 MPS: FP16 62.35 TF (2.20ms) | BF16 62.51 TF (2.20ms) | FP32 14.69 TF (9.35ms)\n" +
+          "M5 Max MLX 0.32.3:      FP16 57.85 TF (2.38ms) | BF16 57.58 TF (2.39ms) | FP32 41.19 TF (3.34ms)";
+      } else if (curM1View === "workloads") {
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText("PyTorch 2.15 MPS 全链路四项负载：BF16/FP16 相对 FP32 倍率", 14, 22);
+        const rows = M1_BENCH.pytorchWorkloads;
+        const rowH = (h - padT - padB) / rows.length;
+        rows.forEach((r, i) => {
+          const y0 = padT + i * rowH;
+          const sp16 = r.fp16 / r.fp32;
+          const spBf = r.bf16 / r.fp32;
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif";
+          ctx.fillText(r.name, 12, y0 + 24);
+          [
+            { lbl: `FP32 ${r.fp32Ms}ms`, mult: 1.0, c: "#64748b" },
+            { lbl: `FP16 ${r.fp16Ms}ms (${sp16.toFixed(2)}×)`, mult: sp16, c: "#38bdf8" },
+            { lbl: `BF16 ${r.bf16Ms}ms (${spBf.toFixed(2)}×)`, mult: spBf, c: "#34d399" },
+          ].forEach((b, j) => {
+            const by = y0 + 4 + j * 14;
+            const bw = Math.max(4, (b.mult / 4.8) * pw);
+            ctx.fillStyle = b.c;
+            ctx.fillRect(padL, by, bw, 11);
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "10px SF Mono, Menlo, monospace";
+            ctx.fillText(b.lbl, padL + bw + 6, by + 9);
+          });
+        });
+        $("#m1Out").textContent =
+          "Attention (16×1024×1024): FP32 1.28M tok/s → BF16 5.42M tok/s (4.24×，领先 Intel Xe3 155k tok/s 达 35×)\n" +
+          "Train Step (16×1024×1024): FP32 110.9k tok/s (147.8ms) → BF16 205.4k tok/s (79.8ms, 1.85×)";
+      } else {
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText("Metal 标量 FMA 着色器 (~6 TFLOPS) vs 矩阵引擎 (62.5 TFLOPS)", 14, 22);
+        const rows = M1_BENCH.metalScalarVsMatrix;
+        const rowH = (h - padT - padB) / rows.length;
+        rows.forEach((r, i) => {
+          const y0 = padT + i * rowH;
+          ctx.fillStyle = "#fff"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+          ctx.fillText(r.format, 14, y0 + 30);
+          [
+            { lbl: `Metal 标量 ${(r.scalarGflops / 1000).toFixed(2)} TF (${r.scalarMs}ms)`, val: r.scalarGflops / 1000, c: "#fbbf24" },
+            { lbl: `MPS 矩阵 ${r.mpsMatmulTflops.toFixed(2)} TF`, val: r.mpsMatmulTflops, c: "#34d399" },
+            { lbl: `MLX 矩阵 ${r.mlxMatmulTflops.toFixed(2)} TF`, val: r.mlxMatmulTflops, c: "#38bdf8" },
+          ].forEach((b, j) => {
+            const by = y0 + 6 + j * 16;
+            const bw = Math.max(4, (b.val / 68) * pw);
+            ctx.fillStyle = b.c;
+            ctx.fillRect(padL, by, bw, 12);
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "10.5px SF Mono, Menlo, monospace";
+            ctx.fillText(b.lbl, padL + bw + 6, by + 10);
+          });
+        });
+        $("#m1Out").textContent =
+          "关键验证：M5 Max 40 核 Metal 标量着色器吞吐 ~5.81–6.03 TFLOPS（FP32/BF16/FP16 基本一致），但矩阵乘触发专用加速器后暴涨至 62.51 TFLOPS。";
+      }
+    }
+
+    $("#m1ChartBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-view]");
+      if (!b) return;
+      curM1View = b.dataset.view;
+      $$("#m1ChartBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM1();
+    });
+
+    $("#m1Table").innerHTML =
+      "<thead><tr><th>平台与后端</th><th>FP32</th><th>FP16</th><th>BF16</th></tr></thead><tbody>" +
+      M1_BENCH.matmul4096.map((r) =>
+        `<tr><td style="font-family:sans-serif;">${r.label}</td><td>${r.fp32.toFixed(2)} TF</td><td>${r.fp16.toFixed(2)} TF</td><td style="color:${r.bf16 > 50 ? "#34d399" : r.bf16 < 2 ? "#fb7185" : "#fbbf24"};font-weight:700;">${r.bf16.toFixed(2)} TF</td></tr>`
+      ).join("") +
+      "</tbody>";
+
+    // ==================== M2 ====================
+    $("#m2BenchTable").innerHTML =
+      "<thead><tr><th>曲线 (round 34599412)</th><th>耗时</th><th>椭圆曲线点算力</th><th>解出私钥 d</th></tr></thead><tbody>" +
+      ECDLP_BENCH.runs.map((r) =>
+        `<tr><td>${r.curve}</td><td>${r.ms} ms</td><td>${r.rateM.toFixed(2)} M ops/s</td><td style="color:#38bdf8;">${r.dHex}</td></tr>`
+      ).join("") +
+      "</tbody>";
+
+    function updateMargin() {
+      const bits = Number($("#m2CurveSelect").value);
+      const res = computeCurveMargin(bits, curMarginModel, 9.9e8);
+      $("#m2MarginOut").textContent =
+        `曲线位宽=${bits}-bit · 模型=${curMarginModel} → 等效安全强度 ≈ ${res.effBits} bits\n` +
+        (res.log10Sec !== undefined ? `按本机 M5 Max 9.9e8 ops/s 粗估耗时量级 ≈ 10^${res.log10Sec} 秒\n` : "") +
+        res.note;
+    }
+
+    $("#m2MarginModelBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-model]");
+      if (!b) return;
+      curMarginModel = b.dataset.model;
+      $$("#m2MarginModelBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      updateMargin();
+    });
+    $("#m2CurveSelect").addEventListener("change", updateMargin);
+
+    function drawJali() {
+      const word = $("#m2JaliInput").value || "ANNO";
+      const codes = jaliEncodeWord(word, curJaliView).slice(0, 14);
+      const { ctx, w, h } = fitCanvas($("#m2JaliCanvas"), 122);
+      const cw = 36, ch = 54, gap = 8;
+      const startX = 14, startY = 22;
+      const yLevels = [10, 22, 34, 46];
+      codes.forEach((code, idx) => {
+        const x = startX + idx * (cw + gap);
+        if (x + cw > w - 10) return;
+        ctx.fillStyle = "#11192c";
+        ctx.strokeStyle = "rgba(148,163,184,0.3)";
+        ctx.fillRect(x, startY, cw, ch);
+        ctx.strokeRect(x, startY, cw, ch);
+        if (!/^[ABCD][1-4][1-4]$/.test(code)) return;
+        const corner = code[0];
+        const lH = yLevels[Number(code[1]) - 1];
+        const rH = yLevels[Number(code[2]) - 1];
+        // Stepped white path
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 4, startY + lH);
+        ctx.lineTo(x + cw / 2, startY + lH);
+        ctx.lineTo(x + cw / 2, startY + rH);
+        ctx.lineTo(x + cw - 4, startY + rH);
+        ctx.stroke();
+        // Thick corner stem: A=top-left, B=top-right, C=bottom-left, D=bottom-right
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        const cx = (corner === "A" || corner === "C") ? x + 5 : x + cw - 5;
+        const cy1 = (corner === "A" || corner === "B") ? startY + 2 : startY + ch - 2;
+        const cy2 = (corner === "A" || corner === "B") ? startY + 14 : startY + ch - 14;
+        ctx.moveTo(cx, cy1);
+        ctx.lineTo(cx, cy2);
+        ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10px SF Mono, Menlo, monospace";
+        ctx.fillText(code, x + 7, startY + ch + 15);
+      });
+      $("#m2JaliOut").textContent =
+        `编码 (${curJaliView === "out" ? "窗外" : "室内"}): ${codes.join(" ")}\n` +
+        `独立拉丁语维基语料模拟退火破译 Panel 1 (3.97s, 22 符号全中): "${JALI_PANEL1_FLIPPED.slice(0, 74)}..."`;
+    }
+
+    $("#m2JaliInput").addEventListener("input", drawJali);
+    $("#m2JaliViewBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-view]");
+      if (!b) return;
+      curJaliView = b.dataset.view;
+      $$("#m2JaliViewBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawJali();
+    });
+
+    function updateEnigma() {
+      const raw = ($("#m2EnigmaInput").value || "CAIHONGMAO").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 24);
+      let s1 = { pos: [0, 4, 21] };
+      let enc = "";
+      let lastPos = "AEV";
+      for (const ch of raw) {
+        const r = enigmaStepAndEncrypt(ch, s1);
+        enc += r.out; s1 = r.state; if (r.trace) lastPos = r.trace.posLabel;
+      }
+      let s2 = { pos: [0, 4, 21] };
+      let dec = "";
+      for (const ch of enc) {
+        const r = enigmaStepAndEncrypt(ch, s2);
+        dec += r.out; s2 = r.state;
+      }
+      $("#m2EnigmaOut").textContent =
+        `初态 AEV (I-II-III + UKW-B) · 明文="${raw}" → 密文="${enc}" (末态 ${lastPos})\n` +
+        `相同初态 AEV 回输密文 → 还原="${dec}" (自反无不动点验证)`;
+    }
+    $("#m2EnigmaInput").addEventListener("input", updateEnigma);
+
+    // ==================== M3 ====================
+    function drawM3() {
+      const { ctx, w, h } = fitCanvas($("#m3Canvas"), 240);
+      const padL = 210, padR = 148, padT = 36, padB = 24;
+      const pw = w - padL - padR;
+
+      if (curM3Chart === "bald") {
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText("201 个 Mach-O 目标文件链接耗时对比 (ms，越低越快)", 14, 22);
+        const rows = M3_BUILD_AUDIT.baldBench;
+        const rowH = (h - padT - padB) / rows.length;
+        rows.forEach((r, i) => {
+          const y0 = padT + i * rowH;
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif";
+          ctx.fillText(r.label, 12, y0 + 28);
+          [
+            { lbl: `Apple ld ${r.appleLdMs.toFixed(2)}ms`, val: r.appleLdMs, c: "#64748b" },
+            { lbl: `bald-macho ${r.baldMs.toFixed(2)}ms (${r.speedup})`, val: r.baldMs, c: "#34d399" },
+          ].forEach((b, j) => {
+            const by = y0 + 8 + j * 18;
+            const bw = Math.max(4, (b.val / 32) * pw);
+            ctx.fillStyle = b.c;
+            ctx.fillRect(padL, by, bw, 13);
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "10.5px SF Mono, Menlo, monospace";
+            ctx.fillText(b.lbl, padL + bw + 6, by + 10);
+          });
+        });
+        $("#m3AuditOut").textContent =
+          "实机核验：剥离 Clang driver 后，bald-macho --no-incremental 冷链接 8.86 ms 领先 Apple ld (22.70 ms) 达 2.56×；\n" +
+          "单文件改动后增量重链 18.34 ms (输出 BALD_LINK_OK:1796983 完全一致)，产物体积 90,842 B vs Apple ld 74,312 B。";
+      } else {
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "bold 12px SF Mono, Menlo, monospace";
+        ctx.fillText("Autotune 示例内核：Clang -O3 vs 漏掉后端 -O3 惩罚 (ms)", 14, 22);
+        const rows = M3_BUILD_AUDIT.autotuneBench;
+        const rowH = (h - padT - padB) / rows.length;
+        rows.forEach((r, i) => {
+          const y0 = padT + i * rowH;
+          ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif";
+          ctx.fillText(r.kernel, 12, y0 + 24);
+          [
+            { lbl: `clang -O3 ${r.o3Ms.toFixed(2)}ms`, val: r.o3Ms, c: "#34d399" },
+            { lbl: `opt.bc 无 -O3 ${r.optNoO3LinkMs.toFixed(2)}ms`, val: r.optNoO3LinkMs, c: "#fb7185" },
+          ].forEach((b, j) => {
+            const by = y0 + 4 + j * 15;
+            const bw = Math.max(4, (b.val / 95) * pw);
+            ctx.fillStyle = b.c;
+            ctx.fillRect(padL, by, bw, 11);
+            ctx.fillStyle = "#e2e8f0"; ctx.font = "10px SF Mono, Menlo, monospace";
+            ctx.fillText(b.lbl, padL + bw + 6, by + 9);
+          });
+        });
+        $("#m3AuditOut").textContent =
+          "源码缺陷 (compiler.py:321)：emit_executable 调用 clang opt.bc -o out.bin 时未传 -O3，导致 LLVM CodeGen 退化为 -O0（nbody 16.78→42.94ms 慢 2.56×，matrix_mult 22.54→56.06ms 反输 -O0）；\n" +
+          "matrix_transpose (512×512) 因 4 KiB 跨步 st1.d 冲突卡在 81.99ms，改为 16×16 缓存分块立刻降至 14.99ms（5.47×）。";
+      }
+    }
+
+    $("#m3ChartBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-chart]");
+      if (!b) return;
+      curM3Chart = b.dataset.chart;
+      $$("#m3ChartBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      drawM3();
+    });
+
+    function updateTinyGo() {
+      const cost = Number($("#m3CostSlider").value);
+      $("#m3CostVal").textContent = String(cost);
+      const threshMap = { z: [5, 5, true], s: [50, 325, false], "0": [0, 0, false], "1": [225, 325, false], "2": [225, 325, false] };
+      const [noHint, withHint, minsize] = threshMap[curTinyOpt];
+      let verdict = "";
+      if (curTinyOpt === "0") verdict = "不内联 (Inliner disabled)";
+      else if (minsize) verdict = cost <= 5 ? "极小函数内联（minsize 覆盖 inlinehint！）" : "拒绝内联（minsize=6 压倒 inlinehint=2，实测 clang -Oz 留 4 处 bl 调用）";
+      else if (cost <= noHint) verdict = "无需 //go:inline 也会自动内联";
+      else if (cost <= withHint) verdict = "仅靠 //go:inline (inlinehint) 解锁内联！（clang -Os 实测 bl_calls=0）";
+      else verdict = "超出 325 阈值，即使加 //go:inline 也不内联";
+
+      $("#m3TinyGoOut").textContent =
+        `-opt=${curTinyOpt} · 无提示阈值=${noHint} · inlinehint 阈值=${minsize ? "忽略 (minsize)" : withHint} · 当前代价=${cost}\n` +
+        `判定: ${verdict}`;
+    }
+
+    $("#m3OptBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-opt]");
+      if (!b) return;
+      curTinyOpt = b.dataset.opt;
+      $$("#m3OptBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      updateTinyGo();
+    });
+    $("#m3CostSlider").addEventListener("input", updateTinyGo);
+
+    $("#m3TinyGoTable").innerHTML =
+      "<thead><tr><th>-opt</th><th>无提示阈值</th><th>带 inlinehint</th><th>//go:inline 作用</th></tr></thead><tbody>" +
+      M3_BUILD_AUDIT.tinygoInline.map((r) =>
+        `<tr><td>${r.opt}</td><td>${r.thresholdNoHint}</td><td>${r.withHint}</td><td style="font-family:sans-serif;font-size:11px;">${r.effect}</td></tr>`
+      ).join("") +
+      "</tbody>";
+
+    // ==================== M4 ====================
+    let curFinding = WEIGHTMCP_PRESETS[0].finding;
+    $("#m4PresetBtns").innerHTML = WEIGHTMCP_PRESETS.map((p, idx) =>
+      `<button class="btn ${idx === 0 ? "active" : ""}" data-pid="${p.id}">${p.label}</button>`
+    ).join("");
+    $("#m4PromptInput").value = WEIGHTMCP_PRESETS[0].prompt;
+
+    function updateWeightMcp() {
+      const parsed = parseWeightPromptAudit($("#m4PromptInput").value);
+      $("#m4FindingOut").textContent = `审计结论：\n${curFinding}\n\nclean_base_prompt:\n"${parsed.clean_base_prompt}"`;
+      $("#m4ParseJsonOut").textContent = JSON.stringify(parsed, null, 2);
+    }
+
+    $("#m4PresetBtns").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pid]");
+      if (!b) return;
+      const p = WEIGHTMCP_PRESETS.find((x) => x.id === b.dataset.pid);
+      if (!p) return;
+      $$("#m4PresetBtns .btn").forEach((x) => x.classList.toggle("active", x === b));
+      $("#m4PromptInput").value = p.prompt;
+      curFinding = p.finding;
+      updateWeightMcp();
+    });
+    $("#m4PromptInput").addEventListener("input", () => {
+      curFinding = "自由编辑模式：可实时观察括号/负向标记/引号与嵌套层数解析结果。";
+      updateWeightMcp();
+    });
+
+    $("#m4RadarGrid").innerHTML = RADAR_ITEMS.map((c) => `
+      <div class="radar-item">
+        <div class="radar-meta">${c.tag}</div>
+        <div class="radar-title">${c.title}</div>
+        <div class="radar-body">${c.body}</div>
+        <a class="radar-link" href="${c.url}" target="_blank">查看原文 →</a>
+      </div>
+    `).join("");
+
+    drawM1();
+    updateMargin();
+    drawJali();
+    updateEnigma();
+    updateTinyGo();
+    updateWeightMcp();
+
+    window.addEventListener("resize", () => {
+      if (curMod === "m1") drawM1();
+      if (curMod === "m2") drawJali();
+      if (curMod === "m3") drawM3();
+    });
+  </script>
+</body>
+</html>

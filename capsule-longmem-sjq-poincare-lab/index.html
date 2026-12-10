@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 88 · Agent Capsule × Ooz · LongMemOS 10,957 离线审计 · sjq M5 Max 28.76 GB/s × ParadeDB · 4D 庞加莱 / CertiRocq / lcamtuf 特雷门</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    input.ctrl-input, textarea.ctrl-input {
+      width: 100%; background: #070a10; border: 1px solid var(--border);
+      border-radius: 8px; color: #e2e8f0; padding: 8px 10px; font-family: var(--mono);
+      font-size: 12px;
+    }
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 88 · Agent Capsule × Ooz · LongMemOS 10,957 审计 · sjq M5 Max 28.76 GB/s × ParadeDB · 4D 庞加莱 / CertiRocq / 特雷门</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 Agent Capsule &amp; Ooz</button>
+      <button class="nav-btn" data-mod="m2">M2 LongMemOS 10,957 审计</button>
+      <button class="nav-btn" data-mod="m3">M3 sjq 28.76 GB/s × ParadeDB</button>
+      <button class="nav-btn" data-mod="m4">M4 庞加莱 / CertiRocq / 特雷门</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: Agent Capsule + Ooz -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN · agentcapsule/agent-capsule (v1.1.0)</div>
+          <div class="kpi-val" style="color: var(--ok);">CAPSULE1 9,268 B (0 LLM)</div>
+          <div class="kpi-sub">Antigravity → Codex/Claude/DSH/Pi 四向实跑落地</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">实测抓取 Antigravity 方言剥参陷阱</div>
+          <div class="kpi-val" style="color: var(--bad);">args → "{}" 静默置空</div>
+          <div class="kpi-sub" style="color: var(--bad);">StartLine / NotificationTimeoutSeconds 触发 only() 拒收</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">audit-share 跨 4 平面隐私闸门</div>
+          <div class="kpi-val" style="color: var(--warn);">7 处 personal-path 拦截</div>
+          <div class="kpi-sub">image(1)·context(2)·message(2)·native(2) exit 1</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN · jb41/ooz (v0.9.0 Rust)</div>
+          <div class="kpi-val" style="color: var(--cyan);">77 PASS / 0 FAIL (去代理)</div>
+          <div class="kpi-sub" style="color: var(--warn);">bridge.rs:167 漏 .no_proxy() 致默认代理下 502</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Antigravity → 4 端工具方言投影现场复现台 (dialect.ts)</div>
+              <div class="panel-sub">复刻 src/harnesses/antigravity/dialect.ts only() 白名单：选不同工具与参数组合即刻验真</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1ToolBtns"></div>
+          <div class="btn-row" id="m1TargetBtns">
+            <span style="font-size:11.5px;color:var(--muted);">目标端:</span>
+            <button class="btn active" data-tgt="codex">Codex (0.135+)</button>
+            <button class="btn" data-tgt="claude">Claude Code</button>
+            <button class="btn" data-tgt="dsh">DeepSeek Harness</button>
+            <button class="btn" data-tgt="pi">Pi 1.5.2</button>
+          </div>
+          <div class="mono-out" id="m1DialectOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">本机 5 Harness 探测矩阵 &amp; ooz 6 Crate 实编测试</div>
+              <div class="panel-sub">左表来自 capsule doctor --json 实扫本机；右/下表来自 ooz 0.9.0 源码测试</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Harness / Crate</th><th>期望/状态</th><th>本机实测观察</th></tr>
+            </thead>
+            <tbody id="m1MatrixTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: LongMemOS -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">HF Paper #1 · LongMemOS (arXiv:2612.04831)</div>
+          <div class="kpi-val" style="color: var(--ok);">10,957 题离线 SHA-256 核验通过</div>
+          <div class="kpi-sub">写入期 0 LLM / 0 Embed ($0) · 10M 峰值 ~195 MB</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">LongMemEval-S / M &amp; PersonaMem-v2</div>
+          <div class="kpi-val">95.40% / 92.40% / 80.36%</div>
+          <div class="kpi-sub">96k+ 距离零衰减 (76.10%) · Sakura 读延迟 P50 0.266ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">MemoryAgentBench 真实断崖</div>
+          <div class="kpi-val" style="color: var(--bad);">CR-SH 91.0% → CR-MH 10.0%</div>
+          <div class="kpi-sub" style="color: var(--bad);">多跳级联更新 90/100 失手 · LoCoMo Cat5 对抗 65.02%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Sakura 50Q 实查判分盲区 (Q30)</div>
+          <div class="kpi-val" style="color: var(--warn);">ISO 日期误杀正确作答</div>
+          <div class="kpi-sub">答出 [2026-09-15T10:20] 因缺 "9月15日" 判错</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">LongMemOS 5 基准 &amp; MemoryAgentBench 14 子源实绩图</div>
+              <div class="panel-sub">切换查看 6 大基准汇总 vs MemoryAgentBench 14 子集真实梯度（一眼看穿 CR-MH 断崖）</div>
+            </div>
+            <div class="btn-row" id="m2ViewBtns">
+              <button class="btn active" data-view="mab">MAB 14 子源</button>
+              <button class="btn" data-view="bench">5 大公开基准</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" width="760" height="250"></canvas>
+          <table>
+            <thead>
+              <tr><th>Sakura 50Q 对照组</th><th>正答率</th><th>Chat / Embed</th><th>E2E P50</th><th>跨会话</th></tr>
+            </thead>
+            <tbody id="m2SakuraTable"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">多跳冲突衰减 &amp; Sakura Q30 日期判分陷阱模拟器</div>
+              <div class="panel-sub">推演 0-LLM 写入在跳数增加时的级联断链，及 ISO-8601 vs 汉字日期的关键词盲判</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">冲突覆盖跳数 <span id="m2HopVal">2</span>:
+              <input id="m2HopSlider" type="range" min="1" max="4" value="2" style="width:120px;vertical-align:middle;" />
+            </label>
+          </div>
+          <div class="btn-row" id="m2DateBtns">
+            <button class="btn active" data-fmt="iso">模型原样引用 ISO: [2026-09-15T10:20]</button>
+            <button class="btn" data-fmt="kanji">改写汉字日期: 2026年9月15日</button>
+          </div>
+          <div class="mono-out" id="m2SimOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: sjq + ParadeDB -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Apple M5 Max (18 核) · 512 MiB tweets.ndjson</div>
+          <div class="kpi-val" style="color: var(--ok);">28.76 GB/s (18.67 ms)</div>
+          <div class="kpi-sub">超越 Lemire 64 核服务器 20 GB/s 记录 · extract_user -P</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">128 MiB 同台对决 /usr/bin/jq</div>
+          <div class="kpi-val" style="color: var(--cyan);">104.3× 加速 (7.3 vs 760ms)</div>
+          <div class="kpi-sub">select_obj 17.16 GB/s · 与 jq 输出逐字节全等</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SJQ_DEBUG=1 双路径隐性回退真相</div>
+          <div class="kpi-val" style="color: var(--warn);">test() 退回单核 DOM 路径</div>
+          <div class="kpi-sub">87.9→85.5 ms 无加速；DOM 会将 1E+2/-0 改为 100/0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ParadeDB 向量+文本单索引 (28M HN)</div>
+          <div class="kpi-val" style="color: var(--ok);">90.32 QPS @ 100% recall</div>
+          <div class="kpi-sub">0.01% 选择性超 Turbopuffer 3.9× · 0.001% 达 5.6×</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max · sjq vs jq 实测吞吐与 1..18 核扩展曲线</div>
+              <div class="panel-sub">基于 128 MiB NDJSON (28,767 行) 与 100 MiB 单文档，展示 On-Demand 并行 vs DOM 退化</div>
+            </div>
+            <div class="btn-row" id="m3ChartBtns">
+              <button class="btn active" data-mode="threads">1..18 核扩展 (GB/s)</button>
+              <button class="btn" data-mode="workloads">7 负载加速比 (×)</button>
+            </div>
+          </div>
+          <canvas id="m3Canvas" width="760" height="240"></canvas>
+          <table>
+            <thead>
+              <tr><th>Workload</th><th>jq (ms)</th><th>sjq 1T</th><th>sjq -P</th><th>路径 &amp; 加速</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">sjq 路径/DOM 数值改写预测 + ParadeDB 选择性剪枝算子</div>
+              <div class="panel-sub">输入 jq 过滤式即刻判定走 On-Demand 还是 DOM，并演算 28M 向量过滤开销</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3FilterBtns"></div>
+          <input id="m3FilterInput" class="ctrl-input" value="select(.retweet_count > 100) | {id, user: .user.screen_name}" />
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">过滤选择性 <span id="m3SelVal">0.010%</span>:
+              <input id="m3SelSlider" type="range" min="1" max="500" value="10" style="width:130px;vertical-align:middle;" />
+            </label>
+          </div>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: Formal Math + Theremin + Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Lobsters · CertiRocq (2026-12-04)</div>
+          <div class="kpi-val" style="color: var(--ok);">0 sorry · 全栈 CompCert 机检</div>
+          <div class="kpi-sub">关闭 rocq#18827 死循环 &amp; ocaml#15443 错分支缺陷</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Nature Dec 5 · OpenAI 4D 庞加莱声明</div>
+          <div class="kpi-val" style="color: var(--warn);">Skein Lasagna / 4D 怪球体</div>
+          <div class="kpi-sub">6 篇预印本待学界复核 · 非 3D 庞加莱</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">alphaXiv Dec 8 · abc / Vojta 声明</div>
+          <div class="kpi-val" style="color: var(--bad);">41 份 Lean 文件均含 sorry</div>
+          <div class="kpi-sub">明确标注占位摘要 · 尚未附完整证明</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">lcamtuf · 74HC14 + 74HC86 特雷门</div>
+          <div class="kpi-val" style="color: var(--cyan);">pF 级电容拉偏异或拍频</div>
+          <div class="kpi-sub">远离面包板寄生电容防锁频 · RC 低通取出差频</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">lcamtuf 特雷门 74HC14 + 74HC86 异或拍频实时示波器</div>
+              <div class="panel-sub">调节手距与天线/面包板寄生电容，直观观察 Reference ⊕ Antenna 脉冲占空比拍频包络</div>
+            </div>
+            <div class="btn-row" id="m4BoardBtns">
+              <button class="btn active" data-bb="0">独立 74HC14 洞洞板 (正常)</button>
+              <button class="btn" data-bb="1">⚠️ 插面包板长跳线 (锁频事故)</button>
+            </div>
+          </div>
+          <canvas id="m4ThereminCanvas" width="760" height="230"></canvas>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">手距天线 d = <span id="m4DistVal">10</span> cm:
+              <input id="m4DistSlider" type="range" min="1" max="50" value="10" style="width:140px;vertical-align:middle;" />
+            </label>
+            <label style="font-size:12px;color:var(--muted);">杂散电容 <span id="m4StrayVal">2.0</span> pF:
+              <input id="m4StraySlider" type="range" min="1" max="30" value="2" style="width:100px;vertical-align:middle;" />
+            </label>
+          </div>
+          <div class="mono-out" id="m4ThereminOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">本周形式化验证前沿对照 (0 sorry vs 41 sorry)</div>
+              <div class="panel-sub">区分「内核全通过可执行编译器」与「待核验预印本 / sorry 占位声明」</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 声明</th><th>sorry</th><th>机检境界</th><th>核实要点</th></tr>
+            </thead>
+            <tbody id="m4FormalTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-08 12:00 极客街全网雷达 (6 条实查条目)</div>
+            <div class="panel-sub">涵盖 Rosenpass PQ-PSK / NVIDIA Nanolize / Rust Crypto / Ledgerdove / NVIDIA NeDO / Six Years of Math</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      CAPSULE_DOCTOR_MATRIX,
+      OOZ_CRATE_TESTS,
+      CAPSULE_REAL_ROUNDTRIP,
+      simulateAntigravityDialect,
+      LONGMEMOS_BENCHMARKS,
+      MAB_14_SOURCES,
+      SAKURA_50Q_GROUPS,
+      evaluateSakuraAndCascade,
+      SJQ_M5_WORKLOADS,
+      SJQ_M5_THREADS,
+      SJQ_512MB_PEAK,
+      analyzeSjqFilter,
+      simulateParadeVsPostFilter,
+      FORMAL_FRONTIER,
+      computeThereminState,
+      GEEK_RADAR_1200,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    const navBtns = [...document.querySelectorAll(".nav-btn[data-mod]")];
+    const panels = [...document.querySelectorAll(".mod-panel")];
+    navBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        navBtns.forEach(b => b.classList.toggle("active", b === btn));
+        const mod = btn.dataset.mod;
+        panels.forEach(p => p.classList.toggle("active", p.id === `mod-${mod}`));
+        if (mod === "m2") drawM2Canvas();
+        if (mod === "m3") drawM3Canvas();
+        if (mod === "m4") drawM4Canvas();
+      });
+    });
+
+    // --- M1 ---
+    const DIALECT_CASES = [
+      { id: "rf_clean", label: "read_file (仅 Path)", tool: "read_file", args: { Path: "/ws/app.rs" } },
+      { id: "rf_range", label: "⚠️ read_file (+StartLine)", tool: "read_file", args: { Path: "/ws/app.rs", StartLine: 1, EndLine: 40 } },
+      { id: "rc_clean", label: "run_command (无超时键)", tool: "run_command", args: { CommandLine: "cargo check", toolSummary: "Check crate", WaitMsBeforeAsync: 5000 } },
+      { id: "rc_notif", label: "⚠️ run_command (+NotificationTimeout)", tool: "run_command", args: { CommandLine: "cargo test", toolSummary: "Run tests", WaitMsBeforeAsync: 5000, NotificationTimeoutSeconds: 60 } },
+      { id: "wf_create", label: "⚠️ write_file (Overwrite=false)", tool: "write_file", args: { Path: "/ws/new.txt", Content: "hi", Overwrite: false } },
+      { id: "ef_clean", label: "edit_file (单处 Target/Repl)", tool: "edit_file", args: { Path: "/ws/app.rs", Target: "x + 1", Replacement: "x + 2" } },
+    ];
+    let m1Case = DIALECT_CASES[3];
+    let m1Target = "codex";
+    const m1ToolBtns = document.getElementById("m1ToolBtns");
+    const m1TargetBtns = document.getElementById("m1TargetBtns");
+    const m1DialectOut = document.getElementById("m1DialectOut");
+    m1ToolBtns.innerHTML = DIALECT_CASES.map(c => `<button class="btn ${c.id === m1Case.id ? "active" : ""}" data-id="${c.id}">${c.label}</button>`).join("");
+
+    function renderM1() {
+      const res = simulateAntigravityDialect(m1Case.tool, m1Case.args, m1Target);
+      m1DialectOut.textContent = [
+        `--- 实跑打包指标 (${CAPSULE_REAL_ROUNDTRIP.magic}) ---`,
+        `归档大小: ${CAPSULE_REAL_ROUNDTRIP.archiveBytes} B | CAS 对象: ${CAPSULE_REAL_ROUNDTRIP.transferredObjects} (${CAPSULE_REAL_ROUNDTRIP.transferredBytes} B) | LLM 调用: 0`,
+        `audit-share: exit=${CAPSULE_REAL_ROUNDTRIP.auditShareExit}, 检出 ${CAPSULE_REAL_ROUNDTRIP.personalPathFindings} 处 personal-path [${CAPSULE_REAL_ROUNDTRIP.auditPlanes.join(", ")}]`,
+        `--- 当前调用方言投影 (${m1Case.tool} → ${m1Target.toUpperCase()}) ---`,
+        `源调用: ${m1Case.tool}(${JSON.stringify(m1Case.args)})`,
+        `分类判定: ${res.category.toUpperCase()} ${res.strippedToEmpty ? "❌ 降级剥参为 {}" : "✅ 语义保真映射"}`,
+        `目标端产出 JSONL: {"name": "${res.projectedName}", "arguments": ${res.projectedArgs}}`,
+        `说明: ${res.reason}`,
+      ].join("\n");
+    }
+    m1ToolBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-id]");
+      if (!b) return;
+      m1Case = DIALECT_CASES.find(x => x.id === b.dataset.id) || DIALECT_CASES[0];
+      [...m1ToolBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      renderM1();
+    });
+    m1TargetBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-tgt]");
+      if (!b) return;
+      m1Target = b.dataset.tgt;
+      [...m1TargetBtns.querySelectorAll("button")].forEach(x => x.classList.toggle("active", x === b));
+      renderM1();
+    });
+    renderM1();
+
+    document.getElementById("m1MatrixTable").innerHTML = [
+      ...CAPSULE_DOCTOR_MATRIX.map(h => `
+        <tr>
+          <td>capsule:${h.harness}</td>
+          <td><span class="badge ${h.canReceive ? "b-ok" : "b-warn"}">${h.canReceive ? "可接收" : "仅导出"} (${h.expected})</span></td>
+          <td>实机 ${h.installed} · ${h.note}</td>
+        </tr>
+      `),
+      ...OOZ_CRATE_TESTS.slice(0, 4).map(o => `
+        <tr>
+          <td>${o.crate}</td>
+          <td><span class="badge ${o.failed ? "b-bad" : "b-ok"}">${o.passed} PASS / ${o.failed} FAIL</span></td>
+          <td>${o.note}</td>
+        </tr>
+      `),
+    ].join("");
+
+    // --- M2 ---
+    let m2View = "mab";
+    const m2ViewBtns = document.getElementById("m2ViewBtns");
+    m2ViewBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-view]");
+      if (!b) return;
+      m2View = b.dataset.view;
+      [...m2ViewBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      drawM2Canvas();
+    });
+
+    document.getElementById("m2SakuraTable").innerHTML = SAKURA_50Q_GROUPS.map(g => `
+      <tr>
+        <td>${g.group}</td>
+        <td><span class="badge ${g.pass >= 42 ? "b-ok" : "b-info"}">${g.pass}/${g.total} (${((g.pass / g.total) * 100).toFixed(0)}%)</span></td>
+        <td>${g.chatReqs} / ${g.embedReqs}</td>
+        <td>${g.p50Ms} ms</td>
+        <td>${g.crossSess}</td>
+      </tr>
+    `).join("");
+
+    function drawM2Canvas() {
+      const c = document.getElementById("m2Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      const rows = m2View === "mab"
+        ? MAB_14_SOURCES.map(s => ({ label: s.source.replace("icl_", ""), val: s.pct, tag: s.dim }))
+        : LONGMEMOS_BENCHMARKS.map(b => ({ label: b.name, val: b.passPct, tag: b.split }));
+      const padL = 44, padR = 16, padT = 24, padB = 56;
+      const cw = W - padL - padR, ch = H - padT - padB;
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10.5px SF Mono, Menlo, monospace";
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + ch - (ch * i) / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(`${i * 25}%`, 6, y + 4);
+      }
+      const bw = Math.min(48, cw / rows.length - 8);
+      const step = cw / rows.length;
+      rows.forEach((r, i) => {
+        const bx = padL + i * step + (step - bw) / 2;
+        const bh = Math.max(2, (r.val / 100) * ch);
+        const by = padT + ch - bh;
+        ctx.fillStyle = r.val >= 80 ? "#34d399" : r.val >= 50 ? "#f59e0b" : "#fb7185";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = "#f1f5f9";
+        ctx.font = "9.5px SF Mono, Menlo, monospace";
+        ctx.fillText(`${r.val.toFixed(r.val >= 99.9 ? 0 : 1)}`, bx + 2, by - 4);
+        ctx.save();
+        ctx.translate(bx + bw / 2, H - 46);
+        ctx.rotate(-0.35);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(r.label.slice(0, 14), -24, 16);
+        ctx.restore();
+      });
+    }
+
+    let m2Fmt = "iso";
+    const m2HopSlider = document.getElementById("m2HopSlider");
+    const m2DateBtns = document.getElementById("m2DateBtns");
+    const m2SimOut = document.getElementById("m2SimOut");
+    function renderM2Sim() {
+      const hops = Number(m2HopSlider.value);
+      document.getElementById("m2HopVal").textContent = hops;
+      const r = evaluateSakuraAndCascade(hops, m2Fmt);
+      m2SimOut.textContent = [
+        `--- MemoryAgentBench 多跳冲突消解推演 (${hops} 跳覆盖) ---`,
+        `1 跳基准 (CR-SH factconsolidation_sh_262k): 91.0% (91/100)`,
+        `当前 ${hops} 跳估算召回连通率: ${r.estPassPct.toFixed(1)}% (${hops >= 2 ? "实测 CR-MH = 10.0% 10/100 断崖" : "单跳时间轴排序有效"})`,
+        `根因: 0-LLM 写入不建跨会话实体覆盖边，多跳中间条件脱落导致检索只抓到旧值或孤立片段。`,
+        `--- Sakura 50Q · Q30 判分脚本真实盲区复现 ---`,
+        `模型回答原文: "${r.modelText}"`,
+        `严格子串关键词 ["9月15日", "worm", "40万円"] 核对: ${r.passedKeywordJudge ? "✅ PASS" : `❌ FAIL (missing_keywords: ${JSON.stringify(r.missingKeywords)})`}`,
+      ].join("\n");
+    }
+    m2HopSlider.addEventListener("input", renderM2Sim);
+    m2DateBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-fmt]");
+      if (!b) return;
+      m2Fmt = b.dataset.fmt;
+      [...m2DateBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      renderM2Sim();
+    });
+    renderM2Sim();
+
+    // --- M3 ---
+    let m3ChartMode = "threads";
+    const m3ChartBtns = document.getElementById("m3ChartBtns");
+    m3ChartBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-mode]");
+      if (!b) return;
+      m3ChartMode = b.dataset.mode;
+      [...m3ChartBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      drawM3Canvas();
+    });
+
+    document.getElementById("m3Table").innerHTML = SJQ_M5_WORKLOADS.map(w => `
+      <tr>
+        <td>${w.name}</td>
+        <td>${w.jqMs}</td>
+        <td>${w.sjq1Ms}ms</td>
+        <td style="color:var(--ok);">${w.sjqPMs}ms (${w.gbsP}GB/s)</td>
+        <td><span class="badge ${w.path.includes("DOM") ? "b-warn" : "b-ok"}">${w.speedupP}× · ${w.path}</span></td>
+      </tr>
+    `).join("");
+
+    function drawM3Canvas() {
+      const c = document.getElementById("m3Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 52, padR = 24, padT = 26, padB = 34;
+      const cw = W - padL - padR, ch = H - padT - padB;
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10.5px SF Mono, Menlo, monospace";
+
+      if (m3ChartMode === "threads") {
+        const maxV = 30;
+        for (let i = 0; i <= 5; i++) {
+          const y = padT + ch - (ch * i) / 5;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+          ctx.fillText(`${(maxV * i) / 5}GB/s`, 4, y + 4);
+        }
+        // 512MB peak reference line
+        const y512 = padT + ch - (SJQ_512MB_PEAK.extractGbsDec / maxV) * ch;
+        ctx.strokeStyle = "rgba(52,211,153,0.45)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(padL, y512); ctx.lineTo(W - padR, y512); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#34d399";
+        ctx.fillText(`512MB -P 峰值 28.76 GB/s (超越 64 核 20 GB/s)`, padL + 8, y512 - 6);
+
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        SJQ_M5_THREADS.forEach((p, i) => {
+          const x = padL + (i / (SJQ_M5_THREADS.length - 1)) * cw;
+          const y = padT + ch - (p.gbsDec / maxV) * ch;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        SJQ_M5_THREADS.forEach((p, i) => {
+          const x = padL + (i / (SJQ_M5_THREADS.length - 1)) * cw;
+          const y = padT + ch - (p.gbsDec / maxV) * ch;
+          ctx.fillStyle = "#f59e0b";
+          ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${p.gbsDec}`, x - 12, y - 9);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(`${p.threads}T`, x - 8, H - 10);
+        });
+      } else {
+        const maxS = 115;
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + ch - (ch * i) / 4;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+          ctx.fillText(`${Math.round((maxS * i) / 4)}×`, 10, y + 4);
+        }
+        const step = cw / SJQ_M5_WORKLOADS.length;
+        const bw = 42;
+        SJQ_M5_WORKLOADS.forEach((w, i) => {
+          const bx = padL + i * step + (step - bw) / 2;
+          const bh = Math.max(3, (w.speedupP / maxS) * ch);
+          const by = padT + ch - bh;
+          ctx.fillStyle = w.path.includes("DOM") ? "#fbbf24" : "#22d3ee";
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${w.speedupP}×`, bx + 4, by - 4);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(w.name.split(" ")[0].slice(0, 10), bx - 4, H - 10);
+        });
+      }
+    }
+
+    const M3_PRESETS = [
+      { label: "On-Demand 并行选字段", expr: "select(.retweet_count > 100) | {id, user: .user.screen_name}" },
+      { label: "⚠️ test() 退回单核 DOM", expr: ".text | ascii_downcase | select(test(\"rt\"))" },
+      { label: "⚠️ map(.) 重写 tricky 数值", expr: "map(.)" },
+    ];
+    const m3FilterBtns = document.getElementById("m3FilterBtns");
+    const m3FilterInput = document.getElementById("m3FilterInput");
+    const m3SelSlider = document.getElementById("m3SelSlider");
+    const m3Out = document.getElementById("m3Out");
+    m3FilterBtns.innerHTML = M3_PRESETS.map((p, i) => `<button class="btn ${i === 0 ? "active" : ""}" data-expr="${p.expr.replace(/"/g, "&quot;")}">${p.label}</button>`).join("");
+    function renderM3() {
+      const selPct = Number(m3SelSlider.value) / 1000;
+      document.getElementById("m3SelVal").textContent = `${selPct.toFixed(3)}%`;
+      const sRes = analyzeSjqFilter(m3FilterInput.value);
+      const pRes = simulateParadeVsPostFilter(selPct);
+      m3Out.textContent = [
+        `--- sjq 编译路径与数值保真度诊断 ---`,
+        `执行路径: ${sRes.pathMode}`,
+        `tricky.ndjson 输入: ${sRes.trickyBefore}`,
+        `tricky.ndjson 输出: ${sRes.trickyAfter}`,
+        `--- ParadeDB 单索引 Roaring Bitset vs 后置过滤 (28M HN · Top-10) ---`,
+        `当前过滤命中文档: ${pRes.matchingDocs.toLocaleString()} / 28,000,000 (${selPct.toFixed(3)}%)`,
+        `传统后置过滤预期探测次数: ~${pRes.postFilterProbes.toLocaleString()} 次向量扫描 (废功浪费 ${pRes.postWastePct}%)`,
+        `${pRes.benchmarkAnchor}`,
+      ].join("\n");
+    }
+    m3FilterBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-expr]");
+      if (!b) return;
+      [...m3FilterBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      m3FilterInput.value = b.dataset.expr;
+      renderM3();
+    });
+    m3FilterInput.addEventListener("input", renderM3);
+    m3SelSlider.addEventListener("input", renderM3);
+    renderM3();
+
+    // --- M4 ---
+    let m4Breadboard = false;
+    const m4BoardBtns = document.getElementById("m4BoardBtns");
+    const m4DistSlider = document.getElementById("m4DistSlider");
+    const m4StraySlider = document.getElementById("m4StraySlider");
+    const m4ThereminOut = document.getElementById("m4ThereminOut");
+
+    document.getElementById("m4FormalTable").innerHTML = FORMAL_FRONTIER.map(f => `
+      <tr>
+        <td>${f.name}</td>
+        <td><span class="badge ${f.sorryCount === 0 ? "b-ok" : typeof f.sorryCount === "number" ? "b-bad" : "b-warn"}">${f.sorryCount}</span></td>
+        <td>${f.kernelChecked === true ? "✅ 全通" : f.kernelChecked === false ? "❌ 无证明" : f.kernelChecked}</td>
+        <td>${f.note}</td>
+      </tr>
+    `).join("");
+
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1200.map(r => `
+      <div class="radar-item">
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.body}</div>
+        <a class="radar-link" href="${r.link}" target="_blank" rel="noopener">查看原始出处 →</a>
+      </div>
+    `).join("");
+
+    function drawM4Canvas() {
+      const d = Number(m4DistSlider.value);
+      const stray = Number(m4StraySlider.value);
+      document.getElementById("m4DistVal").textContent = d;
+      document.getElementById("m4StrayVal").textContent = stray.toFixed(1);
+      const st = computeThereminState(d, stray, m4Breadboard);
+
+      const c = document.getElementById("m4ThereminCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Left half: XOR pulse train & RC lowpass envelope; Right half: Beat freq vs Distance curve
+      const midX = Math.floor(W * 0.52);
+      ctx.strokeStyle = "rgba(148,163,184,0.2)";
+      ctx.beginPath(); ctx.moveTo(midX, 10); ctx.lineTo(midX, H - 10); ctx.stroke();
+
+      // Left: XOR pulses + filtered beat envelope
+      const lx0 = 16, lw = midX - 28;
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10.5px SF Mono, Menlo, monospace";
+      ctx.fillText(`74HC86 XOR 脉冲 + RC 低通拍频包络 (${st.injectionLocked ? "LOCKED 0 Hz" : `${st.beatHz} Hz`})`, lx0, 18);
+
+      const cycles = st.injectionLocked ? 0 : Math.max(1.2, Math.min(10, st.beatHz / 900));
+      // XOR high-freq pulses modulated by beat phase
+      ctx.strokeStyle = "rgba(34,211,238,0.45)";
+      ctx.beginPath();
+      for (let px = 0; px < lw; px++) {
+        const u = px / lw;
+        const p1 = Math.sin(2 * Math.PI * 28 * u) >= 0 ? 1 : 0;
+        const p2 = Math.sin(2 * Math.PI * (28 + cycles) * u) >= 0 ? 1 : 0;
+        const xorVal = p1 ^ p2;
+        const y = 148 - xorVal * 52;
+        if (px === 0) ctx.moveTo(lx0 + px, y); else ctx.lineTo(lx0 + px, y);
+      }
+      ctx.stroke();
+
+      // RC lowpass dashed envelope
+      ctx.strokeStyle = st.injectionLocked ? "#fb7185" : "#f59e0b";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let px = 0; px < lw; px++) {
+        const u = px / lw;
+        const env = st.injectionLocked ? 0.5 : 0.5 - 0.5 * Math.cos(2 * Math.PI * cycles * u);
+        const y = 148 - env * 52;
+        if (px === 0) ctx.moveTo(lx0 + px, y); else ctx.lineTo(lx0 + px, y);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText(`f_ref=${st.fRefKhz} kHz | f_ant=${st.fAntKhz} kHz | ΔC_hand=${st.cHandPf} pF`, lx0, 206);
+
+      // Right: Beat Hz vs distance 1..50cm
+      const rx0 = midX + 46, rw = W - rx0 - 18, ry0 = 28, rh = H - 62;
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("拍频 |f_ref - f_ant| vs 手距 (1..50 cm)", rx0, 18);
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.beginPath();
+      ctx.moveTo(rx0, ry0); ctx.lineTo(rx0, ry0 + rh); ctx.lineTo(rx0 + rw, ry0 + rh);
+      ctx.stroke();
+
+      const maxHz = 25000;
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let dCm = 1; dCm <= 50; dCm++) {
+        const pt = computeThereminState(dCm, stray, m4Breadboard);
+        const x = rx0 + ((dCm - 1) / 49) * rw;
+        const y = ry0 + rh - Math.min(1, pt.beatHz / maxHz) * rh;
+        if (dCm === 1) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+
+      const curX = rx0 + ((d - 1) / 49) * rw;
+      const curY = ry0 + rh - Math.min(1, st.beatHz / maxHz) * rh;
+      ctx.fillStyle = st.injectionLocked ? "#fb7185" : "#f59e0b";
+      ctx.beginPath(); ctx.arc(curX, curY, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText("1cm", rx0 - 6, H - 12);
+      ctx.fillText("50cm", rx0 + rw - 24, H - 12);
+
+      m4ThereminOut.textContent = [
+        `电路模式: ${m4Breadboard ? "⚠️ 面包板长跳线 (+180pF 寄生天线互耦)" : "✅ 分立洞洞板 (双 74HC14 物理隔开)"}`,
+        `手距 d = ${st.distanceCm} cm | 手掌增量电容 ΔC = ${st.cHandPf} pF | 寄生电容 C_stray = ${st.strayPf} pF`,
+        `参考振荡 f_ref = ${st.fRefKhz} kHz | 天线振荡 f_ant = ${st.fAntKhz} kHz | 输出拍频 = ${st.beatHz} Hz`,
+        st.injectionLocked
+          ? "🛑 发生注入锁定 (Injection Locking)：跳线电容淹没 pF 级变化，双振荡器死锁同频，扬声器彻底失声！"
+          : "✅ 拍频随手距呈 1/d 双曲线单调响应，经 74HC86 XOR 与 RC 低通输出可读音频。",
+      ].join("\n");
+    }
+
+    m4BoardBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-bb]");
+      if (!b) return;
+      m4Breadboard = b.dataset.bb === "1";
+      [...m4BoardBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      drawM4Canvas();
+    });
+    m4DistSlider.addEventListener("input", drawM4Canvas);
+    m4StraySlider.addEventListener("input", drawM4Canvas);
+    drawM4Canvas();
+  </script>
+</body>
+</html>

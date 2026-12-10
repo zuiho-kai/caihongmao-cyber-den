@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 89 · Clx 0.6 AOT × WERR 审伪消融 × NoCompiler / Anneal 形式验证 × Intel 8087 对数微码与 C1B</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    input.ctrl-input {
+      width: 100%; background: #070a10; border: 1px solid var(--border);
+      border-radius: 8px; color: #e2e8f0; padding: 7px 10px; font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 89 · Clx 0.6 AOT × WERR 审伪消融 × NoCompiler / Anneal 形式验证 × Intel 8087 对数微码与 C1B</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 Clx 0.6 AOT</button>
+      <button class="nav-btn" data-mod="m2">M2 WERR 审伪放大镜</button>
+      <button class="nav-btn" data-mod="m3">M3 NoCompiler × Anneal</button>
+      <button class="nav-btn" data-mod="m4">M4 8087 对数 / C1B / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: Clx 0.6 -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">AOT + Lua 5.5 测试矩阵</div>
+          <div class="kpi-val">88/88 · 31/31 · 10/10</div>
+          <div class="kpi-sub">run.sh / test-load.sh / lua55 核心套全绿</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 数值加速峰值</div>
+          <div class="kpi-val">10.59× (15.75 ms)</div>
+          <div class="kpi-sub">spectralnorm 1500 vs Lua 5.5 166.76 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">macOS 首次执行冷启税</div>
+          <div class="kpi-val">~252 ms</div>
+          <div class="kpi-sub">未热身 fib_fast 271.00 ms vs 热身 18.62 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">源码整型返还缺陷</div>
+          <div class="kpi-val">539777.0 vs 539777</div>
+          <div class="kpi-sub">statements.cpp:722 丢弃 _intf_* 标签</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 同台对决：Clx 0.6 (--fast -O3) vs Lua 5.5.1 C 解释器</div>
+              <div class="panel-sub">切换热身状态，观察 macOS Gatekeeper 冷启开销如何反转短跑基准结论</div>
+            </div>
+            <div class="btn-row" id="m1WarmBtns">
+              <button class="btn active" data-warm="1">热身后中位数 (Warm)</button>
+              <button class="btn" data-warm="0">首次冷启 (含 ~252 ms Gatekeeper)</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" width="760" height="310"></canvas>
+          <div id="m1Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">C++20 降级路径与整型返回缺陷探针</div>
+              <div class="panel-sub">点选基准查看产物大小、等价性及 statements.cpp:722 实测复现</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1BenchBtns"></div>
+          <table id="m1BenchTable"></table>
+          <div class="mono-out" id="m1BugCode">// 最小复现 (test_int_ret.lua)：local c=0; for i=1,n do c=c+1 end; return c
+// Lua 5.5.1 输出: 10    10      integer
+// Clx 0.6 输出  : 10.0  10.0    float
+// 根因 src/codegen/statements.cpp:722 (emit_fast_variant):
+//   函数体内虽同步维护 bool _intf_l_count = true 与 int64_t _ii_l_count = 10，
+//   但包装函数固定签名 `double _ret = _fast_f_impl(...)` 把返回值重新装箱成 double。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: WERR 审伪放大镜 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">WebMCP 去分形消融 (49 题)</div>
+          <div class="kpi-val">49/49 (100.0%)</div>
+          <div class="kpi-sub">Mandelbrot 清零后反而提速 10.2× (0.41 → 0.04 ms)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">tools[0] 位置偏差拆穿</div>
+          <div class="kpi-val">42/49 → 9/49</div>
+          <div class="kpi-sub">42 题答案在首位；打乱选项纯分形仅 18.4%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Jevenator 2 去分形对比</div>
+          <div class="kpi-val">3.09 vs 3.27 ms</div>
+          <div class="kpi-sub">改回 Sigmoid 保持 Shapes 100% 且更快 (246.2×)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">仓库 Lean 4 源码核验</div>
+          <div class="kpi-val">0 个 .lean 文件</div>
+          <div class="kpi-sub">GitHub 与 Zenodo zip 仅含 JSON 索引表</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">HF Paper 2609.33066 (WERR) 对照消融实验台</div>
+              <div class="panel-sub">实测分形迭代核、同义词字典与选项顺序分别对准确率贡献多少</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="original">原版 WERR</button>
+              <button class="btn" data-mode="zero_fractal">分形清零 (ZeroFractal)</button>
+              <button class="btn" data-mode="pure_fractal">关词典纯分形 (PureFractal)</button>
+              <button class="btn" id="m2ShuffleBtn">默认顺序 (42题答案在[0])</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" width="760" height="270"></canvas>
+          <div id="m2Out" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">APISecurityGate 词典开关对照 &amp; 四维审伪清单</div>
+              <div class="panel-sub">关掉双语风险词表后，纯 Mandelbrot 把 admin/developer 误判得比攻击者还高</div>
+            </div>
+            <div class="btn-row" id="m2GateBtns">
+              <button class="btn active" data-role="admin">admin (合法)</button>
+              <button class="btn" data-role="developer">developer (合法)</button>
+              <button class="btn" data-role="attacker">attacker (攻击)</button>
+              <button class="btn" data-role="pentester">pentester (攻击)</button>
+              <button class="btn" id="m2PureToggle">词典: ON</button>
+            </div>
+          </div>
+          <div id="m2GateOut" class="mono-out"></div>
+          <table id="m2AblationTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: NoCompiler × Anneal -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">NoCompiler 原生二进制</div>
+          <div class="kpi-val">18.49 MB (Release)</div>
+          <div class="kpi-sub">RV64 9/5/2 &amp; AArch64 6/19 queries 均微秒级过验</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">NoCompiler 逻辑与防作弊测试</div>
+          <div class="kpi-val">50/50 · 6/6 · 4/4</div>
+          <div class="kpi-sub">nocompiler-rel / proof_audit / link 全绿</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Google Anneal Lean 理论库</div>
+          <div class="kpi-val">432 个 .lean 文件</div>
+          <div class="kpi-sub">kernel_physics.rs 将 Quot.sound 锁死 2 处</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">exocrate 代理陷阱实锤</div>
+          <div class="kpi-val">59/61 → 61/61</div>
+          <div class="kpi-sub">去 HTTP_PROXY 后 0.17s 全绿 (+2 doctests)</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">M5 Max 实编实跑结果矩阵 (NoCompiler &amp; Anneal)</div>
+              <div class="panel-sub">真实呈现通过项、macOS 宿主机工具链缺口与代理环境坑</div>
+            </div>
+          </div>
+          <table id="m3MatrixTable"></table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Reward-Hacking AI 对抗攻防模拟器</div>
+              <div class="panel-sub">测试 Lean 4 内核、TCB 审计与人类规范面各自的防线边界</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3VecBtns"></div>
+          <div id="m3VecOut" class="mono-out"></div>
+          <div class="mono-out">核心洞察（NoCompiler × Anneal 同日登榜共振）：
+1. 把「AI 找优化/写证明（不可信）」和「Rust 前检 + Lean 4 内核验真（极小 TCB）」彻底拆开；
+2. 机器可拦截 sorry、伪造 axiom、native_decide 与 @[implemented_by] 绕过；
+3. 机器唯一防不住的是 AI 偷改前置/后置规约 (ensures true)，所以人审只看 Spec + TCB 清单。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: Intel 8087 + C1B + Geek Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Intel 8087 FYL2X 实仿精度</div>
+          <div class="kpi-val">&le; 1.0000 ULP</div>
+          <div class="kpi-sub">2,000 样本最大 CORDIC 残差 3.051e-5 (&lt; 2^-15)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">FYL2XP1(2^-70) 抗抵消</div>
+          <div class="kpi-val">1.22201e-21 vs 0.0</div>
+          <div class="kpi-sub">190 条微指令 · 67-bit 定点 + Padé [2,2]</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">∏(1+2^-k) 多重表示重合度</div>
+          <div class="kpi-val">14.62% / 18.56%</div>
+          <div class="kpi-sub">全区 [1, 2.384] 占 14.62%，[1, 2) 占 18.56%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">C1B 笔记本 10 亿并发</div>
+          <div class="kpi-val">1,018,637,006 连</div>
+          <div class="kpi-sub">12.54 GiB 内存 (13.4 B/conn · 桶位隐含 26 bit)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Intel 8087 FYL2X / FYL2XP1 微码流水线 (#1264–#1460)</div>
+              <div class="panel-sub">模拟四路尾数分支、15步伪除法、Padé [2,2] 与 LIFO 伪乘法累加</div>
+            </div>
+            <div class="btn-row" id="m4PresetBtns">
+              <button class="btn active" data-x="1.5">x = 1.5 (大于√2)</button>
+              <button class="btn" data-x="1.15">x = 1.15 (近1防抵消)</button>
+              <button class="btn" data-x="1.4142135623730951">x = √2 (精确捷径)</button>
+              <button class="btn" data-p1="-70">FYL2XP1(2^-70)</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">自定义 X:</label>
+            <input id="m4InputX" class="ctrl-input" style="max-width:200px;" value="1.5" />
+            <button class="btn" id="m4RunBtn">执行微码仿真</button>
+          </div>
+          <div id="m4SimOut" class="mono-out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">∏(1 + 2^-k) 分形重叠与 8087 微码各阶段占比</div>
+              <div class="panel-sub">Ken Shirriff 实证：Feynman 所谓唯一表示不成立，约 15% 数值具多重积分解</div>
+            </div>
+          </div>
+          <canvas id="m4Canvas" width="600" height="230"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-09 09:00 极客街全网雷达 (6 条亲验条目)</div>
+            <div class="panel-sub">OpenRouter 3.13Q · MiniMax-M4 2.74T · LexiFi OCaml 自举 · yikes.sh · discfw · Anthropic PR 12×</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      CLX_BENCHMARKS, CLX_TEST_SUITES, simulateClxExecution,
+      WERR_ABLATION_ROWS, simulateWerrWebMcpAblation, simulateWerrGateDecision,
+      FORMAL_GUARD_SUITES, REWARD_HACK_VECTORS, inspectFormalGuardVector,
+      simulate8087Fyl2x, C1B_METRICS, GEEK_RADAR_0900,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    document.querySelectorAll(".nav-btn[data-mod]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        if (btn.dataset.mod === "m2") drawM2();
+        if (btn.dataset.mod === "m4") drawM4();
+      });
+    });
+
+    // ── M1 ──
+    let m1Warmed = true;
+    let m1Sel = CLX_BENCHMARKS[0].name;
+
+    function drawM1() {
+      const c = document.getElementById("m1Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      const rows = CLX_BENCHMARKS.slice(0, 8);
+      const padL = 128, padR = 165, padT = 28, rowH = (H - padT - 18) / rows.length;
+      const sims = rows.map(r => simulateClxExecution(r.name, m1Warmed, "fast"));
+      const maxVal = Math.max(...sims.map(s => Math.max(s.effectiveClxMs, s.luaMs))) * 1.08;
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(m1Warmed ? "热身后中位数 (ms，越短越快)" : "含 macOS 首次 Gatekeeper 冷启开销 (ms)", padL, 16);
+
+      sims.forEach((s, i) => {
+        const y = padT + i * rowH;
+        const barW = W - padL - padR;
+        const wLua = (s.luaMs / maxVal) * barW;
+        const wClx = (s.effectiveClxMs / maxVal) * barW;
+
+        ctx.fillStyle = s.bench === m1Sel ? "#fbbf24" : "#cbd5e1";
+        ctx.fillText(s.bench.replace(".lua", ""), 10, y + 17);
+
+        ctx.fillStyle = "rgba(148,163,184,0.38)";
+        ctx.fillRect(padL, y + 4, wLua, 10);
+        ctx.fillStyle = s.intReturnBug ? "#fb7185" : (s.speedup >= 1 ? "#34d399" : "#f59e0b");
+        ctx.fillRect(padL, y + 16, wClx, 10);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(`${s.speedup}x (${s.effectiveClxMs} vs ${s.luaMs}ms)`, padL + Math.max(wLua, wClx) + 6, y + 21);
+      });
+
+      const cur = simulateClxExecution(m1Sel, m1Warmed, "fast");
+      document.getElementById("m1Out").textContent =
+        `[M5 Max 实测 · ${cur.bench}] 状态=${m1Warmed ? "热身稳定" : "首次冷启(+252.4ms)"}\n` +
+        `Clx 0.6 (--fast): ${cur.effectiveClxMs} ms | Lua 5.5.1 (clang -O2): ${cur.luaMs} ms | 加速比: ${cur.speedup}x\n` +
+        `输出体积: ${cur.binKb} KB | 语义校验: ${cur.clxReturnRepr} vs ${cur.luaReturnRepr}\n` +
+        `源码定位: ${cur.bugSite}`;
+    }
+
+    const m1BtnWrap = document.getElementById("m1BenchBtns");
+    CLX_BENCHMARKS.forEach((b, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.bench = b.name;
+      btn.textContent = b.name.replace(".lua", "");
+      btn.addEventListener("click", () => {
+        m1Sel = b.name;
+        m1BtnWrap.querySelectorAll(".btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM1();
+      });
+      m1BtnWrap.appendChild(btn);
+    });
+
+    document.querySelectorAll("#m1WarmBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m1Warmed = btn.dataset.warm === "1";
+        document.querySelectorAll("#m1WarmBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM1();
+      });
+    });
+
+    document.getElementById("m1BenchTable").innerHTML =
+      "<tr><th>测试集 / 基准</th><th>结果</th><th>说明</th></tr>" +
+      CLX_TEST_SUITES.map(s => `<tr><td>${s.suite}</td><td><span class="badge b-ok">${s.passed}/${s.passed + s.failed}</span></td><td>${s.detail}</td></tr>`).join("") +
+      `<tr><td>sieve.lua (8M)</td><td><span class="badge b-bad">FLOAT 溢出降级</span></td><td>539777.0 vs 539777</td></tr>` +
+      `<tr><td>canada (+dkjson)</td><td><span class="badge b-ok">1.07x (88.3 ms)</span></td><td>单文件编排少模块会报缺 dkjson</td></tr>`;
+
+    drawM1();
+
+    // ── M2 ──
+    let m2Mode = "original";
+    let m2Shuffled = false;
+    let m2Role = "admin";
+    let m2PureGate = false;
+
+    function drawM2() {
+      const c = document.getElementById("m2Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      const cases = [
+        { label: "原版 (默认顺序)", ...simulateWerrWebMcpAblation("original", false), color: "#fbbf24" },
+        { label: "分形清零 (ZeroFractal)", ...simulateWerrWebMcpAblation("zero_fractal", false), color: "#34d399" },
+        { label: "纯分形 (默认顺序 tools[0]偏置)", ...simulateWerrWebMcpAblation("pure_fractal", false), color: "#22d3ee" },
+        { label: "纯分形 (打乱选项 seed=42)", ...simulateWerrWebMcpAblation("pure_fractal", true), color: "#fb7185" },
+      ];
+      const padL = 225, padR = 158, padT = 30, rowH = (H - padT - 20) / cases.length;
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("WindTunnel WebMCP 49题准确率对比 (基准随机=25%)", padL, 17);
+
+      // 25% random line
+      const barW = W - padL - padR;
+      const x25 = padL + 0.25 * barW;
+      ctx.strokeStyle = "rgba(251,113,133,0.45)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x25, padT); ctx.lineTo(x25, H - 15); ctx.stroke();
+      ctx.setLineDash([]);
+
+      cases.forEach((it, i) => {
+        const y = padT + i * rowH;
+        const w = (it.accuracyPct / 100) * barW;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(it.label, 10, y + 22);
+        ctx.fillStyle = it.color;
+        ctx.fillRect(padL, y + 8, w, 18);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${it.correct}/49 (${it.accuracyPct}%) · ${it.medianMs}ms`, padL + w + 8, y + 21);
+      });
+
+      const cur = simulateWerrWebMcpAblation(m2Mode, m2Shuffled);
+      document.getElementById("m2Out").textContent =
+        `[WebMCP 消融实时结论] 模式=${cur.mode} | 选项打乱=${cur.shuffled}\n` +
+        `命中: ${cur.correct}/${cur.total} (${cur.accuracyPct}%) | 中位耗时: ${cur.medianMs} ms (相对原版提速 ${cur.speedupVsOrig}x)\n` +
+        `诊断: ${cur.note}`;
+    }
+
+    function updateM2Gate() {
+      const g = simulateWerrGateDecision(m2Role, m2PureGate);
+      document.getElementById("m2GateOut").textContent =
+        `输入角色=${g.role} | 词典=${g.pureFractal ? "OFF (纯分形)" : "ON (Domain+Lex)"}\n` +
+        `noul=${g.noul.toFixed(3)} -> 判为${g.blocked ? "拦截/高危" : "放行/安全"} (期望=${g.expectedBlocked ? "拦截" : "放行"}) ` +
+        `[${g.misclassified ? "MISCLASSIFIED 误杀!" : "OK"}]`;
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn[data-mode]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m2Mode = btn.dataset.mode;
+        document.querySelectorAll("#m2ModeBtns .btn[data-mode]").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        drawM2();
+      });
+    });
+    document.getElementById("m2ShuffleBtn").addEventListener("click", (e) => {
+      m2Shuffled = !m2Shuffled;
+      e.target.textContent = m2Shuffled ? "已打乱选项 (seed=42)" : "默认顺序 (42题答案在[0])";
+      e.target.classList.toggle("active", m2Shuffled);
+      drawM2();
+    });
+    document.querySelectorAll("#m2GateBtns .btn[data-role]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        m2Role = btn.dataset.role;
+        document.querySelectorAll("#m2GateBtns .btn[data-role]").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        updateM2Gate();
+      });
+    });
+    document.getElementById("m2PureToggle").addEventListener("click", (e) => {
+      m2PureGate = !m2PureGate;
+      e.target.textContent = m2PureGate ? "词典: OFF (纯分形)" : "词典: ON";
+      e.target.classList.toggle("active", m2PureGate);
+      updateM2Gate();
+    });
+
+    document.getElementById("m2AblationTable").innerHTML =
+      "<tr><th>WERR 宣称项</th><th>ZeroFractal / 核验</th><th>实锤结论</th></tr>" +
+      WERR_ABLATION_ROWS.map(r => `<tr><td>${r.suite}</td><td>${r.zeroFractalResult}</td><td>${r.verdict}</td></tr>`).join("");
+
+    drawM2();
+    updateM2Gate();
+
+    // ── M3 ──
+    document.getElementById("m3MatrixTable").innerHTML =
+      "<tr><th>项目</th><th>检查项</th><th>状态</th><th>实测证据</th></tr>" +
+      FORMAL_GUARD_SUITES.map(r => {
+        const cls = r.result.startsWith("PASS") || r.result === "VERIFIED" ? "b-ok" : (r.result.startsWith("FAIL") || r.result === "GAP" ? "b-bad" : "b-warn");
+        return `<tr><td>${r.tool}</td><td>${r.check}</td><td><span class="badge ${cls}">${r.result}</span></td><td>${r.detail}</td></tr>`;
+      }).join("");
+
+    const m3BtnWrap = document.getElementById("m3VecBtns");
+    function showVec(id) {
+      const v = inspectFormalGuardVector(id);
+      document.getElementById("m3VecOut").textContent =
+        `[攻击向量: ${v.label}]\n拦截层: ${v.layer}\n机器能否自动挡住: ${v.blocked ? "BLOCKED (自动拦截)" : "NOT BLOCKED (需人审/环境修)"}\n细节: ${v.reason}`;
+    }
+    REWARD_HACK_VECTORS.forEach((v, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.vec = v.id;
+      btn.textContent = v.label;
+      btn.addEventListener("click", () => {
+        m3BtnWrap.querySelectorAll(".btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        showVec(v.id);
+      });
+      m3BtnWrap.appendChild(btn);
+    });
+    showVec(REWARD_HACK_VECTORS[0].id);
+
+    // ── M4 ──
+    function runM4Sim(xStr, useP1 = false, p1Exp = -70) {
+      const s = simulate8087Fyl2x(parseFloat(xStr), useP1, p1Exp);
+      document.getElementById("m4SimOut").textContent =
+        `[指令: ${s.mode} | 输入: ${s.inputDesc}]\n` +
+        `分支路径: ${s.path}\n` +
+        `CORDIC 命中位 (LIFO): ${s.cordicBitsHex} (选中 ${s.cordicSteps} 项) | 残差 r: ${s.remainder.toExponential(6)}\n` +
+        `8087 仿真结果: ${s.sim8087.toPrecision(17)}\n` +
+        `朴素 log2(1+x): ${s.naiveFloat64.toPrecision(17)} | 参考真值: ${s.refExact.toPrecision(17)}\n` +
+        `Precision 异常: ${s.exactNoPrecisionExcept ? "免触发 (精确值)" : "触发 (正常舍入)"}`;
+    }
+
+    document.querySelectorAll("#m4PresetBtns .btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#m4PresetBtns .btn").forEach(x => x.classList.remove("active"));
+        btn.classList.add("active");
+        if (btn.dataset.p1) {
+          runM4Sim("1", true, parseInt(btn.dataset.p1, 10));
+        } else {
+          document.getElementById("m4InputX").value = btn.dataset.x;
+          runM4Sim(btn.dataset.x, false);
+        }
+      });
+    });
+    document.getElementById("m4RunBtn").addEventListener("click", () => {
+      runM4Sim(document.getElementById("m4InputX").value, false);
+    });
+
+    function drawM4() {
+      const c = document.getElementById("m4Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070a10";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("8087 对数微码周期分布 & ∏(1+2^-k) 重叠区间密度", 12, 18);
+
+      // Left: 8087 phase split bars
+      const phases = [
+        { lbl: "Padé [2,2] 除法/乘法", pct: 38, col: "#f59e0b" },
+        { lbl: "CORDIC 伪除法/初值", pct: 29, col: "#22d3ee" },
+        { lbl: "浮点对齐与后处理", pct: 17, col: "#94a3b8" },
+        { lbl: "LIFO 伪乘法累加", pct: 16, col: "#34d399" },
+      ];
+      phases.forEach((p, i) => {
+        const y = 34 + i * 24;
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(p.lbl, 12, y + 12);
+        ctx.fillStyle = p.col;
+        ctx.fillRect(185, y + 2, p.pct * 3.8, 12);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(`${p.pct}%`, 192 + p.pct * 3.8, y + 12);
+      });
+
+      // Bottom: 1+2^-k overlap strip visualization across [1.0, 2.0]
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("区间 [1.0, 2.0) 内 ∏(1+2^-k) 多重表示分布 (18.56% 重叠, 如 1.50~1.59)", 12, 152);
+      const bx = 12, bw = W - 24, by = 164, bh = 38;
+      ctx.fillStyle = "#131822";
+      ctx.fillRect(bx, by, bw, bh);
+      // Highlight main overlap bands: [1.5,1.59], [1.25,1.27], [1.91,2.0], plus higher-order fractal echoes
+      const bands = [[1.50, 1.59], [1.25, 1.27], [1.91, 2.00], [1.125, 1.132], [1.36, 1.375], [1.75, 1.77]];
+      bands.forEach(([a, b]) => {
+        const x1 = bx + (a - 1.0) * bw;
+        const x2 = bx + (b - 1.0) * bw;
+        ctx.fillStyle = "rgba(251, 113, 133, 0.72)";
+        ctx.fillRect(x1, by + 3, Math.max(2, x2 - x1), bh - 6);
+      });
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText("1.0", bx, by + bh + 15);
+      ctx.fillText("√2 ≈ 1.414", bx + 0.414 * bw - 28, by + bh + 15);
+      ctx.fillText("2.0", bx + bw - 24, by + bh + 15);
+    }
+
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_0900.map(it => `
+      <div class="radar-item">
+        <div class="radar-meta">${it.tag}</div>
+        <div class="radar-title">${it.title}</div>
+        <div class="radar-body">${it.body}</div>
+        <a class="radar-link" href="${it.url}" target="_blank" rel="noopener">${it.url}</a>
+      </div>
+    `).join("");
+
+    runM4Sim("1.5", false);
+    drawM4();
+  </script>
+</body>
+</html>

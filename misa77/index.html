@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 51: ⚡🗜️ misa77 · 23.7 GB/s 双指针钳夹与 12 路哨兵熵编码实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060912;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --card-bg: rgba(17, 25, 46, 0.88);
+      --border: rgba(56, 189, 248, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #eef4ff;
+      --text-muted: #94a8c9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: radial-gradient(circle at 50% 28%, #131c36 0%, #070b17 65%, #04060c 100%);
+      color: var(--text-main);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      width: 100%;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(7, 11, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(15, 22, 40, 0.94);
+      color: var(--text-main);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.24));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.26);
+    }
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 14, 26, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--text-muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--font-mono); font-weight: 800; font-size: 12px; color: var(--accent-cyan); }
+    .kpi-val.mint { color: var(--accent-mint); }
+    .kpi-val.amber { color: var(--accent-amber); }
+    .kpi-val.rose { color: var(--accent-rose); }
+    .kpi-val.violet { color: var(--accent-violet); }
+
+    .split-m1 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 465px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .split-equal {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .split-m2 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 495px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    .card-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+    .card-title { font-size: 12.5px; font-weight: 800; color: #f0f5ff; display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); }
+
+    .scroll-col { overflow-y: auto; min-height: 0; flex: 1; padding-right: 3px; }
+    .scroll-col::-webkit-scrollbar { width: 5px; }
+    .scroll-col::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; flex-shrink: 0; }
+    .chip-btn {
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      background: rgba(19, 28, 52, 0.92);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .chip-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+    .chip-btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent-cyan); color: #bae6fd; }
+    .chip-btn.mint.active { background: rgba(52, 211, 153, 0.22); border-color: var(--accent-mint); color: #a7f3d0; }
+    .chip-btn.amber.active { background: rgba(251, 191, 36, 0.22); border-color: var(--accent-amber); color: #fde68a; }
+    .chip-btn.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--accent-rose); color: #fecdd3; }
+
+    textarea.code-in {
+      width: 100%;
+      height: 68px;
+      background: rgba(7, 11, 22, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      border-radius: 8px;
+      color: #dbeafe;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 6px 8px;
+      resize: none;
+      margin-bottom: 7px;
+      flex-shrink: 0;
+    }
+
+    canvas.viz {
+      width: 100%;
+      background: rgba(5, 8, 16, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 9px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .info-box {
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: rgba(16, 24, 46, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      font-size: 11px;
+      line-height: 1.48;
+      color: #dbeafe;
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+    .info-box code {
+      font-family: var(--font-mono);
+      background: rgba(0, 0, 0, 0.35);
+      padding: 1px 4px;
+      border-radius: 4px;
+      color: #7dd3fc;
+      font-size: 10.5px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 5px 0;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .slider-row input[type=range] { flex: 1; accent-color: var(--accent-cyan); }
+
+    table.trace-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+    table.trace-tbl th {
+      position: sticky;
+      top: 0;
+      background: #0d1426;
+      color: var(--text-muted);
+      text-align: left;
+      padding: 5px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 10px;
+    }
+    table.trace-tbl td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      color: #dbeafe;
+      vertical-align: middle;
+    }
+    table.trace-tbl tr.hl { background: rgba(56, 189, 248, 0.16); }
+    table.trace-tbl tr:hover { background: rgba(255, 255, 255, 0.05); cursor: pointer; }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+    }
+    .b-pf { background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .b-fast { background: rgba(52, 211, 153, 0.2); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .b-chk { background: rgba(56, 189, 248, 0.2); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.45); }
+    .b-ext { background: rgba(251, 113, 133, 0.2); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.45); }
+    .b-L { background: rgba(167, 139, 250, 0.22); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.45); }
+    .b-R { background: rgba(52, 211, 153, 0.22); color: #a7f3d0; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .b-S { background: rgba(56, 189, 248, 0.22); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.45); }
+    .b-N { background: rgba(251, 191, 36, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .b-F { background: rgba(251, 113, 133, 0.22); color: #fecdd3; border: 1px solid rgba(251, 113, 133, 0.45); }
+
+    /* M2 16x16 Codebook Grid */
+    .cb-grid {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 2px;
+      padding: 4px;
+      background: rgba(5, 8, 16, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .cb-cell {
+      height: 21px;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 7.5px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      user-select: none;
+      line-height: 1.0;
+    }
+    .cb-cell.k-L { background: rgba(167, 139, 250, 0.16); color: #ddd6fe; }
+    .cb-cell.k-R { background: rgba(52, 211, 153, 0.16); color: #a7f3d0; }
+    .cb-cell.k-S { background: rgba(56, 189, 248, 0.16); color: #bae6fd; }
+    .cb-cell.k-N { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+    .cb-cell.k-F { background: rgba(251, 113, 133, 0.18); color: #fecdd3; }
+    .cb-cell.is-big { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+    .cb-cell.used { filter: brightness(1.25); }
+    .cb-cell.sel { outline: 2px solid #fff; z-index: 2; }
+
+    /* M3 12-way lane chips */
+    .lane-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      margin-bottom: 6px;
+      flex-shrink: 0;
+    }
+    .lane-box {
+      padding: 5px 7px;
+      border-radius: 7px;
+      background: rgba(15, 22, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .lane-box.active { border-color: var(--accent-amber); background: rgba(251, 191, 36, 0.14); }
+
+    .asm-box {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.42;
+      background: rgba(5, 8, 16, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 7px 9px;
+      color: #cbd5e1;
+      white-space: pre;
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .asm-box .kw { color: #38bdf8; font-weight: 700; }
+    .asm-box .cm { color: #64748b; }
+    .asm-box .hi { color: #fbbf24; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-left">
+      <div class="badge-title">⚡🗜️ misa77 · 23.7 GB/s 双指针钳夹与 12 路哨兵熵编码实验室</div>
+      <span class="badge-sub">v0.9.0 · Apple M5 Max NEON 实测 + JS 全三格式验真</span>
+    </div>
+    <div class="top-right">
+      <button class="pill-btn active" data-mod="m1">M1 双指针钳夹 · Light</button>
+      <button class="pill-btn" data-mod="m2">M2 256码本 · Heavy</button>
+      <button class="pill-btn" data-mod="m3">M3 12路哨兵 · Huffman</button>
+      <button class="pill-btn" data-mod="m4">M4 10平面+DELTA · 跑分</button>
+      <a class="pill-btn" href="../index.html">← 回猫窝</a>
+    </div>
+  </header>
+
+  <!-- ======================== M1: LIGHT FORMAT ======================== -->
+  <section id="mod-m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">原始大小</span><span id="m1-raw-sz" class="kpi-val">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">Light 压缩体积</span><span id="m1-comp-sz" class="kpi-val mint">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">序列数 (Tokens)</span><span id="m1-tok-cnt" class="kpi-val amber">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">NEON 区域 (pf / fast / chk / ext)</span><span id="m1-zones" class="kpi-val violet">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">JS 解压回环校验</span><span id="m1-verify" class="kpi-val mint">-</span></div>
+      </div>
+      <span class="card-sub">flags=0x00 · d∈[33,65568] · suffix≥32</span>
+    </div>
+    <div class="split-m1">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">钳夹双指针布局与实时压解控制台</div>
+          <span class="card-sub">[ctrl →][← lits][suffix]</span>
+        </div>
+        <div class="btn-row">
+          <button class="chip-btn active" data-m1-preset="cpp_html4k">C++ 原生 html4k.l3 (4KB)</button>
+          <button class="chip-btn" data-m1-preset="fast_zone">80KB 跨过 64K 门槛 (L(fast))</button>
+          <button class="chip-btn" data-m1-preset="custom">自定义实时压缩</button>
+        </div>
+        <textarea id="m1-custom-text" class="code-in" spellcheck="false" style="display:none;">RainbowCat-misa77-bench::FastDecode::NEON_32B_NonOverlap_Padding!
+RainbowCat-misa77-bench::FastDecode::NEON_32B_NonOverlap_Padding!
+RainbowCat-misa77-bench::FastDecode::NEON_32B_NonOverlap_Padding!
+TAIL_32_BYTES_SAFE_OVERWRITE_ZONE_0123456789ABCDEF!</textarea>
+        <canvas id="m1-pincer-cv" class="viz" width="440" height="175"></canvas>
+        <div class="slider-row">
+          <button id="m1-prev" class="chip-btn">◀</button>
+          <button id="m1-play" class="chip-btn mint">▶ 自动步进</button>
+          <button id="m1-next" class="chip-btn">▶</button>
+          <input id="m1-step-range" type="range" min="0" max="100" value="0">
+          <span id="m1-step-lbl" class="card-sub">0/0</span>
+        </div>
+        <div id="m1-step-detail" class="info-box">加载中...</div>
+        <div class="info-box" style="margin-top:6px;">
+          <b>为什么比 LZ4 快一倍？</b><br>
+          ① <code>control(x5)</code> 从左向右、<code>literals(x2)</code> 从右向左倒序相向推进，单条 <code>cmp x5, x2; b.hs done</code> 同时判定结束与防越界！<br>
+          ② 强制 <code>min_dis = 33 &gt; 32</code>，每次 <code>MATCH32</code> (<code>ldur q1/q2; stp q1/q2</code>) 无条件拷 32 字节绝不自重叠，尾部靠 <code>≥32B</code> 原始后缀兜底！
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">AArch64 NEON 四区间走廊与 32B 零重叠验证</div>
+          <span class="card-sub">aarch64.inc · RED_SLACK = 229</span>
+        </div>
+        <canvas id="m1-zones-cv" class="viz" width="760" height="225"></canvas>
+        <div class="card-hdr" style="margin-top:8px;">
+          <div class="card-title">逐 Token 指令序列与输出还原表</div>
+          <span id="m1-trace-note" class="card-sub">点击任意行跳转钳夹位置</span>
+        </div>
+        <div class="scroll-col">
+          <table class="trace-tbl">
+            <thead>
+              <tr><th>#</th><th>区间</th><th>控制偏移</th><th>Lit</th><th>Match</th><th>Dist d</th><th>out 范围</th><th>输出预览</th></tr>
+            </thead>
+            <tbody id="m1-trace-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== M2: HEAVY FORMAT ======================== -->
+  <section id="mod-m2" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">码本</span><span id="m2-cb-name" class="kpi-val">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">压缩比</span><span id="m2-ratio" class="kpi-val mint">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">指令分布 (L / R / S / N / F)</span><span id="m2-kinds" class="kpi-val amber">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">Big Token (&gt;16L 或 &gt;32M)</span><span id="m2-big-cnt" class="kpi-val rose">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">重复距离 R 占比</span><span id="m2-r-pct" class="kpi-val mint">-</span></div>
+      </div>
+      <span class="card-sub">flags 0x01 (A) / 0x05 (S) · K=8 tokens/group</span>
+    </div>
+    <div class="split-m2">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">256 项静态码本热力矩阵 (0x00–0xFF)</div>
+          <div class="btn-row" style="margin:0;">
+            <button class="chip-btn active" data-m2-cb="S">codebook_s (0x05 · ≤256K)</button>
+            <button class="chip-btn" data-m2-cb="A">codebook_a (0x01 · 含3B F偏移)</button>
+          </div>
+        </div>
+        <div id="m2-cb-grid" class="cb-grid"></div>
+        <div id="m2-cell-info" class="info-box">点击任意格子查看 64-bit 打包表项 <code>T_PACK[c]</code> 与实际命中频次。</div>
+        <div class="asm-box" style="margin-top:6px;"><span class="cm">; heavy_safe_kernels/aarch64.inc · 无分支切换 R 与 S/N/F</span>
+<span class="kw">ldrb</span>  w9, [x1, #j]         <span class="cm">; 1B cmd 字节</span>
+<span class="kw">ldr</span>   x9, [x5, x9, lsl #3] <span class="cm">; 查 T_PACK[c]: mask|big|ob|lit|lit+len</span>
+<span class="kw">ldr</span>   w11, [x2]            <span class="cm">; 总是预读 4B 偏移 (不关心 ob=0..3)</span>
+<span class="hi">cmp   w9, #0               ; mask==0 即为 R(重复) 或 L</span>
+<span class="hi">csinv x6, x6, x11, eq      ; eq 保留 x6, ne 取 ~(w11&mask) = 32-dis!</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">三流分离块结构 &amp; K=8 批处理轨迹 (C++ html4k.l6 实测)</div>
+          <span class="card-sub">4,096 B → 2,185 B (53.34%)</span>
+        </div>
+        <canvas id="m2-flow-cv" class="viz" width="730" height="190"></canvas>
+        <div class="card-hdr" style="margin-top:8px;">
+          <div class="card-title">C++ 原生 Heavy 实解码 Token 轨迹</div>
+          <span id="m2-trace-summary" class="card-sub">-</span>
+        </div>
+        <div class="scroll-col">
+          <table class="trace-tbl">
+            <thead>
+              <tr><th>#</th><th>cmd</th><th>类型</th><th>Lit</th><th>Match</th><th>OB</th><th>距离 d</th><th>路径</th><th>输出范围</th></tr>
+            </thead>
+            <tbody id="m2-trace-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== M3: 12-WAY HUFFMAN ======================== -->
+  <section id="mod-m3" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">选中流</span><span id="m3-stream-name" class="kpi-val">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">码表格式</span><span id="m3-tbl-kind" class="kpi-val amber">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">活跃符号</span><span id="m3-active-syms" class="kpi-val mint">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">压缩 → 解压字节</span><span id="m3-sizes" class="kpi-val violet">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">并行车道 / 每轮步进</span><span class="kpi-val">12 路 × 5 符号 = 60 B/轮</span></div>
+      </div>
+      <span class="card-sub">max_code_len = 11 → 2,048 项 L1 查找表</span>
+    </div>
+    <div class="split-equal">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">12 路交织比特流与 Bit-63 哨兵步进器</div>
+          <div class="btn-row" style="margin:0;">
+            <button class="chip-btn active" data-m3-vec="records64_l13">records64.l13</button>
+            <button class="chip-btn" data-m3-vec="rgba32k_l13">rgba32k.l13</button>
+            <button class="chip-btn" data-m3-vec="html4k_l13">html4k.l13</button>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="chip-btn mint active" data-m3-stream="0">s_cmd (命令流)</button>
+          <button class="chip-btn mint" data-m3-stream="1">s_lit (字面流)</button>
+          <span class="card-sub" style="margin-left:auto;">倒序编码: j → k = j mod 12</span>
+        </div>
+        <div id="m3-lanes" class="lane-grid"></div>
+        <div class="slider-row">
+          <button id="m3-step-prev" class="chip-btn">◀</button>
+          <input id="m3-step-range" type="range" min="0" max="35" value="0">
+          <button id="m3-step-next" class="chip-btn">▶</button>
+          <span id="m3-step-lbl" class="card-sub">j=0</span>
+        </div>
+        <div id="m3-bit-box" class="info-box">-</div>
+        <canvas id="m3-hist-cv" class="viz" width="600" height="170" style="margin-top:7px;"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">2-Byte 倒写覆盖技巧 (storeu2(out - idx - 2, e))</div>
+          <span class="card-sub">单条半字写入同时落 sym 与 len</span>
+        </div>
+        <canvas id="m3-overlap-cv" class="viz" width="600" height="205"></canvas>
+        <div class="card-hdr" style="margin-top:8px;">
+          <div class="card-title">规范霍夫曼码表重建 (位反转 LUT 映射)</div>
+          <span class="card-sub">按 (length, symbol) 递增分配</span>
+        </div>
+        <div class="scroll-col">
+          <table class="trace-tbl">
+            <thead>
+              <tr><th>符号 byte</th><th>字符/指令</th><th>码长 len</th><th>规范码字 (MSB)</th><th>反转 LUT 低位</th></tr>
+            </thead>
+            <tbody id="m3-lut-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== M4: 10-PLANE + DELTA + BENCHMARKS ======================== -->
+  <section id="mod-m4" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">块模式</span><span id="m4-mode" class="kpi-val amber">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">原始 → Entropy 压缩</span><span id="m4-ratio" class="kpi-val mint">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">偏置数量 (1B / 2B / 3B)</span><span id="m4-offs" class="kpi-val">-</span></div>
+        <div class="kpi"><span class="kpi-lbl">M5 Max -3 峰值</span><span class="kpi-val mint">23,684 MB/s</span></div>
+        <div class="kpi"><span class="kpi-lbl">M5 Max -13 对比 bz2</span><span class="kpi-val violet">6,879 vs 74.3 MB/s (92.6×)</span></div>
+      </div>
+      <span class="card-sub">10 平面拆分 · SUB · 4KiB CELL DELTA</span>
+    </div>
+    <div class="split-equal">
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">10 平面偏移合并 + SUB + DELTA 跨步实测</div>
+          <div class="btn-row" style="margin:0;">
+            <button class="chip-btn active" data-m4-vec="html4k_l13">html4k (VANILLA)</button>
+            <button class="chip-btn" data-m4-vec="rgba32k_l13">rgba32k (DELTA=4 · 3.16%)</button>
+            <button class="chip-btn" data-m4-vec="records64_l13">records64 (SUB+DELTA · 2.20%)</button>
+          </div>
+        </div>
+        <canvas id="m4-planes-cv" class="viz" width="600" height="225"></canvas>
+        <div id="m4-detail-box" class="info-box">-</div>
+        <div class="card-hdr" style="margin-top:8px;">
+          <div class="card-title">字节分布对比：原始输入 vs DELTA/SUB 残差直方图</div>
+          <span class="card-sub">熵值急剧坍缩至 0x00/0x01</span>
+        </div>
+        <canvas id="m4-entropy-cv" class="viz" width="600" height="175"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-hdr">
+          <div class="card-title">真实机器压测对比 (解压速率 MB/s vs 压缩体积 %)</div>
+          <div class="btn-row" style="margin:0;">
+            <button class="chip-btn active" data-m4-bench="m5">Apple M5 Max (5.3MB)</button>
+            <button class="chip-btn" data-m4-bench="intel">Intel i7 (Silesia 212MB)</button>
+          </div>
+        </div>
+        <canvas id="m4-pareto-cv" class="viz" width="600" height="255"></canvas>
+        <div class="scroll-col" style="margin-top:7px;">
+          <table class="trace-tbl">
+            <thead>
+              <tr><th>编解码器 / 档位</th><th>压缩后大小</th><th>体积比</th><th>压缩 MB/s</th><th>解压 MB/s</th></tr>
+            </thead>
+            <tbody id="m4-bench-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+<script type="module">
+  import { CODEBOOK_A, CODEBOOK_S, CODEBOOK_E } from "./misa77_codebooks.mjs";
+  import { REAL_VECTORS } from "./misa77_vectors.mjs";
+  import {
+    decompressAuto,
+    decodeLight,
+    encodeLight,
+    M5_MAX_INDEX_BENCH,
+    INTEL_SILESIA_BENCH,
+  } from "./misa77_engine.mjs";
+
+  function b64ToU8(b64) {
+    const bin = atob(b64);
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  const DECODED_CACHE = {};
+  for (const [k, v] of Object.entries(REAL_VECTORS)) {
+    const raw = b64ToU8(v.rawB64);
+    const comp = b64ToU8(v.compB64);
+    const dec = decompressAuto(comp, true);
+    let eq = dec.output.length === raw.length;
+    if (eq) for (let i = 0; i < raw.length; i++) if (dec.output[i] !== raw[i]) { eq = false; break; }
+    DECODED_CACHE[k] = { ...v, raw, comp, dec, exactMatch: eq };
+  }
+
+  // Tab switching
+  const modBtns = document.querySelectorAll(".pill-btn[data-mod]");
+  modBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modBtns.forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const m = btn.dataset.mod;
+      document.querySelectorAll(".mod-pane").forEach((p) => p.classList.remove("active"));
+      document.getElementById(`mod-${m}`).classList.add("active");
+      if (m === "m1") renderM1();
+      if (m === "m2") renderM2();
+      if (m === "m3") renderM3();
+      if (m === "m4") renderM4();
+    });
+  });
+
+  // =========================================================================
+  // M1: LIGHT FORMAT
+  // =========================================================================
+  let m1Preset = "cpp_html4k";
+  let m1Data = null;
+  let m1StepIdx = 0;
+  let m1Timer = null;
+
+  function buildFastZoneSample() {
+    // 80 KB payload crossing 65,568-byte prefix_end to clearly demonstrate L(pf) -> L(fast) -> L(chk)
+    const enc = new TextEncoder();
+    const lines = [];
+    for (let i = 0; i < 1200; i++) {
+      lines.push(`[frame=${String(i).padStart(4, "0")}] op=MATCH32_NEON_FAST_ZONE dis_window=65568 suffix_pad=32\n`);
+    }
+    const raw = enc.encode(lines.join(""));
+    const { encoded } = encodeLight(raw);
+    const dec = decodeLight(encoded, true);
+    return { raw, comp: encoded, dec, exactMatch: dec.output.length === raw.length };
+  }
+
+  function loadM1Preset() {
+    const ta = document.getElementById("m1-custom-text");
+    if (m1Preset === "cpp_html4k") {
+      ta.style.display = "none";
+      m1Data = DECODED_CACHE.html4k_l3;
+    } else if (m1Preset === "fast_zone") {
+      ta.style.display = "none";
+      m1Data = buildFastZoneSample();
+    } else {
+      ta.style.display = "block";
+      const raw = new TextEncoder().encode(ta.value);
+      const { encoded } = encodeLight(raw);
+      const dec = decodeLight(encoded, true);
+      let eq = dec.output.length === raw.length;
+      if (eq) for (let i = 0; i < raw.length; i++) if (dec.output[i] !== raw[i]) { eq = false; break; }
+      m1Data = { raw, comp: encoded, dec, exactMatch: eq };
+    }
+    m1StepIdx = 0;
+    const rng = document.getElementById("m1-step-range");
+    rng.max = Math.max(0, (m1Data.dec.steps?.length || 1) - 1);
+    rng.value = 0;
+    renderM1();
+  }
+
+  function renderM1() {
+    if (!m1Data) return;
+    const d = m1Data.dec;
+    const rawLen = m1Data.raw.length;
+    const compLen = m1Data.comp.length;
+    const pct = ((compLen * 100) / Math.max(1, rawLen)).toFixed(2);
+    document.getElementById("m1-raw-sz").textContent = `${rawLen.toLocaleString()} B`;
+    document.getElementById("m1-comp-sz").textContent = `${compLen.toLocaleString()} B (${pct}%)`;
+    const steps = d.steps || [];
+    document.getElementById("m1-tok-cnt").textContent = steps.length.toLocaleString();
+    document.getElementById("m1-zones").textContent = `${d.zones.pf} / ${d.zones.fast} / ${d.zones.chk} / ${d.zones.ext}`;
+    document.getElementById("m1-verify").textContent = m1Data.exactMatch ? "✓ 100% 字节一致" : "✗ 异常";
+
+    m1StepIdx = Math.min(m1StepIdx, Math.max(0, steps.length - 1));
+    document.getElementById("m1-step-range").value = m1StepIdx;
+    document.getElementById("m1-step-lbl").textContent = `${steps.length ? m1StepIdx + 1 : 0}/${steps.length}`;
+
+    drawM1Pincer(d, steps[m1StepIdx] || null);
+    drawM1Zones(d, steps[m1StepIdx] || null);
+    updateM1StepDetail(d, steps[m1StepIdx] || null);
+    renderM1TraceTable(d, steps);
+  }
+
+  function drawM1Pincer(d, st) {
+    const cv = document.getElementById("m1-pincer-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = "#94a8c9";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText("Light 压缩流布局 (双指针钳夹 + ≥32B 后缀安全区)", 10, 18);
+
+    const padX = 14, barY = 44, barW = W - 28, barH = 38;
+    if (d.smallMode) {
+      ctx.fillStyle = "rgba(56,189,248,0.22)";
+      ctx.fillRect(padX, barY, barW, barH);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.strokeRect(padX, barY, barW, barH);
+      ctx.fillStyle = "#eef4ff";
+      ctx.font = "11px monospace";
+      ctx.fillText(`Small Mode (n=${d.originalSize} <= 32): [8B header][raw ${d.originalSize}B]`, padX + 10, barY + 23);
+      return;
+    }
+
+    const total = 16 + d.controlBytes + d.literalBytes + d.literalSuffixCnt;
+    const wHdr = Math.max(36, (16 / total) * barW);
+    const wCtrl = Math.max(40, (d.controlBytes / total) * barW);
+    const wLit = Math.max(40, (d.literalBytes / total) * barW);
+    const wSuf = Math.max(24, barW - wHdr - wCtrl - wLit);
+
+    const segs = [
+      { x: padX, w: wHdr, label: "Hdr16B", col: "rgba(148,163,184,0.25)", stroke: "#94a8c9" },
+      { x: padX + wHdr, w: wCtrl, label: `control→ ${d.controlBytes}B`, col: "rgba(56,189,248,0.24)", stroke: "#38bdf8" },
+      { x: padX + wHdr + wCtrl, w: wLit, label: `←literals ${d.literalBytes}B`, col: "rgba(52,211,153,0.24)", stroke: "#34d399" },
+      { x: padX + wHdr + wCtrl + wLit, w: wSuf, label: `suf ${d.literalSuffixCnt}B`, col: "rgba(251,191,36,0.24)", stroke: "#fbbf24" },
+    ];
+    for (const s of segs) {
+      ctx.fillStyle = s.col;
+      ctx.fillRect(s.x, barY, s.w, barH);
+      ctx.strokeStyle = s.stroke;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(s.x, barY, s.w, barH);
+      ctx.fillStyle = "#eef4ff";
+      ctx.font = "10px monospace";
+      if (s.w >= 46) ctx.fillText(s.label, s.x + 4, barY + 23);
+    }
+
+    // Active x5 and x2 cursors
+    if (st) {
+      const hasC = m1Data.dec.container ? 6 : 0;
+      const ctrlPos = st.ctrlAt - 16;
+      const litEnd = d.suffixStart;
+      const litUsedFromRight = litEnd - st.litAt;
+      const x5 = padX + wHdr + (ctrlPos / Math.max(1, d.controlBytes)) * wCtrl;
+      const x2 = padX + wHdr + wCtrl + wLit - (litUsedFromRight / Math.max(1, d.literalBytes)) * wLit;
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x5, barY - 12); ctx.lineTo(x5, barY + barH + 12); ctx.stroke();
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(`x5 @${st.ctrlAt}`, Math.min(x5 - 12, W - 75), barY - 15);
+
+      ctx.strokeStyle = "#34d399";
+      ctx.beginPath(); ctx.moveTo(x2, barY - 12); ctx.lineTo(x2, barY + barH + 12); ctx.stroke();
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`x2 @${st.litAt}`, Math.max(padX, Math.min(x2 - 12, W - 75)), barY + barH + 22);
+    }
+
+    // Show why d >= 33 never overlaps 32-byte MATCH32
+    const y2 = 114;
+    ctx.fillStyle = "#94a8c9";
+    ctx.font = "bold 10.5px monospace";
+    ctx.fillText("为什么 min_dis = 33 B 让 MATCH32 永远零重叠？", 10, y2);
+
+    const blkX = 12, blkY = y2 + 12;
+    ctx.fillStyle = "rgba(56,189,248,0.18)";
+    ctx.fillRect(blkX, blkY, 152, 26);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.strokeRect(blkX, blkY, 152, 26);
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "9.5px monospace";
+    ctx.fillText("读32B:[out-d..+32)", blkX + 6, blkY + 16);
+
+    ctx.fillStyle = "rgba(52,211,153,0.18)";
+    ctx.fillRect(blkX + 166, blkY, 146, 26);
+    ctx.strokeStyle = "#34d399";
+    ctx.strokeRect(blkX + 166, blkY, 146, 26);
+    ctx.fillStyle = "#a7f3d0";
+    ctx.fillText("写32B:[out..+32)", blkX + 172, blkY + 16);
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText(st ? `d=${st.dis}≥33` : "零重叠", blkX + 322, blkY + 16);
+  }
+
+  function drawM1Zones(d, st) {
+    const cv = document.getElementById("m1-zones-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = "#eef4ff";
+    ctx.font = "bold 12px monospace";
+    ctx.fillText("NEON 解压输出缓冲区 4 区间执行图 (dst → out_limit → dst+n)", 12, 20);
+
+    const n = Math.max(1, d.originalSize);
+    const loopLimit = n - d.literalSuffixCnt;
+    const prefixEnd = Math.min(65568, loopLimit);
+    const red = Math.max(0, loopLimit - 229);
+
+    const x0 = 16, y0 = 40, barW = W - 32, barH = 44;
+    function px(pos) { return x0 + (pos / n) * barW; }
+
+    const xPfEnd = px(Math.min(prefixEnd, red));
+    const xFastEnd = px(Math.max(Math.min(prefixEnd, red), red));
+    const xLoopEnd = px(loopLimit);
+    const xEnd = x0 + barW;
+
+    const zones = [
+      { a: x0, b: xPfEnd, name: "L(pf) 4-seq group", sub: "校验 x16≥dst+33", col: "rgba(251,191,36,0.24)", stroke: "#fbbf24" },
+      { a: xPfEnd, b: xFastEnd, name: "L(fast) 无距检查极速区", sub: "out≥65568 · 零边界检查!", col: "rgba(52,211,153,0.28)", stroke: "#34d399" },
+      { a: xFastEnd, b: xLoopEnd, name: "L(chk)", sub: "RED_SLACK=229", col: "rgba(56,189,248,0.24)", stroke: "#38bdf8" },
+      { a: xLoopEnd, b: xEnd, name: "Raw Suffix", sub: `≥32B (${d.literalSuffixCnt}B)`, col: "rgba(167,139,250,0.24)", stroke: "#a78bfa" },
+    ];
+    for (const z of zones) {
+      const w = z.b - z.a;
+      if (w < 1) continue;
+      ctx.fillStyle = z.col;
+      ctx.fillRect(z.a, y0, w, barH);
+      ctx.strokeStyle = z.stroke;
+      ctx.strokeRect(z.a, y0, w, barH);
+      if (w > 78) {
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 10.5px monospace";
+        ctx.fillText(z.name, z.a + 6, y0 + 18);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "9.5px monospace";
+        ctx.fillText(z.sub, z.a + 6, y0 + 34);
+      }
+    }
+
+    if (st) {
+      const sx = px(st.outBefore);
+      const sw = Math.max(4, px(st.outAfter) - sx);
+      ctx.fillStyle = "rgba(251, 113, 133, 0.28)";
+      ctx.fillRect(sx, y0 - 4, sw, barH + 8);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx, y0 - 4, sw, barH + 8);
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#fda4af";
+      ctx.font = "bold 10.5px monospace";
+      ctx.fillText(`▲ Token #${st.idx} [${st.zone}] out=${st.outBefore}..${st.outAfter}`, Math.min(sx, W - 270), y0 + barH + 22);
+    }
+
+    // Bottom comparison bars of zone token distribution
+    const by = 132;
+    ctx.fillStyle = "#94a8c9";
+    ctx.font = "bold 11px monospace";
+    ctx.fillText("本次流各路径 Token 分布：", 16, by);
+    const items = [
+      { key: "pf", lbl: "L(pf) 前 64KB 带距校验", val: d.zones.pf, col: "#fbbf24" },
+      { key: "fast", lbl: "L(fast) 无距校验主循环", val: d.zones.fast, col: "#34d399" },
+      { key: "chk", lbl: "L(chk) 尾部逐个安全检查", val: d.zones.chk, col: "#38bdf8" },
+      { key: "ext", lbl: "L(ext) >32B 超长字面量", val: d.zones.ext, col: "#fb7185" },
+    ];
+    const maxV = Math.max(1, ...items.map((x) => x.val));
+    items.forEach((it, idx) => {
+      const y = by + 12 + idx * 20;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "10.5px monospace";
+      ctx.fillText(it.lbl, 16, y + 11);
+      const bx = 225, bw = W - 305;
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      ctx.fillRect(bx, y, bw, 13);
+      ctx.fillStyle = it.col;
+      ctx.fillRect(bx, y, (it.val / maxV) * bw, 13);
+      ctx.fillStyle = "#eef4ff";
+      ctx.fillText(`${it.val}`, bx + bw + 8, y + 11);
+    });
+  }
+
+  function updateM1StepDetail(d, st) {
+    const box = document.getElementById("m1-step-detail");
+    if (!st) {
+      box.innerHTML = "无序列 Token（Small Mode 直接 memcpy 原始字节）。";
+      return;
+    }
+    const snippet = new TextDecoder("utf-8", { fatal: false }).decode(
+      d.output.subarray(st.outBefore, Math.min(d.output.length, st.outAfter))
+    ).replace(/\s+/g, " ").slice(0, 64);
+    box.innerHTML =
+      `<b>Token #${st.idx}</b> <span class="badge b-${st.zone}">${st.zone}</span> · ` +
+      `控制字节 <code>${st.ctrlBytes}B</code> @ <code>${st.ctrlAt}</code> · ` +
+      `字面量 <code>${st.litLen}B</code> ← <code>${st.litAt}</code> · ` +
+      `匹配 <code>len=${st.matchLen}B</code> 回溯 <code>d=${st.dis}B</code><br>` +
+      `产出区间 <code>[${st.outBefore}, ${st.outAfter})</code>: <code>${snippet.replace(/</g, "&lt;")}</code>`;
+  }
+
+  function renderM1TraceTable(d, steps) {
+    const tb = document.getElementById("m1-trace-body");
+    const limit = Math.min(steps.length, 160);
+    const dec = new TextDecoder("utf-8", { fatal: false });
+    let html = "";
+    for (let i = 0; i < limit; i++) {
+      const s = steps[i];
+      const txt = dec.decode(d.output.subarray(s.outBefore, Math.min(d.output.length, s.outAfter)))
+        .replace(/[\r\n\t]+/g, " ").slice(0, 28).replace(/</g, "&lt;");
+      html += `<tr data-sidx="${i}" class="${i === m1StepIdx ? "hl" : ""}">
+        <td>${s.idx}</td>
+        <td><span class="badge b-${s.zone}">${s.zone}</span></td>
+        <td>@${s.ctrlAt} (${s.ctrlBytes}B)</td>
+        <td>${s.litLen}</td>
+        <td>${s.matchLen}</td>
+        <td>${s.dis}</td>
+        <td>${s.outBefore}..${s.outAfter}</td>
+        <td>${txt}</td>
+      </tr>`;
+    }
+    tb.innerHTML = html;
+    tb.querySelectorAll("tr[data-sidx]").forEach((tr) => {
+      tr.addEventListener("click", () => {
+        m1StepIdx = Number(tr.dataset.sidx);
+        renderM1();
+      });
+    });
+    document.getElementById("m1-trace-note").textContent =
+      steps.length > limit ? `显示前 ${limit} / ${steps.length} 条序列` : `共 ${steps.length} 条序列`;
+  }
+
+  document.querySelectorAll("[data-m1-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m1-preset]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m1Preset = b.dataset.m1Preset;
+      loadM1Preset();
+    });
+  });
+  document.getElementById("m1-custom-text").addEventListener("input", () => {
+    if (m1Preset === "custom") loadM1Preset();
+  });
+  document.getElementById("m1-step-range").addEventListener("input", (e) => {
+    m1StepIdx = Number(e.target.value);
+    renderM1();
+  });
+  document.getElementById("m1-prev").addEventListener("click", () => {
+    m1StepIdx = Math.max(0, m1StepIdx - 1);
+    renderM1();
+  });
+  document.getElementById("m1-next").addEventListener("click", () => {
+    const max = Math.max(0, (m1Data?.dec.steps?.length || 1) - 1);
+    m1StepIdx = Math.min(max, m1StepIdx + 1);
+    renderM1();
+  });
+  document.getElementById("m1-play").addEventListener("click", () => {
+    const btn = document.getElementById("m1-play");
+    if (m1Timer) {
+      clearInterval(m1Timer);
+      m1Timer = null;
+      btn.textContent = "▶ 自动步进";
+      return;
+    }
+    btn.textContent = "⏸ 暂停";
+    m1Timer = setInterval(() => {
+      const len = m1Data?.dec.steps?.length || 0;
+      if (!len) return;
+      m1StepIdx = (m1StepIdx + 1) % Math.min(len, 160);
+      renderM1();
+    }, 260);
+  });
+
+  // =========================================================================
+  // M2: HEAVY FORMAT
+  // =========================================================================
+  let m2CbMode = "S";
+  let m2SelIdx = 36;
+
+  function renderM2() {
+    const h = DECODED_CACHE.html4k_l6;
+    const dec = h.dec;
+    const totTok = Object.values(dec.kindCounts).reduce((a, b) => a + b, 0);
+    const rPct = ((dec.kindCounts.R * 100) / Math.max(1, totTok)).toFixed(1);
+    document.getElementById("m2-cb-name").textContent = `${dec.codebookName} (flags=0x0${dec.flags})`;
+    document.getElementById("m2-ratio").textContent = `${h.comp.length} / ${h.raw.length} B (${((h.comp.length * 100) / h.raw.length).toFixed(2)}%)`;
+    document.getElementById("m2-kinds").textContent = `L:${dec.kindCounts.L} R:${dec.kindCounts.R} S:${dec.kindCounts.S} N:${dec.kindCounts.N} F:${dec.kindCounts.F}`;
+    document.getElementById("m2-big-cnt").textContent = `${dec.bigCount} / ${totTok}`;
+    document.getElementById("m2-r-pct").textContent = `${rPct}% 免读偏移`;
+
+    // Build opcode hit counts on html4k_l6
+    const freq = new Int32Array(256);
+    for (const s of dec.steps) freq[s.cmd]++;
+
+    const cb = m2CbMode === "S" ? CODEBOOK_S : CODEBOOK_A;
+    const grid = document.getElementById("m2-cb-grid");
+    const fmtK = (v) => (v >= 1024 ? `${Math.round(v / 1024)}K` : String(v));
+    let ghtml = "";
+    for (let i = 0; i < 256; i++) {
+      const [k, lit, len] = cb[i];
+      const isBig = lit > 16 || len > 32;
+      const used = m2CbMode === "S" && freq[i] > 0;
+      ghtml += `<div class="cb-cell k-${k} ${isBig ? "is-big" : ""} ${used ? "used" : ""} ${i === m2SelIdx ? "sel" : ""}" data-cb-idx="${i}" title="#${i}: ${k}(${lit},${len})">
+        <b>${k}</b><span>${fmtK(lit)},${fmtK(len)}</span>
+      </div>`;
+    }
+    grid.innerHTML = ghtml;
+    grid.querySelectorAll(".cb-cell").forEach((el) => {
+      el.addEventListener("click", () => {
+        m2SelIdx = Number(el.dataset.cbIdx);
+        renderM2();
+      });
+    });
+
+    const [k, lit, len] = cb[m2SelIdx];
+    const ob = k === "S" ? 1 : k === "N" ? 2 : k === "F" ? 3 : 0;
+    const maskHex = ob === 0 ? "0x000000" : ob === 1 ? "0x0000FF" : ob === 2 ? "0x00FFFF" : "0xFFFFFF";
+    const isBig = lit > 16 || len > 32;
+    document.getElementById("m2-cell-info").innerHTML =
+      `<b>码字 0x${m2SelIdx.toString(16).padStart(2, "0").toUpperCase()} (#${m2SelIdx})</b> · ` +
+      `<span class="badge b-${k}">${k}</span> lit=<code>${lit}</code> len=<code>${len}</code> ob=<code>${ob}B</code> mask=<code>${maskHex}</code> ` +
+      `big=<code>${isBig ? 1 : 0}</code>` +
+      (m2CbMode === "S" ? ` · html4k.l6 命中 <code>${freq[m2SelIdx]} 次</code>` : "");
+
+    drawM2Flow(dec);
+    renderM2Trace(dec);
+  }
+
+  function drawM2Flow(dec) {
+    const cv = document.getElementById("m2-flow-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = "#eef4ff";
+    ctx.font = "bold 11.5px monospace";
+    ctx.fillText("Heavy 三流分离块结构 ([u24 tok][u24 off][u24 lit] + cmd | off | lit)", 10, 20);
+
+    const b0 = dec.blocks[0];
+    const tot = 9 + b0.tokCnt + b0.offCnt + b0.litCnt;
+    const x0 = 12, y0 = 36, bw = W - 24, bh = 38;
+    const parts = [
+      { lbl: "Hdr 9B", w: Math.max(48, (9 / tot) * bw), col: "rgba(148,163,184,0.25)", st: "#94a8c9" },
+      { lbl: `cmd: ${b0.tokCnt}B`, w: Math.max(90, (b0.tokCnt / tot) * bw), col: "rgba(251,191,36,0.24)", st: "#fbbf24" },
+      { lbl: `off: ${b0.offCnt}B`, w: Math.max(90, (b0.offCnt / tot) * bw), col: "rgba(56,189,248,0.24)", st: "#38bdf8" },
+      { lbl: `lit (+trail ${b0.trailing}B): ${b0.litCnt}B`, w: 0, col: "rgba(52,211,153,0.24)", st: "#34d399" },
+    ];
+    parts[3].w = bw - parts[0].w - parts[1].w - parts[2].w;
+    let cx = x0;
+    for (const p of parts) {
+      ctx.fillStyle = p.col; ctx.fillRect(cx, y0, p.w, bh);
+      ctx.strokeStyle = p.st; ctx.strokeRect(cx, y0, p.w, bh);
+      ctx.fillStyle = "#eef4ff"; ctx.font = "10.5px monospace";
+      ctx.fillText(p.lbl, cx + 6, y0 + 23);
+      cx += p.w;
+    }
+
+    // Kind distribution bar
+    const y2 = 100;
+    ctx.fillStyle = "#94a8c9"; ctx.font = "bold 11px monospace";
+    ctx.fillText("html4k.l6 实测 5 类指令占比 (8-token 无检查组批):", 12, y2);
+    const kinds = [
+      { k: "L", name: "L 仅字面量", v: dec.kindCounts.L, col: "#a78bfa" },
+      { k: "R", name: "R 复用上轮距离(0B)", v: dec.kindCounts.R, col: "#34d399" },
+      { k: "S", name: "S 短距(1B ≤288)", v: dec.kindCounts.S, col: "#38bdf8" },
+      { k: "N", name: "N 近距(2B ≤65K)", v: dec.kindCounts.N, col: "#fbbf24" },
+      { k: "F", name: "F 远距(3B ≤16M)", v: dec.kindCounts.F, col: "#fb7185" },
+    ];
+    const maxK = Math.max(1, ...kinds.map((x) => x.v));
+    kinds.forEach((it, idx) => {
+      const y = y2 + 12 + idx * 15;
+      ctx.fillStyle = "#cbd5e1"; ctx.font = "10px monospace";
+      ctx.fillText(it.name, 12, y + 10);
+      const bx = 175, maxW = W - 240;
+      ctx.fillStyle = "rgba(255,255,255,0.06)"; ctx.fillRect(bx, y, maxW, 11);
+      ctx.fillStyle = it.col; ctx.fillRect(bx, y, (it.v / maxK) * maxW, 11);
+      ctx.fillStyle = "#fff"; ctx.fillText(`${it.v}`, bx + maxW + 8, y + 10);
+    });
+  }
+
+  function renderM2Trace(dec) {
+    const tb = document.getElementById("m2-trace-body");
+    const steps = dec.steps || [];
+    document.getElementById("m2-trace-summary").textContent = `显示前 ${Math.min(steps.length, 150)} / ${steps.length} 条指令`;
+    let html = "";
+    for (let i = 0; i < Math.min(steps.length, 150); i++) {
+      const s = steps[i];
+      html += `<tr>
+        <td>${s.idx}</td>
+        <td>0x${s.cmd.toString(16).padStart(2, "0")}</td>
+        <td><span class="badge b-${s.kind}">${s.kind}</span></td>
+        <td>${s.lit}</td>
+        <td>${s.len}</td>
+        <td>${s.ob}B</td>
+        <td>${s.dis ?? "-"}</td>
+        <td>${s.isBig ? '<span class="badge b-F">BIG</span>' : '<span class="badge b-fast">SMALL</span>'}</td>
+        <td>${s.outBefore}..${s.outAfter}</td>
+      </tr>`;
+    }
+    tb.innerHTML = html;
+  }
+
+  document.querySelectorAll("[data-m2-cb]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m2-cb]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m2CbMode = b.dataset.m2Cb;
+      renderM2();
+    });
+  });
+
+  // =========================================================================
+  // M3: 12-WAY HUFFMAN
+  // =========================================================================
+  let m3Vec = "records64_l13";
+  let m3StreamIdx = 0;
+  let m3StepIdx = 0;
+
+  function renderM3() {
+    const item = DECODED_CACHE[m3Vec];
+    const b0 = item.dec.blocks[0];
+    let st = b0.streams[m3StreamIdx];
+    let meta = st?.meta;
+
+    document.getElementById("m3-stream-name").textContent = st ? st.name : "-";
+    if (!meta) {
+      document.getElementById("m3-tbl-kind").textContent = "RAW (未霍夫曼)";
+      document.getElementById("m3-active-syms").textContent = "-";
+      document.getElementById("m3-sizes").textContent = st ? `${st.storedBytes} B` : "-";
+      document.getElementById("m3-lanes").innerHTML = "";
+      document.getElementById("m3-bit-box").textContent = "该流仅 " + (st?.storedBytes ?? 0) + " B，编码器自动跳过霍夫曼直接原始存储（可切换 s_lit 或 records64.l13 查看 12 路霍夫曼）。";
+      const hcv = document.getElementById("m3-hist-cv");
+      const hctx = hcv.getContext("2d");
+      hctx.clearRect(0, 0, hcv.width, hcv.height);
+      hctx.fillStyle = "#94a8c9"; hctx.font = "11px monospace";
+      hctx.fillText("当前子流未启用霍夫曼编码（RAW 存储，无码长直方图）。", 16, 40);
+      drawM3Overlap(null);
+      document.getElementById("m3-lut-body").innerHTML = "";
+      return;
+    }
+
+    document.getElementById("m3-tbl-kind").textContent = `${meta.tableKind} (${meta.tableBytes}B)`;
+    document.getElementById("m3-active-syms").textContent = `${meta.activeSymbols} / 256`;
+    document.getElementById("m3-sizes").textContent = `${st.storedBytes} → ${st.plainBytes} B`;
+
+    const evs = meta.sampleEvents || [];
+    m3StepIdx = Math.min(m3StepIdx, Math.max(0, evs.length - 1));
+    document.getElementById("m3-step-range").max = Math.max(0, evs.length - 1);
+    document.getElementById("m3-step-range").value = m3StepIdx;
+    const ev = evs[m3StepIdx] || null;
+    document.getElementById("m3-step-lbl").textContent = `j=${ev ? ev.j : 0}`;
+
+    let lhtml = "";
+    for (let k = 0; k < 12; k++) {
+      const grp = Math.floor(k / 4);
+      const isAct = ev && ev.streamIdx === k;
+      lhtml += `<div class="lane-box ${isAct ? "active" : ""}">
+        <div><b>Lane ${k}</b> (G${grp})</div>
+        <div style="color:#94a8c9;">${meta.splitSizes[k]} B</div>
+      </div>`;
+    }
+    document.getElementById("m3-lanes").innerHTML = lhtml;
+
+    if (ev) {
+      const cbEntry = m3StreamIdx === 0 ? CODEBOOK_E[ev.sym] : null;
+      const symDesc = cbEntry ? `${cbEntry[0]}(lit=${cbEntry[1]},len=${cbEntry[2]})` : `0x${ev.sym.toString(16).padStart(2, "0")}`;
+      document.getElementById("m3-bit-box").innerHTML =
+        `<b>符号倒序索引 j=${ev.j}</b> → 落入 <code>Lane ${ev.streamIdx}</code> · 写入 <code>out[${ev.outPos}]</code><br>` +
+        `Bit-63 哨兵缓冲 <code>0x${ev.bitsHex}</code> · 查表 <code>lut[bits &amp; 2047]</code> → ` +
+        `码长 <code>len=${ev.len}</code> 符号 <code>${symDesc}</code> · 右移后 <code>clz(bits)=${ev.clzAfter}</code>`;
+    }
+
+    drawM3Hist(meta);
+    drawM3Overlap(ev);
+    renderM3LUT(meta);
+  }
+
+  function drawM3Hist(meta) {
+    const cv = document.getElementById("m3-hist-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#eef4ff"; ctx.font = "bold 11px monospace";
+    ctx.fillText("霍夫曼码长分布 (len ∈ [1..11]，严格限定 ≤11 确保 LUT ≤4KB 驻留 L1)", 10, 18);
+
+    const counts = new Array(12).fill(0);
+    for (const l of meta.lens) if (l > 0) counts[l]++;
+    const maxC = Math.max(1, ...counts);
+    const x0 = 28, y0 = 34, bw = (W - 44) / 11, bh = H - 62;
+    for (let l = 1; l <= 11; l++) {
+      const x = x0 + (l - 1) * bw + 6;
+      const h = (counts[l] / maxC) * bh;
+      ctx.fillStyle = "rgba(56,189,248,0.28)";
+      ctx.fillRect(x, y0 + bh - h, bw - 12, h);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.strokeRect(x, y0 + bh - h, bw - 12, h);
+      ctx.fillStyle = "#eef4ff"; ctx.font = "10px monospace";
+      ctx.fillText(`L${l}`, x + 6, H - 10);
+      if (counts[l] > 0) ctx.fillText(`${counts[l]}`, x + 8, y0 + bh - h - 4);
+    }
+  }
+
+  function drawM3Overlap(ev) {
+    const cv = document.getElementById("m3-overlap-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.fillStyle = "#eef4ff"; ctx.font = "bold 11.5px monospace";
+    ctx.fillText("为什么解码器敢写 2 字节不擦除码长？(倒序写入覆盖机制)", 10, 20);
+
+    // Draw memory cells out-6 .. out-1
+    const baseX = 28, y = 48, cw = 84, ch = 46;
+    const cells = [
+      { off: -6, lbl: "out - 6", st: "待写槽位", col: "rgba(148,163,184,0.12)" },
+      { off: -5, lbl: "out - 5", st: "先写入 len!", col: "rgba(251,113,133,0.25)" },
+      { off: -4, lbl: "out - 4", st: "sym₃(下步覆写)", col: "rgba(52,211,153,0.25)" },
+      { off: -3, lbl: "out - 3", st: "sym₂", col: "rgba(56,189,248,0.25)" },
+      { off: -2, lbl: "out - 2", st: "sym₁", col: "rgba(56,189,248,0.25)" },
+      { off: -1, lbl: "out - 1", st: "sym₀ (j=0)", col: "rgba(251,191,36,0.25)" },
+    ];
+    cells.forEach((c, idx) => {
+      const x = baseX + idx * (cw + 6);
+      ctx.fillStyle = c.col; ctx.fillRect(x, y, cw, ch);
+      ctx.strokeStyle = "rgba(255,255,255,0.2)"; ctx.strokeRect(x, y, cw, ch);
+      ctx.fillStyle = "#94a8c9"; ctx.font = "9.5px monospace"; ctx.fillText(c.lbl, x + 8, y + 16);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 9.5px monospace"; ctx.fillText(c.st, x + 5, y + 34);
+    });
+
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px monospace";
+    ctx.fillText("① 第 j 步执行 storeu2(out - j - 2, len | (sym << 8)) → 高字节 sym 落真槽位，低字节 len 借用前位", 14, 122);
+    ctx.fillText("② 第 j+1 步的真符号正好落在 out - j - 2，自动把上步留下的垃圾 len 覆盖抹净 (省去 e >> 8 移位)!", 14, 142);
+
+    ctx.fillStyle = "#7dd3fc"; ctx.font = "bold 10.5px monospace";
+    const bitStr = ev ? `0x${ev.bitsHex}` : "0x8000...";
+    ctx.fillText(`Bit-63 哨兵技巧: bits = (load64(p) | (1ULL<<63)) >> (lz & 7) · 当前缓冲 ${bitStr}`, 14, 174);
+  }
+
+  function renderM3LUT(meta) {
+    const tb = document.getElementById("m3-lut-body");
+    const byLen = Array.from({ length: 12 }, () => []);
+    for (let a = 0; a < 256; a++) {
+      const l = meta.lens[a];
+      if (l > 0) byLen[l].push(a);
+    }
+    let code = 0;
+    const rows = [];
+    for (let l = 1; l <= 11; l++) {
+      code <<= 1;
+      for (const a of byLen[l]) {
+        const msbBin = code.toString(2).padStart(l, "0");
+        const revBin = msbBin.split("").reverse().join("");
+        const ch = a >= 32 && a < 127 ? String.fromCharCode(a) : "·";
+        const cmdTxt = m3StreamIdx === 0 ? `${CODEBOOK_E[a][0]}(${CODEBOOK_E[a][1]},${CODEBOOK_E[a][2]})` : `chr('${ch.replace(/</g, "&lt;")}')`;
+        rows.push({ a, ch, cmdTxt, l, msbBin, revBin });
+        code++;
+      }
+    }
+    let html = "";
+    for (const r of rows.slice(0, 120)) {
+      html += `<tr>
+        <td>0x${r.a.toString(16).padStart(2, "0")} (${r.a})</td>
+        <td>${r.cmdTxt}</td>
+        <td>${r.l}</td>
+        <td><code>${r.msbBin}</code></td>
+        <td><code>...${r.revBin}</code> (LSB先读)</td>
+      </tr>`;
+    }
+    tb.innerHTML = html;
+  }
+
+  document.querySelectorAll("[data-m3-vec]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m3-vec]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m3Vec = b.dataset.m3Vec;
+      m3StepIdx = 0;
+      renderM3();
+    });
+  });
+  document.querySelectorAll("[data-m3-stream]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m3-stream]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m3StreamIdx = Number(b.dataset.m3Stream);
+      m3StepIdx = 0;
+      renderM3();
+    });
+  });
+  document.getElementById("m3-step-range").addEventListener("input", (e) => {
+    m3StepIdx = Number(e.target.value);
+    renderM3();
+  });
+  document.getElementById("m3-step-prev").addEventListener("click", () => {
+    m3StepIdx = Math.max(0, m3StepIdx - 1);
+    renderM3();
+  });
+  document.getElementById("m3-step-next").addEventListener("click", () => {
+    m3StepIdx++;
+    renderM3();
+  });
+
+  // =========================================================================
+  // M4: 10-PLANE + DELTA + BENCHMARKS
+  // =========================================================================
+  let m4Vec = "html4k_l13";
+  let m4Bench = "m5";
+
+  function renderM4() {
+    const item = DECODED_CACHE[m4Vec];
+    const b0 = item.dec.blocks[0];
+    document.getElementById("m4-mode").textContent = `${b0.modeName} (mode=${b0.mode})`;
+    document.getElementById("m4-ratio").textContent = `${item.raw.length.toLocaleString()} → ${item.comp.length.toLocaleString()} B (${((item.comp.length * 100) / item.raw.length).toFixed(2)}%)`;
+    document.getElementById("m4-offs").textContent = `${b0.o1Cnt} / ${b0.o2Cnt} / ${b0.o3Cnt}`;
+
+    drawM4Planes(b0);
+    drawM4EntropyHist(item);
+
+    const strideDesc = b0.strides ? `4KiB 单元步长: <code>[${b0.strides.join(", ")}]</code>` : "未启用 DELTA 预处理";
+    document.getElementById("m4-detail-box").innerHTML =
+      `<b>${item.name}</b> · 块输出 <code>${b0.len}B</code> (首 32B 与尾 48B 原始存储供越界读写) · ` +
+      `指令数 <code>${b0.cmdCnt}</code> · 字面流 <code>${b0.litCnt}B</code> · ${strideDesc}`;
+
+    const ds = m4Bench === "m5" ? M5_MAX_INDEX_BENCH : INTEL_SILESIA_BENCH;
+    drawM4Pareto(ds);
+    renderM4BenchTable(ds);
+  }
+
+  function drawM4Planes(b0) {
+    const cv = document.getElementById("m4-planes-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#eef4ff"; ctx.font = "bold 11px monospace";
+    ctx.fillText("Entropy 块内 10 路子流拆解 (每路独立选择原始或 12 路霍夫曼编码)", 10, 18);
+
+    const maxP = Math.max(1, ...b0.streams.map((s) => Math.max(s.plainBytes, s.storedBytes)));
+    b0.streams.forEach((s, idx) => {
+      const y = 28 + idx * 19;
+      ctx.fillStyle = s.huffman ? "#7dd3fc" : "#94a8c9";
+      ctx.font = "10px monospace";
+      ctx.fillText(s.name.padEnd(6, " "), 12, y + 11);
+
+      const bx = 66, mw = W - 210;
+      const wp = (s.plainBytes / maxP) * mw;
+      const ws = (s.storedBytes / maxP) * mw;
+      ctx.fillStyle = "rgba(148,163,184,0.16)";
+      ctx.fillRect(bx, y + 2, wp, 11);
+      ctx.fillStyle = s.huffman ? "#34d399" : "#64748b";
+      ctx.fillRect(bx, y + 2, ws, 11);
+      ctx.fillStyle = "#eef4ff";
+      ctx.fillText(`${s.storedBytes}B / ${s.plainBytes}B ${s.huffman ? "Huf" : "Raw"}`, bx + mw + 8, y + 11);
+    });
+  }
+
+  function drawM4EntropyHist(item) {
+    const cv = document.getElementById("m4-entropy-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#eef4ff"; ctx.font = "bold 11px monospace";
+    ctx.fillText("原始字节分布 (灰) vs 4KiB DELTA/SUB 残差分布 (青绿尖峰)", 10, 18);
+
+    const raw = item.raw;
+    const b0 = item.dec.blocks[0];
+    const hRaw = new Int32Array(256);
+    const hRes = new Int32Array(256);
+    for (let i = 0; i < raw.length; i++) hRaw[raw[i]]++;
+
+    const stride = b0.strides && b0.strides[0] ? b0.strides[0] : 1;
+    for (let i = stride; i < raw.length; i++) {
+      const d = (raw[i] - raw[i - stride]) & 0xff;
+      hRes[d]++;
+    }
+    const maxH = Math.max(1, ...hRaw, ...hRes);
+    const x0 = 14, y0 = 30, bw = (W - 28) / 256, bh = H - 46;
+    for (let v = 0; v < 256; v++) {
+      const hr = (hRaw[v] / maxH) * bh;
+      const hd = (hRes[v] / maxH) * bh;
+      ctx.fillStyle = "rgba(148,163,184,0.35)";
+      ctx.fillRect(x0 + v * bw, y0 + bh - hr, Math.max(1, bw), hr);
+      ctx.fillStyle = "rgba(52,211,153,0.85)";
+      ctx.fillRect(x0 + v * bw, y0 + bh - hd, Math.max(1, bw), hd);
+    }
+    ctx.fillStyle = "#94a8c9"; ctx.font = "9.5px monospace";
+    ctx.fillText("byte 0x00", 14, H - 5);
+    ctx.fillText(`对比步长 stride=${stride}`, W / 2 - 60, H - 5);
+    ctx.fillText("0xFF", W - 36, H - 5);
+  }
+
+  function drawM4Pareto(ds) {
+    const cv = document.getElementById("m4-pareto-cv");
+    const ctx = cv.getContext("2d");
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#eef4ff"; ctx.font = "bold 11.5px monospace";
+    ctx.fillText(ds.label, 10, 18);
+
+    const padL = 52, padR = 20, padT = 32, padB = 34;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const minR = 20, maxR = 56;
+    const minLog = Math.log10(50), maxLog = Math.log10(30000);
+
+    function px(ratio) { return padL + ((ratio - minR) / (maxR - minR)) * pw; }
+    function py(mbs) { return padT + ph - ((Math.log10(Math.max(50, mbs)) - minLog) / (maxLog - minLog)) * ph; }
+
+    // Grid
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.fillStyle = "#94a8c9"; ctx.font = "9.5px monospace";
+    for (const s of [100, 500, 1000, 5000, 20000]) {
+      const y = py(s);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.fillText(s >= 1000 ? `${s / 1000}G` : `${s}M`, 8, y + 3);
+    }
+    for (const r of [25, 35, 45, 55]) {
+      const x = px(r);
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ph); ctx.stroke();
+      ctx.fillText(`${r}%`, x - 10, H - 12);
+    }
+    ctx.fillText("← 体积更小 (压缩率更好)", padL + 10, H - 2);
+
+    const clsCol = { light: "#34d399", heavy: "#38bdf8", entropy: "#fbbf24", ref: "#fb7185" };
+    const offMap = {
+      "misa77 -1": [-14, 15],
+      "misa77 -2": [9, 6],
+      "misa77 -3 ★": [-18, -9],
+      "misa77 -4": [-12, 15],
+      "misa77 -5": [8, -8],
+      "misa77 -6": [-12, 15],
+      "misa77ec -11": [8, 9],
+      "misa77ec -12": [-42, 14],
+      "misa77ec -13 ★": [-24, -10],
+      "zlib -9 (gzip)": [8, 4],
+      "bz2 -9": [8, 5],
+      "lzma -6": [8, -4],
+      "lz4 1.11.0": [-20, -10],
+      "lz4hc -12": [8, 4],
+      "zstd 1.5.7 -5": [8, -4],
+      "zstd 1.5.7 -19": [8, 4],
+      "libdeflate -12": [8, 10],
+      "brotli -8": [8, 4],
+    };
+    for (const e of ds.entries) {
+      const x = px(e.ratio), y = py(e.decMBs);
+      ctx.fillStyle = clsCol[e.cls] || "#fff";
+      ctx.beginPath(); ctx.arc(x, y, e.cls === "ref" ? 5 : 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = e.cls === "ref" ? "#fecdd3" : "#eef4ff";
+      ctx.font = "9.5px monospace";
+      const [dx, dy] = offMap[e.name] || [7, -4];
+      const lbl = e.name.replace(" ★", "").replace("misa77ec ", "ec").replace("misa77 ", "m");
+      ctx.fillText(lbl, Math.max(padL, Math.min(x + dx, W - 75)), Math.max(padT + 9, y + dy));
+    }
+  }
+
+  function renderM4BenchTable(ds) {
+    const tb = document.getElementById("m4-bench-body");
+    let html = "";
+    for (const e of ds.entries) {
+      const clsBadge = e.cls === "light" ? "b-fast" : e.cls === "heavy" ? "b-chk" : e.cls === "entropy" ? "b-N" : "b-F";
+      html += `<tr>
+        <td><span class="badge ${clsBadge}">${e.name}</span></td>
+        <td>${e.compBytes.toLocaleString()} B</td>
+        <td>${e.ratio.toFixed(2)}%</td>
+        <td>${e.encMBs}</td>
+        <td><b>${e.decMBs.toLocaleString()}</b></td>
+      </tr>`;
+    }
+    tb.innerHTML = html;
+  }
+
+  document.querySelectorAll("[data-m4-vec]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m4-vec]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m4Vec = b.dataset.m4Vec;
+      renderM4();
+    });
+  });
+  document.querySelectorAll("[data-m4-bench]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-m4-bench]").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      m4Bench = b.dataset.m4Bench;
+      renderM4();
+    });
+  });
+
+  // Boot M1 immediately
+  loadM1Preset();
+</script>
+</body>
+</html>

@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 73: PQSB Metal × 光子储备池审计 × P-384 BSGS × Plato's Key 工坊</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 20% 0%, #17143d 0%, #070d1c 56%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24, #fb7185);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.28));
+      border-color: var(--emerald); color: #fff; box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 24px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.24); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.24); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.24); color: #fff; border-color: var(--rose); }
+    .btn.violet { border-color: rgba(167, 139, 250, 0.45); color: var(--violet); }
+    .btn.violet.active { background: rgba(167, 139, 250, 0.24); color: #fff; border-color: var(--violet); }
+
+    canvas.viz {
+      width: 100%; border-radius: 10px; background: #040711;
+      border: 1px solid rgba(56, 189, 248, 0.2); display: block;
+    }
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+    table.dtable { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    table.dtable th, table.dtable td {
+      padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.dtable th { color: var(--muted); font-size: 10px; }
+    table.dtable tr.clickable { cursor: pointer; transition: background 0.12s; }
+    table.dtable tr.clickable:hover { background: rgba(56, 189, 248, 0.1); }
+    table.dtable tr.selected { background: rgba(52, 211, 153, 0.16); }
+
+    .ctrl-line {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-size: 11px; font-family: var(--mono); color: var(--muted);
+    }
+    input[type="range"] { accent-color: var(--sky); cursor: pointer; }
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    @media (max-width: 960px) { .radar-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-card.hot { border-color: rgba(52, 211, 153, 0.55); background: linear-gradient(135deg, #111c33, #0b2429); }
+    .radar-tag { font-size: 9.5px; font-family: var(--mono); color: var(--gold); font-weight: 700; }
+    .radar-ttl { font-size: 12px; font-weight: 800; color: #f8fafc; }
+    .radar-txt { font-size: 11px; color: var(--muted); line-height: 1.48; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a href="../index.html" class="nav-btn">← 返回猫窝</a>
+      <span class="lab-title">🪙⚡ Lab 73 · PQSB Metal 后量子比特币 × 光子储备池拆解 × P-384 BSGS × Plato's Key 工坊</span>
+      <span class="lab-pill">2026-12-06 12:00 JST · Apple M5 Max 实测</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 PQSB×Metal</button>
+      <button class="nav-btn" data-mod="m2">M2 光子压缩审计</button>
+      <button class="nav-btn" data-mod="m3">M3 Plato×K2V1</button>
+      <button class="nav-btn" data-mod="m4">M4 12点极客雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: PQSB Metal & P-384 d=4 BSGS -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max Metal SegWit 速率</div>
+          <div class="kpi-val">315.81 M/s</div>
+          <div class="kpi-sub">比 M3 GPU (51.6M) 快 6.12× · 80位 73s→12s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max Metal Legacy 速率</div>
+          <div class="kpi-val">309.44 M/s</div>
+          <div class="kpi-sub">Nonce 5.81× · Subset 69.07M 5.77× · 124位 4s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">实签 SegWit-72 / Legacy-124</div>
+          <div class="kpi-val">0.03s / 1.68s</div>
+          <div class="kpi-sub">Bitcoin Core libbitcoinconsensus = True</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">PQSB 全套 + 主网历史花费</div>
+          <div class="kpi-val">0 Failed</div>
+          <div class="kpi-sub">tests/run.py + pins.py + 区块 978,245/542/560</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🪙 无需新操作码的后量子比特币：M5 Max vs M3 GPU vs RTX 5090 实测天梯</div>
+            <div class="btn-row" id="m1ModeBtns">
+              <button class="btn active" data-mode="segwit">SegWit P2WSH + 钉子 (标准中继)</button>
+              <button class="btn emerald" data-mode="legacy">Legacy 4-Component (9,987 B)</button>
+            </div>
+          </div>
+          <canvas id="m1RateCanvas" class="viz" width="760" height="225"></canvas>
+          <table class="dtable">
+            <thead>
+              <tr><th>安全等级</th><th>脚本体积</th><th>预期尝试</th><th>M5 Max Metal</th><th>M3 Metal</th><th>RTX 5090</th></tr>
+            </thead>
+            <tbody id="m1LevelsBody"></tbody>
+          </table>
+          <div class="mono-box" id="m1LevelDetail"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🔑 eMudhra P-384 `d=4` 泄露复现 &amp; Baby-Step Giant-Step (BSGS)</div>
+            <div class="btn-row" id="m1KeyBtns"></div>
+          </div>
+          <div class="mono-box" id="m1KeyDetail"></div>
+          <div class="ctrl-line">
+            <span>BSGS 扫描上界 2^k: <strong id="m1BsgsBitsLbl" style="color:var(--sky)">20</strong> (空间 <span id="m1BsgsSpaceLbl">1,048,576</span>)</span>
+            <input id="m1BsgsSlider" type="range" min="8" max="32" step="2" value="20" style="flex:1;min-width:140px;" />
+          </div>
+          <div class="mono-box" id="m1BsgsOut"></div>
+          <div class="card-title emerald" style="margin-top:2px;">⚡ M5 Max 实机现场签发 &amp; 比特币核心共识验真回执</div>
+          <div class="mono-box" id="m1LiveLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Photonic Reservoir Compressor Audit -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">光电二极管光强直检 (|a|²)</div>
+          <div class="kpi-val" style="color:var(--rose)">2.076× (1,654 B)</div>
+          <div class="kpi-sub" style="color:var(--rose)">文档声称用 |a|²，实测 100% 退化为盲 Delta！</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">相干 I/Q 全特征 (3N=192)</div>
+          <div class="kpi-val">4.078× (842 B)</div>
+          <div class="kpi-sub" style="color:var(--gold)">Mackey-Glass 仍输线性 AR(8) 790 B (4.347×)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">8-bit ADC 10 GSa/s 功耗占比</div>
+          <div class="kpi-val" style="color:var(--rose)">79.4% (16.67 pJ/b)</div>
+          <div class="kpi-sub">比 SiN 光子核 (0.00046 pJ/b) 高 36,232×</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Lorenz 混沌吸引子 (4000 步)</div>
+          <div class="kpi-val" style="color:var(--emerald)">5.617× (533 B)</div>
+          <div class="kpi-sub">数字 ESN(64) 甩开 AR(8) 652B 与光子 653B</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🔬 Show HN `photonic-reservoir-compressor` 三组真机审计对比</div>
+            <div class="btn-row" id="m2DatasetBtns">
+              <button class="btn active" data-ds="mackey">Mackey-Glass</button>
+              <button class="btn gold" data-ds="rf64">64-QAM/RRC+PA</button>
+              <button class="btn emerald" data-ds="lorenz">Lorenz 混沌</button>
+            </div>
+          </div>
+          <canvas id="m2BenchCanvas" class="viz" width="760" height="225"></canvas>
+          <table class="dtable">
+            <thead><tr><th>压缩方法</th><th>码流字节</th><th>压缩比</th><th>Test MSE</th><th>审计结论</th></tr></thead>
+            <tbody id="m2BenchBody"></tbody>
+          </table>
+          <div class="mono-box" id="m2DsNote"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">⚡ 平方律信号丢失实验 (|a|² 符号擦除) &amp; 21.00 pJ/bit 功耗解剖</div>
+          </div>
+          <canvas id="m2CollapseCanvas" class="viz" width="600" height="190"></canvas>
+          <div class="ctrl-line">
+            <span>光学直流偏置 Bias: <strong id="m2BiasLbl" style="color:var(--emerald)">0.000</strong></span>
+            <input id="m2BiasSlider" type="range" min="0" max="0.3" step="0.02" value="0" style="flex:1;min-width:130px;" />
+          </div>
+          <div class="mono-box" id="m2CollapseOut"></div>
+          <div class="card-title gold" style="margin-top:2px;">🔋 10 GBaud (60 Gbps) 光电混合系统能耗拆解</div>
+          <div class="mono-box" id="m2EnergyBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: Plato's Key & Junie K2V1 500K Context -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">Plato's Key 正交旋转传递</div>
+          <div class="kpi-val">41% (73% 留存)</div>
+          <div class="kpi-sub">12 底座模型 / 8 家族 · 仅 R=UVᵀ + 全局标量 s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">链式组合 A → B → C</div>
+          <div class="kpi-val">99% 直传留存</div>
+          <div class="kpi-sub">40/47 链 ≥95% · 无需执行中间模型 B</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">256 维 PCA + 暗记忆唤醒</div>
+          <div class="kpi-val">74% / +18%</div>
+          <div class="kpi-sub">本机 SVD 验证链式留存 100.00% (cos=0.9989)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Inkling-2-Mini 500K K2V1</div>
+          <div class="kpi-val">15.5 GiB VRAM</div>
+          <div class="kpi-sub">97.8% Top-1 / 0.0082 KLD / Terminal-Bench 44/88</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🧭 柏拉图钥匙：跨模型正交对齐 R=UVᵀ &amp; PCA 低维秩衰减</div>
+          </div>
+          <canvas id="m3PlatoCanvas" class="viz" width="660" height="235"></canvas>
+          <div class="ctrl-line">
+            <span>PCA 保留主成分维度 k: <strong id="m3PcaLbl" style="color:var(--sky)">256</strong></span>
+            <input id="m3PcaSlider" type="range" min="0" max="4" step="1" value="3" style="flex:1;min-width:130px;" />
+          </div>
+          <div class="mono-box" id="m3PlatoOut"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🧠 JetBrains Junie K2V1 两层前瞻预取 &amp; 16GB 500K 显存推演</div>
+          </div>
+          <canvas id="m3KvCanvas" class="viz" width="660" height="235"></canvas>
+          <div class="ctrl-line">
+            <span>上下文长度 Context: <strong id="m3CtxLbl" style="color:var(--emerald)">384K</strong></span>
+            <input id="m3CtxSlider" type="range" min="32" max="500" step="4" value="384" style="flex:1;min-width:130px;" />
+          </div>
+          <div class="mono-box" id="m3KvOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: 12:00 Geek Street Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 2026-12-06 周日午间十二点档 · 极客街实录雷达</div>
+          <div class="card-sub">HN Top / Newest / Show HN × Lobsters × GitHub 实核摘要</div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const E = window.Lab73Engine;
+
+      // Navigation tabs
+      document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        });
+      });
+
+      // --- M1 State & Render ---
+      let m1Mode = "segwit";
+      let m1SelectedLevelIdx = 2; // level 80 or 124
+      let m1KeyIdx = 3; // d=4 eMudhra
+
+      function drawM1Canvas() {
+        const cv = document.getElementById("m1RateCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const padL = 188, padR = 75, padT = 28, padB = 22;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const rows = E.PQSB_RATES;
+        const vals = rows.map((r) => (m1Mode === "segwit" ? r.segwitMs : r.legacyNonceMs));
+        const maxLog = Math.log10(Math.max(...vals) * 1.4);
+        const minLog = Math.log10(20);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(
+          m1Mode === "segwit"
+            ? "SegWit PQSB (Level 80 固定开销) 求解吞吐量 [M tries/sec, 对数刻度]"
+            : "Legacy PQSB (Level 124 Nonce 吞吐量) [M tries/sec, 对数刻度]",
+          14,
+          17
+        );
+
+        const rowH = plotH / rows.length;
+        rows.forEach((r, i) => {
+          const val = vals[i];
+          const y = padT + i * rowH + 6;
+          const bh = Math.max(14, rowH - 12);
+          const frac = Math.max(0.05, (Math.log10(val) - minLog) / (maxLog - minLog));
+          const bw = frac * plotW;
+
+          ctx.fillStyle = r.id.startsWith("m5max") ? "#f8fafc" : "#94a3b8";
+          ctx.font = "11px SF Mono, Menlo, monospace";
+          ctx.fillText(r.label, 12, y + bh * 0.72);
+
+          ctx.fillStyle = r.id === "m5max_metal" ? "#34d399" : r.id === "m5max_armsha" ? "#38bdf8" : r.id === "rtx5090" ? "#a78bfa" : "#64748b";
+          ctx.fillRect(padL, y, bw, bh);
+
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${val.toFixed(1)} M/s`, padL + bw + 8, y + bh * 0.72);
+        });
+      }
+
+      function renderM1Levels() {
+        const list = m1Mode === "segwit" ? E.PQSB_SEGWIT_LEVELS : E.PQSB_LEGACY_LEVELS;
+        if (m1SelectedLevelIdx >= list.length) m1SelectedLevelIdx = 0;
+        const tbody = document.getElementById("m1LevelsBody");
+        tbody.innerHTML = list
+          .map((row, i) => {
+            const m5Str = row.m5Sec < 1 ? "<1 s" : row.m5Sec < 120 ? `${row.m5Sec.toFixed(0)} s` : row.m5Sec < 7200 ? `${(row.m5Sec / 60).toFixed(1)} min` : `${(row.m5Sec / 3600).toFixed(1)} h`;
+            return `<tr class="clickable ${i === m1SelectedLevelIdx ? "selected" : ""}" data-idx="${i}">
+              <td>${row.level}-bit</td>
+              <td>${row.scriptBytes} B / ${row.ops} ops</td>
+              <td>2^${row.triesPow.toFixed(2)}</td>
+              <td style="color:#34d399;font-weight:700;">${m5Str}</td>
+              <td>${row.m3Text}</td>
+              <td>${row.rtxText}</td>
+            </tr>`;
+          })
+          .join("");
+
+        tbody.querySelectorAll("tr").forEach((tr) => {
+          tr.addEventListener("click", () => {
+            m1SelectedLevelIdx = Number(tr.dataset.idx);
+            renderM1Levels();
+          });
+        });
+
+        const cur = list[m1SelectedLevelIdx];
+        document.getElementById("m1LevelDetail").textContent =
+          `[${m1Mode.toUpperCase()} ${cur.level}-bit] ${cur.note}\n` +
+          (cur.D ? `D=${cur.D} | ` : `positions=${cur.pos}, commits=${cur.commits}, pins=${cur.pins} | `) +
+          `脚本=${cur.scriptBytes} B (${cur.ops} ops) | 签名平均尝试 2^${cur.triesPow.toFixed(2)}`;
+      }
+
+      function renderM1Keys() {
+        const btnWrap = document.getElementById("m1KeyBtns");
+        btnWrap.innerHTML = E.EMUDHRA_KEYS.map(
+          (k, i) => `<button class="btn ${i === m1KeyIdx ? "rose active" : ""}" data-k="${i}">d=${k.d}</button>`
+        ).join("");
+        btnWrap.querySelectorAll("button").forEach((b) => {
+          b.addEventListener("click", () => {
+            m1KeyIdx = Number(b.dataset.k);
+            renderM1Keys();
+          });
+        });
+        const cur = E.EMUDHRA_KEYS[m1KeyIdx];
+        document.getElementById("m1KeyDetail").textContent =
+          `${cur.label}\n` +
+          `Q.x (P-384): 0x${cur.qx}\n` +
+          `SPKI SHA256[:16]: ${cur.spki16} | 来源: ${cur.origin}`;
+      }
+
+      function renderBsgs() {
+        const bits = Number(document.getElementById("m1BsgsSlider").value);
+        const st = E.bsgsSteps(bits);
+        document.getElementById("m1BsgsBitsLbl").textContent = bits;
+        document.getElementById("m1BsgsSpaceLbl").textContent = st.searchSpace.toLocaleString();
+        document.getElementById("m1BsgsOut").textContent =
+          `BSGS 算法复杂度 O(√M): 表大小 m = ${st.tableSize.toLocaleString()} 点 | 最坏群运算 ≈ ${st.totalGroupOps.toLocaleString()} 次\n` +
+          `实机纯 Python 仿射坐标实测: d=4 (2^8) 仅 4.47 ms | 2^20 (1,048,576) 仅 384.73 ms；` +
+          `badkeys 仅靠块表漏掉了 d=4，Google paranoid_crypto 凭 BSGS 一击命中 CCADB！`;
+      }
+
+      document.getElementById("m1BsgsSlider").addEventListener("input", renderBsgs);
+      document.getElementById("m1ModeBtns").querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.querySelectorAll("#m1ModeBtns button").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          m1Mode = b.dataset.mode;
+          m1SelectedLevelIdx = m1Mode === "segwit" ? 2 : 4;
+          drawM1Canvas();
+          renderM1Levels();
+        });
+      });
+
+      document.getElementById("m1LiveLog").textContent =
+        "SegWit Level 72 (real): txid 1b7f3e7c...ab73 | 4,194,304 tries in 0.03s (total 0.10s) | 1060 vB | relay_err=[] | libbitcoinconsensus=True | 1-sat-less=False\n" +
+        "Legacy Level 124 (real): txid bbfca2d9...80ee | 146.57M nonce + 66.54M subset tries in 1.68s (total 1.75s) | 1,743 B | stack=57, peak=617 | libbitcoinconsensus=True";
+
+      // --- M2 State & Render ---
+      let m2Ds = "mackey";
+
+      function drawM2Bench() {
+        const cv = document.getElementById("m2BenchCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const ds = E.PHOTONIC_BENCH[m2Ds];
+        const rows = ds.rows;
+        const padL = 262, padR = 110, padT = 26, padB = 16;
+        const plotW = W - padL - padR;
+        const rowH = (H - padT - padB) / rows.length;
+        const maxR = Math.max(...rows.map((r) => r.ratio)) * 1.1;
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(ds.label + " — 压缩比对比 (越大越省字节)", 12, 16);
+
+        rows.forEach((r, i) => {
+          const y = padT + i * rowH + 4;
+          const bh = Math.max(12, rowH - 8);
+          const bw = (r.ratio / maxR) * plotW;
+
+          ctx.fillStyle = r.tag === "退化" ? "#fb7185" : r.tag === "最优" || r.tag === "碾压" ? "#34d399" : r.tag === "胜出" ? "#38bdf8" : r.tag === "偷跑" || r.tag === "悖论" ? "#fbbf24" : "#94a3b8";
+          ctx.font = "10.5px SF Mono, Menlo, monospace";
+          ctx.fillText(r.method, 10, y + bh * 0.74);
+          ctx.fillRect(padL, y, bw, bh);
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillText(`${r.ratio.toFixed(3)}× (${r.bytes} B)`, padL + bw + 6, y + bh * 0.74);
+        });
+      }
+
+      function renderM2Table() {
+        const ds = E.PHOTONIC_BENCH[m2Ds];
+        document.getElementById("m2BenchBody").innerHTML = ds.rows
+          .map((r) => {
+            const c = r.tag === "退化" ? "#fb7185" : r.tag === "最优" || r.tag === "碾压" ? "#34d399" : r.tag === "胜出" ? "#38bdf8" : "#fbbf24";
+            return `<tr>
+              <td>${r.method}</td>
+              <td>${r.bytes} B</td>
+              <td style="color:${c};font-weight:700;">${r.ratio.toFixed(3)}×</td>
+              <td>${r.mse === null ? "—" : r.mse.toExponential(3)}</td>
+              <td style="color:${c};">${r.tag}</td>
+            </tr>`;
+          })
+          .join("");
+        document.getElementById("m2DsNote").textContent =
+          "关键实证: " + ds.rows.map((r) => `[${r.tag}] ${r.method}: ${r.note}`).slice(0, 3).join(" | ");
+      }
+
+      function renderM2Collapse() {
+        const bias = Number(document.getElementById("m2BiasSlider").value);
+        document.getElementById("m2BiasLbl").textContent = bias.toFixed(2);
+        const sim = E.simulateIntensityCollapse(0.05, bias);
+
+        const cv = document.getElementById("m2CollapseCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const padL = 48, padR = 20, padT = 24, padB = 28;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const maxI = Math.max(...sim.pts.map((p) => p.intensity), 0.005);
+
+        ctx.strokeStyle = "rgba(148,163,184,0.22)";
+        ctx.beginPath();
+        ctx.moveTo(padL + plotW / 2, padT);
+        ctx.lineTo(padL + plotW / 2, padT + plotH);
+        ctx.stroke();
+
+        ctx.strokeStyle = bias === 0 ? "#fb7185" : "#34d399";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        sim.pts.forEach((p, idx) => {
+          const x = padL + ((p.u + 1) / 2) * plotW;
+          const y = padT + plotH - (p.intensity / maxI) * plotH;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(`光电二极管响应 |a(u)|² (u ∈ [-1, +1], bias=${bias.toFixed(2)})`, 12, 16);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("u = -1.0", padL, H - 8);
+        ctx.fillText("u = 0.0", padL + plotW / 2 - 22, H - 8);
+        ctx.fillText("u = +1.0", padL + plotW - 48, H - 8);
+
+        document.getElementById("m2CollapseOut").textContent =
+          `正负号可区分度 = ${(sim.signSeparability * 100).toFixed(1)}% ` +
+          (bias === 0
+            ? "(完全对称！+u 与 -u 在 |a|² 下输出完全相等，光强直检直接失明退化成盲 Delta！)"
+            : "(加上直流光学载波偏置 Bias 后，干涉交叉项 2·Bias·u 恢复了符号分辨力)");
+      }
+
+      document.getElementById("m2BiasSlider").addEventListener("input", renderM2Collapse);
+      document.getElementById("m2DatasetBtns").querySelectorAll("button").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.querySelectorAll("#m2DatasetBtns button").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          m2Ds = b.dataset.ds;
+          drawM2Bench();
+          renderM2Table();
+        });
+      });
+      document.getElementById("m2EnergyBox").textContent =
+        E.PHOTONIC_ENERGY.map((x) => `${x.name.padEnd(28, " ")} | ${x.pj.toFixed(6)} pJ/bit (${x.share.toFixed(2)}%)`).join("\n") +
+        "\n结论: 光电混合总功耗 21.00046 pJ/bit 里，ADC 独吞 79.36%，光子核本身仅占 0.0022%！";
+
+      // --- M3 State & Render ---
+      function renderM3Plato() {
+        const idx = Number(document.getElementById("m3PcaSlider").value);
+        const pt = E.PLATOS_PCA_CURVE[idx];
+        document.getElementById("m3PcaLbl").textContent = pt.k;
+
+        const cv = document.getElementById("m3PlatoCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        // Left: rotated vector manifold illustration; Right: PCA rank decay curve
+        const cx = 145, cy = 125, rad = 75;
+        ctx.strokeStyle = "rgba(56,189,248,0.35)";
+        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+        const pts = [
+          { lbl: "France", ang: -0.6, col: "#38bdf8" },
+          { lbl: "Germany", ang: 0.7, col: "#fb7185" },
+          { lbl: "Japan", ang: 2.1, col: "#34d399" },
+        ];
+        const rot = 0.42;
+        pts.forEach((p) => {
+          const x1 = cx + Math.cos(p.ang) * (rad * 0.72);
+          const y1 = cy + Math.sin(p.ang) * (rad * 0.72);
+          const x2 = cx + Math.cos(p.ang + rot) * (rad * 0.92);
+          const y2 = cy + Math.sin(p.ang + rot) * (rad * 0.92);
+          ctx.strokeStyle = "rgba(148,163,184,0.4)";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = p.col;
+          ctx.beginPath(); ctx.arc(x1, y1, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x2, y2, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.font = "10px SF Mono, Menlo, monospace";
+          ctx.fillText(p.lbl, x2 + 8, y2 + 3);
+        });
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText("z_B ≈ μ_B + s·R(z_A − μ_A)", 18, 22);
+
+        // Right bar chart for PCA k
+        const bx0 = 268, bwMax = 185, by0 = 42, rowH = 34;
+        ctx.fillText("PCA 截断维数 k vs 完整旋转传递留存率", bx0, 22);
+        E.PLATOS_PCA_CURVE.forEach((c, i) => {
+          const y = by0 + i * rowH;
+          const bw = (c.relAccPct / 100) * bwMax;
+          ctx.fillStyle = i === idx ? "#34d399" : "#38bdf8";
+          ctx.fillRect(bx0 + 48, y + 4, bw, 18);
+          ctx.fillStyle = i === idx ? "#fff" : "#94a3b8";
+          ctx.fillText(`k=${c.k}`, bx0, y + 17);
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(`${c.relAccPct}% (SVD cos=${c.localCosine})`, bx0 + 54 + bw, y + 17);
+        });
+
+        document.getElementById("m3PlatoOut").textContent =
+          `当前截断 PCA k=${pt.k}: 原论文实测跨模型传递保留 ${pt.relAccPct}% 精度 (16→512 从 4% 跃至 87%，k=256 已达 74%)\n` +
+          `本机 SVD 闭式正交验证 (d=1536→4096→3584): 直传 cos=0.9989, A→B→C 链式留存 100.00%！`;
+      }
+
+      function renderM3Kv() {
+        const ctxK = Number(document.getElementById("m3CtxSlider").value);
+        document.getElementById("m3CtxLbl").textContent = ctxK + "K";
+        const mem = E.k2v1MemoryBudget(ctxK);
+
+        const cv = document.getElementById("m3KvCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const padL = 52, padR = 25, padT = 26, padB = 30;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const maxG = 26;
+
+        // 16 GiB VRAM ceiling
+        const y16 = padT + plotH - (16 / maxG) * plotH;
+        ctx.strokeStyle = "#fb7185";
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(padL, y16); ctx.lineTo(padL + plotW, y16); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "10.5px SF Mono, Menlo, monospace";
+        ctx.fillText("16 GiB 消费级显卡显存红线", padL + 8, y16 - 5);
+
+        // Plot Stock vs K2V1 curves
+        const steps = [32, 64, 128, 256, 384, 500];
+        function drawLine(getter, col) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          steps.forEach((k, i) => {
+            const x = padL + ((k - 32) / (500 - 32)) * plotW;
+            const y = padT + plotH - (Math.min(maxG, getter(k)) / maxG) * plotH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+        drawLine((k) => E.k2v1MemoryBudget(k).stockVramGiB, "#a78bfa");
+        drawLine((k) => E.k2v1MemoryBudget(k).k2v1VramGiB, "#34d399");
+
+        const curX = padL + ((ctxK - 32) / (500 - 32)) * plotW;
+        const curY = padT + plotH - (mem.k2v1VramGiB / maxG) * plotH;
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath(); ctx.arc(curX, curY, 5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText("Stock llama.cpp Q8 KV (紫) vs Junie K2V1 卸载 (绿)", 14, 16);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("32K", padL - 6, H - 8);
+        ctx.fillText("256K", padL + plotW * 0.48, H - 8);
+        ctx.fillText("500K", padL + plotW - 26, H - 8);
+
+        document.getElementById("m3KvOut").textContent =
+          `[${ctxK}K 上下文] Stock llama.cpp Q8 KV 需 ${mem.stockVramGiB} GiB VRAM (${mem.stockFits16Gb ? "可塞进 16G" : mem.stockFits24Gb ? "16G 爆显存 / 需 24G" : "连 24G 4090 也 OOM！"}) | ` +
+          `Junie K2V1 (2b Key+1b Val 驻留显存 + 提前 2 层预取 1024 条 Q8 到 RAM) 仅占 ${mem.k2v1VramGiB} GiB VRAM + ${mem.ramOffloadGiB} GiB RAM！`;
+      }
+
+      document.getElementById("m3PcaSlider").addEventListener("input", renderM3Plato);
+      document.getElementById("m3CtxSlider").addEventListener("input", renderM3Kv);
+
+      // --- M4 Radar ---
+      document.getElementById("m4RadarGrid").innerHTML = E.RADAR_ITEMS.map(
+        (it) => `<div class="radar-card ${it.hot ? "hot" : ""}">
+          <div class="radar-tag">${it.tag}</div>
+          <div class="radar-ttl">${it.title}</div>
+          <div class="radar-txt">${it.body}</div>
+        </div>`
+      ).join("");
+
+      // Initial render
+      drawM1Canvas();
+      renderM1Levels();
+      renderM1Keys();
+      renderBsgs();
+      drawM2Bench();
+      renderM2Table();
+      renderM2Collapse();
+      renderM3Plato();
+      renderM3Kv();
+    })();
+  </script>
+</body>
+</html>

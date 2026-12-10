@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 23: 🧩⚡ Sudoku Uniqueness & Deadly Pattern Lab · 数独唯一性致命模式与双值环实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-pink: #fb7185;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-purple: #c084fc;
+      --accent-orange: #fb923c;
+      --text-main: #edf4ff;
+      --text-muted: #90a4c2;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 42% 45%, #0e1934 0%, #070b18 68%, #04060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(11, 17, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 5px 9px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.25), rgba(192, 132, 252, 0.22));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--accent-mint); }
+    .hud-chip.bug { border-color: rgba(251, 113, 133, 0.68); color: var(--accent-pink); }
+    .hud-chip.warn { border-color: rgba(251, 191, 36, 0.68); color: var(--accent-gold); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr 1.25fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(7, 11, 24, 0.97);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(14, 21, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.32;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .unit-dots-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .unit-row-line {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #a9bed8;
+    }
+    .unit-row-label {
+      width: 30px;
+      flex-shrink: 0;
+      color: var(--text-muted);
+    }
+    .unit-lamps {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 3px;
+      flex: 1;
+    }
+    .u-lamp {
+      height: 12px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 8.5px;
+      line-height: 10px;
+      text-align: center;
+      color: #90a4c2;
+    }
+    .u-lamp.ok {
+      background: rgba(52, 211, 153, 0.25);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #a7f3d0;
+    }
+    .u-lamp.err {
+      background: rgba(251, 113, 133, 0.34);
+      border-color: rgba(251, 113, 133, 0.88);
+      color: #ffe4e6;
+    }
+    .u-lamp.part {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.42);
+      color: #bae6fd;
+    }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.44;
+      color: #d6e4f8;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 326px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 11px 13px;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--accent-gold);
+    }
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.24;
+    }
+    .brand-title .grad-txt {
+      background: linear-gradient(90deg, #ffffff, #38bdf8, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .ctrl-box {
+      background: rgba(16, 24, 48, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-label span.sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .seg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-btn {
+      background: rgba(10, 15, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      color: #cfe0f5;
+      padding: 6px 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .seg-btn.active {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.2);
+      color: #fff;
+    }
+    .seg-btn.trap.active {
+      border-color: var(--accent-pink);
+      background: rgba(251, 113, 133, 0.22);
+      color: #ffe4e6;
+    }
+
+    .act-btn {
+      background: rgba(16, 28, 56, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e4f2ff;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .act-btn:hover { border-color: var(--accent-cyan); background: rgba(24, 42, 82, 0.98); }
+    .act-btn.primary {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.24));
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+    .act-btn.danger {
+      background: linear-gradient(90deg, rgba(251, 113, 133, 0.28), rgba(251, 146, 60, 0.24));
+      border-color: var(--accent-pink);
+      color: #ffe4e6;
+    }
+    .act-btn.gold {
+      background: linear-gradient(90deg, rgba(251, 191, 36, 0.25), rgba(192, 132, 252, 0.22));
+      border-color: var(--accent-gold);
+      color: #fef3c7;
+    }
+
+    .code-box {
+      background: rgba(5, 8, 18, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-family: var(--font-mono);
+      font-size: 10.3px;
+      line-height: 1.42;
+      color: #a9d5ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .num-pad {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+    .pad-btn {
+      background: rgba(10, 16, 36, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      padding: 5px 0;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #dce9ff;
+      cursor: pointer;
+    }
+    .pad-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .pad-btn.active {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.8px;
+      color: #dbe8f8;
+      cursor: pointer;
+    }
+    .toggle-row input { accent-color: var(--accent-mint); cursor: pointer; }
+
+    .txt-input {
+      width: 100%;
+      background: rgba(5, 8, 18, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 6px;
+      color: #eef6ff;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 5px 7px;
+      outline: none;
+      user-select: text;
+    }
+
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 10.3px;
+      color: #d7e5f8;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div class="main-area">
+  <div class="viewport">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="pill-btn back-btn">← 返回猫窝</a>
+        <button class="pill-btn active" data-mode="1" onclick="setMode(1)">M1 唯一矩形生死台</button>
+        <button class="pill-btn" data-mode="2" onclick="setMode(2)">M2 BUG+1 与双色环墓地</button>
+        <button class="pill-btn" data-mode="3" onclick="setMode(3)">M3 17颗钉子防线</button>
+        <button class="pill-btn" data-mode="4" onclick="setMode(4)">M4 DLX 探针与组合漏斗</button>
+      </div>
+      <div class="top-right">
+        <span id="hudStatus" class="hud-chip ok">SOLS: 1 (UNIQUE)</span>
+        <button id="soundBtn" class="pill-btn" onclick="toggleSound()">🔇 音效: 关</button>
+      </div>
+    </div>
+    <canvas id="mainCanvas"></canvas>
+  </div>
+
+  <div class="bottom-strip">
+    <div class="strip-card">
+      <div class="strip-title">
+        <span>🔍 实时精确解数与推演探针</span>
+        <span id="probeBadge" class="tag">0.4 ms</span>
+      </div>
+      <div class="reg-grid">
+        <div class="reg-row"><span class="reg-k">当前棋态:</span><span id="probeState" class="reg-v">-</span></div>
+        <div class="reg-row"><span class="reg-k">致命结构:</span><span id="probePattern" class="reg-v">-</span></div>
+        <div class="reg-row"><span class="reg-k">校验结论:</span><span id="probeVerdict" class="reg-v">-</span></div>
+      </div>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip-title">
+        <span>⚖️ 27 组约束灯</span>
+        <span id="unitOkCount" class="tag">27/27 PASS</span>
+      </div>
+      <div class="unit-dots-wrap">
+        <div class="unit-row-line"><span class="unit-row-label">ROW</span><div id="lampsRow" class="unit-lamps"></div></div>
+        <div class="unit-row-line"><span class="unit-row-label">COL</span><div id="lampsCol" class="unit-lamps"></div></div>
+        <div class="unit-row-line"><span class="unit-row-label">BOX</span><div id="lampsBox" class="unit-lamps"></div></div>
+      </div>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip-title">
+        <span>🧠 唯一性逻辑原理</span>
+        <span id="insightTag" class="tag">HIGHLANDER RULE</span>
+      </div>
+      <div id="insightCopy" class="insight-copy">
+        合法出版数独隐藏着一条“高地人法则（There can be only one）”：全盘必须严格有且仅有 1 个解。只要盘面出现交换后不破坏任何行/列/宫的“致命模式（Deadly Pattern）”，原题就必是多解废题——于是反证法把救命的额外候选瞬间锁定！
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div class="brand-head">
+    <div class="brand-eyebrow">RAINBOW LAB No.23 · SUDOKU UNIQUENESS</div>
+    <div class="brand-title">🧩⚡ <span class="grad-txt">数独唯一性与致命模式实验室</span></div>
+    <div class="brand-sub">灵感源自《Sudoku's Hidden Rule》· 内置实时候选与多解回溯求解器</div>
+  </div>
+
+  <!-- M1 Controls -->
+  <div id="ctrl-m1" class="ctrl-box">
+    <div class="ctrl-label">
+      <span>选择矩形生死案</span>
+      <span class="sub">UR1 / UR2 / UR4 / 4-Box / Deadly</span>
+    </div>
+    <div class="seg-grid-2">
+      <button class="seg-btn active" id="urBtn-ur1" onclick="loadURCase('ur1')">UR1 · 唯一角必选</button>
+      <button class="seg-btn" id="urBtn-ur2" onclick="loadURCase('ur2')">UR2 · 同边双胞胎</button>
+      <button class="seg-btn" id="urBtn-ur4" onclick="loadURCase('ur4')">UR4 · 共轭强链锁</button>
+      <button class="seg-btn trap" id="urBtn-trap4" onclick="loadURCase('trap4')">⚠️ 4-Box 跨宫陷阱</button>
+    </div>
+    <button class="seg-btn" id="urBtn-deadly_ur" onclick="loadURCase('deadly_ur')" style="width:100%;">💀 真·双解致命矩形 (4格全{a,b}原地互换)</button>
+
+    <div class="seg-grid-2" style="margin-top:2px;">
+      <button class="act-btn primary" id="m1ApplyBtn" onclick="applyURDeduction()">⚡ 应用唯一性推演</button>
+      <button class="act-btn gold" id="m1FlipBtn" onclick="flipURCorners()">🔄 Flip 对角 (a↔b)</button>
+    </div>
+    <div class="seg-grid-2">
+      <button class="act-btn danger" id="m1MisuseBtn" onclick="misuseURTest()">😈 尝试反证/误用</button>
+      <button class="act-btn" onclick="loadURCase(state.m1.caseKey)">↺ 重置本案</button>
+    </div>
+    <label class="toggle-row">
+      <span>🎯 纯逻辑模式提示（不用唯一性）</span>
+      <input type="checkbox" id="pureLogicChk" onchange="state.m1.showPureNote=this.checked; renderAll();">
+    </label>
+    <div id="m1NoteBox" class="code-box">点击盘面空格内的小候选数字可直接剔除（右键）或尝试填入（左键）。</div>
+  </div>
+
+  <!-- M2 Controls -->
+  <div id="ctrl-m2" class="ctrl-box hidden">
+    <div class="ctrl-label">
+      <span>双值全墓地 (BUG / BUG+1)</span>
+      <span class="sub">红蓝强链偶数环</span>
+    </div>
+    <div class="seg-grid-2">
+      <button class="seg-btn active" id="bugBtn-bug1" onclick="loadBUGCase('bug1')">✨ 唯一 BUG+1 (13格)</button>
+      <button class="seg-btn trap" id="bugBtn-grave" onclick="loadBUGCase('grave')">💀 双解墓地 (11格)</button>
+    </div>
+    <div class="seg-grid-2">
+      <button class="act-btn primary" id="m2FixBtn" onclick="m2SolveTrue()">✅ 填奇点 / 验正</button>
+      <button class="act-btn gold" id="m2FlipBtn" onclick="m2FlipCycle()">⚡ 翻转双色强链</button>
+    </div>
+    <button class="act-btn danger" id="m2BreakBtn" onclick="m2DeleteExtra()">💀 删掉奇点 +1 候选强闯墓地</button>
+    <button class="act-btn" onclick="loadBUGCase(state.m2.caseKey)">↺ 重置本案</button>
+    <div id="m2NoteBox" class="code-box">-</div>
+  </div>
+
+  <!-- M3 Controls -->
+  <div id="ctrl-m3" class="ctrl-box hidden">
+    <div class="ctrl-label">
+      <span>17 颗钉子 Hitting Set 防线</span>
+      <span class="sub">点击棋盘拔掉/插回任意钉子</span>
+    </div>
+    <div class="seg-grid-2">
+      <button class="act-btn primary" onclick="m3ToggleRadar()">📡 透视 8 个 2-Box UR</button>
+      <button class="act-btn gold" onclick="m3ToggleDiffFlip()">🔄 闪烁双解对比</button>
+    </div>
+    <div class="seg-grid-2">
+      <button class="act-btn danger" onclick="m3DropDemo(35)">📌 拔 r4c9=7 (爆UR)</button>
+      <button class="act-btn" onclick="m3Reset()">↺ 恢复全部 17 颗钉子</button>
+    </div>
+    <div id="m3NoteBox" class="code-box">2012 年 McGuire 等人耗费 710 万 CPU 小时验证：16 个已知数绝无唯一解！每少 1 颗钉子，必有至少一个 Unavoidable Set 失去约束瞬间双解！</div>
+  </div>
+
+  <!-- M4 Controls -->
+  <div id="ctrl-m4" class="ctrl-box hidden">
+    <div class="ctrl-label">
+      <span>自研 DLX 自由沙盒与探针</span>
+      <span class="sub">点选格子填数 · 实时扫 UR</span>
+    </div>
+    <div class="num-pad" id="m4NumPad"></div>
+    <div class="seg-grid-2" style="margin-top:2px;">
+      <button class="act-btn primary" onclick="m4LoadPreset('unique')">✓ 载入 17-Clue 真题</button>
+      <button class="act-btn danger" onclick="m4LoadPreset('two')">⚡ 载入 2-Sol 双解盘</button>
+      <button class="act-btn gold" onclick="m4LoadPreset('ur1')">🧩 载入 UR1 残局</button>
+      <button class="act-btn" onclick="m4LoadPreset('empty')">🧹 清空全部格子</button>
+    </div>
+    <input id="m4StringInput" class="txt-input" placeholder="粘贴 81 位盘面 (0或.表示空) 回车导入">
+    <div id="m4NoteBox" class="code-box">先点击左侧棋盘任意格子，再用上方数字键（或键盘 1~9 / 0 / Backspace）修改。</div>
+  </div>
+
+  <!-- Shared Legend & Stats -->
+  <div class="ctrl-box">
+    <div class="ctrl-label">
+      <span>图例与实时候选说明</span>
+      <span id="clueCountSub" class="sub">CLUES: -</span>
+    </div>
+    <div class="legend-grid">
+      <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span>2-Box 致命矩形角</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#fb7185;"></span>危险/冲突/奇点</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#34d399;"></span>安全必选 / 唯一解</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#fbbf24;"></span>双解差异 / 强链</div>
+    </div>
+  </div>
+</aside>
+
+<script>
+const CASES = {"ur1":{"puz":[0,0,4,3,7,1,2,8,9,8,9,7,5,2,4,3,6,1,1,3,2,8,9,6,4,5,7,7,4,3,2,1,5,0,9,0,9,8,6,4,3,7,1,2,5,2,1,5,6,8,9,7,4,3,0,2,0,0,6,8,0,0,4,0,0,0,0,5,2,0,0,0,0,0,8,9,4,3,0,1,0],"sol":[6,5,4,3,7,1,2,8,9,8,9,7,5,2,4,3,6,1,1,3,2,8,9,6,4,5,7,7,4,3,2,1,5,8,9,6,9,8,6,4,3,7,1,2,5,2,1,5,6,8,9,7,4,3,3,2,9,1,6,8,5,7,4,4,6,1,7,5,2,9,3,8,5,7,8,9,4,3,6,1,2],"cells":[0,1,72,73],"ab":[5,6],"extra":7,"k4":73,"rem":20},"ur2":{"puz":[2,5,4,7,3,6,8,1,9,9,6,8,2,4,1,7,5,3,7,1,3,9,8,5,0,0,0,3,0,0,6,0,4,0,0,0,8,0,0,3,5,9,1,0,0,5,0,0,8,0,7,0,0,0,1,7,9,5,6,8,3,4,2,6,3,5,4,7,2,9,8,1,4,8,2,1,9,3,0,0,0],"sol":[2,5,4,7,3,6,8,1,9,9,6,8,2,4,1,7,5,3,7,1,3,9,8,5,2,6,4,3,2,7,6,1,4,5,9,8,8,4,6,3,5,9,1,2,7,5,9,1,8,2,7,4,3,6,1,7,9,5,6,8,3,4,2,6,3,5,4,7,2,9,8,1,4,8,2,1,9,3,6,7,5],"cells":[24,26,51,53],"ab":[4,6],"extra":2,"floor":[24,51],"elims":[33],"rem":22},"ur4":{"puz":[2,5,4,7,3,6,8,1,9,9,6,8,2,4,1,7,5,3,7,1,3,9,8,5,0,0,0,3,0,0,6,0,4,0,0,0,8,0,0,3,5,9,1,0,0,5,0,0,8,0,7,0,0,0,1,7,9,5,6,8,3,4,2,6,3,5,4,7,2,9,8,1,4,8,2,1,9,3,0,0,0],"sol":[2,5,4,7,3,6,8,1,9,9,6,8,2,4,1,7,5,3,7,1,3,9,8,5,2,6,4,3,2,7,6,1,4,5,9,8,8,4,6,3,5,9,1,2,7,5,9,1,8,2,7,4,3,6,1,7,9,5,6,8,3,4,2,6,3,5,4,7,2,9,8,1,4,8,2,1,9,3,6,7,5],"cells":[24,26,51,53],"ab":[4,6],"strong":4,"elim":6,"floor":[24,51],"unit":15,"rem":22},"trap4":{"puz":[4,7,6,5,8,9,2,3,1,2,9,5,1,3,6,7,8,4,3,1,8,2,4,7,9,5,6,5,2,7,9,1,8,4,6,3,0,0,0,7,6,0,5,2,8,8,6,0,0,5,0,1,7,9,0,8,0,0,2,5,3,1,7,0,0,2,0,7,0,8,9,5,7,5,0,0,9,0,6,4,2],"sol":[4,7,6,5,8,9,2,3,1,2,9,5,1,3,6,7,8,4,3,1,8,2,4,7,9,5,6,5,2,7,9,1,8,4,6,3,9,3,1,7,6,4,5,2,8,8,6,4,3,5,2,1,7,9,6,8,9,4,2,5,3,1,7,1,4,2,6,7,3,8,9,5,7,5,3,8,9,1,6,4,2],"cells":[37,41,64,68],"ab":[3,4],"extra":1,"k4":68,"rem":17},"deadly_ur":{"puz":[2,9,3,5,8,7,1,4,6,6,8,7,0,1,4,5,3,0,5,1,4,0,3,6,7,8,0,7,4,9,8,2,1,3,6,5,1,6,2,3,4,5,8,9,7,3,5,8,6,7,9,4,2,1,9,7,1,4,6,8,2,5,3,4,2,6,1,5,3,9,7,8,8,3,5,7,9,2,6,1,4],"sol0":[2,9,3,5,8,7,1,4,6,6,8,7,2,1,4,5,3,9,5,1,4,9,3,6,7,8,2,7,4,9,8,2,1,3,6,5,1,6,2,3,4,5,8,9,7,3,5,8,6,7,9,4,2,1,9,7,1,4,6,8,2,5,3,4,2,6,1,5,3,9,7,8,8,3,5,7,9,2,6,1,4],"sol1":[2,9,3,5,8,7,1,4,6,6,8,7,9,1,4,5,3,2,5,1,4,2,3,6,7,8,9,7,4,9,8,2,1,3,6,5,1,6,2,3,4,5,8,9,7,3,5,8,6,7,9,4,2,1,9,7,1,4,6,8,2,5,3,4,2,6,1,5,3,9,7,8,8,3,5,7,9,2,6,1,4],"cells":[12,17,21,26],"ab":[2,9]},"bug1":{"puz":[5,3,1,9,7,4,6,2,8,0,0,0,5,3,6,1,9,7,9,6,7,1,2,8,4,3,5,0,9,0,0,0,5,7,1,3,3,0,0,0,0,1,9,5,2,1,0,5,0,9,3,8,4,6,7,8,9,3,1,2,5,6,4,6,5,3,4,8,9,2,7,1,2,1,4,6,5,7,3,8,9],"sol":[5,3,1,9,7,4,6,2,8,8,4,2,5,3,6,1,9,7,9,6,7,1,2,8,4,3,5,4,9,8,2,6,5,7,1,3,3,7,6,8,4,1,9,5,2,1,2,5,7,9,3,8,4,6,7,8,9,3,1,2,5,6,4,6,5,3,4,8,9,2,7,1,2,1,4,6,5,7,3,8,9],"u":29,"c_true":8,"rem":13},"grave":{"puz":[1,7,5,8,2,6,4,9,3,2,0,4,0,0,5,6,0,7,9,0,6,7,4,0,2,0,5,7,4,9,3,8,2,1,5,6,8,1,3,6,5,4,7,2,9,5,6,2,0,7,0,8,3,4,6,2,1,4,0,0,5,7,8,3,5,7,2,6,8,9,4,1,4,9,8,5,1,7,3,6,2],"sol0":[1,7,5,8,2,6,4,9,3,2,3,4,1,9,5,6,8,7,9,8,6,7,4,3,2,1,5,7,4,9,3,8,2,1,5,6,8,1,3,6,5,4,7,2,9,5,6,2,9,7,1,8,3,4,6,2,1,4,3,9,5,7,8,3,5,7,2,6,8,9,4,1,4,9,8,5,1,7,3,6,2],"sol1":[1,7,5,8,2,6,4,9,3,2,8,4,9,3,5,6,1,7,9,3,6,7,4,1,2,8,5,7,4,9,3,8,2,1,5,6,8,1,3,6,5,4,7,2,9,5,6,2,1,7,9,8,3,4,6,2,1,4,9,3,5,7,8,3,5,7,2,6,8,9,4,1,4,9,8,5,1,7,3,6,2],"diff":[10,12,13,16,19,23,25,48,50,58,59],"digits":[1,3,8,9]},"p17":{"puz":[0,0,0,0,0,0,0,1,0,4,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,5,0,4,0,7,0,0,8,0,0,0,3,0,0,0,0,1,0,9,0,0,0,0,3,0,0,4,0,0,2,0,0,0,5,0,1,0,0,0,0,0,0,0,0,8,0,6,0,0,0],"sol":[6,9,3,7,8,4,5,1,2,4,8,7,5,1,2,9,3,6,1,2,5,9,6,3,8,7,4,9,3,2,6,5,1,4,8,7,5,6,8,2,4,7,3,9,1,7,4,1,3,9,8,6,2,5,3,1,9,4,7,5,2,6,8,8,5,6,1,2,9,7,4,3,2,7,4,8,3,6,1,5,9],"urs":[[6,7,78,79],[15,16,42,43],[22,23,76,77],[32,35,41,44],[51,52,60,61],[54,62,63,71],[58,60,67,69],[59,61,77,79]]}};
+
+// ==========================================
+// Core Sudoku Geometry & Exact Solver
+// ==========================================
+const ALL_MASK = 0x1FF;
+const UNITS = [];
+for (let r = 0; r < 9; r++) UNITS.push(Array.from({length:9}, (_, c) => r*9+c));
+for (let c = 0; c < 9; c++) UNITS.push(Array.from({length:9}, (_, r) => r*9+c));
+for (let br = 0; br < 3; br++) {
+  for (let bc = 0; bc < 3; bc++) {
+    const u = [];
+    for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) u.push((br*3+dr)*9+(bc*3+dc));
+    UNITS.push(u);
+  }
+}
+const CELL_UNITS = Array.from({length:81}, () => []);
+UNITS.forEach((u, ui) => u.forEach(i => CELL_UNITS[i].push(ui)));
+const PEERS = Array.from({length:81}, (_, i) => {
+  const s = new Set();
+  CELL_UNITS[i].forEach(ui => UNITS[ui].forEach(x => { if (x !== i) s.add(x); }));
+  return Array.from(s).sort((a,b)=>a-b);
+});
+
+function popcount(x) {
+  let c = 0;
+  while (x) { x &= x - 1; c++; }
+  return c;
+}
+function bitToDigit(m) {
+  let d = 1;
+  while ((m & 1) === 0) { m >>= 1; d++; }
+  return d;
+}
+function maskToList(m) {
+  const res = [];
+  for (let d = 1; d <= 9; d++) if (m & (1 << (d - 1))) res.push(d);
+  return res;
+}
+function cellName(i) {
+  return `r${Math.floor(i/9)+1}c${(i%9)+1}`;
+}
+
+function computeCands(grid, customElims = null, doSingleProp = false) {
+  const cands = new Int32Array(81).fill(ALL_MASK);
+  for (let i = 0; i < 81; i++) {
+    if (grid[i] > 0) cands[i] = 1 << (grid[i] - 1);
+  }
+  if (customElims) {
+    for (let i = 0; i < 81; i++) {
+      if (grid[i] === 0 && customElims[i]) cands[i] &= ~customElims[i];
+    }
+  }
+  // Direct peer elimination from fixed cells
+  for (let i = 0; i < 81; i++) {
+    if (grid[i] > 0) {
+      const b = 1 << (grid[i] - 1);
+      for (const p of PEERS[i]) {
+        if (grid[p] === 0) cands[p] &= ~b;
+        else if (grid[p] === grid[i]) return null;
+      }
+    }
+  }
+  if (doSingleProp) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < 81; i++) {
+        const m = cands[i];
+        if (m === 0) return null;
+        if ((m & (m - 1)) === 0) {
+          for (const p of PEERS[i]) {
+            if (cands[p] & m) {
+              cands[p] &= ~m;
+              if (cands[p] === 0) return null;
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i < 81; i++) if (cands[i] === 0) return null;
+  }
+  return cands;
+}
+
+function solveCands(grid, customElims = null, maxSols = 12, maxNodes = 40000) {
+  const t0 = performance.now();
+  const cs0 = computeCands(grid, customElims, true);
+  if (!cs0) return { sols: [], nodes: 1, ms: performance.now() - t0, capped: false };
+  const sols = [];
+  let nodes = 0;
+  let capped = false;
+
+  function prop(cs) {
+    const next = new Int32Array(cs);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = 0; i < 81; i++) {
+        const m = next[i];
+        if (m === 0) return null;
+        if ((m & (m - 1)) === 0) {
+          for (const p of PEERS[i]) {
+            if (next[p] & m) {
+              next[p] &= ~m;
+              if (next[p] === 0) return null;
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+    return next;
+  }
+
+  function dfs(cs) {
+    if (sols.length >= maxSols || nodes >= maxNodes) {
+      if (nodes >= maxNodes) capped = true;
+      return;
+    }
+    nodes++;
+    const p = prop(cs);
+    if (!p) return;
+    let best = -1, bestCnt = 10;
+    for (let i = 0; i < 81; i++) {
+      const c = popcount(p[i]);
+      if (c > 1 && c < bestCnt) {
+        bestCnt = c;
+        best = i;
+        if (c === 2) break;
+      }
+    }
+    if (best === -1) {
+      sols.push(Array.from(p, bitToDigit));
+      return;
+    }
+    let m = p[best];
+    while (m) {
+      const b = m & -m;
+      m -= b;
+      const nxt = new Int32Array(p);
+      nxt[best] = b;
+      dfs(nxt);
+      if (sols.length >= maxSols || nodes >= maxNodes) return;
+    }
+  }
+  dfs(cs0);
+  return { sols, nodes, ms: performance.now() - t0, capped };
+}
+
+function validateUnits(grid) {
+  // Status per unit: 'ok' (all 9 digits present uniquely), 'err' (duplicate digit), 'part' (incomplete, no dup)
+  return UNITS.map(u => {
+    let seen = 0, filled = 0;
+    for (const i of u) {
+      const v = grid[i];
+      if (v > 0) {
+        filled++;
+        const b = 1 << (v - 1);
+        if (seen & b) return 'err';
+        seen |= b;
+      }
+    }
+    return filled === 9 ? 'ok' : 'part';
+  });
+}
+
+function scanRectangles(cands) {
+  if (!cands) return { ur2: [], trap4: [] };
+  const ur2 = [], trap4 = [];
+  for (let r1 = 0; r1 < 9; r1++) {
+    for (let r2 = r1 + 1; r2 < 9; r2++) {
+      for (let c1 = 0; c1 < 9; c1++) {
+        for (let c2 = c1 + 1; c2 < 9; c2++) {
+          const cells = [r1*9+c1, r1*9+c2, r2*9+c1, r2*9+c2];
+          if (cells.some(k => popcount(cands[k]) < 2)) continue;
+          const inter = cands[cells[0]] & cands[cells[1]] & cands[cells[2]] & cands[cells[3]];
+          if (popcount(inter) < 2) continue;
+          const boxes = new Set(cells.map(k => Math.floor(k/9/3)*3 + Math.floor((k%9)/3)));
+          const twos = cells.filter(k => popcount(cands[k]) === 2);
+          if (boxes.size === 2 && twos.length >= 2) {
+            if (twos.every(k => cands[k] === cands[twos[0]])) {
+              const ab = cands[twos[0]];
+              if (cells.every(k => (cands[k] & ab) === ab)) {
+                ur2.push({ cells, ab: maskToList(ab), twos: twos.length });
+              }
+            }
+          } else if (boxes.size === 4 && twos.length >= 3 && cands[twos[0]] === cands[twos[1]] && cands[twos[1]] === cands[twos[2]]) {
+            trap4.push({ cells, ab: maskToList(cands[twos[0]]), twos: twos.length });
+          }
+        }
+      }
+    }
+  }
+  return { ur2, trap4 };
+}
+
+// ==========================================
+// Web Audio Sound Synthesizer
+// ==========================================
+let audioCtx = null;
+const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
+function toggleSound() {
+  state.sound = !state.sound;
+  if (state.sound && !audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  const btn = document.getElementById('soundBtn');
+  btn.textContent = state.sound ? '🔊 音效: 开' : '🔇 音效: 关';
+  btn.classList.toggle('sound-on', state.sound);
+  if (state.sound) playTone(523.25, 'sine', 0.08, 0.07);
+}
+function playTone(freq, type = 'sine', dur = 0.09, gain = 0.06) {
+  if (!state.sound || !audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  g.gain.setValueAtTime(gain, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0005, audioCtx.currentTime + dur);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + dur);
+}
+function playEvent(kind) {
+  if (kind === 'ok') {
+    playTone(523.25, 'triangle', 0.1, 0.06);
+    setTimeout(() => playTone(659.25, 'triangle', 0.12, 0.06), 55);
+  } else if (kind === 'flip') {
+    playTone(440, 'sine', 0.08, 0.05);
+    setTimeout(() => playTone(587.33, 'sine', 0.09, 0.05), 40);
+  } else if (kind === 'err') {
+    playTone(155, 'sawtooth', 0.16, 0.05);
+    setTimeout(() => playTone(130, 'sawtooth', 0.18, 0.05), 65);
+  } else {
+    playTone(PENTATONIC[Math.floor(Math.random()*5)], 'sine', 0.06, 0.04);
+  }
+}
+
+// ==========================================
+// Application State
+// ==========================================
+const state = {
+  mode: 1,
+  sound: false,
+  hoverCell: -1,
+  hoverDigit: -1,
+  boardGeo: { x0: 26, y0: 76, cell: 52 },
+  nodePositions: [], // M2 ring nodes for hover hit-testing
+  m1: {
+    caseKey: 'ur1',
+    grid: [],
+    elims: new Int32Array(81),
+    flipped: false,
+    conflictBoxes: [],
+    forcedWrong: false,
+    solvedStep: false,
+    showPureNote: false,
+    evalInfo: null
+  },
+  m2: {
+    caseKey: 'bug1',
+    grid: [],
+    elims: new Int32Array(81),
+    flippedPhase: 0, // 0 = base/sol0, 1 = sol1
+    broken: false,
+    solved: false,
+    evalInfo: null
+  },
+  m3: {
+    clues: new Set(),
+    showRadar: true,
+    diffView: 0, // 0 = puzzle, 1 = sol0, 2 = sol1
+    droppedIdx: -1,
+    evalInfo: null
+  },
+  m4: {
+    grid: Array(81).fill(0),
+    selectedCell: 40,
+    activeDigit: 0,
+    evalInfo: null,
+    urScan: { ur2: [], trap4: [] }
+  }
+};
+
+// ==========================================
+// Mode & Case Loaders
+// ==========================================
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(b => {
+    b.classList.toggle('active', Number(b.dataset.mode) === m);
+  });
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById('ctrl-m' + i).classList.toggle('hidden', i !== m);
+  }
+  playTone(392 + m * 55, 'sine', 0.07, 0.04);
+  renderAll();
+}
+
+function loadURCase(key) {
+  state.m1.caseKey = key;
+  const c = CASES[key];
+  state.m1.grid = [...c.puz];
+  state.m1.elims = new Int32Array(81);
+  state.m1.flipped = false;
+  state.m1.conflictBoxes = [];
+  state.m1.forcedWrong = false;
+  state.m1.solvedStep = false;
+  document.querySelectorAll('#ctrl-m1 .seg-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('urBtn-' + key);
+  if (btn) btn.classList.add('active');
+  recalcM1();
+  playTone(392, 'sine', 0.06, 0.04);
+}
+
+function recalcM1() {
+  state.m1.evalInfo = solveCands(state.m1.grid, state.m1.elims, 8, 25000);
+  renderAll();
+}
+
+function applyURDeduction() {
+  const key = state.m1.caseKey;
+  const c = CASES[key];
+  state.m1.conflictBoxes = [];
+  state.m1.forcedWrong = false;
+  state.m1.flipped = false;
+  if (key === 'ur1') {
+    state.m1.grid[c.k4] = c.extra;
+    state.m1.solvedStep = true;
+    playEvent('ok');
+  } else if (key === 'ur2') {
+    const bit = 1 << (c.extra - 1);
+    c.elims.forEach(idx => { state.m1.elims[idx] |= bit; });
+    // Also resolve naked single if triggered
+    const cs = computeCands(state.m1.grid, state.m1.elims, false);
+    if (cs) {
+      c.elims.forEach(idx => { if (popcount(cs[idx]) === 1) state.m1.grid[idx] = bitToDigit(cs[idx]); });
+    }
+    state.m1.solvedStep = true;
+    playEvent('ok');
+  } else if (key === 'ur4') {
+    const bit = 1 << (c.elim - 1);
+    c.floor.forEach(idx => { state.m1.elims[idx] |= bit; });
+    const cs = computeCands(state.m1.grid, state.m1.elims, false);
+    if (cs) {
+      c.floor.forEach(idx => { if (popcount(cs[idx]) === 1) state.m1.grid[idx] = bitToDigit(cs[idx]); });
+    }
+    state.m1.solvedStep = true;
+    playEvent('ok');
+  } else if (key === 'trap4') {
+    // Real solution at k4 IS inside {a,b}, prove 4-box allows it!
+    state.m1.grid[c.k4] = c.sol[c.k4];
+    state.m1.solvedStep = true;
+    playEvent('ok');
+  } else if (key === 'deadly_ur') {
+    state.m1.grid = state.m1.flipped ? [...c.sol1] : [...c.sol0];
+    state.m1.solvedStep = true;
+    playEvent('flip');
+  }
+  recalcM1();
+}
+
+function flipURCorners() {
+  const key = state.m1.caseKey;
+  const c = CASES[key];
+  state.m1.forcedWrong = false;
+  state.m1.conflictBoxes = [];
+  if (key === 'deadly_ur') {
+    state.m1.flipped = !state.m1.flipped;
+    state.m1.grid = state.m1.flipped ? [...c.sol1] : [...c.sol0];
+    playEvent('flip');
+    recalcM1();
+    return;
+  }
+  if (key === 'trap4') {
+    // Show what happens if you flip (a,b) in the 4-box rectangle of sol!
+    state.m1.flipped = !state.m1.flipped;
+    if (state.m1.flipped) {
+      const g = [...c.sol];
+      const [a, b] = c.ab;
+      c.cells.forEach(k => { g[k] = (g[k] === a) ? b : a; });
+      state.m1.grid = g;
+      // Check which boxes broke!
+      const st = validateUnits(g);
+      state.m1.conflictBoxes = [];
+      for (let bi = 0; bi < 9; bi++) if (st[18 + bi] === 'err') state.m1.conflictBoxes.push(bi);
+      playEvent('err');
+    } else {
+      state.m1.grid = [...c.puz];
+      playEvent('flip');
+    }
+    recalcM1();
+    return;
+  }
+  // For ur1 / ur2 / ur4: demonstrate counterfactual deadly flip on the 4 rectangle corners!
+  state.m1.flipped = !state.m1.flipped;
+  if (state.m1.flipped) {
+    const g = [...c.puz];
+    const [a, b] = c.ab;
+    const [tl, tr, bl, br] = c.cells;
+    g[tl] = a; g[tr] = b; g[bl] = b; g[br] = a;
+    state.m1.grid = g;
+    playEvent('err');
+  } else {
+    state.m1.grid = [...c.puz];
+    state.m1.elims = new Int32Array(81);
+    playEvent('flip');
+  }
+  recalcM1();
+}
+
+function misuseURTest() {
+  const key = state.m1.caseKey;
+  const c = CASES[key];
+  state.m1.conflictBoxes = [];
+  state.m1.flipped = false;
+  if (key === 'trap4') {
+    // Misapply UR1 on a 4-Box rectangle by forcing fake `extra`!
+    state.m1.grid = [...c.puz];
+    state.m1.grid[c.k4] = c.extra;
+    state.m1.forcedWrong = true;
+    playEvent('err');
+  } else if (key === 'ur1') {
+    // Delete extra `c` from k4, leaving {a,b}
+    state.m1.grid = [...c.puz];
+    state.m1.elims = new Int32Array(81);
+    state.m1.elims[c.k4] = 1 << (c.extra - 1);
+    state.m1.forcedWrong = true;
+    playEvent('err');
+  } else if (key === 'ur2') {
+    const bit = 1 << (c.extra - 1);
+    state.m1.grid = [...c.puz];
+    state.m1.elims = new Int32Array(81);
+    c.floor.forEach(idx => state.m1.elims[idx] |= bit);
+    state.m1.forcedWrong = true;
+    playEvent('err');
+  } else if (key === 'ur4') {
+    // Force `elim` digit into floor cell against strong link
+    state.m1.grid = [...c.puz];
+    state.m1.grid[c.floor[0]] = c.elim;
+    state.m1.grid[c.floor[1]] = c.strong;
+    state.m1.forcedWrong = true;
+    playEvent('err');
+  } else {
+    flipURCorners();
+    return;
+  }
+  recalcM1();
+}
+
+// M2: BUG+1 & Grave
+function loadBUGCase(key) {
+  state.m2.caseKey = key;
+  const c = CASES[key];
+  state.m2.grid = [...c.puz];
+  state.m2.elims = new Int32Array(81);
+  state.m2.flippedPhase = 0;
+  state.m2.broken = false;
+  state.m2.solved = false;
+  document.querySelectorAll('#ctrl-m2 .seg-btn').forEach(b => b.classList.remove('active'));
+  const btn = document.getElementById('bugBtn-' + key);
+  if (btn) btn.classList.add('active');
+  recalcM2();
+  playTone(440, 'sine', 0.06, 0.04);
+}
+
+function recalcM2() {
+  state.m2.evalInfo = solveCands(state.m2.grid, state.m2.elims, 8, 25000);
+  renderAll();
+}
+
+function m2SolveTrue() {
+  const key = state.m2.caseKey;
+  const c = CASES[key];
+  state.m2.broken = false;
+  state.m2.elims = new Int32Array(81);
+  if (key === 'bug1') {
+    state.m2.grid = [...c.sol];
+    state.m2.solved = true;
+    playEvent('ok');
+  } else {
+    state.m2.grid = state.m2.flippedPhase === 0 ? [...c.sol0] : [...c.sol1];
+    state.m2.solved = true;
+    playEvent('ok');
+  }
+  recalcM2();
+}
+
+function m2FlipCycle() {
+  const key = state.m2.caseKey;
+  const c = CASES[key];
+  if (key === 'grave') {
+    state.m2.flippedPhase = 1 - state.m2.flippedPhase;
+    state.m2.grid = state.m2.flippedPhase === 0 ? [...c.sol0] : [...c.sol1];
+    state.m2.solved = true;
+    state.m2.broken = false;
+    playEvent('flip');
+  } else {
+    // Show what happens if you pick the wrong two candidates (2 or 6) in BUG+1
+    state.m2.flippedPhase = (state.m2.flippedPhase + 1) % 3;
+    state.m2.grid = [...c.puz];
+    state.m2.elims = new Int32Array(81);
+    if (state.m2.flippedPhase === 1) {
+      state.m2.grid[c.u] = 2;
+      state.m2.broken = true;
+      playEvent('err');
+    } else if (state.m2.flippedPhase === 2) {
+      state.m2.grid[c.u] = 6;
+      state.m2.broken = true;
+      playEvent('err');
+    } else {
+      state.m2.broken = false;
+      playEvent('flip');
+    }
+  }
+  recalcM2();
+}
+
+function m2DeleteExtra() {
+  const key = state.m2.caseKey;
+  const c = CASES[key];
+  if (key === 'bug1') {
+    state.m2.grid = [...c.puz];
+    state.m2.elims = new Int32Array(81);
+    state.m2.elims[c.u] = 1 << (c.c_true - 1);
+    state.m2.broken = true;
+    state.m2.solved = false;
+    playEvent('err');
+    recalcM2();
+  } else {
+    // In grave, reset back to open bivalue loop
+    state.m2.grid = [...c.puz];
+    state.m2.solved = false;
+    state.m2.broken = false;
+    playEvent('flip');
+    recalcM2();
+  }
+}
+
+// M3: 17-Clue Hitting Set
+function m3Reset() {
+  const p = CASES.p17.puz;
+  state.m3.clues = new Set();
+  for (let i = 0; i < 81; i++) if (p[i] > 0) state.m3.clues.add(i);
+  state.m3.diffView = 0;
+  state.m3.droppedIdx = -1;
+  recalcM3();
+  playEvent('ok');
+}
+function m3DropDemo(idx) {
+  m3Reset();
+  state.m3.clues.delete(idx);
+  state.m3.droppedIdx = idx;
+  state.m3.diffView = 1;
+  recalcM3();
+  playEvent('err');
+}
+function m3ToggleRadar() {
+  state.m3.showRadar = !state.m3.showRadar;
+  playTone(480, 'sine', 0.05, 0.04);
+  renderAll();
+}
+function m3ToggleDiffFlip() {
+  if (!state.m3.evalInfo || state.m3.evalInfo.sols.length < 2) {
+    playEvent('err');
+    return;
+  }
+  state.m3.diffView = state.m3.diffView === 1 ? 2 : 1;
+  playEvent('flip');
+  renderAll();
+}
+function recalcM3() {
+  const g = Array(81).fill(0);
+  const p = CASES.p17.puz;
+  state.m3.clues.forEach(i => { g[i] = p[i]; });
+  const res = solveCands(g, null, 20, 45000);
+  // If an original 2-box UR is completely unpinned, prioritize [sol17, flipped_sol17] as Sol#1 / Sol#2
+  const exposedUR = CASES.p17.urs.find(u => u.every(k => !state.m3.clues.has(k)));
+  if (exposedUR && res.sols.length >= 2) {
+    const sA = [...CASES.p17.sol];
+    const sB = [...CASES.p17.sol];
+    const [tl, tr, bl, br] = exposedUR;
+    const va = sA[tl], vb = sA[tr];
+    sB[tl] = vb; sB[tr] = va; sB[bl] = va; sB[br] = vb;
+    res.sols[0] = sA;
+    res.sols[1] = sB;
+  }
+  state.m3.evalInfo = res;
+  if (state.m3.evalInfo.sols.length < 2) state.m3.diffView = 0;
+  renderAll();
+}
+
+// M4: Free DLX Sandbox
+function initM4Pad() {
+  const pad = document.getElementById('m4NumPad');
+  for (let d = 1; d <= 9; d++) {
+    const b = document.createElement('button');
+    b.className = 'pad-btn';
+    b.textContent = d;
+    b.onclick = () => m4SetDigit(d);
+    pad.appendChild(b);
+  }
+  const clr = document.createElement('button');
+  clr.className = 'pad-btn';
+  clr.textContent = '×';
+  clr.onclick = () => m4SetDigit(0);
+  pad.appendChild(clr);
+
+  document.getElementById('m4StringInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const raw = e.target.value.trim().replace(/[^0-9.]/g, '');
+      if (raw.length === 81) {
+        state.m4.grid = Array.from(raw, ch => ch === '.' ? 0 : Number(ch));
+        recalcM4();
+        playEvent('ok');
+      } else {
+        playEvent('err');
+      }
+    }
+  });
+}
+
+function m4SetDigit(d) {
+  if (state.m4.selectedCell >= 0) {
+    state.m4.grid[state.m4.selectedCell] = d;
+    playTone(d === 0 ? 220 : PENTATONIC[d - 1], 'sine', 0.06, 0.04);
+    recalcM4();
+  }
+}
+
+function m4LoadPreset(kind) {
+  if (kind === 'unique') state.m4.grid = [...CASES.p17.puz];
+  else if (kind === 'two') state.m4.grid = [...CASES.deadly_ur.puz];
+  else if (kind === 'ur1') state.m4.grid = [...CASES.ur1.puz];
+  else state.m4.grid = Array(81).fill(0);
+  recalcM4();
+  playEvent('flip');
+}
+
+function recalcM4() {
+  const cs = computeCands(state.m4.grid, null, true);
+  state.m4.urScan = scanRectangles(cs);
+  state.m4.evalInfo = solveCands(state.m4.grid, null, 12, 30000);
+  document.getElementById('m4StringInput').value = state.m4.grid.join('');
+  renderAll();
+}
+
+// ==========================================
+// Canvas Setup & Rendering
+// ==========================================
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+let viewW = 900, viewH = 600, dpr = 1;
+
+function resizeCanvas() {
+  const vp = canvas.parentElement;
+  dpr = window.devicePixelRatio || 1;
+  viewW = vp.clientWidth;
+  viewH = vp.clientHeight;
+  canvas.width = Math.round(viewW * dpr);
+  canvas.height = Math.round(viewH * dpr);
+  renderAll();
+}
+window.addEventListener('resize', resizeCanvas);
+
+function getActiveGridAndCands() {
+  if (state.mode === 1) {
+    const g = state.m1.grid;
+    const cs = computeCands(g, state.m1.elims, false);
+    return { grid: g, cands: cs, evalInfo: state.m1.evalInfo };
+  } else if (state.mode === 2) {
+    const g = state.m2.grid;
+    const cs = computeCands(g, state.m2.elims, false);
+    return { grid: g, cands: cs, evalInfo: state.m2.evalInfo };
+  } else if (state.mode === 3) {
+    const p = CASES.p17.puz;
+    const g = Array(81).fill(0);
+    state.m3.clues.forEach(i => { g[i] = p[i]; });
+    let displayGrid = [...g];
+    if (state.m3.diffView > 0 && state.m3.evalInfo && state.m3.evalInfo.sols.length >= 2) {
+      displayGrid = state.m3.evalInfo.sols[state.m3.diffView - 1];
+    }
+    const cs = computeCands(g, null, false);
+    return { grid: g, displayGrid, cands: cs, evalInfo: state.m3.evalInfo };
+  } else {
+    const g = state.m4.grid;
+    const cs = computeCands(g, null, true);
+    return { grid: g, cands: cs, evalInfo: state.m4.evalInfo };
+  }
+}
+
+function drawRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function drawSudokuBoard(opts) {
+  const { grid, displayGrid, cands, highlightCells, cellColors, rectBoxes, unitRings, conflictBoxes, lockedClues, diffCells, bugOddCell, selectedCell } = opts;
+  const availW = Math.min(486, viewW * 0.54);
+  const availH = Math.min(486, viewH - 92);
+  const cell = Math.floor(Math.min(availW, availH) / 9);
+  const boardSz = cell * 9;
+  const x0 = Math.max(30, Math.floor((Math.min(viewW * 0.56, boardSz + 68) - boardSz) * 0.54));
+  const y0 = Math.floor(56 + (viewH - 56 - boardSz) * 0.52);
+  state.boardGeo = { x0, y0, cell };
+
+  // Board Glow Backplate
+  ctx.save();
+  ctx.fillStyle = 'rgba(8, 13, 28, 0.94)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx.lineWidth = 1.5;
+  drawRoundRect(x0 - 24, y0 - 24, boardSz + 36, boardSz + 36, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // Row / Col Coordinates
+  ctx.font = '700 10px "SF Mono", Menlo, monospace';
+  ctx.fillStyle = '#6f87aa';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < 9; i++) {
+    ctx.fillText('c' + (i + 1), x0 + i * cell + cell / 2, y0 - 11);
+    ctx.fillText('r' + (i + 1), x0 - 13, y0 + i * cell + cell / 2);
+  }
+
+  // Conflict boxes overlay (M1 4-box trap explosion)
+  if (conflictBoxes && conflictBoxes.length) {
+    conflictBoxes.forEach(bi => {
+      const br = Math.floor(bi / 3), bc = bi % 3;
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.22)';
+      ctx.fillRect(x0 + bc * 3 * cell, y0 + br * 3 * cell, cell * 3, cell * 3);
+    });
+  }
+
+  // Pass 1: Cell backgrounds & highlight frames
+  const showG = displayGrid || grid;
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9;
+    const cx = x0 + c * cell, cy = y0 + r * cell;
+    const isAltBox = ((Math.floor(r / 3) + Math.floor(c / 3)) % 2) === 1;
+    let bg = isAltBox ? 'rgba(18, 28, 56, 0.65)' : 'rgba(11, 18, 38, 0.72)';
+    if (cellColors && cellColors[i]) bg = cellColors[i];
+    if (selectedCell === i) bg = 'rgba(56, 189, 248, 0.26)';
+    if (state.hoverCell === i && !cellColors?.[i]) bg = 'rgba(56, 189, 248, 0.14)';
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx, cy, cell, cell);
+
+    if (highlightCells && highlightCells.has(i)) {
+      ctx.strokeStyle = i === bugOddCell ? '#fb7185' : '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx + 1.5, cy + 1.5, cell - 3, cell - 3);
+    }
+  }
+
+  // Pass 2: Underlying topology edges & UR connector rectangles (underneath digits!)
+  if (rectBoxes && rectBoxes.length) {
+    rectBoxes.forEach(rb => {
+      const [tl, tr, bl, br] = rb.cells;
+      const rx = x0 + (tl % 9) * cell + cell / 2;
+      const ry = y0 + Math.floor(tl / 9) * cell + cell / 2;
+      const rw = ((tr % 9) - (tl % 9)) * cell;
+      const rh = (Math.floor(bl / 9) - Math.floor(tl / 9)) * cell;
+      ctx.save();
+      ctx.strokeStyle = rb.color || '#38bdf8';
+      ctx.globalAlpha = rb.alpha ?? 0.52;
+      ctx.lineWidth = rb.width || 2.0;
+      ctx.setLineDash(rb.dashed ? [6, 4] : [8, 5]);
+      ctx.strokeRect(rx, ry, rw, rh);
+      ctx.restore();
+    });
+  }
+  if (opts.gridEdges && opts.gridEdges.length) {
+    opts.gridEdges.forEach(e => {
+      const ax = x0 + (e.a % 9) * cell + cell/2, ay = y0 + Math.floor(e.a / 9) * cell + cell/2;
+      const bx = x0 + (e.b % 9) * cell + cell/2, by = y0 + Math.floor(e.b / 9) * cell + cell/2;
+      ctx.save();
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = e.width || 1.6;
+      ctx.globalAlpha = e.alpha ?? 0.36;
+      ctx.beginPath();
+      const mx = (ax + bx)/2, my = (ay + by)/2;
+      const dx = bx - ax, dy = by - ay;
+      ctx.moveTo(ax, ay);
+      ctx.quadraticCurveTo(mx - dy*0.08, my + dx*0.08, bx, by);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  // Pass 3: Digits & Candidates on top!
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9;
+    const cx = x0 + c * cell, cy = y0 + r * cell;
+    // Digit or Candidates
+    const val = showG[i];
+    const isOriginalClue = grid[i] > 0;
+    if (val > 0) {
+      const isDiff = diffCells && diffCells.has(i);
+      const isGiven = lockedClues ? lockedClues.has(i) : isOriginalClue;
+      ctx.font = (isGiven ? '800 ' : '700 ') + Math.round(cell * 0.5) + 'px "SF Mono", Menlo, monospace';
+      if (isDiff) ctx.fillStyle = '#fbbf24';
+      else if (i === bugOddCell) ctx.fillStyle = '#34d399';
+      else if (highlightCells && highlightCells.has(i)) ctx.fillStyle = '#38bdf8';
+      else if (isGiven) ctx.fillStyle = '#f8fbff';
+      else ctx.fillStyle = '#34d399';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(val), cx + cell / 2, cy + cell / 2 + 1);
+
+      // Pin icon for M3 17-clue
+      if (lockedClues && lockedClues.has(i)) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+        ctx.beginPath();
+        ctx.arc(cx + cell - 7, cy + 7, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (cands && cands[i]) {
+      const m = cands[i];
+      const sub = cell / 3;
+      ctx.font = '700 ' + Math.max(9, Math.round(cell * 0.23)) + 'px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let d = 1; d <= 9; d++) {
+        if (!(m & (1 << (d - 1)))) continue;
+        const dr = Math.floor((d - 1) / 3), dc = (d - 1) % 3;
+        const dx = cx + dc * sub + sub / 2;
+        const dy = cy + dr * sub + sub / 2 + 0.5;
+        let col = '#8aa4ca';
+        if (opts.candColorFn) col = opts.candColorFn(i, d, m);
+        if (state.hoverCell === i && state.hoverDigit === d) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.beginPath();
+          ctx.arc(dx, dy, sub * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+          col = '#ffffff';
+        }
+        ctx.fillStyle = col;
+        ctx.fillText(String(d), dx, dy);
+      }
+    } else if (cands === null || (cands && cands[i] === 0)) {
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.42)';
+      ctx.fillRect(cx + 2, cy + 2, cell - 4, cell - 4);
+      ctx.fillStyle = '#ffe4e6';
+      ctx.font = '800 14px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('✕', cx + cell/2, cy + cell/2);
+    }
+  }
+
+  // Grid Lines
+  for (let k = 0; k <= 9; k++) {
+    const thick = k % 3 === 0;
+    ctx.strokeStyle = thick ? 'rgba(148, 197, 255, 0.72)' : 'rgba(148, 197, 255, 0.16)';
+    ctx.lineWidth = thick ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + k * cell);
+    ctx.lineTo(x0 + boardSz, y0 + k * cell);
+    ctx.moveTo(x0 + k * cell, y0);
+    ctx.lineTo(x0 + k * cell, y0 + boardSz);
+    ctx.stroke();
+  }
+
+
+
+  // Conflict Box Red Borders
+  if (conflictBoxes && conflictBoxes.length) {
+    conflictBoxes.forEach(bi => {
+      const br = Math.floor(bi / 3), bc = bi % 3;
+      ctx.save();
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 3.2;
+      ctx.strokeRect(x0 + bc*3*cell + 1, y0 + br*3*cell + 1, cell*3 - 2, cell*3 - 2);
+      ctx.restore();
+    });
+  }
+
+  ctx.restore();
+  return { rightX: x0 + boardSz + 26, topY: y0 - 20, boardSz };
+}
+
+// ==========================================
+// Mode 1: Right Side Panel (Conservation & Flip Anatomy)
+// ==========================================
+function renderMode1() {
+  const key = state.m1.caseKey;
+  const c = CASES[key];
+  const { grid, cands, evalInfo } = getActiveGridAndCands();
+  const rectSet = new Set(c.cells);
+  const hl = new Set(c.cells);
+  if (key === 'ur2') c.elims.forEach(e => hl.add(e));
+
+  const cellColors = {};
+  c.cells.forEach(k => {
+    if (key === 'trap4') cellColors[k] = 'rgba(251, 113, 133, 0.16)';
+    else if (key === 'deadly_ur') cellColors[k] = 'rgba(251, 191, 36, 0.18)';
+    else cellColors[k] = 'rgba(56, 189, 248, 0.15)';
+  });
+  if (key === 'ur1' || key === 'trap4') {
+    cellColors[c.k4] = state.m1.solvedStep ? 'rgba(52, 211, 153, 0.26)' : (state.m1.forcedWrong ? 'rgba(251, 113, 133, 0.35)' : 'rgba(251, 191, 36, 0.22)');
+  }
+  if (key === 'ur2') c.elims.forEach(e => { cellColors[e] = 'rgba(52, 211, 153, 0.22)'; });
+  if (key === 'ur4') c.floor.forEach(f => { cellColors[f] = 'rgba(192, 132, 252, 0.22)'; });
+
+  const rectBoxes = [{
+    cells: c.cells,
+    color: key === 'trap4' ? '#fb7185' : (key === 'deadly_ur' ? '#fbbf24' : '#38bdf8'),
+    width: 2.3,
+    dashed: key === 'trap4'
+  }];
+
+  const candColorFn = (idx, d) => {
+    if (key === 'ur1' && idx === c.k4 && d === c.extra) return '#34d399';
+    if (key === 'trap4' && idx === c.k4 && d === c.extra) return '#fb7185';
+    if (key === 'ur2' && c.elims.includes(idx) && d === c.extra) return '#fb7185';
+    if (key === 'ur2' && c.floor.includes(idx) && d === c.extra) return '#fbbf24';
+    if (key === 'ur4' && c.floor.includes(idx) && d === c.strong) return '#34d399';
+    if (key === 'ur4' && c.floor.includes(idx) && d === c.elim) return '#fb7185';
+    if (rectSet.has(idx) && c.ab.includes(d)) return '#38bdf8';
+    return '#8aa4ca';
+  };
+
+  const geo = drawSudokuBoard({
+    grid, cands, highlightCells: hl, cellColors, rectBoxes,
+    conflictBoxes: state.m1.conflictBoxes, candColorFn
+  });
+
+  // Right Side Analytical Diagram
+  const rx = geo.rightX;
+  const rw = viewW - rx - 18;
+  const ry = geo.topY;
+  const rh = geo.boardSz + 36;
+  if (rw < 150) return;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(11, 17, 34, 0.88)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+  ctx.lineWidth = 1.2;
+  drawRoundRect(rx, ry, rw, rh, 12);
+  ctx.fill(); ctx.stroke();
+
+  // Header
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 13px sans-serif';
+  ctx.fillText(key === 'trap4' ? '⚠️ 为什么 4-Box 矩形不能用 UR？' : '📐 2-Box 矩形守恒解剖仪', rx + 14, ry + 22);
+
+  // Box Counting Diagram (2 boxes vs 4 boxes visual)
+  const diagY = ry + 40;
+  const [a, b] = c.ab;
+  const boxesCount = key === 'trap4' ? 4 : 2;
+  drawRoundRect(rx + 14, diagY, rw - 28, 138, 10);
+  ctx.fillStyle = 'rgba(6, 10, 22, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = key === 'trap4' ? 'rgba(251,113,133,0.45)' : 'rgba(52,211,153,0.45)';
+  ctx.stroke();
+
+  ctx.font = '700 11px "SF Mono", Menlo, monospace';
+  ctx.fillStyle = key === 'trap4' ? '#fda4af' : '#a7f3d0';
+  ctx.fillText(`SPAN: ${boxesCount} 个宫 | PAIR: {${a}, ${b}}`, rx + 26, diagY + 20);
+
+  // Draw mini 2x2 flip schematic
+  const sx = rx + 28, sy = diagY + 34, bw = 44, bh = 38;
+  const boxColors = boxesCount === 2
+    ? ['rgba(56,189,248,0.16)', 'rgba(192,132,252,0.16)']
+    : ['rgba(56,189,248,0.16)', 'rgba(192,132,252,0.16)', 'rgba(251,191,36,0.16)', 'rgba(251,113,133,0.22)'];
+  if (boxesCount === 2) {
+    // Check if row-aligned or col-aligned 2 boxes
+    const sameBoxH = Math.floor((c.cells[0]%9)/3) === Math.floor((c.cells[1]%9)/3);
+    if (sameBoxH) {
+      ctx.fillStyle = boxColors[0]; ctx.fillRect(sx - 4, sy - 4, bw*2 + 16, bh + 8);
+      ctx.fillStyle = boxColors[1]; ctx.fillRect(sx - 4, sy + bh + 6, bw*2 + 16, bh + 8);
+    } else {
+      ctx.fillStyle = boxColors[0]; ctx.fillRect(sx - 4, sy - 4, bw + 8, bh*2 + 16);
+      ctx.fillStyle = boxColors[1]; ctx.fillRect(sx + bw + 6, sy - 4, bw + 8, bh*2 + 16);
+    }
+  } else {
+    ctx.fillStyle = boxColors[0]; ctx.fillRect(sx - 4, sy - 4, bw + 6, bh + 6);
+    ctx.fillStyle = boxColors[1]; ctx.fillRect(sx + bw + 6, sy - 4, bw + 6, bh + 6);
+    ctx.fillStyle = boxColors[2]; ctx.fillRect(sx - 4, sy + bh + 6, bw + 6, bh + 6);
+    ctx.fillStyle = boxColors[3]; ctx.fillRect(sx + bw + 6, sy + bh + 6, bw + 6, bh + 6);
+  }
+  const vals = state.m1.flipped ? [b, a, a, b] : [a, b, b, a];
+  const pts = [[sx, sy], [sx + bw + 8, sy], [sx, sy + bh + 8], [sx + bw + 8, sy + bh + 8]];
+  pts.forEach(([px, py], idx) => {
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.strokeRect(px, py, bw, bh);
+    ctx.fillStyle = '#ffffff'; ctx.font = '800 15px "SF Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(vals[idx]), px + bw/2, py + bh/2);
+  });
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+  // Explain Delta Conservation next to 2x2 schematic
+  const ex = sx + bw * 2 + 26;
+  ctx.font = '700 11px sans-serif';
+  ctx.fillStyle = '#edf4ff';
+  if (boxesCount === 2) {
+    ctx.fillText('行守恒: 每行 +a-a = 0', ex, sy + 16);
+    ctx.fillText('列守恒: 每列 +a-a = 0', ex, sy + 36);
+    ctx.fillStyle = '#34d399';
+    ctx.fillText('宫守恒: 2 宫内互抵 = 0', ex, sy + 56);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('⇒ 任意互换皆合法!', ex, sy + 76);
+  } else {
+    ctx.fillText('行守恒: 每行 +a-a = 0', ex, sy + 16);
+    ctx.fillText('列守恒: 每列 +a-a = 0', ex, sy + 36);
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText('宫守恒: 4 宫各自 +1 / -1', ex, sy + 56);
+    ctx.fillText('⇒ 换完直接重数爆炸!', ex, sy + 76);
+  }
+
+  // Live Case Anatomy Text Box
+  const txtY = diagY + 154;
+  drawRoundRect(rx + 14, txtY, rw - 28, rh - (txtY - ry) - 16, 10);
+  ctx.fillStyle = 'rgba(16, 24, 48, 0.72)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.stroke();
+
+  const lines = [];
+  if (key === 'ur1') {
+    lines.push(['【UR Type 1 · 致命角单杀】', '#38bdf8']);
+    lines.push([`4 格 (${c.cells.map(cellName).join(', ')}) 跨 2 个宫。`, '#dce9ff']);
+    lines.push([`3 角仅剩 {${a},${b}}，唯独 ${cellName(c.k4)} 含 ${c.extra}。`, '#dce9ff']);
+    lines.push([`若 ${cellName(c.k4)} 敢选 ${a} 或 ${b}，其余 3 格迫使`, '#90a4c2']);
+    lines.push([`矩形落入双解/零解死局！故必填 ${c.extra}。`, '#34d399']);
+  } else if (key === 'ur2') {
+    lines.push(['【UR Type 2 · 同边双胞胎】', '#38bdf8']);
+    lines.push([`顶边 2 格仅 {${a},${b}}，底边同列 2 格均为`, '#dce9ff']);
+    lines.push([`{${a},${b},${c.extra}}。要躲开致命矩形，底边`, '#dce9ff']);
+    lines.push([`两格至少有一格必填 ${c.extra}！于是共同`, '#90a4c2']);
+    lines.push([`伙伴 ${c.elims.map(cellName).join(',')} 的候选 ${c.extra} 必死！`, '#34d399']);
+  } else if (key === 'ur4') {
+    lines.push(['【UR Type 4 · 共轭强链锁】', '#c084fc']);
+    lines.push([`底边 ${c.floor.map(cellName).join(',')} 在共同单元里`, '#dce9ff']);
+    lines.push([`独占了数字 ${c.strong} 的全部席位（强链）！`, '#34d399']);
+    lines.push([`故其中一格必为 ${c.strong}，另一格绝不能`, '#90a4c2']);
+    lines.push([`再选 ${c.elim}（否则构成 {${a},${b}} 矩形），`, '#fb7185']);
+    lines.push([`可直接从底边双格删去 ${c.elim}！`, '#fbbf24']);
+  } else if (key === 'trap4') {
+    lines.push(['【4-Box Trap · 经典翻车案】', '#fb7185']);
+    lines.push([`看起来极像 UR1：3 角为 {${a},${b}}，角`, '#dce9ff']);
+    lines.push([`${cellName(c.k4)} 多出一个 ${c.extra}！但 4 格跨了 4 宫！`, '#fb7185']);
+    lines.push([`真相：本盘唯一解在 ${cellName(c.k4)} 偏偏填 ${c.sol[c.k4]}！`, '#34d399']);
+    lines.push([`点「误用」强制填 ${c.extra} 当场 0 解；点「Flip」`, '#fbbf24']);
+    lines.push([`立刻看见四个 3×3 宫全部炸出重复数字！`, '#fbbf24']);
+  } else {
+    lines.push(['【真·双解 Deadly UR 标本】', '#fbbf24']);
+    lines.push([`盘面只剩这 4 个跨 2 宫的 {${a},${b}} 格。`, '#dce9ff']);
+    lines.push([`点「Flip」亲眼见证 27 组约束灯全绿，`, '#34d399']);
+    lines.push([`同一盘棋真的有 2 套合法终盘！`, '#34d399']);
+  }
+  if (state.m1.showPureNote) {
+    lines.push(['', '#fff']);
+    lines.push(['💡 纯逻辑派注：不假定唯一性时，这步无法直接', '#c084fc']);
+    lines.push(['靠 UR 推进，需改用 X-Wing/XY-Chain 或分枝。', '#c084fc']);
+  }
+
+  let ty = txtY + 24;
+  lines.forEach(([txt, col]) => {
+    if (!txt) { ty += 6; return; }
+    ctx.fillStyle = col;
+    ctx.font = txt.startsWith('【') ? '800 12px sans-serif' : '600 11.2px sans-serif';
+    ctx.fillText(txt, rx + 26, ty);
+    ty += 21;
+  });
+
+  ctx.restore();
+}
+
+// ==========================================
+// Mode 2: BUG+1 & Bivalue Graph Ring
+// ==========================================
+function buildRingTopology(cands) {
+  if (!cands) return { nodes: [], edges: [] };
+  const nodes = [];
+  for (let i = 0; i < 81; i++) if (popcount(cands[i]) > 1) nodes.push(i);
+  const edges = [];
+  for (let ui = 0; ui < 27; ui++) {
+    const inUnit = UNITS[ui].filter(i => popcount(cands[i]) > 1);
+    for (let d = 1; d <= 9; d++) {
+      const b = 1 << (d - 1);
+      const occ = inUnit.filter(i => cands[i] & b);
+      if (occ.length === 2) {
+        edges.push({ a: occ[0], b: occ[1], d, ui, type: ui < 9 ? 'row' : ui < 18 ? 'col' : 'box' });
+      }
+    }
+  }
+  return { nodes, edges };
+}
+
+function renderMode2() {
+  const key = state.m2.caseKey;
+  const c = CASES[key];
+  const { grid, cands, evalInfo } = getActiveGridAndCands();
+  const baseCands = computeCands(c.puz, null, false);
+  const topo = buildRingTopology(baseCands);
+  const hl = new Set(topo.nodes);
+
+  const cellColors = {};
+  topo.nodes.forEach((idx, k) => {
+    if (key === 'bug1' && idx === c.u) {
+      cellColors[idx] = state.m2.broken ? 'rgba(251, 113, 133, 0.28)' : 'rgba(251, 191, 36, 0.24)';
+    } else {
+      cellColors[idx] = 'rgba(56, 189, 248, 0.14)';
+    }
+  });
+
+  const edgeColors = { row: '#38bdf8', col: '#c084fc', box: '#34d399' };
+  const gridEdges = topo.edges.map(e => ({
+    a: e.a, b: e.b,
+    color: (state.hoverCell === e.a || state.hoverCell === e.b) ? '#fbbf24' : edgeColors[e.type],
+    width: (state.hoverCell === e.a || state.hoverCell === e.b) ? 2.5 : 1.4,
+    alpha: (state.hoverCell === e.a || state.hoverCell === e.b) ? 0.78 : 0.34
+  }));
+
+  const candColorFn = (idx, d) => {
+    if (key === 'bug1' && idx === c.u && d === c.c_true) return '#34d399';
+    if (key === 'grave' && state.m2.solved) return '#fbbf24';
+    return '#93c5fd';
+  };
+
+  const geo = drawSudokuBoard({
+    grid, cands, highlightCells: hl, cellColors,
+    bugOddCell: key === 'bug1' ? c.u : -1,
+    gridEdges, candColorFn
+  });
+
+  // Right Side Topology Ring Diagram
+  const rx = geo.rightX;
+  const rw = viewW - rx - 18;
+  const ry = geo.topY;
+  const rh = geo.boardSz + 36;
+  if (rw < 160) return;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(11, 17, 34, 0.88)';
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.3)';
+  drawRoundRect(rx, ry, rw, rh, 12);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#c084fc';
+  ctx.font = '800 13px sans-serif';
+  ctx.fillText(key === 'bug1' ? '🕸️ BUG+1 强链双值奇点环图' : '💀 纯 2-正则双解交替闭环 (11格)', rx + 14, ry + 22);
+
+  // Draw circular graph of `topo.nodes`
+  const cx = rx + rw / 2;
+  const cy = ry + 185;
+  const rad = Math.min(rw * 0.36, 128);
+  const posMap = {};
+  state.nodePositions = [];
+  const N = topo.nodes.length;
+  topo.nodes.forEach((cellIdx, k) => {
+    const ang = -Math.PI / 2 + (k / N) * Math.PI * 2;
+    const nx = cx + Math.cos(ang) * rad;
+    const ny = cy + Math.sin(ang) * rad;
+    posMap[cellIdx] = { x: nx, y: ny };
+    state.nodePositions.push({ cellIdx, x: nx, y: ny });
+  });
+
+  // Edges in ring
+  topo.edges.forEach(e => {
+    const p1 = posMap[e.a], p2 = posMap[e.b];
+    if (!p1 || !p2) return;
+    const active = state.hoverCell === e.a || state.hoverCell === e.b;
+    ctx.strokeStyle = active ? '#fbbf24' : edgeColors[e.type];
+    ctx.lineWidth = active ? 2.4 : 1.25;
+    ctx.globalAlpha = active ? 1 : 0.55;
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(cx, cy, p2.x, p2.y);
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+
+  // Nodes
+  topo.nodes.forEach(cellIdx => {
+    const pt = posMap[cellIdx];
+    const isOdd = key === 'bug1' && cellIdx === c.u;
+    const isHov = state.hoverCell === cellIdx;
+    const rNode = isOdd ? 17 : 14;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, rNode, 0, Math.PI * 2);
+    ctx.fillStyle = isOdd ? '#be123c' : (isHov ? '#0284c7' : '#132042');
+    ctx.fill();
+    ctx.strokeStyle = isOdd ? '#fbbf24' : (isHov ? '#fff' : '#38bdf8');
+    ctx.lineWidth = isOdd || isHov ? 2.2 : 1.3;
+    ctx.stroke();
+
+    const m = baseCands[cellIdx];
+    const lbl = maskToList(m).join('');
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 9.5px "SF Mono", monospace';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(lbl, pt.x, pt.y);
+  });
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+  // Bottom Unit Parity Table in Mode 2
+  const boxY = cy + rad + 34;
+  drawRoundRect(rx + 14, boxY, rw - 28, rh - (boxY - ry) - 14, 10);
+  ctx.fillStyle = 'rgba(16, 24, 48, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.stroke();
+
+  let ty = boxY + 22;
+  ctx.font = '800 11.5px sans-serif';
+  if (key === 'bug1') {
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`奇点 ${cellName(c.u)} 候选 {2,6,8} 单元出现次:`, rx + 26, ty);
+    ty += 20;
+    ctx.font = '600 11px "SF Mono", monospace';
+    ctx.fillStyle = '#a9d5ff';
+    ctx.fillText('Row 4: 2×2  4×2  6×2  [8×3 奇!]', rx + 26, ty); ty += 18;
+    ctx.fillText('Col 3: 2×2  6×2       [8×3 奇!]', rx + 26, ty); ty += 18;
+    ctx.fillText('Box 4: 2×2  4×2  6×2  7×2 [8×3]', rx + 26, ty); ty += 20;
+    ctx.font = '600 11px sans-serif';
+    ctx.fillStyle = state.m2.broken ? '#fb7185' : '#34d399';
+    ctx.fillText(state.m2.broken
+      ? '❌ 删掉 8 后虽像完美 2-环，实解数为 0 (自相矛盾)!'
+      : '✅ 唯一救命奇数候选 = 8，一点即全盘多米诺通关！', rx + 26, ty);
+  } else {
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText('11 格 4 数字 {1,3,8,9} 跨单元奇偶:', rx + 26, ty); ty += 20;
+    ctx.font = '600 11px "SF Mono", monospace';
+    ctx.fillStyle = '#a7f3d0';
+    ctx.fillText('每格恰 2 候选 · 每行/列/宫 0 或 2 次', rx + 26, ty); ty += 18;
+    ctx.fillText(`Sol A vs Sol B: ${c.diff.length} 格全部同步对调`, rx + 26, ty); ty += 20;
+    ctx.font = '600 11px sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('点「翻转双色强链」亲眼见证 2 套终盘 27/27 全绿!', rx + 26, ty);
+  }
+  ctx.restore();
+}
+
+// ==========================================
+// Mode 3: 17-Clue Hitting Set
+// ==========================================
+function renderMode3() {
+  const { grid, displayGrid, cands, evalInfo } = getActiveGridAndCands();
+  const p17 = CASES.p17.puz;
+  const diffCells = new Set();
+  if (evalInfo && evalInfo.sols.length >= 2) {
+    for (let i = 0; i < 81; i++) {
+      if (evalInfo.sols[0][i] !== evalInfo.sols[1][i]) diffCells.add(i);
+    }
+  }
+  const cellColors = {};
+  if (state.m3.droppedIdx >= 0 && !state.m3.clues.has(state.m3.droppedIdx)) {
+    cellColors[state.m3.droppedIdx] = 'rgba(251, 113, 133, 0.25)';
+  }
+  diffCells.forEach(i => {
+    if (!cellColors[i]) cellColors[i] = 'rgba(251, 191, 36, 0.16)';
+  });
+
+  const rectBoxes = [];
+  if (state.m3.showRadar) {
+    CASES.p17.urs.forEach((u, idx) => {
+      const isExposed = u.every(k => !state.m3.clues.has(k));
+      rectBoxes.push({
+        cells: u,
+        color: isExposed ? '#fb7185' : 'rgba(56, 189, 248, 0.38)',
+        width: isExposed ? 2.6 : 1.2,
+        dashed: !isExposed
+      });
+    });
+  }
+
+  const geo = drawSudokuBoard({
+    grid, displayGrid, cands, cellColors, rectBoxes,
+    lockedClues: state.m3.clues, diffCells
+  });
+
+  const rx = geo.rightX;
+  const rw = viewW - rx - 18;
+  const ry = geo.topY;
+  const rh = geo.boardSz + 36;
+  if (rw < 160) return;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(11, 17, 34, 0.88)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+  drawRoundRect(rx, ry, rw, rh, 12);
+  ctx.fill(); ctx.stroke();
+
+  const clueCnt = state.m3.clues.size;
+  const solsCnt = evalInfo ? evalInfo.sols.length : 0;
+  ctx.fillStyle = clueCnt === 17 ? '#34d399' : '#fb7185';
+  ctx.font = '800 13px sans-serif';
+  ctx.fillText(`📌 当前钉子数: ${clueCnt} / 17`, rx + 14, ry + 24);
+
+  // Hitting Set Radar Status Bars
+  const hitURCount = CASES.p17.urs.filter(u => u.some(k => state.m3.clues.has(k))).length;
+  drawRoundRect(rx + 14, ry + 40, rw - 28, 120, 10);
+  ctx.fillStyle = 'rgba(16, 24, 48, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.stroke();
+
+  ctx.font = '700 11.5px "SF Mono", monospace';
+  ctx.fillStyle = '#a9d5ff';
+  ctx.fillText(`4格 2-Box UR 压制率: ${hitURCount} / 8`, rx + 26, ry + 64);
+  ctx.fillStyle = solsCnt === 1 ? '#34d399' : '#fbbf24';
+  ctx.fillText(`实时精确解数: ${solsCnt >= 20 ? '≥ 20 (多解爆炸!)' : solsCnt}`, rx + 26, ry + 86);
+  ctx.fillStyle = '#dce9ff';
+  ctx.fillText(`Sol#1 vs Sol#2 差异格: ${diffCells.size} 格`, rx + 26, ry + 108);
+  ctx.fillStyle = '#90a4c2';
+  ctx.font = '600 10.5px sans-serif';
+  ctx.fillText('提示：直接在左盘点击任意带蓝点已知数即可拔钉！', rx + 26, ry + 138);
+
+  // 8 UR Checklist Grid
+  const urY = ry + 174;
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 11.5px sans-serif';
+  ctx.fillText('🎯 终盘内置 8 座最小 4-格致命矩形 (Unavoidable Sets)', rx + 14, urY);
+
+  CASES.p17.urs.forEach((u, idx) => {
+    const col = idx % 2, row = Math.floor(idx / 2);
+    const bx = rx + 14 + col * ((rw - 34)/2 + 6);
+    const by = urY + 12 + row * 46;
+    const bw = (rw - 34) / 2;
+    const pinned = u.filter(k => state.m3.clues.has(k));
+    drawRoundRect(bx, by, bw, 38, 8);
+    ctx.fillStyle = pinned.length > 0 ? 'rgba(52, 211, 153, 0.12)' : 'rgba(251, 113, 133, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = pinned.length > 0 ? 'rgba(52, 211, 153, 0.45)' : '#fb7185';
+    ctx.stroke();
+
+    ctx.font = '700 10px "SF Mono", monospace';
+    ctx.fillStyle = pinned.length > 0 ? '#a7f3d0' : '#ffe4e6';
+    ctx.fillText(`UR#${idx+1}: ${u.map(cellName).slice(0,2).join(',')}..`, bx + 8, by + 15);
+    ctx.fillStyle = pinned.length > 0 ? '#90a4c2' : '#fb7185';
+    ctx.fillText(pinned.length > 0 ? `钉住: ${pinned.map(cellName).join(',')}` : '⚠️ 失守! 已露双解!', bx + 8, by + 30);
+  });
+
+  // McGuire footnote at bottom
+  const fy = urY + 206;
+  ctx.font = '600 11px sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('2012 年 McGuire 暴力穷举全人类本质不同的 54.7 亿', rx + 14, fy);
+  ctx.fillText('个数独终盘中的全部 Hitting Sets，终结了 16-Clue 悬案！', rx + 14, fy + 18);
+
+  ctx.restore();
+}
+
+// ==========================================
+// Mode 4: Free DLX Probe & Combinatorial Funnel
+// ==========================================
+function renderMode4() {
+  const { grid, cands, evalInfo } = getActiveGridAndCands();
+  const scan = state.m4.urScan;
+  const rectBoxes = [];
+  const hl = new Set();
+  scan.ur2.slice(0, 6).forEach(u => {
+    u.cells.forEach(k => hl.add(k));
+    rectBoxes.push({ cells: u.cells, color: '#38bdf8', width: 2 });
+  });
+  scan.trap4.slice(0, 3).forEach(u => {
+    rectBoxes.push({ cells: u.cells, color: '#fb7185', width: 1.8, dashed: true });
+  });
+
+  const geo = drawSudokuBoard({
+    grid, cands, highlightCells: hl, rectBoxes, selectedCell: state.m4.selectedCell
+  });
+
+  const rx = geo.rightX;
+  const rw = viewW - rx - 18;
+  const ry = geo.topY;
+  const rh = geo.boardSz + 36;
+  if (rw < 160) return;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(11, 17, 34, 0.88)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+  drawRoundRect(rx, ry, rw, rh, 12);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 13px sans-serif';
+  ctx.fillText('📊 数独组合数暴缩漏斗 (log₁₀ 尺度)', rx + 14, ry + 24);
+
+  const stages = [
+    ['9^81 随便填 81 格', '1.97 × 10^77', 77.3, '#fb7185'],
+    ['81!/(9!)^9 每数9个', '5.31 × 10^70', 70.7, '#fb923c'],
+    ['全部合法数独终盘', '6.67 × 10^21', 21.8, '#fbbf24'],
+    ['去重本质不同终盘', '5.47 × 10^9', 9.74, '#c084fc'],
+    ['唯一解最低门槛 (17 clues)', '17 颗已知数', 1.23, '#34d399']
+  ];
+
+  const barX = rx + 16, barMaxW = rw - 32;
+  let by = ry + 42;
+  stages.forEach(([label, valStr, logVal, col]) => {
+    ctx.font = '700 10.5px sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(label, barX, by + 10);
+    ctx.font = '700 10.5px "SF Mono", monospace';
+    ctx.fillStyle = col;
+    ctx.textAlign = 'right';
+    ctx.fillText(valStr, barX + barMaxW, by + 10);
+    ctx.textAlign = 'left';
+
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    drawRoundRect(barX, by + 15, barMaxW, 13, 6);
+    ctx.fill();
+
+    const w = Math.max(10, (logVal / 77.3) * barMaxW);
+    ctx.fillStyle = col;
+    drawRoundRect(barX, by + 15, w, 13, 6);
+    ctx.fill();
+    by += 44;
+  });
+
+  // Live Sandbox Detector Result Box
+  const detY = by + 10;
+  drawRoundRect(rx + 14, detY, rw - 28, rh - (detY - ry) - 14, 10);
+  ctx.fillStyle = 'rgba(16, 24, 48, 0.78)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+  ctx.stroke();
+
+  const sc = evalInfo ? evalInfo.sols.length : 0;
+  ctx.font = '800 12px sans-serif';
+  ctx.fillStyle = sc === 1 ? '#34d399' : (sc === 0 ? '#fb7185' : '#fbbf24');
+  const statusStr = sc === 0 ? '❌ 0 解（盘面自相矛盾）'
+    : sc === 1 ? '✅ 严格唯一解 (Valid Unique Sudoku!)'
+    : `⚠️ 多解警告 (至少 ${sc} 个解 · 非法题)`;
+  ctx.fillText(statusStr, rx + 26, detY + 24);
+
+  ctx.font = '600 11px "SF Mono", monospace';
+  ctx.fillStyle = '#a9d5ff';
+  ctx.fillText(`扫出 2-Box 疑似矩形: ${scan.ur2.length} 个 | 4-Box: ${scan.trap4.length} 个`, rx + 26, detY + 48);
+  ctx.fillText(`搜索节点: ${evalInfo ? evalInfo.nodes : 0} | 耗时: ${evalInfo ? evalInfo.ms.toFixed(2) : '0'} ms`, rx + 26, detY + 68);
+  ctx.font = '600 11px sans-serif';
+  ctx.fillStyle = '#90a4c2';
+  ctx.fillText('在左侧点击任意格子并按 1~9 可实时增删已知数！', rx + 26, detY + 92);
+
+  ctx.restore();
+}
+
+// ==========================================
+// HUD & Bottom Strip Updates
+// ==========================================
+function renderUnitLamps(grid) {
+  const status = validateUnits(grid);
+  const containers = [
+    document.getElementById('lampsRow'),
+    document.getElementById('lampsCol'),
+    document.getElementById('lampsBox')
+  ];
+  let okCount = 0;
+  for (let t = 0; t < 3; t++) {
+    const el = containers[t];
+    el.innerHTML = '';
+    for (let k = 0; k < 9; k++) {
+      const s = status[t * 9 + k];
+      if (s !== 'err') okCount++;
+      const d = document.createElement('div');
+      d.className = 'u-lamp ' + s;
+      d.textContent = s === 'ok' ? '✓' : (s === 'err' ? '!' : (k + 1));
+      el.appendChild(d);
+    }
+  }
+  const passAll = status.filter(s => s === 'ok').length;
+  document.getElementById('unitOkCount').textContent = `${passAll}/27 满 · ${okCount}/27 稳`;
+}
+
+function updateUIAndNotes() {
+  const { grid, displayGrid, evalInfo } = getActiveGridAndCands();
+  const activeGrid = displayGrid || grid;
+  const clues = grid.filter(x => x > 0).length;
+  renderUnitLamps(activeGrid);
+
+  const solsCnt = evalInfo ? evalInfo.sols.length : 0;
+  const hud = document.getElementById('hudStatus');
+  hud.classList.remove('ok', 'bug', 'warn');
+  const isDualDisplay = (state.mode === 1 && state.m1.caseKey === 'deadly_ur' && clues === 81 && solsCnt === 1)
+    || (state.mode === 2 && state.m2.caseKey === 'grave' && clues === 81 && solsCnt === 1);
+  if (isDualDisplay) {
+    const phase = (state.mode === 1 ? state.m1.flipped : state.m2.flippedPhase) ? 'SOL B' : 'SOL A';
+    hud.textContent = `BASE: 2 SOLS · ${phase} (27/27 PASS)`;
+    hud.classList.add('warn');
+  } else if (solsCnt === 1) {
+    hud.textContent = 'SOLS: 1 · UNIQUE';
+    hud.classList.add('ok');
+  } else if (solsCnt === 0) {
+    hud.textContent = 'SOLS: 0 · CONTRADICTION';
+    hud.classList.add('bug');
+  } else {
+    hud.textContent = `SOLS: ${solsCnt}${evalInfo.capped || solsCnt >= 8 ? '+' : ''} · DEADLY MULTI`;
+    hud.classList.add('warn');
+  }
+
+  document.getElementById('clueCountSub').textContent = `CLUES: ${clues} / 81`;
+  document.getElementById('probeBadge').textContent = `${evalInfo ? evalInfo.ms.toFixed(2) : '0.00'} ms`;
+
+  const pState = document.getElementById('probeState');
+  const pPat = document.getElementById('probePattern');
+  const pVerd = document.getElementById('probeVerdict');
+  const iTag = document.getElementById('insightTag');
+  const iCopy = document.getElementById('insightCopy');
+
+  if (state.mode === 1) {
+    const key = state.m1.caseKey, c = CASES[key];
+    pState.textContent = `${key.toUpperCase()} · 空 ${81 - clues} 格`;
+    pPat.textContent = `${c.cells.map(cellName).join(' ')} (${key === 'trap4' ? '4-Box' : '2-Box'})`;
+    pVerd.textContent = solsCnt === 1 ? '唯一解安全锁定' : (solsCnt === 0 ? '0 解矛盾炸裂!' : `${solsCnt} 个合法双生解!`);
+    iTag.textContent = key === 'trap4' ? '4-BOX COUNTEREXAMPLE' : 'UNIQUE RECTANGLE';
+    iCopy.textContent = key === 'trap4'
+      ? '4-Box 反例铁律：矩形跨 4 个宫时，互换 {a,b} 会在每个宫留下 +1/-1 净偏差导致重复数字，所以它不是致命模式——合法唯一解完全可以含 4-Box 交叉！'
+      : '2-Box 致命矩形证明：因 4 格全落在仅 2 个宫内，行/列/宫的 {a,b} 个数对调后恒为零净变化，若不靠额外候选打破对称，同一盘棋必分裂出两套解！';
+    document.getElementById('m1NoteBox').textContent =
+      key === 'trap4'
+        ? (state.m1.forcedWrong ? '❌ 看！强填 1 立刻导致 0 解！因为 r8c6 真解偏偏就是 3！' : state.m1.conflictBoxes.length ? `💥 翻转后 Box ${state.m1.conflictBoxes.map(b=>b+1).join(', ')} 重复数字炸裂！` : '点「尝试反证/误用」或「Flip」亲眼检验 4-Box 为什么不是致命模式。')
+        : (state.m1.forcedWrong ? '❌ 删掉救命候选后，盘面当场 0 解或陷入双解死穴！' : '左键点空格小数字尝试填入，右键点小数字可剔除候选！');
+  } else if (state.mode === 2) {
+    const key = state.m2.caseKey, c = CASES[key];
+    pState.textContent = key === 'bug1' ? `BUG+1 残局 · 奇格 ${cellName(c.u)}` : `纯双解墓地 · ${c.diff.length} 格`;
+    pPat.textContent = key === 'bug1' ? `奇候选 ${c.c_true} 在行/列/宫均出现 3 次` : `4 数字 {${c.digits.join(',')}} 闭合偶环`;
+    pVerd.textContent = solsCnt === 1 ? '唯一解 (奇点必取)' : (solsCnt === 0 ? '强闯墓地 0 解矛盾!' : '2 个完全合法终盘!');
+    iTag.textContent = 'BIVALUE UNIVERSAL GRAVE';
+    iCopy.textContent = 'BUG 定理：若全盘空格只剩 2 候选且每单元每数恰现 2 次，必能沿红蓝强链翻转生出偶数个解（永不唯一）。故在唯一解数独里，唯一多出来的第 3 候选必真！';
+    document.getElementById('m2NoteBox').textContent = key === 'bug1'
+      ? `奇格 ${cellName(c.u)} 候选 {2,6,8} 中只有 8 在所在行/列/宫都出现了 3 次（奇数次）。点「删掉奇点」看强闯墓地会怎样！`
+      : '11 个空格居然组成了完美 2-正则双色墓地！点「翻转双色强链」在 Sol A / Sol B 间一键切换。';
+  } else if (state.mode === 3) {
+    pState.textContent = `${clues} 颗已知钉子 (${17 - clues} 颗被拔)`;
+    pPat.textContent = `终盘藏有 8 个 2-Box UR 矩形`;
+    pVerd.textContent = solsCnt === 1 ? '17 颗钉子防线固若金汤 (1 解)' : `防线失守！现存 ${solsCnt >= 20 ? '20+' : solsCnt} 个解!`;
+    iTag.textContent = 'MINIMUM HITTING SET';
+    iCopy.textContent = '为什么 16 个已知数永远做不出唯一解数独？因为每个终盘都密布数十上百个极小致命模式（如 4 格 UR），所有已知数必须构成它们的“最小击中集（Hitting Set）”——至少要 17 颗！';
+    document.getElementById('m3NoteBox').textContent = clues === 17
+      ? '直接点击盘面任意带青色圆点的已知数字，拔掉它降到 16 颗，看看 DLX 瞬间找出多少个多解！'
+      : `已拔掉 ${17 - clues} 颗钉子！黄色高亮格为 Sol#1 与 Sol#2 的差异格（点「闪烁 Sol#1 ↔ Sol#2」对比两套合法终盘）。`;
+  } else {
+    const sc = state.m4.urScan;
+    pState.textContent = `自由沙盒 · 已知 ${clues} 格`;
+    pPat.textContent = `2-Box UR×${sc.ur2.length} · 4-Box×${sc.trap4.length}`;
+    pVerd.textContent = solsCnt === 1 ? '唯一合法题目!' : (solsCnt === 0 ? '无解冲突' : `多解 (${solsCnt}+)`);
+    iTag.textContent = 'COMBINATORIAL FUNNEL';
+    iCopy.textContent = '从 9⁸¹ ≈ 1.97×10⁷⁷ 种乱填缩水到 6.67×10²¹ 种合法终盘，再经唯一解反证压缩为 17 颗钉子的结构之美：数独不是填数字游戏，而是人类用 17 条约束锁死对称性的艺术。';
+  }
+}
+
+function renderAll() {
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, viewW, viewH);
+  if (state.mode === 1) renderMode1();
+  else if (state.mode === 2) renderMode2();
+  else if (state.mode === 3) renderMode3();
+  else renderMode4();
+  ctx.restore();
+  updateUIAndNotes();
+}
+
+// ==========================================
+// Pointer & Keyboard Interactions
+// ==========================================
+function hitBoard(px, py) {
+  const { x0, y0, cell } = state.boardGeo;
+  const c = Math.floor((px - x0) / cell);
+  const r = Math.floor((py - y0) / cell);
+  if (c < 0 || c > 8 || r < 0 || r > 8) return { cellIdx: -1, digit: -1 };
+  const cellIdx = r * 9 + c;
+  const sub = cell / 3;
+  const sc = Math.min(2, Math.max(0, Math.floor((px - x0 - c * cell) / sub)));
+  const sr = Math.min(2, Math.max(0, Math.floor((py - y0 - r * cell) / sub)));
+  return { cellIdx, digit: sr * 3 + sc + 1 };
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  const hit = hitBoard(px, py);
+  let hov = hit.cellIdx;
+  if (hov === -1 && state.mode === 2 && state.nodePositions.length) {
+    for (const n of state.nodePositions) {
+      if (Math.hypot(px - n.x, py - n.y) < 18) { hov = n.cellIdx; break; }
+    }
+  }
+  if (hov !== state.hoverCell || hit.digit !== state.hoverDigit) {
+    state.hoverCell = hov;
+    state.hoverDigit = hit.digit;
+    canvas.style.cursor = hov >= 0 ? 'pointer' : 'default';
+    renderAll();
+  }
+});
+
+canvas.addEventListener('contextmenu', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitBoard(e.clientX - rect.left, e.clientY - rect.top);
+  if (hit.cellIdx >= 0 && (state.mode === 1 || state.mode === 2)) {
+    e.preventDefault();
+    const stObj = state.mode === 1 ? state.m1 : state.m2;
+    const cs = computeCands(stObj.grid, stObj.elims, false);
+    if (stObj.grid[hit.cellIdx] === 0 && cs && (cs[hit.cellIdx] & (1 << (hit.digit - 1)))) {
+      stObj.elims[hit.cellIdx] |= (1 << (hit.digit - 1));
+      playTone(260, 'sine', 0.05, 0.04);
+      if (state.mode === 1) recalcM1(); else recalcM2();
+    }
+  }
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) return;
+  const rect = canvas.getBoundingClientRect();
+  const hit = hitBoard(e.clientX - rect.left, e.clientY - rect.top);
+  if (hit.cellIdx < 0) return;
+
+  if (state.mode === 1 || state.mode === 2) {
+    const stObj = state.mode === 1 ? state.m1 : state.m2;
+    const basePuz = CASES[stObj.caseKey].puz;
+    if (basePuz[hit.cellIdx] > 0) return; // locked given
+    if (stObj.grid[hit.cellIdx] > 0) {
+      stObj.grid[hit.cellIdx] = 0;
+      playTone(240, 'sine', 0.05, 0.04);
+    } else {
+      const cs = computeCands(stObj.grid, stObj.elims, false);
+      if (cs && (cs[hit.cellIdx] & (1 << (hit.digit - 1)))) {
+        stObj.grid[hit.cellIdx] = hit.digit;
+        playTone(PENTATONIC[hit.digit - 1], 'sine', 0.07, 0.05);
+      }
+    }
+    if (state.mode === 1) recalcM1(); else recalcM2();
+  } else if (state.mode === 3) {
+    const p = CASES.p17.puz;
+    if (p[hit.cellIdx] > 0) {
+      if (state.m3.clues.has(hit.cellIdx)) {
+        state.m3.clues.delete(hit.cellIdx);
+        state.m3.droppedIdx = hit.cellIdx;
+        state.m3.diffView = 1;
+        playEvent('err');
+      } else {
+        state.m3.clues.add(hit.cellIdx);
+        playEvent('ok');
+      }
+      recalcM3();
+    }
+  } else if (state.mode === 4) {
+    state.m4.selectedCell = hit.cellIdx;
+    playTone(330, 'sine', 0.04, 0.03);
+    renderAll();
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+  if (state.mode === 4 && state.m4.selectedCell >= 0) {
+    if (e.key >= '1' && e.key <= '9') m4SetDigit(Number(e.key));
+    else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') m4SetDigit(0);
+    else if (e.key === 'ArrowRight') { state.m4.selectedCell = (state.m4.selectedCell + 1) % 81; renderAll(); }
+    else if (e.key === 'ArrowLeft') { state.m4.selectedCell = (state.m4.selectedCell + 80) % 81; renderAll(); }
+    else if (e.key === 'ArrowDown') { state.m4.selectedCell = (state.m4.selectedCell + 9) % 81; renderAll(); }
+    else if (e.key === 'ArrowUp') { state.m4.selectedCell = (state.m4.selectedCell + 72) % 81; renderAll(); }
+  }
+});
+
+// ==========================================
+// Bootstrap All Modes
+// ==========================================
+initM4Pad();
+loadURCase('ur1');
+loadBUGCase('bug1');
+m3Reset();
+m4LoadPreset('unique');
+setMode(1);
+resizeCanvas();
+</script>
+</body>
+</html>

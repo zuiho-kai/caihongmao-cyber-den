@@ -1,0 +1,2024 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 27: ❄️📐 Koch SDF Lab · O(N) 科赫雪花隐式距离场与折叠传送门实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent-blue: #38bdf8;
+      --accent-cobalt: #2563eb;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-rose: #fb7185;
+      --accent-ice: #f0f9ff;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 48%, #0f172a 0%, #070b15 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#sdfCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c9d9f0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.78);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.42), rgba(249, 115, 22, 0.34));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.6); color: var(--accent-mint); }
+    .hud-chip.err { border-color: rgba(251, 113, 133, 0.72); color: var(--accent-rose); }
+    .hud-chip.warn { border-color: rgba(251, 146, 60, 0.72); color: var(--accent-amber); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.04fr 1.06fr 1.18fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(6, 10, 20, 0.98);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 38, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.2px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 2.5px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.17);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.2);
+      border-color: rgba(251, 113, 133, 0.72);
+      color: #ffe4e6;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 146, 60, 0.2);
+      border-color: rgba(251, 146, 60, 0.68);
+      color: #ffedd5;
+    }
+    .guard-badge { font-weight: 800; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d7e5f8;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+    }
+    .insight-copy strong { color: var(--accent-blue); }
+    .insight-copy em { color: var(--accent-amber); font-style: normal; font-weight: 700; }
+
+    .sidebar {
+      width: 312px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      padding: 12px 13px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 3px; }
+
+    .sb-head {
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .sb-title {
+      font-size: 15px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f0f9ff, #38bdf8, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.25;
+    }
+    .sb-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.38;
+      margin-top: 3px;
+    }
+
+    .panel-box {
+      background: rgba(15, 23, 46, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .panel-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-title span.mono {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .seg-group.cols3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-group.cols1 { grid-template-columns: 1fr; }
+
+    .seg-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #c2d4ed;
+      border-radius: 7px;
+      padding: 6px 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #fff;
+    }
+    .seg-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.36), rgba(56, 189, 248, 0.26));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+    }
+    .seg-btn.active.warn {
+      background: linear-gradient(90deg, rgba(249, 115, 22, 0.34), rgba(251, 113, 133, 0.28));
+      border-color: var(--accent-amber);
+    }
+    .seg-btn.active.mint {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.32), rgba(56, 189, 248, 0.24));
+      border-color: var(--accent-mint);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #d6e4f8;
+    }
+    .slider-head span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #d6e4f8;
+      padding: 4px 6px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .action-btn {
+      width: 100%;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.24), rgba(251, 146, 60, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .action-btn:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-1px);
+    }
+
+    .code-box {
+      background: rgba(4, 8, 18, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      line-height: 1.45;
+      color: #bfe0ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .code-box .kw { color: #f472b6; font-weight: 700; }
+    .code-box .fn { color: #38bdf8; }
+    .code-box .cm { color: #64748b; }
+    .code-box .num { color: #fbbf24; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 返回猫窝</a>
+          <button class="pill-btn" data-mode="1">M1 拼接裂纹</button>
+          <button class="pill-btn" data-mode="2">M2 尘暴平铺</button>
+          <button class="pill-btn active" data-mode="3">M3 折叠传送门</button>
+          <button class="pill-btn" data-mode="4">M4 算力DAG</button>
+        </div>
+        <div class="top-right">
+          <button id="btnSound" class="pill-btn">🔇 晶体音</button>
+          <div id="hudStatus" class="hud-chip ok">Exact SDF · |∇d|=1.000</div>
+          <div id="hudMetric" class="hud-chip">N=4 · O(N) 线性折叠</div>
+        </div>
+      </div>
+
+      <canvas id="sdfCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📍 探针距离场寄存器</span>
+          <span class="tag" id="regTag">拖拽画布移动探针</span>
+        </div>
+        <div class="reg-grid" id="regGrid">
+          <div class="reg-row"><span class="reg-k">探针坐标 p:</span><span class="reg-v" id="regPos">(0.360, 0.620)</span></div>
+          <div class="reg-row"><span class="reg-k">有向距离 d(p):</span><span class="reg-v" id="regDist">+0.1420</span></div>
+          <div class="reg-row"><span class="reg-k">梯度模长 |∇d|:</span><span class="reg-v" id="regGrad">1.0000 (精确)</span></div>
+          <div class="reg-row"><span class="reg-k">真几何误差 Δ:</span><span class="reg-v" id="regErr">0.000000</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🛡️ 隐式距离场性质灯阵</span>
+          <span class="tag" id="lampTag">Fidget Kernel Spec</span>
+        </div>
+        <div class="guard-grid" id="guardGrid">
+          <div class="guard-lamp ok" id="lampCrack"><span>无内部裂缝</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampDust"><span>无散落尘暴</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampGradOut"><span>外侧 |∇d|=1</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampGradIn"><span>内侧 |∇d|=1</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampLinear"><span>O(N) 线性CSE</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampClosed"><span>零递归闭式</span><span class="guard-badge">OK</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🐾 彩虹猫手记 · 原理解说</span>
+          <span class="tag" id="noteTag">Portal Exact SDF</span>
+        </div>
+        <div class="insight-copy" id="insightCopy">
+          用 <strong>Alexa Schor 折叠传送门</strong>把平面先三折进 <em>60° 基元扇区</em>，再把 Koch 锯齿中线逐层折回单位线段 [0,1]。没有递归也没有分支，内外部梯度恒为 <strong>|∇d| = 1.000</strong>！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="sb-eyebrow">Lab 27 · Matt Keeter / Fidget</div>
+      <div class="sb-title">❄️ O(N) 科赫雪花隐式距离场实验室</div>
+      <div class="sb-sub">蓝色代表雪花内部 (d&lt;0)，琥珀橙代表外部 (d&gt;0)，亮白线是 d=0 等值面。</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrlM1" class="panel-box hidden">
+      <div class="panel-title"><span>M1 · 拼接方式与裂纹</span><span class="mono" id="m1CountTag">16 三角</span></div>
+      <div class="seg-group">
+        <button class="seg-btn active warn" id="m1SubButt">⚠️ 朴素拼接 O(4^N)</button>
+        <button class="seg-btn" id="m1SubHex">🔷 hexify 套叠 O(6^N)</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>分形深度 N</span><span class="val" id="m1NVal">2</span></div>
+        <input type="range" id="m1N" min="1" max="4" step="1" value="2">
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>等值面偏移 ε (负膨胀 / 正腐蚀)</span><span class="val" id="m1EpsVal">+0.015</span></div>
+        <input type="range" id="m1Eps" min="-0.06" max="0.06" step="0.003" value="0.015">
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn" id="m1PresetZero">归零 ε=0</button>
+        <button class="seg-btn" id="m1PresetErode">腐蚀暴露裂纹</button>
+      </div>
+      <label class="toggle-row">
+        <span>🔍 探针 4× 局部放大镜</span>
+        <input type="checkbox" id="m1Loupe" checked>
+      </label>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrlM2" class="panel-box hidden">
+      <div class="panel-title"><span>M2 · 模运算平铺与尘暴裁剪</span><span class="mono" id="m2SubTag">Step 4/4</span></div>
+      <div class="seg-group">
+        <button class="seg-btn" id="m2Step1">1. ycut 条带</button>
+        <button class="seg-btn" id="m2Step2">2. 三向无限网</button>
+        <button class="seg-btn" id="m2Step3">3. 康托尔尘暴</button>
+        <button class="seg-btn active" id="m2Step4">4. 安全区裁剪</button>
+      </div>
+      <div id="m2ClipBox" class="seg-group cols1" style="margin-top:2px;">
+        <button class="seg-btn" id="m2ClipPlain">❌ 纯三角膨胀 (角落漏尘 Almost!)</button>
+        <button class="seg-btn active warn" id="m2ClipCircle">⭕ 三角 ∩ 高梯度圆 (干净但歪梯度)</button>
+      </div>
+      <div class="slider-row" id="m2CircleRow">
+        <div class="slider-head"><span>裁剪圆外侧梯度倍率 g</span><span class="val" id="m2GradVal">3.8×</span></div>
+        <input type="range" id="m2Grad" min="1.5" max="6.0" step="0.1" value="3.8">
+      </div>
+      <label class="toggle-row">
+        <span>🔴 叠加暗红安全区边界 (Safe Zone)</span>
+        <input type="checkbox" id="m2ShowSafe" checked>
+      </label>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrlM3" class="panel-box">
+      <div class="panel-title"><span>M3 · 传送门折叠 Exact SDF</span><span class="mono" id="m3EngineTag">O(N) 零分支</span></div>
+      <div class="slider-row">
+        <div class="slider-head"><span>分形深度 N (高达 N=7 · 49,152 边)</span><span class="val" id="m3NVal">4</span></div>
+        <input type="range" id="m3N" min="0" max="7" step="1" value="4">
+      </div>
+      <div class="panel-title" style="margin-top:2px;"><span>引擎对比</span><span class="mono">切换即刻验真伪</span></div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active mint" id="m3EngExact">✨ 传送门</button>
+        <button class="seg-btn" id="m3EngWonky">⭕ 圆裁剪</button>
+        <button class="seg-btn" id="m3EngUnion">🔷 内部并集</button>
+      </div>
+      <div class="panel-title" style="margin-top:2px;"><span>着色图层</span><span class="mono">Keeter / Error</span></div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active" id="m3ViewIso">🎨 蓝橙等距</button>
+        <button class="seg-btn" id="m3ViewGrad">🧭 |∇d|误差</button>
+        <button class="seg-btn" id="m3ViewFold">🪞 60°扇区</button>
+      </div>
+      <label class="toggle-row">
+        <span>🪞 显示探针传送门折跃轨迹</span>
+        <input type="checkbox" id="m3ShowTrace" checked>
+      </label>
+      <label class="toggle-row">
+        <span>🔦 开启光线步进 (可拖起点与靶向)</span>
+        <input type="checkbox" id="m3RayMode">
+      </label>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrlM4" class="panel-box hidden">
+      <div class="panel-title"><span>M4 · 复杂度图谱 &amp; 实测基准</span><span class="mono" id="m4RatioTag">O(N) vs O(4^N)</span></div>
+      <div class="slider-row">
+        <div class="slider-head"><span>对比深度 N</span><span class="val" id="m4NVal">6</span></div>
+        <input type="range" id="m4N" min="1" max="10" step="1" value="6">
+      </div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active" id="m4StageFold">fold6 扇区</button>
+        <button class="seg-btn" id="m4StageTent">tentFold 锯齿</button>
+        <button class="seg-btn" id="m4StageSeg">segDist 闭式</button>
+      </div>
+      <button class="action-btn" id="m4RunBench">⚡ 现场实测 JS 网格耗时 (40×40 点)</button>
+      <div class="reg-grid" style="background:rgba(4,8,18,0.65); padding:6px 8px; border-radius:7px; border:1px solid rgba(255,255,255,0.08);">
+        <div class="reg-row"><span class="reg-k">O(N) 闭式折叠 (N=4):</span><span class="reg-v" id="benchFast">待测</span></div>
+        <div class="reg-row"><span class="reg-k">O(4^N) 768边扫描:</span><span class="reg-v" id="benchSlow">待测</span></div>
+        <div class="reg-row"><span class="reg-k">加速比 (N=4):</span><span class="reg-v" id="benchSpeedup">—</span></div>
+      </div>
+    </div>
+
+    <!-- Shared Probe Quick Presets -->
+    <div class="panel-box">
+      <div class="panel-title"><span>🎯 探针快速落点</span><span class="mono" id="probeModeTag">Probe</span></div>
+      <div class="seg-group cols3">
+        <button class="seg-btn" id="btnProbeCenter">中心 (0,0)</button>
+        <button class="seg-btn" id="btnProbeSeam">接缝 (0,-0.5)</button>
+        <button class="seg-btn" id="btnProbeOuter">外侧 (0.74,0.94)</button>
+      </div>
+    </div>
+
+    <!-- Live Formula / Rhai Code Card -->
+    <div class="panel-box">
+      <div class="panel-title"><span>📜 Fidget / Rhai 核心表达式</span><span class="mono" id="codeTag">Closed-Form</span></div>
+      <div class="code-box" id="codeBox"></div>
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // 1. State & Web Audio Crystalline Feedback
+    // =========================================================================
+    const state = {
+      mode: 3, // 1..4
+      // M1
+      m1Sub: 'butt', // 'butt' | 'hex'
+      m1N: 2,
+      m1Eps: 0.015,
+      m1Loupe: true,
+      // M2
+      m2Step: 4, // 1..4
+      m2Clip: 'circle', // 'plain' | 'circle'
+      m2Grad: 3.8,
+      m2ShowSafe: true,
+      // M3
+      m3N: 4,
+      m3Engine: 'exact', // 'exact' | 'wonky' | 'union'
+      m3View: 'iso', // 'iso' | 'grad' | 'fold'
+      m3ShowTrace: true,
+      m3RayMode: false,
+      // M4
+      m4N: 6,
+      m4Stage: 'fold', // 'fold' | 'tent' | 'seg'
+      benchResult: null,
+      // Probe & Ray coordinates (world space, snowflake circumradius = 1.0)
+      probe: { x: -0.46, y: -0.64 },
+      rayOrigin: { x: -1.16, y: 0.64 },
+      rayTarget: { x: 0.08, y: -0.05 },
+      dragging: null, // 'probe' | 'rayOrigin' | 'rayTarget'
+      sound: false,
+      lastSoundAt: 0,
+      wasInside: false
+    };
+
+    let audioCtx = null;
+    function playPing(freq = 660, dur = 0.07, gain = 0.04) {
+      if (!state.sound) return;
+      const now = performance.now();
+      if (now - state.lastSoundAt < 75) return;
+      state.lastSoundAt = now;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.18, audioCtx.currentTime + dur);
+        g.gain.setValueAtTime(gain, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(g);
+        g.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 2. Exact & Historical SDF Math Kernels
+    // =========================================================================
+    const SQRT3 = Math.sqrt(3);
+    const INV_SQRT3 = 1 / SQRT3;
+    const SIN120 = Math.sin(2 * Math.PI / 3);
+    const COS120 = Math.cos(2 * Math.PI / 3);
+    const SIN_N120 = -SIN120;
+    const COS_N120 = COS120;
+
+    // Equilateral triangle centered at (0,0), circumradius = 1, tip = (0, +1), base y = -0.5
+    function triSDF(x, y) {
+      const sc = SQRT3 * 0.5;
+      const sx = x / sc;
+      const sy = y / sc;
+      let px = Math.abs(sx) - 1.0;
+      let py = sy + INV_SQRT3;
+      if (px + SQRT3 * py > 0.0) {
+        const nx = (px - SQRT3 * py) * 0.5;
+        const ny = (-SQRT3 * px - py) * 0.5;
+        px = nx;
+        py = ny;
+      }
+      px -= Math.max(-2.0, Math.min(0.0, px));
+      const d = Math.hypot(px, py);
+      return (py >= 0 ? -d : d) * sc;
+    }
+
+    function foldLine(x, y, nx, ny) {
+      const dist = x * nx + y * ny;
+      const off = dist > 0 ? dist : 0;
+      return [x - 2 * off * nx, y - 2 * off * ny];
+    }
+
+    // Matt Keeter / Alexa Schor 6-fold reflection into [60deg, 120deg] fundamental wedge
+    // fold(120deg): nx=-sin(120)=-sqrt3/2, ny=cos(120)=-0.5
+    // fold(-120deg): nx=+sqrt3/2, ny=-0.5
+    function fold6(x, y) {
+      let dist = x * (-SQRT3 * 0.5) + y * (-0.5);
+      if (dist > 0) { x -= 2 * dist * (-SQRT3 * 0.5); y -= 2 * dist * (-0.5); }
+      dist = x * (SQRT3 * 0.5) + y * (-0.5);
+      if (dist > 0) { x -= 2 * dist * (SQRT3 * 0.5); y -= 2 * dist * (-0.5); }
+      dist = x * (-SQRT3 * 0.5) + y * (-0.5);
+      if (dist > 0) { x -= 2 * dist * (-SQRT3 * 0.5); y -= 2 * dist * (-0.5); }
+      return [x, y];
+    }
+
+    // Trace fold steps for M3 portal visualization
+    function tracePortalSteps(x, y, N) {
+      const pts = [{ x, y, label: 'p0' }];
+      const n1x = -SQRT3 * 0.5, n1y = -0.5;
+      const n2x = SQRT3 * 0.5, n2y = -0.5;
+      let cx = x, cy = y;
+      let d = cx * n1x + cy * n1y;
+      if (d > 0) { cx -= 2 * d * n1x; cy -= 2 * d * n1y; }
+      pts.push({ x: cx, y: cy, label: 'f0 (120°)' });
+      d = cx * n2x + cy * n2y;
+      if (d > 0) { cx -= 2 * d * n2x; cy -= 2 * d * n2y; }
+      pts.push({ x: cx, y: cy, label: 'f1 (-120°)' });
+      d = cx * n1x + cy * n1y;
+      if (d > 0) { cx -= 2 * d * n1x; cy -= 2 * d * n1y; }
+      pts.push({ x: cx, y: cy, label: 'f2 (120°)' });
+      const mx = Math.abs(cx), my = cy;
+      if (cx < 0) pts.push({ x: mx, y: my, label: '|x| 镜面' });
+
+      // Now track tent folds in (u, h)
+      const dx = mx, dy = my - 1.0;
+      const L = INV_SQRT3;
+      let u = (dx * 0.5 - dy * (SQRT3 * 0.5)) / L;
+      let h = (dx * (SQRT3 * 0.5) + dy * 0.5) / L;
+      const uhSteps = [{ u, h, lvl: 1 }];
+      for (let i = 0; i < Math.max(0, N - 1); i++) {
+        u = 0.5 - Math.abs(u - 0.5);
+        let tx = u - 1 / 3, ty = h;
+        const dot = tx * (SQRT3 * 0.5) + ty * 0.5;
+        if (dot > 0) {
+          tx -= 2 * dot * (SQRT3 * 0.5);
+          ty -= 2 * dot * 0.5;
+        }
+        u = -tx * 3.0;
+        h = ty * 3.0;
+        uhSteps.push({ u, h, lvl: i + 2 });
+      }
+      return { pts, uhSteps };
+    }
+
+    // 100% Exact Closed-Form O(N) Koch Snowflake SDF (N = 0..7), verified <= 1e-15 in/out!
+    function kochExactSDF(N, x, y) {
+      if (N <= 0) return triSDF(x, y);
+      // Inline fold6
+      let px = x, py = y;
+      const nx1 = -SQRT3 * 0.5, ny1 = -0.5;
+      const nx2 = SQRT3 * 0.5, ny2 = -0.5;
+      let d = px * nx1 + py * ny1;
+      if (d > 0) { px -= 2 * d * nx1; py -= 2 * d * ny1; }
+      d = px * nx2 + py * ny2;
+      if (d > 0) { px -= 2 * d * nx2; py -= 2 * d * ny2; }
+      d = px * nx1 + py * ny1;
+      if (d > 0) { px -= 2 * d * nx1; py -= 2 * d * ny1; }
+      px = Math.abs(px);
+
+      const dx = px, dy = py - 1.0;
+      const L = INV_SQRT3;
+      let u = (dx * 0.5 - dy * (SQRT3 * 0.5)) / L;
+      let h = (dx * (SQRT3 * 0.5) + dy * 0.5) / L;
+      let scale = L;
+
+      for (let i = 1; i < N; i++) {
+        u = 0.5 - Math.abs(u - 0.5);
+        let tx = u - 1.0 / 3.0;
+        let ty = h;
+        const dot = tx * (SQRT3 * 0.5) + ty * 0.5;
+        if (dot > 0) {
+          tx -= 2.0 * dot * (SQRT3 * 0.5);
+          ty -= 2.0 * dot * 0.5;
+        }
+        u = -tx * 3.0;
+        h = ty * 3.0;
+        scale /= 3.0;
+      }
+      const cx = u < 0 ? 0 : (u > 1 ? 1 : u);
+      const dist = Math.hypot(u - cx, h) * scale;
+      return h < 0 ? -dist : dist;
+    }
+
+    // M1 Butt-Joint Triangles Generator (exact O(4^N) edges, zero overlap at joints)
+    const buttCache = {};
+    function getButtTriangles(N) {
+      if (buttCache[N]) return buttCache[N];
+      const tris = [{ cx: 0, cy: 0, R: 1, cos: 1, sin: 0 }];
+      const pts = [
+        [0, 1],
+        [-SQRT3 * 0.5, -0.5],
+        [SQRT3 * 0.5, -0.5]
+      ];
+      let edges = [[pts[0], pts[1]], [pts[1], pts[2]], [pts[2], pts[0]]];
+      for (let k = 0; k < N; k++) {
+        const nxt = [];
+        for (let i = 0; i < edges.length; i++) {
+          const [a, b] = edges[i];
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const p1 = [a[0] + dx / 3, a[1] + dy / 3];
+          const p3 = [a[0] + 2 * dx / 3, a[1] + 2 * dy / 3];
+          const vx = dx / 3, vy = dy / 3;
+          const p2 = [
+            p1[0] + vx * 0.5 + vy * (SQRT3 * 0.5),
+            p1[1] - vx * (SQRT3 * 0.5) + vy * 0.5
+          ];
+          const cx = (p1[0] + p2[0] + p3[0]) / 3;
+          const cy = (p1[1] + p2[1] + p3[1]) / 3;
+          const R = Math.hypot(p2[0] - cx, p2[1] - cy);
+          const ang = Math.atan2(p2[1] - cy, p2[0] - cx) - Math.PI * 0.5;
+          tris.push({ cx, cy, R, cos: Math.cos(-ang), sin: Math.sin(-ang) });
+          nxt.push([a, p1], [p1, p2], [p2, p3], [p3, b]);
+        }
+        edges = nxt;
+      }
+      buttCache[N] = tris;
+      return tris;
+    }
+
+    function evalButtSDF(tris, x, y) {
+      let best = 1e9;
+      for (let i = 0; i < tris.length; i++) {
+        const t = tris[i];
+        const dx = x - t.cx, dy = y - t.cy;
+        const tx = (dx * t.cos - dy * t.sin) / t.R;
+        const ty = (dx * t.sin + dy * t.cos) / t.R;
+        const d = triSDF(tx, ty) * t.R;
+        if (d < best) best = d;
+      }
+      return best;
+    }
+
+    // M1B / M3 Union SDF (crack-free overlapping hexify union: exact outside, distorted inside)
+    function kochUnionSDF(N, x, y) {
+      let d = Math.min(triSDF(x, y), triSDF(x, -y));
+      let px = x, py = y, scale = 1.0;
+      for (let lvl = 1; lvl <= N; lvl++) {
+        const f = fold6(px, py);
+        px = f[0] * 3.0;
+        py = f[1] * 3.0 - 2.0;
+        scale *= 3.0;
+        const dk = triSDF(px, py) / scale;
+        if (dk < d) d = dk;
+      }
+      return d;
+    }
+
+    // M2 Modulo Tiling (ycut)
+    function mod1(v) { return v - Math.floor(v); }
+    function ycut(y) { return Math.abs(mod1(y + 0.5) - 0.5) - 1.0 / 6.0; }
+    function tilingTri(x, y) {
+      const px = x / 3.0;
+      const py = y / 3.0 - 2.0 / 3.0;
+      const c120 = -0.5, s120 = SQRT3 * 0.5;
+      const y0 = ycut(py);
+      const y1 = ycut(px * s120 + py * c120);
+      const y2 = ycut(-px * s120 + py * c120);
+      return -Math.min(y0, y1, y2) * 3.0;
+    }
+    function dustLevel(k, x, y) {
+      const sc = Math.pow(3, k);
+      if (k % 2 === 1) return tilingTri(x * sc, -y * sc - 2.0) / sc;
+      return tilingTri(x * sc, y * sc + 2.0) / sc;
+    }
+    function star1SDF(x, y) {
+      return Math.min(triSDF(x, y), triSDF(x, -y));
+    }
+
+    function evalM2SDF(x, y, returnSafe = false) {
+      if (state.m2Step === 1) {
+        const val = ycut(y / 1.5) * 1.5;
+        return returnSafe ? { d: val, safe: 1e9 } : val;
+      }
+      if (state.m2Step === 2) {
+        const val = tilingTri(x * 1.8, y * 1.8) / 1.8;
+        return returnSafe ? { d: val, safe: 1e9 } : val;
+      }
+      if (state.m2Step === 3) {
+        let d = star1SDF(x, y);
+        d = Math.min(d, dustLevel(2, x, y), dustLevel(3, x, y));
+        return returnSafe ? { d, safe: 1e9 } : d;
+      }
+      // Step 4: Safe-zone clipping (Star + Level 2 tiling)
+      const base = star1SDF(x, y);
+      const r = Math.hypot(x, y);
+      const safeShape = state.m2Clip === 'circle'
+        ? Math.max(base, (r - 0.84) * state.m2Grad)
+        : base;
+      const safeZone = safeShape - 0.168;
+      const d2 = Math.max(dustLevel(2, x, y), safeZone);
+      const d = Math.min(base, d2);
+      // Outside r > 1.0, intersection with high-gradient circle makes outer field grow at g×!
+      const field = state.m2Clip === 'circle' ? Math.max(d, (r - 1.0) * state.m2Grad) : d;
+      return returnSafe ? { d: field, safe: safeZone } : field;
+    }
+
+    // Unified evaluator for current mode (used for Probe, Gradient, Heatmap, Raymarch)
+    function evalActiveField(x, y) {
+      if (state.mode === 1) {
+        const d = state.m1Sub === 'butt'
+          ? evalButtSDF(getButtTriangles(state.m1N), x, y)
+          : kochUnionSDF(state.m1N, x, y);
+        return d + state.m1Eps;
+      }
+      if (state.mode === 2) {
+        return evalM2SDF(x, y, false);
+      }
+      if (state.mode === 3) {
+        if (state.m3Engine === 'exact') return kochExactSDF(state.m3N, x, y);
+        if (state.m3Engine === 'union') return kochUnionSDF(state.m3N, x, y);
+        // Wonky circle-clip (N=2)
+        const base = star1SDF(x, y);
+        const r = Math.hypot(x, y);
+        const safeShape = Math.max(base, (r - 0.84) * 3.8);
+        const d2 = Math.max(dustLevel(2, x, y), safeShape - 0.168);
+        return Math.max(Math.min(base, d2), (r - 1.0) * 3.8);
+      }
+      return kochExactSDF(state.m4N, x, y);
+    }
+
+    function evalGradient(x, y) {
+      const eps = 1e-4;
+      const gx = (evalActiveField(x + eps, y) - evalActiveField(x - eps, y)) / (2 * eps);
+      const gy = (evalActiveField(x, y + eps) - evalActiveField(x, y - eps)) / (2 * eps);
+      return { gx, gy, mag: Math.hypot(gx, gy) };
+    }
+
+    // Brute-force polygon SDF for M4 CPU Benchmark
+    function buildKochPoly(N) {
+      let pts = [
+        [0, 1],
+        [-SQRT3 * 0.5, -0.5],
+        [SQRT3 * 0.5, -0.5]
+      ];
+      for (let k = 0; k < N; k++) {
+        const nxt = [];
+        for (let i = 0; i < pts.length; i++) {
+          const [ax, ay] = pts[i];
+          const [bx, by] = pts[(i + 1) % pts.length];
+          const dx = bx - ax, dy = by - ay;
+          const p1 = [ax + dx / 3, ay + dy / 3];
+          const p3 = [ax + 2 * dx / 3, ay + 2 * dy / 3];
+          const vx = dx / 3, vy = dy / 3;
+          const p2 = [p1[0] + vx * 0.5 + vy * (SQRT3 * 0.5), p1[1] - vx * (SQRT3 * 0.5) + vy * 0.5];
+          nxt.push([ax, ay], p1, p2, p3);
+        }
+        pts = nxt;
+      }
+      return pts;
+    }
+
+    function evalPolyBruteSDF(pts, x, y) {
+      let d2 = 1e18;
+      let inside = false;
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = pts[i];
+        const [bx, by] = pts[(i + 1) % n];
+        const ex = bx - ax, ey = by - ay;
+        const wx = x - ax, wy = y - ay;
+        let t = (wx * ex + wy * ey) / (ex * ex + ey * ey);
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const cx = wx - ex * t, cy = wy - ey * t;
+        const dist2 = cx * cx + cy * cy;
+        if (dist2 < d2) d2 = dist2;
+        if ((ay > y) !== (by > y)) {
+          const xInt = ax + (y - ay) * ex / (by - ay);
+          if (x < xInt) inside = !inside;
+        }
+      }
+      const d = Math.sqrt(d2);
+      return inside ? -d : d;
+    }
+
+    // =========================================================================
+    // 3. Offscreen SDF Raster Cache + Color Palettes
+    // =========================================================================
+    const canvas = document.getElementById('sdfCanvas');
+    const ctx = canvas.getContext('2d');
+    const offscreen = document.createElement('canvas');
+    const offCtx = offscreen.getContext('2d');
+    let cacheDirty = true;
+    let cacheKey = '';
+
+    // World bounds helper
+    function getWorldSpan(W, H) {
+      const halfY = state.mode === 2 && state.m2Step <= 3 ? 1.55 : 1.32;
+      const halfX = halfY * (W / H);
+      return { halfX, halfY };
+    }
+
+    function worldToScreen(wx, wy, W, H) {
+      const { halfX, halfY } = getWorldSpan(W, H);
+      return [
+        ((wx + halfX) / (2 * halfX)) * W,
+        ((halfY - wy) / (2 * halfY)) * H
+      ];
+    }
+
+    function screenToWorld(sx, sy, W, H) {
+      const { halfX, halfY } = getWorldSpan(W, H);
+      return [
+        (sx / W) * 2 * halfX - halfX,
+        halfY - (sy / H) * 2 * halfY
+      ];
+    }
+
+    function renderSDFToCache(W, H) {
+      const targetKey = JSON.stringify([
+        W, H, state.mode, state.m1Sub, state.m1N, state.m1Eps,
+        state.m2Step, state.m2Clip, state.m2Grad, state.m2ShowSafe,
+        state.m3N, state.m3Engine, state.m3View
+      ]);
+      if (!cacheDirty && cacheKey === targetKey) return;
+      cacheKey = targetKey;
+      cacheDirty = false;
+
+      // Render at crisp resolution (~640px wide max for instant slider updates)
+      const scale = Math.min(1.0, 660 / Math.max(1, W));
+      const rw = Math.max(160, Math.round(W * scale));
+      const rh = Math.max(120, Math.round(H * scale));
+      offscreen.width = rw;
+      offscreen.height = rh;
+
+      const img = offCtx.createImageData(rw, rh);
+      const data = img.data;
+      const { halfX, halfY } = getWorldSpan(W, H);
+      const dx = (2 * halfX) / rw;
+      const dy = (2 * halfY) / rh;
+
+      const m1Tris = (state.mode === 1 && state.m1Sub === 'butt') ? getButtTriangles(state.m1N) : null;
+      const showSafe = state.mode === 2 && state.m2Step === 4 && state.m2ShowSafe;
+      const gradHeatmap = state.mode === 3 && state.m3View === 'grad';
+      const sectorView = state.mode === 3 && state.m3View === 'fold';
+
+      // Precompute line thickness in world units
+      const isoWidth = dx * 1.45;
+      const ringStep = 0.12;
+
+      for (let py = 0; py < rh; py++) {
+        const wy = halfY - (py + 0.5) * dy;
+        const rowOff = py * rw * 4;
+        for (let px = 0; px < rw; px++) {
+          const wx = -halfX + (px + 0.5) * dx;
+          let d = 0;
+          let safeVal = 1e9;
+
+          if (state.mode === 1) {
+            d = m1Tris ? evalButtSDF(m1Tris, wx, wy) : kochUnionSDF(state.m1N, wx, wy);
+            d += state.m1Eps;
+          } else if (state.mode === 2) {
+            if (showSafe) {
+              const res = evalM2SDF(wx, wy, true);
+              d = res.d;
+              safeVal = res.safe;
+            } else {
+              d = evalM2SDF(wx, wy, false);
+            }
+          } else {
+            d = evalActiveField(wx, wy);
+          }
+
+          let r = 0, g = 0, b = 0;
+
+          if (gradHeatmap) {
+            // Finite difference gradient magnitude error | |∇d| - 1 |
+            const h = dx * 0.65;
+            const dR = evalActiveField(wx + h, wy);
+            const dU = evalActiveField(wx, wy + h);
+            const mag = Math.hypot(dR - d, dU - d) / h;
+            const err = Math.min(1.0, Math.abs(mag - 1.0) * 1.8);
+            if (err < 0.04) {
+              // Pure emerald green = exact unit gradient!
+              r = 12; g = 92; b = 68;
+            } else {
+              // Ramp emerald -> gold -> screaming rose-magenta
+              r = Math.round(28 + err * 225);
+              g = Math.round(135 * (1 - err * 0.72));
+              b = Math.round(70 + err * 115);
+            }
+            // Faint isolines + crisp white boundary
+            const iso = Math.abs(d);
+            if (iso < isoWidth * 1.15) {
+              const t = 1 - iso / (isoWidth * 1.15);
+              r = Math.round(r * (1 - t) + 255 * t);
+              g = Math.round(g * (1 - t) + 255 * t);
+              b = Math.round(b * (1 - t) + 255 * t);
+            }
+          } else {
+            // Classic Matt Keeter / Inigo Quilez Blue (d<0) vs Orange (d>0) + White Isosurface
+            const ad = Math.abs(d);
+            const expFade = 1.0 - Math.exp(-3.4 * ad);
+            if (d < 0) {
+              // Deep cobalt/cyan inside
+              r = 26 + 38 * (1 - expFade);
+              g = 86 + 78 * (1 - expFade);
+              b = 188 + 52 * (1 - expFade);
+            } else {
+              // Warm amber/tangerine outside
+              r = 212 + 34 * (1 - expFade);
+              g = 112 + 54 * (1 - expFade);
+              b = 34 + 36 * (1 - expFade);
+            }
+
+            // Sector tinting in M3 Fold View
+            if (sectorView) {
+              let ang = Math.atan2(wy, wx); // [-pi, pi]
+              if (ang < 0) ang += Math.PI * 2;
+              const sectorIdx = Math.floor(((ang + Math.PI / 6) % (Math.PI * 2)) / (Math.PI / 3));
+              if (sectorIdx === 1) {
+                // Fundamental [60deg, 120deg] wedge highlighted cool bright
+                r = Math.min(255, r * 1.12 + 12);
+                g = Math.min(255, g * 1.14 + 16);
+                b = Math.min(255, b * 1.16 + 22);
+              } else {
+                r *= 0.76; g *= 0.76; b *= 0.80;
+              }
+            }
+
+            // Cosine contour bands
+            const wave = 0.84 + 0.16 * Math.cos((d / ringStep) * Math.PI * 2);
+            r *= wave; g *= wave; b *= wave;
+
+            // Safe zone overlay in M2 step 4 (crimson tint inside safe zone)
+            if (showSafe && safeVal <= 0 && d > 0) {
+              r = r * 0.56 + 150 * 0.44;
+              g = g * 0.42 + 24 * 0.58;
+              b = b * 0.50 + 52 * 0.50;
+            }
+            if (showSafe && Math.abs(safeVal) < isoWidth * 1.2) {
+              r = 251; g = 113; b = 133;
+            }
+
+            // Crisp ice-white d=0 isosurface contour
+            if (ad < isoWidth * 1.45) {
+              const t = Math.max(0, 1 - ad / (isoWidth * 1.45));
+              r = r * (1 - t) + 245 * t;
+              g = g * (1 - t) + 252 * t;
+              b = b * (1 - t) + 255 * t;
+            }
+
+            // Highlight butt-joint d=0 cracks in M1 butt mode when eps ~ 0
+            if (state.mode === 1 && state.m1Sub === 'butt' && d < 0 && d > -isoWidth * 1.6) {
+              // Internal near-zero crack warning glow
+              r = Math.min(255, r + 60);
+              g = Math.max(0, g - 20);
+            }
+          }
+
+          const idx = rowOff + px * 4;
+          data[idx] = r;
+          data[idx + 1] = g;
+          data[idx + 2] = b;
+          data[idx + 3] = 255;
+        }
+      }
+      offCtx.putImageData(img, 0, 0);
+    }
+
+    // =========================================================================
+    // 4. Main Canvas Rendering (Modes 1-3 SDF + Overlays, Mode 4 DAG & Bench)
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(100, Math.round(rect.width));
+      const h = Math.max(100, Math.round(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        cacheDirty = true;
+      }
+      return { w, h, dpr };
+    }
+
+    function drawArrow(x1, y1, x2, y2, color, lw = 2.2) {
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 3) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      const head = Math.min(10, Math.max(6, len * 0.25));
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(ang - 0.42), y2 - head * Math.sin(ang - 0.42));
+      ctx.lineTo(x2 - head * Math.cos(ang + 0.42), y2 - head * Math.sin(ang + 0.42));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawProbeAndRay(W, H) {
+      const { halfX, halfY } = getWorldSpan(W, H);
+      const pxPerUnit = W / (2 * halfX);
+      const [sx, sy] = worldToScreen(state.probe.x, state.probe.y, W, H);
+      const d = evalActiveField(state.probe.x, state.probe.y);
+      const grad = evalGradient(state.probe.x, state.probe.y);
+
+      // M3 Portal Mirrors & Fold Bounce Trajectory
+      if (state.mode === 3) {
+        // Draw 6 mirror rays at 60-deg intervals
+        const [ox, oy] = worldToScreen(0, 0, W, H);
+        ctx.save();
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * 60) * Math.PI / 180;
+          const isPortal = (k === 1 || k === 2 || k === 4 || k === 5); // 60, 120, 240, 300
+          const wx = Math.cos(ang) * 1.45, wy = Math.sin(ang) * 1.45;
+          const [ex, ey] = worldToScreen(wx, wy, W, H);
+          ctx.setLineDash(isPortal ? [6, 5] : [3, 6]);
+          ctx.strokeStyle = (k === 1 || k === 2)
+            ? 'rgba(56, 189, 248, 0.72)'
+            : 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = (k === 1 || k === 2) ? 1.6 : 1.0;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        if (state.m3ShowTrace && state.m3Engine === 'exact') {
+          const tr = tracePortalSteps(state.probe.x, state.probe.y, state.m3N);
+          ctx.save();
+          for (let i = 0; i < tr.pts.length - 1; i++) {
+            const pA = tr.pts[i], pB = tr.pts[i + 1];
+            if (Math.hypot(pA.x - pB.x, pA.y - pB.y) < 1e-4) continue;
+            const [ax, ay] = worldToScreen(pA.x, pA.y, W, H);
+            const [bx, by] = worldToScreen(pB.x, pB.y, W, H);
+            ctx.setLineDash([4, 4]);
+            drawArrow(ax, ay, bx, by, '#fbbf24', 1.8);
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(bx, by, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 10px SF Mono, Menlo, monospace';
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillText(pB.label, bx + 7, by - 5);
+          }
+          ctx.restore();
+        }
+
+        // Sphere-Tracing Ray mode
+        if (state.m3RayMode) {
+          const [rx0, ry0] = worldToScreen(state.rayOrigin.x, state.rayOrigin.y, W, H);
+          const [tx0, ty0] = worldToScreen(state.rayTarget.x, state.rayTarget.y, W, H);
+          let dirX = state.rayTarget.x - state.rayOrigin.x;
+          let dirY = state.rayTarget.y - state.rayOrigin.y;
+          const dLen = Math.hypot(dirX, dirY) || 1;
+          dirX /= dLen; dirY /= dLen;
+
+          // March up to 24 steps
+          let t = 0;
+          let hit = false;
+          const steps = [];
+          for (let s = 0; s < 24; s++) {
+            const cx = state.rayOrigin.x + dirX * t;
+            const cy = state.rayOrigin.y + dirY * t;
+            const stepD = evalActiveField(cx, cy);
+            steps.push({ x: cx, y: cy, r: Math.abs(stepD) });
+            if (Math.abs(stepD) < 0.004) { hit = true; break; }
+            if (t > 3.5 || stepD < -0.05) break;
+            t += Math.max(0.002, stepD * 0.98);
+          }
+
+          ctx.save();
+          // Ray line
+          const [endX, endY] = worldToScreen(
+            state.rayOrigin.x + dirX * Math.min(t + 0.1, 3.2),
+            state.rayOrigin.y + dirY * Math.min(t + 0.1, 3.2),
+            W, H
+          );
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.78)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(rx0, ry0);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+
+          // Safety spheres
+          for (let i = 0; i < steps.length; i++) {
+            const st = steps[i];
+            const [csx, csy] = worldToScreen(st.x, st.y, W, H);
+            const sr = st.r * pxPerUnit;
+            ctx.strokeStyle = i === steps.length - 1 && hit
+              ? 'rgba(52, 211, 153, 0.95)'
+              : 'rgba(192, 132, 252, 0.55)';
+            ctx.fillStyle = 'rgba(192, 132, 252, 0.07)';
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(csx, csy, Math.max(2, sr), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e9d5ff';
+            ctx.beginPath();
+            ctx.arc(csx, csy, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Ray Origin & Target Handles
+          ctx.fillStyle = '#34d399';
+          ctx.strokeStyle = '#052e16';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(rx0, ry0, 7, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = '#c084fc';
+          ctx.beginPath();
+          ctx.arc(tx0, ty0, 6, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+
+          ctx.font = 'bold 10.5px SF Mono, Menlo, monospace';
+          ctx.fillStyle = '#a7f3d0';
+          ctx.fillText(`Ray ${steps.length}步 ${hit ? '命中!' : '未命中'}`, rx0 + 10, ry0 - 8);
+          ctx.restore();
+        }
+      }
+
+      // Nearest-surface Distance Circle around Probe (|d|)
+      const radPx = Math.abs(d) * pxPerUnit;
+      ctx.save();
+      ctx.strokeStyle = d < 0 ? 'rgba(125, 211, 252, 0.9)' : 'rgba(253, 186, 116, 0.92)';
+      ctx.fillStyle = d < 0 ? 'rgba(56, 189, 248, 0.12)' : 'rgba(251, 146, 60, 0.10)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(2, radPx), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Gradient arrow (unit length visual 48px scaled by |grad|)
+      if (grad.mag > 1e-3) {
+        const ugx = grad.gx / grad.mag;
+        const ugy = grad.gy / grad.mag;
+        const arrowWorld = Math.min(0.28, Math.max(0.14, Math.abs(d)));
+        const [ax2, ay2] = worldToScreen(
+          state.probe.x - ugx * Math.sign(d || 1) * arrowWorld,
+          state.probe.y - ugy * Math.sign(d || 1) * arrowWorld,
+          W, H
+        );
+        drawArrow(sx, sy, ax2, ay2, '#34d399', 2.2);
+
+        // Mark predicted closest surface point p* = p - d * grad/|grad|
+        const cpx = state.probe.x - ugx * d;
+        const cpy = state.probe.y - ugy * d;
+        const [csx, csy] = worldToScreen(cpx, cpy, W, H);
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.arc(csx, csy, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Probe dot
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Compact floating label next to probe (avoid top bar)
+      const labelY = sy < 85 ? sy + 20 : sy - 12;
+      const labelX = sx > W - 165 ? sx - 145 : sx + 12;
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.86)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(labelX, labelY - 12, 134, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f0f9ff';
+      ctx.font = 'bold 10.5px SF Mono, Menlo, monospace';
+      ctx.fillText(`d=${d >= 0 ? '+' : ''}${d.toFixed(4)} |∇|=${grad.mag.toFixed(2)}`, labelX + 6, labelY + 2);
+
+      // M1 4x Zoom Loupe in bottom-left of viewport
+      if (state.mode === 1 && state.m1Loupe) {
+        const lr = 72;
+        const lcx = 92, lcy = H - 92;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lcx, lcy, lr, 0, Math.PI * 2);
+        ctx.clip();
+        // Draw zoomed 4x patch from offscreen centered on probe
+        const scaleX = offscreen.width / W;
+        const scaleY = offscreen.height / H;
+        const srcW = (lr * 2 / 4) * scaleX;
+        const srcH = (lr * 2 / 4) * scaleY;
+        const srcX = sx * scaleX - srcW * 0.5;
+        const srcY = sy * scaleY - srcH * 0.5;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(offscreen, srcX, srcY, srcW, srcH, lcx - lr, lcy - lr, lr * 2, lr * 2);
+        // Crosshair inside loupe
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lcx - 10, lcy); ctx.lineTo(lcx + 10, lcy);
+        ctx.moveTo(lcx, lcy - 10); ctx.lineTo(lcx, lcy + 10);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(lcx, lcy, lr, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(6, 10, 20, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(lcx - 46, lcy + lr - 16, 92, 18, 5);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 10px SF Mono, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('🔍 4× 放大镜', lcx, lcy + lr - 3.5);
+        ctx.textAlign = 'left';
+      }
+
+      ctx.restore();
+    }
+
+    function drawMode4(W, H) {
+      ctx.save();
+      ctx.fillStyle = '#070b16';
+      ctx.fillRect(0, 0, W, H);
+
+      const pad = 16;
+      const topY = 56;
+      const midY = Math.round(H * 0.53);
+      const halfW = Math.round((W - pad * 3) * 0.5);
+
+      // Card A: Naive O(4^N) Exponential Call Tree
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.9)';
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(pad, topY, halfW, midY - topY - 10, 10);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#fb7185';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      const segs = 3 * Math.pow(4, state.m4N);
+      ctx.fillText(`❌ 传统递归树 O(4^N) · N=${state.m4N} → ${segs.toLocaleString()} 条边`, pad + 12, topY + 20);
+
+      // Draw recursive tree up to visual depth 4
+      const visD = Math.min(4, state.m4N);
+      const treeBoxW = halfW - 24;
+      const treeBoxH = midY - topY - 68;
+      const levelY = (lvl) => topY + 36 + (lvl / Math.max(1, visD)) * Math.max(40, treeBoxH - 12);
+      function drawTreeNodes(lvl, idx, count, px, py) {
+        if (lvl > visD) return;
+        const x = pad + 12 + ((idx + 0.5) / count) * treeBoxW;
+        const y = levelY(lvl);
+        if (lvl > 0) {
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.32)';
+          ctx.lineWidth = Math.max(0.6, 1.5 - lvl * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = lvl === visD ? '#fb7185' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(1.8, 5 - lvl * 0.8), 0, Math.PI * 2);
+        ctx.fill();
+        if (lvl < visD) {
+          const fan = lvl === 0 ? 3 : 4;
+          for (let c = 0; c < fan; c++) {
+            drawTreeNodes(lvl + 1, idx * fan + c, count * fan, x, y);
+          }
+        }
+      }
+      drawTreeNodes(0, 0, 1, pad + 12 + treeBoxW * 0.5, levelY(0));
+      if (state.m4N > 4) {
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.9)';
+        ctx.font = 'bold 10.5px SF Mono, Menlo, monospace';
+        ctx.fillText(`... 第5~${state.m4N}层爆炸至 ${segs.toLocaleString()} 个叶子 (画不下!)`, pad + 14, midY - 22);
+      }
+
+      // Card B: Fidget CSE Linear DAG O(N)
+      const rightX = pad * 2 + halfW;
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.9)';
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.4)';
+      ctx.beginPath();
+      ctx.roundRect(rightX, topY, halfW, midY - topY - 10, 10);
+      ctx.fill(); ctx.stroke();
+
+      const opsCount = 18 + Math.max(0, state.m4N - 1) * 9;
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(`✨ Fidget 折叠有向无环图 O(N) · 仅 ${opsCount} 条指令`, rightX + 12, topY + 20);
+
+      // Draw linear DAG chain
+      const nodes = [
+        { k: 'fold', title: '1. 输入 (x, y) → fold6 3次对称折入 60°' },
+        { k: 'fold', title: '2. |x| 镜面 + 旋转对齐基线段 (u, h)' }
+      ];
+      const showLevels = Math.min(5, Math.max(1, state.m4N - 1));
+      for (let i = 1; i <= showLevels; i++) {
+        nodes.push({ k: 'tent', title: `3.${i} 折锯齿 u=.5-|u-.5| + 120°反射 (×3)` });
+      }
+      if (state.m4N - 1 > 5) {
+        nodes.push({ k: 'tent', title: `... 再串联 ${state.m4N - 6} 级同构 CSE 折叠` });
+      }
+      nodes.push({ k: 'seg', title: '4. 闭式 segDist(u, [0,1], h) · 零分支输出' });
+
+      const dagTop = topY + 34;
+      const dagH = midY - dagTop - 20;
+      const stepH = Math.min(30, dagH / nodes.length);
+      for (let i = 0; i < nodes.length; i++) {
+        const ny = dagTop + i * stepH;
+        const active = nodes[i].k === state.m4Stage;
+        ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.24)' : 'rgba(255, 255, 255, 0.05)';
+        ctx.strokeStyle = active ? '#38bdf8' : 'rgba(148, 163, 184, 0.28)';
+        ctx.beginPath();
+        ctx.roundRect(rightX + 14, ny, halfW - 28, stepH - 6, 6);
+        ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = active ? '#ffffff' : '#cbd5e1';
+        ctx.font = 'bold 10.5px SF Mono, Menlo, monospace';
+        ctx.fillText(nodes[i].title, rightX + 22, ny + (stepH - 6) * 0.66);
+
+        if (i < nodes.length - 1) {
+          ctx.strokeStyle = '#34d399';
+          ctx.beginPath();
+          ctx.moveTo(rightX + halfW * 0.5, ny + stepH - 6);
+          ctx.lineTo(rightX + halfW * 0.5, ny + stepH);
+          ctx.stroke();
+        }
+      }
+
+      // Bottom Card: Log-Scale Complexity Chart
+      const botH = H - midY - 12;
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.9)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+      ctx.beginPath();
+      ctx.roundRect(pad, midY, W - pad * 2, botH, 10);
+      ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText('📊 对数尺度算子规模曲线 (Log₁₀ Primitive / Op Count · N = 1..10)', pad + 14, midY + 21);
+
+      const gx0 = pad + 56, gx1 = W - pad - 24;
+      const gy0 = midY + 38, gy1 = midY + botH - 28;
+      const maxLog = 8.2; // up to 10^8
+
+      // Grid lines
+      ctx.font = '10px SF Mono, Menlo, monospace';
+      for (let p = 0; p <= 8; p += 2) {
+        const y = gy1 - (p / maxLog) * (gy1 - gy0);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath(); ctx.moveTo(gx0, y); ctx.lineTo(gx1, y); ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`10^${p}`, pad + 14, y + 3);
+      }
+
+      const series = [
+        { name: 'hexify O(6^N)', color: '#fbbf24', fn: (n) => Math.pow(6, n) },
+        { name: '朴素拼接 O(4^N)', color: '#fb7185', fn: (n) => 3 * Math.pow(4, n) },
+        { name: '传送门 CSE O(N)', color: '#34d399', fn: (n) => 18 + Math.max(0, n - 1) * 9 }
+      ];
+      for (const s of series) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let n = 1; n <= 10; n++) {
+          const x = gx0 + ((n - 1) / 9) * (gx1 - gx0);
+          const lv = Math.min(maxLog, Math.log10(s.fn(n)));
+          const y = gy1 - (lv / maxLog) * (gy1 - gy0);
+          if (n === 1) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        for (let n = 1; n <= 10; n++) {
+          const x = gx0 + ((n - 1) / 9) * (gx1 - gx0);
+          const lv = Math.min(maxLog, Math.log10(s.fn(n)));
+          const y = gy1 - (lv / maxLog) * (gy1 - gy0);
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(x, y, n === state.m4N ? 5.5 : 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // X ticks & legend
+      for (let n = 1; n <= 10; n++) {
+        const x = gx0 + ((n - 1) / 9) * (gx1 - gx0);
+        ctx.fillStyle = n === state.m4N ? '#fbbf24' : '#94a3b8';
+        ctx.fillText(`N=${n}`, x - 11, gy1 + 15);
+      }
+      // Legend top-right of chart
+      let lx = gx0 + 18;
+      for (const s of series) {
+        ctx.fillStyle = s.color;
+        ctx.fillRect(lx, gy0 + 4, 12, 3);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(s.name, lx + 16, gy0 + 9);
+        lx += 145;
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      const { w: W, h: H, dpr } = resizeCanvas();
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (state.mode === 4) {
+        drawMode4(W, H);
+      } else {
+        renderSDFToCache(W, H);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(offscreen, 0, 0, W, H);
+        drawProbeAndRay(W, H);
+      }
+
+      ctx.restore();
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 5. HUD, Status Lamps, Rhai Code & Insights
+    // =========================================================================
+    function setLamp(id, level, label) {
+      const el = document.getElementById(id);
+      el.className = 'guard-lamp ' + level;
+      el.querySelector('.guard-badge').textContent = label;
+    }
+
+    function updateHUD() {
+      const p = state.probe;
+      const d = evalActiveField(p.x, p.y);
+      const grad = evalGradient(p.x, p.y);
+      const exactN = state.mode === 1 ? state.m1N : (state.mode === 2 ? (state.m2Step === 4 ? 2 : 1) : (state.mode === 3 ? (state.m3Engine === 'wonky' ? 2 : state.m3N) : state.m4N));
+      const trueD = kochExactSDF(exactN, p.x, p.y);
+      const err = Math.abs(d - trueD);
+
+      document.getElementById('regPos').textContent = `(${p.x.toFixed(3)}, ${p.y.toFixed(3)})`;
+      document.getElementById('regDist').textContent = `${d >= 0 ? '+' : ''}${d.toFixed(4)} ${d < 0 ? '(雪花内)' : '(雪花外)'}`;
+      const gradOk = Math.abs(grad.mag - 1.0) < 0.03;
+      document.getElementById('regGrad').textContent = `${grad.mag.toFixed(4)} ${gradOk ? '(单位梯度)' : '(偏离 1.0!)'}`;
+      document.getElementById('regErr').textContent = state.mode === 2 && state.m2Step < 4
+        ? '无限平铺 (非单一雪花)'
+        : `${err.toFixed(6)}`;
+
+      // Audio ping when crossing d=0 boundary
+      const isIn = d < 0;
+      if (isIn !== state.wasInside && state.dragging) {
+        state.wasInside = isIn;
+        playPing(isIn ? 523.25 : 783.99, 0.08, 0.05);
+      }
+
+      const hudStatus = document.getElementById('hudStatus');
+      const hudMetric = document.getElementById('hudMetric');
+      const note = document.getElementById('insightCopy');
+      const codeBox = document.getElementById('codeBox');
+
+      if (state.mode === 1) {
+        const isButt = state.m1Sub === 'butt';
+        const cnt = isButt ? getButtTriangles(state.m1N).length : Math.pow(6, state.m1N);
+        document.getElementById('m1CountTag').textContent = `${cnt} 三角`;
+        hudStatus.className = 'hud-chip ' + (isButt ? 'err' : 'warn');
+        hudStatus.textContent = isButt ? 'Butt-Joint 内部接缝 d=0!' : 'hexify 无裂纹 · O(6^N)';
+        hudMetric.textContent = `N=${state.m1N} · ${cnt} 组图元 · ε=${state.m1Eps >= 0 ? '+' : ''}${state.m1Eps.toFixed(3)}`;
+
+        setLamp('lampCrack', isButt ? 'err' : 'ok', isButt ? '裂纹!' : 'OK');
+        setLamp('lampDust', 'ok', 'OK');
+        setLamp('lampGradOut', 'ok', 'OK');
+        setLamp('lampGradIn', 'err', '接缝失真');
+        setLamp('lampLinear', 'err', isButt ? 'O(4^N)' : 'O(6^N)');
+        setLamp('lampClosed', 'err', '递归树');
+
+        note.innerHTML = isButt
+          ? `把小三角<strong>紧贴边缘</strong>拼上去，接缝处两边距离都为 <em>d = 0</em>。只要稍微做一点点向内腐蚀 (ε &gt; 0)，接缝立刻从雪花内部撕裂成空洞！`
+          : `Matt Keeter 用 <strong>hexify</strong> 把一对小耳换成 1 个套叠大三角，底边深埋在母体内部消除 <em>d = 0</em> 裂纹——代价是每层复制 <strong>6 份</strong>，复杂度变成 O(6^N)！`;
+
+        codeBox.innerHTML = isButt
+          ? `<span class="cm">// 反面教材: 紧贴边拼三角 (Butt Joint)</span>\n<span class="kw">fn</span> <span class="fn">bad_koch</span>(n) {\n  <span class="kw">union</span>(base, <span class="num">4</span>×<span class="fn">bad_koch</span>(n-<span class="num">1</span>))\n}\n<span class="cm">// 接缝处 d=0 歧义, 腐蚀即开裂</span>`
+          : `<span class="cm">// hexify: 6路套叠消除接缝 (仍 O(6^N))</span>\n<span class="kw">fn</span> <span class="fn">hexify</span>(s) {\n  <span class="kw">union</span>(s(<span class="num">3</span>x, -<span class="num">3</span>y+<span class="num">2</span>), s(<span class="num">3</span>x, <span class="num">3</span>y+<span class="num">2</span>),\n        s(±√3+<span class="num">3</span>x, ±<span class="num">3</span>y-<span class="num">1</span>)) / <span class="num">3</span>\n}`;
+      } else if (state.mode === 2) {
+        const s = state.m2Step;
+        const isCircle = state.m2Clip === 'circle';
+        document.getElementById('m2SubTag').textContent = `Step ${s}/4`;
+        hudStatus.className = 'hud-chip ' + (s === 4 && isCircle ? 'warn' : (s === 3 ? 'warn' : 'ok'));
+        hudStatus.textContent = s === 1 ? 'ycut 一维周期条带' : s === 2 ? '三向无限三角平铺' : s === 3 ? 'Cantor 尘暴漫天飞舞' : (isCircle ? `圆裁剪洁净 · 外侧 |∇d|=${state.m2Grad.toFixed(1)}×!` : '纯膨胀 · 角落漏尘!');
+        hudMetric.textContent = s === 4 ? `O(N) 模平铺 · ${isCircle ? 'Wonky 外梯度' : '漏角尘'}` : 'O(1) 无限模运算平铺';
+
+        setLamp('lampCrack', 'ok', 'OK');
+        setLamp('lampDust', s <= 2 ? 'warn' : (s === 3 ? 'err' : (isCircle ? 'ok' : 'err')), s === 3 ? '满屏尘暴' : (s === 4 && isCircle ? 'OK' : '漏尘'));
+        setLamp('lampGradOut', s === 4 && isCircle ? 'err' : 'ok', s === 4 && isCircle ? `${state.m2Grad.toFixed(1)}×歪` : 'OK');
+        setLamp('lampGradIn', 'err', '内并集');
+        setLamp('lampLinear', 'ok', 'O(N)');
+        setLamp('lampClosed', 'ok', '闭式');
+
+        if (s === 1) note.innerHTML = `只用一次取模 <strong>abs(((y+0.5)%1)-0.5)-1/6</strong> 就生成无限条带。条带之间留出的空白，就是下面用来“雕刻”三角网的负空间。`;
+        else if (s === 2) note.innerHTML = `把条带旋转 <strong>0° / 120° / 240°</strong> 取并集，余下的负空间直接构成铺满全平面的等边三角形阵——复杂度仅仅 <em>O(1)</em>！`;
+        else if (s === 3) note.innerHTML = `把 3⁻ᵏ 缩尺的无限三角网逐层叠加，立刻得到真科赫雪花……同时还附赠整片宇宙的<strong>康托尔尘暴 (Cantor Duststorm)</strong>！`;
+        else note.innerHTML = isCircle
+          ? `把母体<strong>交上高梯度圆 (${state.m2Grad.toFixed(1)}×)</strong> 让尖角膨胀变慢，尘暴瞬间清零！但代价是外侧等距线剧烈挤扁，探针圆会提前 <em>${state.m2Grad.toFixed(1)}×</em> 停步。`
+          : `直接用母体膨胀 0.5 做安全区裁剪：中心雪花留住了，但尖角处圆弧膨胀太宽，把旁边无关的<strong>尘暴碎角</strong>也一并框了进来！`;
+
+        codeBox.innerHTML = `<span class="cm">// O(N) 模平铺 + 高梯度圆安全区</span>\n<span class="kw">let</span> ycut = <span class="fn">abs</span>(((y+<span class="num">.5</span>)%<span class="num">1</span>)-<span class="num">.5</span>) - <span class="num">1/6</span>;\n<span class="kw">let</span> tile = -<span class="fn">min</span>(ycut, <span class="fn">rot120</span>, <span class="fn">rot240</span>);\n<span class="kw">let</span> safe = <span class="fn">max</span>(prev, (r-<span class="num">.84</span>)*<span class="num">${state.m2Grad.toFixed(1)}</span>);`;
+      } else if (state.mode === 3) {
+        const eng = state.m3Engine;
+        const nVal = eng === 'wonky' ? 2 : state.m3N;
+        const segCount = 3 * Math.pow(4, nVal);
+        hudStatus.className = 'hud-chip ' + (eng === 'exact' ? 'ok' : (eng === 'wonky' ? 'err' : 'warn'));
+        hudStatus.textContent = eng === 'exact' ? 'Exact SDF · |∇d| = 1.000' : (eng === 'wonky' ? 'Wonky 圆裁剪 · 外梯度失真!' : 'Union 并集 · 内部 |∇d|<1');
+        hudMetric.textContent = eng === 'exact' ? `N=${nVal} · O(N)=${18 + Math.max(0, nVal - 1) * 9} ops (${segCount.toLocaleString()} 边)` : `N=${nVal} · 对比畸变`;
+
+        setLamp('lampCrack', 'ok', 'OK');
+        setLamp('lampDust', 'ok', 'OK');
+        setLamp('lampGradOut', eng === 'wonky' ? 'err' : 'ok', eng === 'wonky' ? '3.8×歪' : 'OK');
+        setLamp('lampGradIn', eng === 'exact' ? 'ok' : 'err', eng === 'exact' ? 'OK' : '内部失真');
+        setLamp('lampLinear', eng === 'exact' ? 'ok' : (eng === 'wonky' ? 'ok' : 'ok'), 'O(N)');
+        setLamp('lampClosed', 'ok', '零递归');
+
+        if (eng === 'exact') {
+          note.innerHTML = `<strong>Alexa Schor 传送门折叠</strong>：先用 3 次 <em>±120° fold</em> 把整个平面折进 60° 基元扇区，再在 (u, h) 空间逐级折回单位线段。哪怕 <strong>N=7 (49,152 条边)</strong> 也只跑 7 次折叠，内外处处 <em>|∇d|=1</em>！`;
+        } else if (eng === 'wonky') {
+          note.innerHTML = `切回<strong>高梯度圆裁剪</strong>并打开 <em>|∇d| 误差图</em>：外圈一片刺眼品红！拖探针到外侧，绿色最近点甚至落不到雪花边缘，光线步进会严重龟速或穿模。`;
+        } else {
+          note.innerHTML = `用 <strong>fold6 + min(tri/3^k)</strong> 虽然外侧精确，但在中心 (0,0) 附近因三角底边藏在雪花内部，<em>d</em> 读数偏小（误差图内部亮起品红）。`;
+        }
+
+        codeBox.innerHTML = `<span class="cm">// Portal Fold Exact SDF (|∇d| = 1)</span>\n<span class="kw">fn</span> <span class="fn">fold</span>(p, θ) { d=<span class="fn">max</span>(p·n, <span class="num">0</span>); p-<span class="num">2</span>*d*n }\n<span class="cm">// 3次对称折入60° + (N-1)次锯齿折</span>\nu = <span class="num">0.5</span> - <span class="fn">abs</span>(u - <span class="num">0.5</span>);\n<span class="fn">fold</span>(u-<span class="num">1/3</span>, h, <span class="num">120°</span>); <span class="cm">// 零分支闭式</span>`;
+      } else {
+        const segs = 3 * Math.pow(4, state.m4N);
+        const ops = 18 + Math.max(0, state.m4N - 1) * 9;
+        document.getElementById('m4RatioTag').textContent = `${ops} ops vs ${segs.toLocaleString()} 边`;
+        hudStatus.className = 'hud-chip ok';
+        hudStatus.textContent = `O(N) 线性 DAG · CSE 复用坐标`;
+        hudMetric.textContent = `N=${state.m4N} · 算力省 ${Math.round(segs / ops).toLocaleString()}×`;
+
+        setLamp('lampCrack', 'ok', 'OK');
+        setLamp('lampDust', 'ok', 'OK');
+        setLamp('lampGradOut', 'ok', 'OK');
+        setLamp('lampGradIn', 'ok', 'OK');
+        setLamp('lampLinear', 'ok', 'O(N)');
+        setLamp('lampClosed', 'ok', '零递归');
+
+        note.innerHTML = `在 Fidget 等隐式几何内核中，<strong>公共子表达式消除 (CSE)</strong> 让每一次 <em>fold</em> 算出的新坐标直接复用给下一层。<code>N=10</code> 时传统几何有 <strong>3,145,728 条边</strong>，而折叠 DAG 仅需 <strong>99 条</strong>标量指令！`;
+
+        if (state.m4Stage === 'fold') {
+          codeBox.innerHTML = `<span class="cm">// Step 1: 3次反射折叠 360° → 60° 扇区</span>\np = <span class="fn">fold</span>(p, +<span class="num">120°</span>);\np = <span class="fn">fold</span>(p, -<span class="num">120°</span>);\np = <span class="fn">fold</span>(p, +<span class="num">120°</span>); <span class="cm">// O(1)</span>`;
+        } else if (state.m4Stage === 'tent') {
+          codeBox.innerHTML = `<span class="cm">// Step 2: 每级分形仅 9 条线性算子</span>\nu = <span class="num">0.5</span> - <span class="fn">abs</span>(u - <span class="num">0.5</span>);\ndot = <span class="fn">max</span>(u*√3/<span class="num">2</span> + h*<span class="num">0.5</span>, <span class="num">0</span>);\n(u, h) = (u-<span class="num">2</span>*dot*√3/<span class="num">2</span>, h-dot)*<span class="num">3</span>;`;
+        } else {
+          codeBox.innerHTML = `<span class="cm">// Step 3: 最终只对单位线段求距</span>\ncx = <span class="fn">clamp</span>(u, <span class="num">0</span>, <span class="num">1</span>);\nd = <span class="fn">hypot</span>(u - cx, h) * scale;\n<span class="kw">return</span> h &lt; <span class="num">0</span> ? -d : d;`;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. UI Bindings & Pointer Dragging
+    // =========================================================================
+    function switchMode(m) {
+      state.mode = m;
+      document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.mode) === m);
+      });
+      [1, 2, 3, 4].forEach(k => {
+        document.getElementById(`ctrlM${k}`).classList.toggle('hidden', k !== m);
+      });
+      // Default probe to reveal mode highlight naturally
+      if (m === 1) state.probe = { x: 0.0, y: -0.5 }; // right on the butt-joint seam!
+      else if (m === 2) state.probe = { x: 0.74, y: 0.94 }; // outer region showing circle clip wonky gradient
+      else if (m === 3) state.probe = { x: -0.46, y: -0.64 };
+      cacheDirty = true;
+      render();
+    }
+
+    document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => switchMode(Number(btn.dataset.mode)));
+    });
+
+    document.getElementById('btnSound').addEventListener('click', (e) => {
+      state.sound = !state.sound;
+      e.target.textContent = state.sound ? '🔊 晶体音' : '🔇 晶体音';
+      e.target.classList.toggle('sound-on', state.sound);
+      if (state.sound) playPing(880, 0.09, 0.05);
+    });
+
+    // M1 bindings
+    document.getElementById('m1SubButt').addEventListener('click', () => {
+      state.m1Sub = 'butt';
+      document.getElementById('m1SubButt').className = 'seg-btn active warn';
+      document.getElementById('m1SubHex').className = 'seg-btn';
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1SubHex').addEventListener('click', () => {
+      state.m1Sub = 'hex';
+      document.getElementById('m1SubHex').className = 'seg-btn active';
+      document.getElementById('m1SubButt').className = 'seg-btn';
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1N').addEventListener('input', (e) => {
+      state.m1N = Number(e.target.value);
+      document.getElementById('m1NVal').textContent = state.m1N;
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1Eps').addEventListener('input', (e) => {
+      state.m1Eps = Number(e.target.value);
+      document.getElementById('m1EpsVal').textContent = (state.m1Eps >= 0 ? '+' : '') + state.m1Eps.toFixed(3);
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1PresetZero').addEventListener('click', () => {
+      state.m1Eps = 0;
+      document.getElementById('m1Eps').value = 0;
+      document.getElementById('m1EpsVal').textContent = '+0.000';
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1PresetErode').addEventListener('click', () => {
+      state.m1Eps = 0.018;
+      document.getElementById('m1Eps').value = 0.018;
+      document.getElementById('m1EpsVal').textContent = '+0.018';
+      cacheDirty = true; render();
+    });
+    document.getElementById('m1Loupe').addEventListener('change', (e) => {
+      state.m1Loupe = e.target.checked; render();
+    });
+
+    // M2 bindings
+    [1, 2, 3, 4].forEach(s => {
+      document.getElementById(`m2Step${s}`).addEventListener('click', () => {
+        state.m2Step = s;
+        [1, 2, 3, 4].forEach(k => document.getElementById(`m2Step${k}`).classList.toggle('active', k === s));
+        document.getElementById('m2ClipBox').classList.toggle('hidden', s !== 4);
+        document.getElementById('m2CircleRow').classList.toggle('hidden', s !== 4 || state.m2Clip !== 'circle');
+        cacheDirty = true; render();
+      });
+    });
+    document.getElementById('m2ClipPlain').addEventListener('click', () => {
+      state.m2Clip = 'plain';
+      document.getElementById('m2ClipPlain').className = 'seg-btn active warn';
+      document.getElementById('m2ClipCircle').className = 'seg-btn';
+      document.getElementById('m2CircleRow').classList.add('hidden');
+      cacheDirty = true; render();
+    });
+    document.getElementById('m2ClipCircle').addEventListener('click', () => {
+      state.m2Clip = 'circle';
+      document.getElementById('m2ClipCircle').className = 'seg-btn active warn';
+      document.getElementById('m2ClipPlain').className = 'seg-btn';
+      document.getElementById('m2CircleRow').classList.remove('hidden');
+      cacheDirty = true; render();
+    });
+    document.getElementById('m2Grad').addEventListener('input', (e) => {
+      state.m2Grad = Number(e.target.value);
+      document.getElementById('m2GradVal').textContent = `${state.m2Grad.toFixed(1)}×`;
+      cacheDirty = true; render();
+    });
+    document.getElementById('m2ShowSafe').addEventListener('change', (e) => {
+      state.m2ShowSafe = e.target.checked;
+      cacheDirty = true; render();
+    });
+
+    // M3 bindings
+    document.getElementById('m3N').addEventListener('input', (e) => {
+      state.m3N = Number(e.target.value);
+      document.getElementById('m3NVal').textContent = state.m3N;
+      cacheDirty = true; render();
+    });
+    const m3EngBtns = { exact: 'm3EngExact', wonky: 'm3EngWonky', union: 'm3EngUnion' };
+    Object.entries(m3EngBtns).forEach(([k, id]) => {
+      document.getElementById(id).addEventListener('click', () => {
+        state.m3Engine = k;
+        Object.entries(m3EngBtns).forEach(([ek, eid]) => {
+          const el = document.getElementById(eid);
+          el.className = 'seg-btn' + (ek === k ? (k === 'exact' ? ' active mint' : ' active warn') : '');
+        });
+        cacheDirty = true; render();
+      });
+    });
+    const m3ViewBtns = { iso: 'm3ViewIso', grad: 'm3ViewGrad', fold: 'm3ViewFold' };
+    Object.entries(m3ViewBtns).forEach(([k, id]) => {
+      document.getElementById(id).addEventListener('click', () => {
+        state.m3View = k;
+        Object.entries(m3ViewBtns).forEach(([vk, vid]) => {
+          document.getElementById(vid).classList.toggle('active', vk === k);
+        });
+        cacheDirty = true; render();
+      });
+    });
+    document.getElementById('m3ShowTrace').addEventListener('change', (e) => {
+      state.m3ShowTrace = e.target.checked; render();
+    });
+    document.getElementById('m3RayMode').addEventListener('change', (e) => {
+      state.m3RayMode = e.target.checked; render();
+    });
+
+    // M4 bindings
+    document.getElementById('m4N').addEventListener('input', (e) => {
+      state.m4N = Number(e.target.value);
+      document.getElementById('m4NVal').textContent = state.m4N;
+      render();
+    });
+    const m4StageBtns = { fold: 'm4StageFold', tent: 'm4StageTent', seg: 'm4StageSeg' };
+    Object.entries(m4StageBtns).forEach(([k, id]) => {
+      document.getElementById(id).addEventListener('click', () => {
+        state.m4Stage = k;
+        Object.entries(m4StageBtns).forEach(([sk, sid]) => {
+          document.getElementById(sid).classList.toggle('active', sk === k);
+        });
+        render();
+      });
+    });
+    document.getElementById('m4RunBench').addEventListener('click', () => {
+      const pts4 = buildKochPoly(4); // 768 edges
+      const G = 40;
+      let acc1 = 0, acc2 = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < G; i++) {
+        const y = -1.2 + (2.4 * i) / (G - 1);
+        for (let j = 0; j < G; j++) {
+          acc1 += kochExactSDF(4, -1.2 + (2.4 * j) / (G - 1), y);
+        }
+      }
+      const dtFast = Math.max(0.05, performance.now() - t0);
+      const t1 = performance.now();
+      for (let i = 0; i < G; i++) {
+        const y = -1.2 + (2.4 * i) / (G - 1);
+        for (let j = 0; j < G; j++) {
+          acc2 += evalPolyBruteSDF(pts4, -1.2 + (2.4 * j) / (G - 1), y);
+        }
+      }
+      const dtSlow = Math.max(0.1, performance.now() - t1);
+      if (acc1 === 1e99 && acc2 === 1e99) console.log('noop');
+      document.getElementById('benchFast').textContent = `${dtFast.toFixed(2)} ms`;
+      document.getElementById('benchSlow').textContent = `${dtSlow.toFixed(2)} ms`;
+      document.getElementById('benchSpeedup').textContent = `${(dtSlow / dtFast).toFixed(1)}× 更稳更快`;
+      playPing(987.77, 0.1, 0.05);
+    });
+
+    // Quick Probe presets
+    document.getElementById('btnProbeCenter').addEventListener('click', () => {
+      state.probe = { x: 0.0, y: 0.0 }; render();
+    });
+    document.getElementById('btnProbeSeam').addEventListener('click', () => {
+      state.probe = { x: 0.0, y: -0.5 }; render();
+    });
+    document.getElementById('btnProbeOuter').addEventListener('click', () => {
+      state.probe = { x: 0.74, y: 0.94 }; render();
+    });
+
+    // Pointer Interactions on Canvas
+    function getCanvasPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        sx: e.clientX - rect.left,
+        sy: e.clientY - rect.top,
+        W: rect.width,
+        H: rect.height
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.mode === 4) return;
+      const { sx, sy, W, H } = getCanvasPos(e);
+      if (state.mode === 3 && state.m3RayMode) {
+        const [ox, oy] = worldToScreen(state.rayOrigin.x, state.rayOrigin.y, W, H);
+        const [tx, ty] = worldToScreen(state.rayTarget.x, state.rayTarget.y, W, H);
+        if (Math.hypot(sx - ox, sy - oy) < 20) {
+          state.dragging = 'rayOrigin';
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+        if (Math.hypot(sx - tx, sy - ty) < 20) {
+          state.dragging = 'rayTarget';
+          canvas.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
+      state.dragging = 'probe';
+      const [wx, wy] = screenToWorld(sx, sy, W, H);
+      state.probe = { x: wx, y: wy };
+      canvas.setPointerCapture(e.pointerId);
+      render();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragging || state.mode === 4) return;
+      const { sx, sy, W, H } = getCanvasPos(e);
+      const [wx, wy] = screenToWorld(sx, sy, W, H);
+      if (state.dragging === 'rayOrigin') state.rayOrigin = { x: wx, y: wy };
+      else if (state.dragging === 'rayTarget') state.rayTarget = { x: wx, y: wy };
+      else state.probe = { x: wx, y: wy };
+      render();
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      state.dragging = null;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    window.addEventListener('resize', () => { cacheDirty = true; render(); });
+    switchMode(3);
+  </script>
+</body>
+</html>

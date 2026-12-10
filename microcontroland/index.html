@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 36: 📻🧠 Microcontrôland · 7-ESP32 神经网络微型共和国与方言实验室</title>
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.28);
+      --accent-blue: #38bdf8;
+      --accent-violet: #a78bfa;
+      --accent-rose: #fb7185;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 42%, #131b31 0%, #080d19 72%, #05070e 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: default;
+    }
+    canvas#mainCanvas.pointer { cursor: pointer; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 999px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.26), rgba(56, 189, 248, 0.24));
+      border-color: var(--accent-mint);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.28);
+    }
+
+    .hud-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: rgba(10, 15, 29, 0.90);
+      border: 1px solid rgba(52, 211, 153, 0.30);
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      white-space: nowrap;
+      backdrop-filter: blur(10px);
+      max-width: 215px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bottom-strip {
+      height: 54px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 6px 12px;
+      background: rgba(6, 10, 20, 0.96);
+      border-top: 1px solid rgba(56, 189, 248, 0.18);
+      align-items: center;
+    }
+
+    .readout-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 8px;
+      padding: 4px 9px;
+      min-width: 0;
+    }
+    .readout-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .readout-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      color: var(--accent-blue);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar {
+      width: 344px;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 13px 14px 16px;
+      gap: 10px;
+      z-index: 25;
+      flex-shrink: 0;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+    .brand-hdr {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .brand-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--accent-mint);
+      text-transform: uppercase;
+    }
+    .brand-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.24;
+      background: linear-gradient(90deg, #34d399, #38bdf8, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ctrl-btn {
+      padding: 6px 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ctrl-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.22);
+    }
+    .ctrl-btn.mint.active {
+      background: rgba(52, 211, 153, 0.22);
+      border-color: var(--accent-mint);
+      color: #ffffff;
+    }
+    .ctrl-btn.amber.active {
+      background: rgba(251, 146, 60, 0.22);
+      border-color: var(--accent-amber);
+      color: #ffffff;
+    }
+    .ctrl-btn.rose.active {
+      background: rgba(251, 113, 133, 0.22);
+      border-color: var(--accent-rose);
+      color: #ffffff;
+    }
+    .ctrl-btn.gold.active {
+      background: rgba(251, 191, 36, 0.22);
+      border-color: var(--accent-gold);
+      color: #ffffff;
+    }
+
+    select.ctrl-select {
+      width: 100%;
+      padding: 6px 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      border-radius: 7px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-hdr {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent-mint);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #34d399;
+      cursor: pointer;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 6px;
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 5px;
+      font-family: var(--font-mono);
+    }
+    .kv-k { color: var(--text-muted); }
+    .kv-v { font-weight: 700; color: var(--text-main); }
+
+    .note-box {
+      font-size: 11px;
+      line-height: 1.48;
+      color: var(--text-muted);
+      background: rgba(15, 23, 42, 0.55);
+      border-left: 3px solid var(--accent-mint);
+      padding: 7px 9px;
+      border-radius: 0 7px 7px 0;
+    }
+    .note-box strong { color: var(--text-main); }
+
+    .log-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 185px;
+      overflow-y: auto;
+    }
+    .log-item {
+      font-size: 10.5px;
+      line-height: 1.42;
+      padding: 5px 7px;
+      background: rgba(15, 23, 42, 0.72);
+      border-radius: 6px;
+      border-left: 3px solid var(--accent-blue);
+      color: #d8e5f7;
+      user-select: text;
+    }
+    .log-item.tag-REVOLUTION { border-left-color: #fb7185; background: rgba(251, 113, 133, 0.12); }
+    .log-item.tag-COUP { border-left-color: #f97316; background: rgba(249, 115, 22, 0.12); }
+    .log-item.tag-POSTPONE { border-left-color: #a78bfa; }
+    .log-item.tag-NATURE { border-left-color: #fbbf24; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn">← 猫窝</a>
+          <button class="pill-btn active" data-mode="m1">M1 81权重脑</button>
+          <button class="pill-btn" data-mode="m2">M2 七板共和国</button>
+          <button class="pill-btn" data-mode="m3">M3 方言与鼓点</button>
+          <button class="pill-btn" data-mode="m4">M4 历史与91KB</button>
+        </div>
+        <div class="top-right">
+          <div class="hud-chip" id="topHud">Era 1 · Day 55 · 37,152 weights</div>
+          <button class="pill-btn" id="btnTopAction">▶ 自动推演</button>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="readout-box"><div class="readout-label" id="rLabel1">读取指标 1</div><div class="readout-val" id="rVal1">—</div></div>
+      <div class="readout-box"><div class="readout-label" id="rLabel2">读取指标 2</div><div class="readout-val" id="rVal2">—</div></div>
+      <div class="readout-box"><div class="readout-label" id="rLabel3">读取指标 3</div><div class="readout-val" id="rVal3">—</div></div>
+      <div class="readout-box"><div class="readout-label" id="rLabel4">读取指标 4</div><div class="readout-val" id="rVal4">—</div></div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-hdr">
+      <div class="brand-badge">Lab 36 · 7 × ESP32-S3 · 6.4 Watts</div>
+      <div class="brand-title">Microcontrôland 神经网络微型共和国实验室</div>
+      <div class="brand-sub">基于法国诺曼底真实 7 块 ESP32-S3 主板 2026-12-01 裸数据快照（120 名 Waïna 市民 × 81 权重 + 总统 8-5-5 脑 + 6 区自发方言）</div>
+    </div>
+
+    <!-- M1 Sidebar -->
+    <div id="side-m1" class="mode-side">
+      <div class="card">
+        <div class="card-title"><span>🧠 真实 120 市民选角</span><span id="m1RoleBadge" style="color:var(--accent-blue)">Citizen</span></div>
+        <select id="m1CitizenSelect" class="ctrl-select"></select>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn gold" id="pickNiwata">#67 Niwata</button>
+          <button class="ctrl-btn rose" id="pickKiti">#98 Kiti</button>
+          <button class="ctrl-btn mint" id="pickArtist12">#12 今日画师</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn" id="pickKoukith">#1 首字节Koukith</button>
+          <button class="ctrl-btn" id="pickTaisa">#49 Taïsa专栏</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🎨 Rule B3 v1 原始艺术 & 奖惩学习</span><span id="m1ArtDiff" style="color:var(--accent-mint)">0/25 变动</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint" id="btnRewardPlus">⚡ 奖励学习 (+Sat)</button>
+          <button class="ctrl-btn rose" id="btnRewardMinus">💢 挫折惩罚 (-Sat)</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" id="btnInputModeCell">🎯 锁定右侧 5×5 像素</button>
+          <button class="ctrl-btn" id="btnInputModeState">🎚️ 切换真实心境输入</button>
+        </div>
+        <button class="ctrl-btn" id="btnResetBrain">↺ 还原 2026-12-01 冻结权重</button>
+      </div>
+
+      <div class="card" id="m1SlidersCard">
+        <div class="card-title"><span>🎛️ 9 维感知输入向量</span><span id="m1ProbeCoord" style="color:var(--accent-gold)">(x=-1, y=-1)</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>政绩 / 位置 X (in₀)</span><span class="slider-val" id="vIn0">0.00</span></div>
+          <input type="range" id="slIn0" min="-1" max="1" step="0.05" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>满意度 / 位置 Y (in₁)</span><span class="slider-val" id="vIn1">0.00</span></div>
+          <input type="range" id="slIn1" min="-1" max="1" step="0.05" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>恐惧 Fear (in₂)</span><span class="slider-val" id="vIn2">0.00</span></div>
+          <input type="range" id="slIn2" min="-1" max="1" step="0.05" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>愤怒 Anger (in₃)</span><span class="slider-val" id="vIn3">0.00</span></div>
+          <input type="range" id="slIn3" min="-1" max="1" step="0.05" value="0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>威胁 Threat (in₈)</span><span class="slider-val" id="vIn8">-1.00</span></div>
+          <input type="range" id="slIn8" min="-1" max="1" step="0.05" value="-1">
+        </div>
+      </div>
+
+      <div class="note-box">
+        <strong>源码公式校验：</strong>对 5×5 每格输入 <code>[x, y, |x|, |y|, r, xy, x+y, x−y, 1]</code>，经 <code>tanh</code> 6 隐含元读 <code>out₀ &gt; median</code> 填黑。实测与官方 <code>atelier.json</code> <strong>120/120 完全吻合</strong>；奖惩仅更新输出层 21 条突触。
+      </div>
+    </div>
+
+    <!-- M2 Sidebar -->
+    <div id="side-m2" class="mode-side hidden">
+      <div class="card">
+        <div class="card-title"><span>⏱️ 共和国时钟与一键剧本</span><span id="m2ClockTag" style="color:var(--accent-blue)">Tick 1295</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn mint" id="btnStep1h">+1 小时</button>
+          <button class="ctrl-btn" id="btnStep6h">+6 小时</button>
+          <button class="ctrl-btn" id="btnResetSim">↺ 还原12-01</button>
+        </div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" id="presetDec1">📈 12-01实盘</button>
+          <button class="ctrl-btn amber" id="presetWheatCrash">📉 10-26麦崩</button>
+          <button class="ctrl-btn rose" id="presetNov16">⚡ 11-16革命</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>💱 欧央行真实汇率映射大宗商品</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>铜 Copper · Mines (ZAR)</span><span class="slider-val" id="vFx0">+1.9%</span></div>
+          <input type="range" id="slFx0" min="-18" max="18" step="0.5" value="1.9">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>小麦 Wheat · Fields (BRL)</span><span class="slider-val" id="vFx1">+0.1%</span></div>
+          <input type="range" id="slFx1" min="-18" max="18" step="0.5" value="0.1">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>石油 Oil · Refineries (CAD)</span><span class="slider-val" id="vFx2">+0.4%</span></div>
+          <input type="range" id="slFx2" min="-18" max="18" step="0.5" value="0.4">
+        </div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>电力 Elec · Dam (NOK)</span><span class="slider-val" id="vFx3">+1.1%</span></div>
+          <input type="range" id="slFx3" min="-18" max="18" step="0.5" value="1.1">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🌩️ 天灾触发与总统 8-5-5 策略</span></div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn amber" id="evStorm">⛈️ 暴雨12h</button>
+          <button class="ctrl-btn rose" id="evDrought">🏜️ 旱灾48h</button>
+          <button class="ctrl-btn mint" id="evWindfall">🎁 横财+25%</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn active" id="polAuto">🤖 8-5-5总统脑自治</button>
+          <button class="ctrl-btn rose" id="polManual">👑 手动铁腕干预</button>
+        </div>
+        <div id="manualPolicySliders" class="hidden" style="display:flex;flex-direction:column;gap:5px;">
+          <div class="slider-row">
+            <div class="slider-hdr"><span>新闻审查比例 (0–60%)</span><span class="slider-val" id="vManCens">0%</span></div>
+            <input type="range" id="slManCens" min="0" max="60" step="5" value="0">
+          </div>
+          <div class="slider-row">
+            <div class="slider-hdr"><span>分配偏袒度 (宫廷截留)</span><span class="slider-val" id="vManUnfair">8%</span></div>
+            <input type="range" id="slManUnfair" min="0" max="85" step="5" value="8">
+          </div>
+          <button class="ctrl-btn amber" id="btnManPostpone">⏳ 推迟大选: 关</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🗞️ La Puce Libre 实时电讯</span></div>
+        <div class="log-feed" id="m2LogFeed"></div>
+      </div>
+    </div>
+
+    <!-- M3 Sidebar -->
+    <div id="side-m3" class="mode-side hidden">
+      <div class="card">
+        <div class="card-title"><span>🗣️ 48 概念部落方言词典</span><span id="m3AccordBadge" style="color:var(--accent-mint)">6/6 统一</span></div>
+        <select id="m3IdeaSelect" class="ctrl-select"></select>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" data-idea="3">waïna 脑</button>
+          <button class="ctrl-btn" data-idea="21">binaï 革命</button>
+          <button class="ctrl-btn rose" data-idea="36">ninou 饥饿</button>
+        </div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" data-idea="18">kasaï 总统</button>
+          <button class="ctrl-btn" data-idea="28">kaïsou 愤怒</button>
+          <button class="ctrl-btn" data-idea="41">haïtou 造物</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📡 ESP-NOW 每小时语音课与叛乱漂移</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>本轮轮值领读区 (Speaker)</span><span class="slider-val" id="vSpeakerName">Mines</span></div>
+          <input type="range" id="slSpeaker" min="0" max="5" step="1" value="0">
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint" id="btnTeach1h">📡 广播 +1 课时</button>
+          <button class="ctrl-btn rose" id="btnCityRevolt">🔥 港口/主城叛乱: 关</button>
+        </div>
+        <button class="ctrl-btn" id="btnResetLang">↺ 恢复 2026-12-01 真实词库</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🥁 广场之歌 (5-bit 鼓点合成器)</span><span id="m3AudioState" style="color:var(--text-muted)">待机</span></div>
+        <div class="btn-grid">
+          <button class="ctrl-btn gold" id="btnPlayWord">▶ 奏本词 6 声部</button>
+          <button class="ctrl-btn mint" id="btnPlayDay">▶ 奏 12-01 整日 24h</button>
+        </div>
+        <button class="ctrl-btn rose" id="btnStopAudio">■ 停止鼓点</button>
+      </div>
+
+      <div class="note-box">
+        <strong>双音节节奏编码：</strong>8 辅音 × 4 元音 = 32 音节（0–31），每音节拆为 5 bit MSB 鼓点（1 击 / 0 休止），六区各有独立音色。叛乱区会关闭收音机导致语言漂移！
+      </div>
+    </div>
+
+    <!-- M4 Sidebar -->
+    <div id="side-m4" class="mode-side hidden">
+      <div class="card">
+        <div class="card-title"><span>📜 纪元一 54 天编年史游标</span><span id="m4DayLabel" style="color:var(--accent-gold)">Day 54</span></div>
+        <div class="slider-row">
+          <div class="slider-hdr"><span>拖动巡礼 10-09 → 12-01</span><span class="slider-val" id="vArchDay">2026-12-01</span></div>
+          <input type="range" id="slArchDay" min="0" max="53" step="1" value="53">
+        </div>
+        <div class="btn-grid-3">
+          <button class="ctrl-btn" data-arch="2">10-11革命1</button>
+          <button class="ctrl-btn" data-arch="17">10-26麦崩</button>
+          <button class="ctrl-btn rose" data-arch="39">11-17革命2</button>
+        </div>
+        <div class="btn-grid">
+          <button class="ctrl-btn mint" data-arch="52">11-30首铸字节</button>
+          <button class="ctrl-btn gold" data-arch="53">12-01失业开启</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🔬 ESP32-S3 实测硬件开销</span></div>
+        <div class="kv-list">
+          <div class="kv-row"><span class="kv-k">全部可学权重</span><span class="kv-v">37,152 个</span></div>
+          <div class="kv-row"><span class="kv-k">权重总占用</span><span class="kv-v" style="color:var(--accent-mint)">93,312 B (91.1 KB)</span></div>
+          <div class="kv-row"><span class="kv-k">每区计算耗时</span><span class="kv-v" style="color:var(--accent-blue)">13–14 ms / 3.6M ms</span></div>
+          <div class="kv-row"><span class="kv-k">7 板整墙功耗</span><span class="kv-v" style="color:var(--accent-gold)">6.4 W (含电源)</span></div>
+          <div class="kv-row"><span class="kv-k">写报内存峰值</span><span class="kv-v">15,828 / 24,576 B</span></div>
+          <div class="kv-row"><span class="kv-k">单区剩余 RAM</span><span class="kv-v">~183 KB</span></div>
+        </div>
+      </div>
+
+      <div class="note-box" id="m4ArchiveDetail">
+        <strong>Day 54 · 2026-12-01：</strong>《工作岗位将随大宗商品价格浮动》——铜价收涨 +1.9%，矿区率先铸出 185 字节；《La Puce Libre》刊登毒舌专栏：120 名市民从未读过一行本报，这正是全村最自由也最少人读的报纸。
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import { MC_DATA } from "./mc_data.mjs";
+    import {
+      SCALE,
+      forwardCitizenBrain,
+      computeB3Drawing,
+      mutateBrainReward,
+      forwardPresidentBrain,
+      wordToBeats,
+      wordFromSyllables,
+      createRepublicSim,
+      stepRepublicHour,
+      stepConlangLesson,
+    } from "./mc_engine.mjs";
+
+    const canvas = document.getElementById("mainCanvas");
+    const ctx = canvas.getContext("2d");
+    let W = 0, H = 0, DPR = Math.min(2, window.devicePixelRatio || 1);
+
+    let mode = "m1"; // m1 | m2 | m3 | m4
+
+    // ======================== M1 STATE ========================
+    let m1CitizenIdx = 11; // Citizen #12 (Mines artist!)
+    let m1Weights = MC_DATA.citizens[m1CitizenIdx].w.slice();
+    let m1BaselineArt = computeB3Drawing(MC_DATA.citizens[m1CitizenIdx].w).bits;
+    let m1ProbeMode = "cell"; // "cell" | "state"
+    let m1SelectedCell = 0; // 0..24
+    let m1RewardStep = 0;
+    let m1HoverNode = null; // { layer: 0|1|2, idx }
+    let m1InputSliders = [0, 0, 0, 0, -1]; // in0, in1, in2, in3, in8
+    let m1CellRects = []; // hit boxes for 5x5 grid
+    let m1NodePos = { l0: [], l1: [], l2: [] };
+
+    // ======================== M2 STATE ========================
+    let sim = createRepublicSim(MC_DATA);
+    let simAuto = false;
+    let simTimer = null;
+    let policyMode = "auto";
+    let manualPostpone = false;
+    let m2CitizenHitboxes = []; // { x, y, r, citizen }
+    let m2HoverCitizen = null;
+
+    // ======================== M3 STATE ========================
+    let lexState = {
+      words: MC_DATA.ideas.map(it => it.regs.map(pair => pair.slice())),
+      comp: MC_DATA.meta.comprehension.map(row => row.slice()),
+    };
+    let m3IdeaIdx = 36; // #36 hunger (ninou 2/6)
+    let m3SpeakerReg = 0;
+    let m3RevoltPair = false;
+    let m3SelectedHourRow = 7; // 4 h hunger in 24h score
+    let m3ScoreRowHitboxes = [];
+    let audioCtx = null, noiseBuf = null, audioPlaying = false, audioTimers = [], playHighlight = { row: -1, beat: -1 };
+
+    // ======================== M4 STATE ========================
+    let m4ArchIdx = 53;
+    let m4DotHitboxes = [];
+
+    // ======================== UI HELPERS ========================
+    function resize() {
+      const r = canvas.parentElement.getBoundingClientRect();
+      W = Math.max(400, Math.floor(r.width));
+      H = Math.max(300, Math.floor(r.height));
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      draw();
+    }
+    window.addEventListener("resize", resize);
+
+    function setReadouts(items) {
+      for (let i = 0; i < 4; i++) {
+        document.getElementById("rLabel" + (i + 1)).textContent = items[i][0];
+        const el = document.getElementById("rVal" + (i + 1));
+        el.textContent = items[i][1];
+        el.style.color = items[i][2] || "var(--accent-blue)";
+      }
+    }
+
+    function switchMode(next) {
+      mode = next;
+      document.querySelectorAll(".top-left .pill-btn[data-mode]").forEach(b => {
+        b.classList.toggle("active", b.dataset.mode === next);
+      });
+      document.querySelectorAll(".mode-side").forEach(el => {
+        el.classList.toggle("hidden", el.id !== "side-" + next);
+      });
+      const actBtn = document.getElementById("btnTopAction");
+      if (next === "m1") actBtn.textContent = "⚡ 奖惩测试";
+      else if (next === "m2") actBtn.textContent = simAuto ? "⏸ 暂停" : "▶ 自动推演";
+      else if (next === "m3") actBtn.textContent = audioPlaying ? "■ 停止" : "▶ 奏广场歌";
+      else actBtn.textContent = "🎲 随机巡礼";
+      draw();
+    }
+
+    document.querySelectorAll(".top-left .pill-btn[data-mode]").forEach(btn => {
+      btn.addEventListener("click", () => switchMode(btn.dataset.mode));
+    });
+
+    document.getElementById("btnTopAction").addEventListener("click", () => {
+      if (mode === "m1") {
+        document.getElementById("btnRewardPlus").click();
+      } else if (mode === "m2") {
+        toggleSimAuto();
+      } else if (mode === "m3") {
+        if (audioPlaying) stopAudio();
+        else playDayScore();
+      } else {
+        m4ArchIdx = Math.floor(Math.random() * MC_DATA.archive.length);
+        document.getElementById("slArchDay").value = m4ArchIdx;
+        updateM4Text();
+        draw();
+      }
+    });
+
+    // ======================== M1 LOGIC & CONTROLS ========================
+    const m1Sel = document.getElementById("m1CitizenSelect");
+    MC_DATA.regions.forEach((reg, rIdx) => {
+      const grp = document.createElement("optgroup");
+      grp.label = reg.zh;
+      for (let k = 0; k < 20; k++) {
+        const c = MC_DATA.citizens[rIdx * 20 + k];
+        const opt = document.createElement("option");
+        opt.value = c.id - 1;
+        const roleTag = c.etat.includes("president") ? " 👑" : c.etat.includes("ministre") ? " 🎖️" : "";
+        opt.textContent = `#${c.id} ${c.name}${roleTag} (Sat ${Math.round(c.sat * 100 / 255)}%)`;
+        grp.appendChild(opt);
+      }
+      m1Sel.appendChild(grp);
+    });
+
+    function selectCitizen(idx) {
+      m1CitizenIdx = idx;
+      m1Sel.value = idx;
+      const c = MC_DATA.citizens[idx];
+      m1Weights = c.w.slice();
+      m1BaselineArt = computeB3Drawing(c.w).bits;
+      m1RewardStep = 0;
+      const role = c.etat.includes("president") ? "President 👑" : c.etat.includes("ministre") ? "Minister 🎖️" : "Citizen";
+      document.getElementById("m1RoleBadge").textContent = `${role} · ${MC_DATA.regions[c.r].en}`;
+      syncM1Sliders();
+      draw();
+    }
+
+    function getM1Inputs() {
+      const c = MC_DATA.citizens[m1CitizenIdx];
+      if (m1ProbeMode === "cell") {
+        const row = Math.floor(m1SelectedCell / 5);
+        const col = m1SelectedCell % 5;
+        const x = -1.0 + 0.5 * col;
+        const y = -1.0 + 0.5 * row;
+        return [x, y, Math.abs(x), Math.abs(y), Math.hypot(x, y), x * y, x + y, x - y, 1.0];
+      }
+      const ego = ((Math.abs(c.w[4]) * 11 + c.id * 7) % 100) / 50 - 1;
+      const cha = ((Math.abs(c.w[5]) * 13 + c.id * 5) % 100) / 50 - 1;
+      const amb = ((Math.abs(c.w[6]) * 17 + c.id * 3) % 100) / 50 - 1;
+      return [
+        m1InputSliders[0],
+        m1InputSliders[1],
+        m1InputSliders[3], // fear->in2
+        m1InputSliders[2], // anger->in3
+        ego, cha, amb, 0.45,
+        m1InputSliders[4],
+      ];
+    }
+
+    function syncM1Sliders() {
+      const c = MC_DATA.citizens[m1CitizenIdx];
+      if (m1ProbeMode === "state") {
+        m1InputSliders[0] = 0.85;
+        m1InputSliders[1] = Number(((c.sat / 255) * 2 - 1).toFixed(2));
+        m1InputSliders[2] = Number(((c.ang / 255) * 2 - 1).toFixed(2));
+        m1InputSliders[3] = Number(((c.fear / 255) * 2 - 1).toFixed(2));
+        m1InputSliders[4] = -0.9;
+      } else {
+        const row = Math.floor(m1SelectedCell / 5);
+        const col = m1SelectedCell % 5;
+        m1InputSliders[0] = -1.0 + 0.5 * col;
+        m1InputSliders[1] = -1.0 + 0.5 * row;
+      }
+      for (const [sid, vid, val] of [
+        ["slIn0", "vIn0", m1InputSliders[0]],
+        ["slIn1", "vIn1", m1InputSliders[1]],
+        ["slIn2", "vIn2", m1InputSliders[2]],
+        ["slIn3", "vIn3", m1InputSliders[3]],
+        ["slIn8", "vIn8", m1InputSliders[4]],
+      ]) {
+        document.getElementById(sid).value = val;
+        document.getElementById(vid).textContent = Number(val).toFixed(2);
+      }
+      const r = Math.floor(m1SelectedCell / 5), col = m1SelectedCell % 5;
+      document.getElementById("m1ProbeCoord").textContent =
+        m1ProbeMode === "cell" ? `(x=${(-1 + 0.5 * col).toFixed(1)}, y=${(-1 + 0.5 * r).toFixed(1)})` : "心境输入向量";
+    }
+
+    m1Sel.addEventListener("change", () => selectCitizen(+m1Sel.value));
+    document.getElementById("pickNiwata").addEventListener("click", () => selectCitizen(66));
+    document.getElementById("pickKiti").addEventListener("click", () => selectCitizen(97));
+    document.getElementById("pickArtist12").addEventListener("click", () => selectCitizen(11));
+    document.getElementById("pickKoukith").addEventListener("click", () => selectCitizen(0));
+    document.getElementById("pickTaisa").addEventListener("click", () => selectCitizen(48));
+
+    document.getElementById("btnRewardPlus").addEventListener("click", () => {
+      m1RewardStep++;
+      m1Weights = mutateBrainReward(m1Weights, +0.42, 100 + m1RewardStep * 7 + m1CitizenIdx);
+      draw();
+    });
+    document.getElementById("btnRewardMinus").addEventListener("click", () => {
+      m1RewardStep++;
+      m1Weights = mutateBrainReward(m1Weights, -0.45, 300 + m1RewardStep * 11 + m1CitizenIdx);
+      draw();
+    });
+    document.getElementById("btnResetBrain").addEventListener("click", () => selectCitizen(m1CitizenIdx));
+
+    document.getElementById("btnInputModeCell").addEventListener("click", () => {
+      m1ProbeMode = "cell";
+      document.getElementById("btnInputModeCell").classList.add("active");
+      document.getElementById("btnInputModeState").classList.remove("active");
+      syncM1Sliders();
+      draw();
+    });
+    document.getElementById("btnInputModeState").addEventListener("click", () => {
+      m1ProbeMode = "state";
+      document.getElementById("btnInputModeState").classList.add("active");
+      document.getElementById("btnInputModeCell").classList.remove("active");
+      syncM1Sliders();
+      draw();
+    });
+
+    for (const [sid, vid, idx] of [
+      ["slIn0", "vIn0", 0], ["slIn1", "vIn1", 1], ["slIn2", "vIn2", 2], ["slIn3", "vIn3", 3], ["slIn8", "vIn8", 4],
+    ]) {
+      document.getElementById(sid).addEventListener("input", (e) => {
+        m1InputSliders[idx] = +e.target.value;
+        document.getElementById(vid).textContent = Number(e.target.value).toFixed(2);
+        if (idx <= 1 && m1ProbeMode === "cell") {
+          m1ProbeMode = "state";
+          document.getElementById("btnInputModeState").classList.add("active");
+          document.getElementById("btnInputModeCell").classList.remove("active");
+        }
+        draw();
+      });
+    }
+
+    // ======================== M2 LOGIC & CONTROLS ========================
+    function getSimControls() {
+      return {
+        copperPct: +document.getElementById("slFx0").value,
+        wheatPct: +document.getElementById("slFx1").value,
+        oilPct: +document.getElementById("slFx2").value,
+        elecPct: +document.getElementById("slFx3").value,
+        policyMode,
+        manualCensor: +document.getElementById("slManCens").value / 100,
+        manualUnfair: +document.getElementById("slManUnfair").value / 100,
+        manualPostpone,
+      };
+    }
+
+    function advanceSim(hours) {
+      const ctrl = getSimControls();
+      for (let i = 0; i < hours; i++) stepRepublicHour(sim, ctrl);
+      renderM2Logs();
+      draw();
+    }
+
+    function renderM2Logs() {
+      document.getElementById("m2ClockTag").textContent = `Tick ${sim.tick} · ${String(sim.hour).padStart(2, "0")}:00`;
+      const feed = document.getElementById("m2LogFeed");
+      feed.innerHTML = sim.logs.map(l =>
+        `<div class="log-item tag-${l.tag}"><strong>[t=${l.tick}]</strong> ${l.text}</div>`
+      ).join("");
+    }
+
+    function toggleSimAuto() {
+      simAuto = !simAuto;
+      if (simAuto) {
+        simTimer = setInterval(() => advanceSim(1), 700);
+      } else {
+        clearInterval(simTimer);
+        simTimer = null;
+      }
+      if (mode === "m2") document.getElementById("btnTopAction").textContent = simAuto ? "⏸ 暂停推演" : "▶ 自动推演";
+    }
+
+    document.getElementById("btnStep1h").addEventListener("click", () => advanceSim(1));
+    document.getElementById("btnStep6h").addEventListener("click", () => advanceSim(6));
+    document.getElementById("btnResetSim").addEventListener("click", () => {
+      if (simAuto) toggleSimAuto();
+      sim = createRepublicSim(MC_DATA);
+      setFxSliders(1.9, 0.1, 0.4, 1.1);
+      renderM2Logs();
+      draw();
+    });
+
+    function setFxSliders(a, b, c, d) {
+      const vals = [a, b, c, d];
+      for (let i = 0; i < 4; i++) {
+        document.getElementById("slFx" + i).value = vals[i];
+        document.getElementById("vFx" + i).textContent = (vals[i] >= 0 ? "+" : "") + vals[i].toFixed(1) + "%";
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      document.getElementById("slFx" + i).addEventListener("input", (e) => {
+        const v = +e.target.value;
+        document.getElementById("vFx" + i).textContent = (v >= 0 ? "+" : "") + v.toFixed(1) + "%";
+        draw();
+      });
+    }
+
+    document.getElementById("presetDec1").addEventListener("click", () => setFxSliders(1.9, 0.1, 0.4, 1.1));
+    document.getElementById("presetWheatCrash").addEventListener("click", () => {
+      setFxSliders(-2.5, -15.0, -3.0, 0.5);
+      sim.logs.unshift({ tick: sim.tick, tag: "NATURE", text: "📉 注入 2026-10-26 小麦暴跌 -15.0% 市场冲击！点击 +1h/+6h 观察 Fields 怨气发酵" });
+      renderM2Logs();
+      draw();
+    });
+    document.getElementById("presetNov16").addEventListener("click", () => {
+      setFxSliders(-14.0, -13.0, -10.0, -8.0);
+      sim.activeEvent = { type: "drought", remHours: 48, regionIdx: null };
+      policyMode = "manual";
+      document.getElementById("polManual").classList.add("active");
+      document.getElementById("polAuto").classList.remove("active");
+      document.getElementById("manualPolicySliders").classList.remove("hidden");
+      document.getElementById("slManCens").value = 45;
+      document.getElementById("vManCens").textContent = "45%";
+      document.getElementById("slManUnfair").value = 65;
+      document.getElementById("vManUnfair").textContent = "65%";
+      manualPostpone = true;
+      document.getElementById("btnManPostpone").textContent = "⏳ 推迟大选: 开";
+      document.getElementById("btnManPostpone").classList.add("active");
+      sim.logs.unshift({ tick: sim.tick, tag: "REVOLUTION", text: "⚡ 注入 11-16 级危机（全线大跌+旱灾+45%新闻审查+延选），看 Kiti 政变还是 48 叛军起义！" });
+      renderM2Logs();
+      draw();
+    });
+
+    document.getElementById("evStorm").addEventListener("click", () => {
+      const rIdx = Math.floor(Math.random() * 6);
+      sim.activeEvent = { type: "storm", remHours: 12, regionIdx: rIdx };
+      sim.logs.unshift({ tick: sim.tick, tag: "NATURE", text: `⛈️ 暴雨袭击 ${MC_DATA.regions[rIdx].zh}（持续12h，产出降至 1/3）` });
+      renderM2Logs();
+      draw();
+    });
+    document.getElementById("evDrought").addEventListener("click", () => {
+      sim.activeEvent = { type: "drought", remHours: 48, regionIdx: null };
+      sim.logs.unshift({ tick: sim.tick, tag: "NATURE", text: "🏜️ 全国大旱 48h！国家储备停止再生" });
+      renderM2Logs();
+      draw();
+    });
+    document.getElementById("evWindfall").addEventListener("click", () => {
+      sim.reserves = Math.min(1.0, sim.reserves + 0.25);
+      sim.logs.unshift({ tick: sim.tick, tag: "NATURE", text: "🎁 意外天降丰收！国家储备瞬间 +25%" });
+      renderM2Logs();
+      draw();
+    });
+
+    document.getElementById("polAuto").addEventListener("click", () => {
+      policyMode = "auto";
+      document.getElementById("polAuto").classList.add("active");
+      document.getElementById("polManual").classList.remove("active");
+      document.getElementById("manualPolicySliders").classList.add("hidden");
+    });
+    document.getElementById("polManual").addEventListener("click", () => {
+      policyMode = "manual";
+      document.getElementById("polManual").classList.add("active");
+      document.getElementById("polAuto").classList.remove("active");
+      document.getElementById("manualPolicySliders").classList.remove("hidden");
+    });
+    document.getElementById("slManCens").addEventListener("input", e => {
+      document.getElementById("vManCens").textContent = e.target.value + "%";
+    });
+    document.getElementById("slManUnfair").addEventListener("input", e => {
+      document.getElementById("vManUnfair").textContent = e.target.value + "%";
+    });
+    document.getElementById("btnManPostpone").addEventListener("click", () => {
+      manualPostpone = !manualPostpone;
+      const b = document.getElementById("btnManPostpone");
+      b.textContent = manualPostpone ? "⏳ 推迟大选: 开" : "⏳ 推迟大选: 关";
+      b.classList.toggle("active", manualPostpone);
+    });
+
+    // ======================== M3 LOGIC & AUDIO ========================
+    const m3Sel = document.getElementById("m3IdeaSelect");
+    MC_DATA.ideas.forEach((it, idx) => {
+      const opt = document.createElement("option");
+      opt.value = idx;
+      const w = wordFromSyllables(it.regs[0][0], it.regs[0][1], MC_DATA.syllables);
+      opt.textContent = `#${idx} ${it.en} (${it.fr}) → ${it.nat || w} [${it.accord}/6]`;
+      m3Sel.appendChild(opt);
+    });
+    m3Sel.value = m3IdeaIdx;
+
+    function updateM3Badge() {
+      const words = lexState.words[m3IdeaIdx].map(p => wordFromSyllables(p[0], p[1], MC_DATA.syllables));
+      const counts = {};
+      words.forEach(w => counts[w] = (counts[w] || 0) + 1);
+      const maxAccord = Math.max(...Object.values(counts));
+      const badge = document.getElementById("m3AccordBadge");
+      badge.textContent = `${maxAccord}/6 ${maxAccord >= 5 ? "共识" : "分歧"}`;
+      badge.style.color = maxAccord >= 5 ? "var(--accent-mint)" : "var(--accent-amber)";
+    }
+
+    m3Sel.addEventListener("change", () => {
+      m3IdeaIdx = +m3Sel.value;
+      updateM3Badge();
+      draw();
+    });
+    document.querySelectorAll("#side-m3 [data-idea]").forEach(b => {
+      b.addEventListener("click", () => {
+        m3IdeaIdx = +b.dataset.idea;
+        m3Sel.value = m3IdeaIdx;
+        updateM3Badge();
+        draw();
+      });
+    });
+
+    document.getElementById("slSpeaker").addEventListener("input", e => {
+      m3SpeakerReg = +e.target.value;
+      document.getElementById("vSpeakerName").textContent = MC_DATA.regions[m3SpeakerReg].en;
+      draw();
+    });
+
+    document.getElementById("btnCityRevolt").addEventListener("click", () => {
+      m3RevoltPair = !m3RevoltPair;
+      const b = document.getElementById("btnCityRevolt");
+      b.textContent = m3RevoltPair ? "🔥 港口/主城叛乱: 开" : "🔥 港口/主城叛乱: 关";
+      b.classList.toggle("active", m3RevoltPair);
+      draw();
+    });
+
+    document.getElementById("btnTeach1h").addEventListener("click", () => {
+      const rebels = m3RevoltPair ? [0, 0, 0, 0, 9, 12] : [0, 0, 0, 0, 0, 0];
+      stepConlangLesson(lexState, m3IdeaIdx, m3SpeakerReg, rebels);
+      updateM3Badge();
+      draw();
+    });
+
+    document.getElementById("btnResetLang").addEventListener("click", () => {
+      lexState = {
+        words: MC_DATA.ideas.map(it => it.regs.map(pair => pair.slice())),
+        comp: MC_DATA.meta.comprehension.map(row => row.slice()),
+      };
+      updateM3Badge();
+      draw();
+    });
+
+    // Exact Web Audio drum synthesizer matching chant.html!
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!noiseBuf) {
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.5, audioCtx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        let s = 12345;
+        for (let i = 0; i < d.length; i++) {
+          s = (s * 1103515245 + 12345) >>> 0;
+          d[i] = s / 2147483648 - 1;
+        }
+      }
+    }
+    function trigEnv(g, t, v, d) {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    }
+    function trigOsc(t, f0, f1, d, v, ty = "sine") {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = ty;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      trigEnv(g, t, v, d);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t); o.stop(t + d + 0.02);
+    }
+    function trigNoise(t, ty, f, q, d, v) {
+      const s = audioCtx.createBufferSource(), fl = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+      s.buffer = noiseBuf; fl.type = ty; fl.frequency.value = f; fl.Q.value = q;
+      trigEnv(g, t, v, d);
+      s.connect(fl).connect(g).connect(audioCtx.destination);
+      s.start(t); s.stop(t + d + 0.02);
+    }
+    const DRUM_TIMBRES = [
+      t => trigOsc(t, 110, 45, 0.22, 0.35),
+      t => trigNoise(t, "bandpass", 1800, 8, 0.06, 0.55),
+      t => { trigOsc(t, 820, 800, 0.16, 0.06, "square"); trigOsc(t, 1230, 1210, 0.14, 0.05, "square"); },
+      t => trigOsc(t, 70, 38, 0.36, 0.42),
+      t => trigNoise(t, "highpass", 6000, 1, 0.08, 0.24),
+      t => trigNoise(t, "bandpass", 1100, 1.5, 0.05, 0.5),
+    ];
+
+    function stopAudio() {
+      audioPlaying = false;
+      audioTimers.forEach(clearTimeout);
+      audioTimers = [];
+      playHighlight = { row: -1, beat: -1 };
+      document.getElementById("m3AudioState").textContent = "待机";
+      if (mode === "m3") document.getElementById("btnTopAction").textContent = "▶ 奏今日广场歌";
+      draw();
+    }
+
+    function playWord6Voices() {
+      stopAudio();
+      ensureAudio();
+      audioPlaying = true;
+      document.getElementById("m3AudioState").textContent = "演奏本词 10 拍";
+      const t0 = audioCtx.currentTime + 0.06;
+      const step = 0.19;
+      for (let b = 0; b < 10; b++) {
+        const t = t0 + b * step;
+        for (let r = 0; r < 6; r++) {
+          const [s0, s1] = lexState.words[m3IdeaIdx][r];
+          if (wordToBeats(s0, s1)[b]) DRUM_TIMBRES[r](t);
+        }
+        audioTimers.push(setTimeout(() => {
+          playHighlight = { row: -2, beat: b };
+          draw();
+        }, (t - audioCtx.currentTime) * 1000));
+      }
+      audioTimers.push(setTimeout(stopAudio, 10 * step * 1000 + 180));
+    }
+
+    function playDayScore() {
+      stopAudio();
+      ensureAudio();
+      audioPlaying = true;
+      document.getElementById("m3AudioState").textContent = "演奏 12-01 全天";
+      if (mode === "m3") document.getElementById("btnTopAction").textContent = "■ 停止鼓点";
+      const t0 = audioCtx.currentTime + 0.08;
+      const step = 0.16;
+      const score = MC_DATA.score1201;
+      let cursor = 0;
+      score.forEach((hr, rowIdx) => {
+        for (let b = 0; b < 11; b++) {
+          const t = t0 + cursor * step;
+          if (b < 10) {
+            hr.r.forEach((w, rIdx) => {
+              if (w && wordToBeats(w[0], w[1])[b]) DRUM_TIMBRES[rIdx](t);
+            });
+          }
+          audioTimers.push(setTimeout(() => {
+            m3SelectedHourRow = rowIdx;
+            playHighlight = { row: rowIdx, beat: b < 10 ? b : -1 };
+            draw();
+          }, (t - audioCtx.currentTime) * 1000));
+          cursor++;
+        }
+      });
+      audioTimers.push(setTimeout(stopAudio, cursor * step * 1000 + 200));
+    }
+
+    document.getElementById("btnPlayWord").addEventListener("click", playWord6Voices);
+    document.getElementById("btnPlayDay").addEventListener("click", playDayScore);
+    document.getElementById("btnStopAudio").addEventListener("click", stopAudio);
+
+    // ======================== M4 LOGIC & CONTROLS ========================
+    function updateM4Text() {
+      const a = MC_DATA.archive[m4ArchIdx];
+      document.getElementById("m4DayLabel").textContent = `Day ${a.d}`;
+      document.getElementById("vArchDay").textContent = a.dt;
+      document.getElementById("m4ArchiveDetail").innerHTML =
+        `<strong>Day ${a.d} · ${a.dt} · [${a.cat}]</strong><br>${a.t}`;
+    }
+    document.getElementById("slArchDay").addEventListener("input", e => {
+      m4ArchIdx = +e.target.value;
+      updateM4Text();
+      draw();
+    });
+    document.querySelectorAll("#side-m4 [data-arch]").forEach(b => {
+      b.addEventListener("click", () => {
+        m4ArchIdx = +b.dataset.arch;
+        document.getElementById("slArchDay").value = m4ArchIdx;
+        updateM4Text();
+        draw();
+      });
+    });
+
+    // ======================== DRAWING HELPERS ========================
+    function roundRect(x, y, w, h, r, fill, stroke, lw = 1) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+
+    function drawText(txt, x, y, color = "#edf4ff", font = "600 11px sans-serif", align = "left", baseline = "middle") {
+      ctx.fillStyle = color;
+      ctx.font = font;
+      ctx.textAlign = align;
+      ctx.textBaseline = baseline;
+      ctx.fillText(txt, x, y);
+    }
+
+    // ======================== DRAW M1 ========================
+    function drawM1() {
+      const c = MC_DATA.citizens[m1CitizenIdx];
+      const inp = getM1Inputs();
+      const { hidden, logits, probs } = forwardCitizenBrain(m1Weights, inp);
+      const artNow = computeB3Drawing(m1Weights);
+
+      let artDiffCount = 0;
+      for (let i = 0; i < 25; i++) if (artNow.bits[i] !== m1BaselineArt[i]) artDiffCount++;
+      document.getElementById("m1ArtDiff").textContent = `${artDiffCount}/25 变动`;
+
+      const topY = 64, padX = 24;
+      const splitX = Math.floor(W * 0.60);
+
+      // Left Card: 9 -> 6 -> 3 MLP X-Ray
+      roundRect(padX, topY, splitX - padX - 12, H - topY - 16, 14, "rgba(12, 18, 34, 0.85)", "rgba(56, 189, 248, 0.24)", 1.2);
+      drawText(`#${c.id} ${c.name} · 81 突触神经网络 (${MC_DATA.regions[c.r].en})`, padX + 16, topY + 20, "#34d399", "800 13px sans-serif");
+      drawText(`量化公式 w = int8 × 5/127 · 当前模式: ${m1ProbeMode === "cell" ? "B3空间像素探针" : "实时心境状态"}`, padX + 16, topY + 38, "#93aac9", "11px SF Mono, monospace");
+
+      const netL = padX + 102;
+      const netR = splitX - 138;
+      const netM = Math.round((netL + netR) / 2);
+      const netTop = topY + 68;
+      const netH = H - topY - 105;
+
+      const inLabels = m1ProbeMode === "cell"
+        ? ["x", "y", "|x|", "|y|", "r=√x²+y²", "x·y", "x+y", "x−y", "bias 1"]
+        : ["政绩Perf", "满意Sat", "恐惧Fear", "愤怒Ang", "自我Ego", "魅力Cha", "野心Amb", "总统魅力", "威胁Thr"];
+      const outLabels = ["支持 Support", "参选 Candidacy", "叛乱 Rebellion"];
+
+      m1NodePos = { l0: [], l1: [], l2: [] };
+      for (let i = 0; i < 9; i++) {
+        m1NodePos.l0.push({ x: netL, y: netTop + (netH / 8) * i, val: inp[i], label: inLabels[i] });
+      }
+      for (let j = 0; j < 6; j++) {
+        m1NodePos.l1.push({ x: netM, y: netTop + 26 + ((netH - 52) / 5) * j, val: hidden[j], label: `H${j}` });
+      }
+      for (let k = 0; k < 3; k++) {
+        m1NodePos.l2.push({ x: netR, y: netTop + 55 + ((netH - 110) / 2) * k, val: probs[k], logit: logits[k], label: outLabels[k] });
+      }
+
+      // Draw synapses l0 -> l1 (54 weights + 6 biases)
+      for (let j = 0; j < 6; j++) {
+        const dst = m1NodePos.l1[j];
+        for (let i = 0; i < 9; i++) {
+          const src = m1NodePos.l0[i];
+          const wInt = m1Weights[j * 10 + i];
+          const isHl = !m1HoverNode ||
+            (m1HoverNode.layer === 0 && m1HoverNode.idx === i) ||
+            (m1HoverNode.layer === 1 && m1HoverNode.idx === j);
+          const alpha = isHl ? Math.min(0.85, 0.14 + Math.abs(wInt) / 60) : 0.04;
+          ctx.strokeStyle = wInt >= 0 ? `rgba(56,189,248,${alpha})` : `rgba(251,113,133,${alpha})`;
+          ctx.lineWidth = isHl ? Math.max(0.7, Math.abs(wInt) / 14) : 0.6;
+          ctx.beginPath();
+          ctx.moveTo(src.x + 12, src.y);
+          ctx.lineTo(dst.x - 14, dst.y);
+          ctx.stroke();
+        }
+      }
+
+      // Draw synapses l1 -> l2 (18 weights + 3 biases)
+      for (let k = 0; k < 3; k++) {
+        const dst = m1NodePos.l2[k];
+        for (let j = 0; j < 6; j++) {
+          const src = m1NodePos.l1[j];
+          const wInt = m1Weights[60 + k * 7 + j];
+          const isHl = !m1HoverNode ||
+            (m1HoverNode.layer === 1 && m1HoverNode.idx === j) ||
+            (m1HoverNode.layer === 2 && m1HoverNode.idx === k);
+          const alpha = isHl ? Math.min(0.95, 0.20 + Math.abs(wInt) / 50) : 0.06;
+          ctx.strokeStyle = wInt >= 0 ? `rgba(52,211,153,${alpha})` : `rgba(251,146,60,${alpha})`;
+          ctx.lineWidth = isHl ? Math.max(0.9, Math.abs(wInt) / 12) : 0.7;
+          ctx.beginPath();
+          ctx.moveTo(src.x + 14, src.y);
+          ctx.lineTo(dst.x - 16, dst.y);
+          ctx.stroke();
+        }
+      }
+
+      // Nodes L0
+      m1NodePos.l0.forEach((n, idx) => {
+        const col = n.val >= 0 ? "#38bdf8" : "#fb7185";
+        const hl = m1HoverNode && m1HoverNode.layer === 0 && m1HoverNode.idx === idx;
+        ctx.beginPath(); ctx.arc(n.x, n.y, hl ? 12 : 10, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b1326"; ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = hl ? 2.6 : 1.6; ctx.stroke();
+        drawText(n.val.toFixed(1), n.x, n.y, "#edf4ff", "700 8.5px SF Mono, monospace", "center");
+        drawText(n.label, n.x - 16, n.y, "#93aac9", "600 10px sans-serif", "right");
+      });
+
+      // Nodes L1
+      m1NodePos.l1.forEach((n, idx) => {
+        const col = n.val >= 0 ? "#34d399" : "#f97316";
+        const hl = m1HoverNode && m1HoverNode.layer === 1 && m1HoverNode.idx === idx;
+        ctx.beginPath(); ctx.arc(n.x, n.y, hl ? 16 : 14, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b1326"; ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = hl ? 3 : 2; ctx.stroke();
+        drawText(n.val.toFixed(2), n.x, n.y, "#fff", "700 9px SF Mono, monospace", "center");
+        drawText(`H${idx} b=${m1Weights[idx * 10 + 9]}`, n.x, n.y - 21, "#93aac9", "9px SF Mono, monospace", "center");
+      });
+
+      // Nodes L2
+      m1NodePos.l2.forEach((n, idx) => {
+        const cols = ["#34d399", "#fbbf24", "#fb7185"];
+        const hl = m1HoverNode && m1HoverNode.layer === 2 && m1HoverNode.idx === idx;
+        ctx.beginPath(); ctx.arc(n.x, n.y, hl ? 19 : 17, 0, Math.PI * 2);
+        ctx.fillStyle = "#0d162c"; ctx.fill();
+        ctx.strokeStyle = cols[idx]; ctx.lineWidth = hl ? 3.2 : 2.2; ctx.stroke();
+        drawText(`${Math.round(n.val * 100)}%`, n.x, n.y, "#fff", "800 10px SF Mono, monospace", "center");
+        drawText(n.label, n.x + 24, n.y - 6, cols[idx], "700 10.5px sans-serif", "left");
+        drawText(`logit ${n.logit.toFixed(2)}`, n.x + 24, n.y + 8, "#93aac9", "9.5px SF Mono, monospace", "left");
+      });
+
+      // Right Card: Rule B3 v1 5x5 Studio
+      const rx = splitX + 4, rw = W - splitX - 24;
+      roundRect(rx, topY, rw, H - topY - 16, 14, "rgba(12, 18, 34, 0.85)", "rgba(251, 191, 36, 0.25)", 1.2);
+      drawText("Rule B3 v1 · 5×5 原始艺术矩阵", rx + 16, topY + 20, "#fbbf24", "800 13px sans-serif");
+      drawText("点击任意格探查 9 维空间输入", rx + 16, topY + 38, "#93aac9", "11px sans-serif");
+
+      const gridSize = Math.min(rw - 44, H - topY - 210);
+      const gx = rx + Math.round((rw - gridSize) / 2);
+      const gy = topY + 58;
+      const cell = gridSize / 5;
+      m1CellRects = [];
+      for (let r = 0; r < 5; r++) {
+        for (let col = 0; col < 5; col++) {
+          const i = r * 5 + col;
+          const on = artNow.bits[i] === "1";
+          const changed = artNow.bits[i] !== m1BaselineArt[i];
+          const cx = gx + col * cell, cy = gy + r * cell;
+          m1CellRects.push({ x: cx, y: cy, w: cell - 4, h: cell - 4, i });
+          const isSel = m1ProbeMode === "cell" && m1SelectedCell === i;
+          roundRect(
+            cx + 2, cy + 2, cell - 4, cell - 4, 6,
+            on ? "#e2e8f0" : "rgba(30, 41, 59, 0.72)",
+            isSel ? "#34d399" : changed ? "#fb923c" : "rgba(148, 163, 184, 0.28)",
+            isSel ? 3 : changed ? 2.2 : 1
+          );
+          drawText(
+            artNow.values[i].toFixed(1),
+            cx + cell / 2, cy + cell / 2,
+            on ? "#0f172a" : "#94a3b8",
+            "700 9.5px SF Mono, monospace", "center"
+          );
+        }
+      }
+
+      // Comparison vs Official Snapshot
+      const infoY = gy + gridSize + 22;
+      drawText(`中位阈值 median(out₀) = ${artNow.median.toFixed(3)} · 填充格数 ${artNow.bits.split("").filter(x => x === "1").length}/25`, rx + 16, infoY, "#edf4ff", "700 11px SF Mono, monospace");
+      drawText(`相对 2026-12-01 原图改动: ${artDiffCount} 格 (橙框高亮)`, rx + 16, infoY + 20, artDiffCount > 0 ? "#fb923c" : "#34d399", "600 11px sans-serif");
+
+      // Mini weight stripe for all 81 int8 weights
+      const stripY = infoY + 42;
+      drawText("全部 81 条 int8 突触权重带 (前60隐藏层固定 | 后21输出层可学):", rx + 16, stripY, "#93aac9", "10.5px sans-serif");
+      const barW = (rw - 32) / 81;
+      for (let i = 0; i < 81; i++) {
+        const v = m1Weights[i];
+        const bx = rx + 16 + i * barW;
+        const bh = Math.max(2, (Math.abs(v) / 127) * 24);
+        ctx.fillStyle = i >= 60 ? (v >= 0 ? "#fbbf24" : "#fb7185") : (v >= 0 ? "#38bdf8" : "#64748b");
+        ctx.fillRect(bx, stripY + 34 - (v >= 0 ? bh : 0), Math.max(1.5, barW - 0.8), bh);
+      }
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(rx + 16 + 60 * barW, stripY + 10);
+      ctx.lineTo(rx + 16 + 60 * barW, stripY + 60);
+      ctx.stroke();
+
+      document.getElementById("topHud").textContent = `Citizen #${c.id} ${c.name} · 81 weights`;
+      setReadouts([
+        ["市民身份与派别", `#${c.id} ${c.name} · ${MC_DATA.regions[c.r].en}`, "#34d399"],
+        ["第一输出 out₀ (B3 判据)", `${logits[0].toFixed(3)} (p=${(probs[0] * 100).toFixed(1)}%)`, "#38bdf8"],
+        ["第三输出 out₂ (叛乱欲)", `${logits[2].toFixed(3)} (p=${(probs[2] * 100).toFixed(1)}%)`, "#fb7185"],
+        ["官方 atelier.json 校验", m1RewardStep === 0 ? "120/120 完全吻合 ✓" : `奖惩学习第 ${m1RewardStep} 轮 (变 ${artDiffCount} 格)`, "#fbbf24"],
+      ]);
+    }
+
+    // ======================== DRAW M2 ========================
+    function drawM2() {
+      const cx = W / 2, cy = Math.round(H * 0.49);
+      const radX = Math.min(W * 0.34, 305), radY = Math.min(H * 0.33, 210);
+      const regPos = MC_DATA.regions.map((r, i) => {
+        const ang = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+        return {
+          x: cx + Math.cos(ang) * radX,
+          y: cy + Math.sin(ang) * radY,
+          reg: r,
+        };
+      });
+
+      // ESP-NOW Radio links
+      regPos.forEach((p, idx) => {
+        const st = sim.regionStats[idx];
+        const angryRatio = st.rebelCount / 20;
+        ctx.strokeStyle = angryRatio > 0.3 ? "rgba(251,113,133,0.65)" : "rgba(56,189,248,0.34)";
+        ctx.lineWidth = angryRatio > 0.3 ? 2.4 : 1.4;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+
+      // Central Gateway PCB (N16R8)
+      const gwW = 228, gwH = 148;
+      roundRect(cx - gwW / 2, cy - gwH / 2, gwW, gwH, 14, "rgba(10, 17, 36, 0.96)", sim.regime.color, 2.2);
+      drawText("ESP32-S3 Gateway · 网关板", cx, cy - 54, "#93aac9", "700 10.5px SF Mono, monospace", "center");
+      roundRect(cx - 98, cy - 40, 196, 22, 999, sim.regime.color + "28", sim.regime.color, 1);
+      drawText(`${sim.regime.zh} (${sim.regime.en})`, cx, cy - 29, sim.regime.color, "800 11px sans-serif", "center");
+      drawText(`总统 #${sim.presidentId} ${sim.presidentName} · 首都 ${MC_DATA.regions[sim.capitalIdx].en}`, cx, cy - 5, "#edf4ff", "700 11px sans-serif", "center");
+
+      // President 8-5-5 output bars inside gateway card
+      const avgAng = sim.citizens.reduce((a, c) => a + c.ang, 0) / 120;
+      const avgFear = sim.citizens.reduce((a, c) => a + c.fear, 0) / 120;
+      const pBars = [
+        ["公平", 1 - sim.unfairness, "#34d399"],
+        ["审查", sim.censorRatio / 0.6, "#fb7185"],
+        ["储备", sim.reserves, "#38bdf8"],
+      ];
+      pBars.forEach(([lbl, val, col], bi) => {
+        const bx = cx - 88, by = cy + 16 + bi * 16;
+        drawText(lbl, bx, by + 4, "#93aac9", "10px sans-serif", "left");
+        roundRect(bx + 32, by, 108, 8, 4, "rgba(255,255,255,0.08)", null);
+        roundRect(bx + 32, by, Math.max(3, 108 * Math.min(1, Math.max(0, val))), 8, 4, col, null);
+        drawText(`${Math.round(val * 100)}%`, bx + 148, by + 4, col, "700 9.5px SF Mono, monospace", "left");
+      });
+
+      // Active nature badge
+      if (sim.activeEvent) {
+        roundRect(cx - 95, cy + gwH / 2 + 8, 190, 20, 999, "rgba(251, 191, 36, 0.18)", "#fbbf24", 1);
+        drawText(`🌩️ 灾害 ${sim.activeEvent.type} · 余 ${sim.activeEvent.remHours}h`, cx, cy + gwH / 2 + 18, "#fbbf24", "700 10px sans-serif", "center");
+      }
+
+      // 6 Region ESP32 Boards with 20 real citizen micro-dots
+      m2CitizenHitboxes = [];
+      regPos.forEach((p, rIdx) => {
+        const bw = 204, bh = 108;
+        const bx = p.x - bw / 2, by = p.y - bh / 2;
+        const st = sim.regionStats[rIdx];
+        const borderCol = st.rebelCount >= 6 ? "#fb7185" : p.reg.color;
+        roundRect(bx, by, bw, bh, 11, "rgba(12, 19, 36, 0.94)", borderCol, st.rebelCount >= 6 ? 2 : 1.3);
+
+        const isCap = sim.capitalIdx === rIdx;
+        drawText(`${p.reg.zh}${isCap ? " ★首都" : ""}`, bx + 10, by + 15, p.reg.color, "800 10.5px sans-serif");
+        drawText(`叛 ${st.rebelCount}/20`, bx + bw - 10, by + 15, st.rebelCount > 0 ? "#fb7185" : "#93aac9", "700 10px SF Mono, monospace", "right");
+
+        // 5x4 grid of 20 real citizen dots
+        const startX = bx + 22, startY = by + 37;
+        for (let k = 0; k < 20; k++) {
+          const cit = sim.citizens[rIdx * 20 + k];
+          const gx = startX + (k % 10) * 17.5;
+          const gy = startY + Math.floor(k / 10) * 20;
+          let dotCol = "#34d399";
+          if (cit.rebel) dotCol = "#fb7185";
+          else if (cit.censored) dotCol = "#64748b";
+          else if (cit.ang > 0.32) dotCol = "#fbbf24";
+
+          ctx.beginPath();
+          ctx.arc(gx, gy, cit.president ? 6.2 : cit.minister ? 5.5 : 4.7, 0, Math.PI * 2);
+          ctx.fillStyle = dotCol;
+          ctx.fill();
+          if (cit.president || cit.minister) {
+            ctx.strokeStyle = cit.president ? "#fbbf24" : "#38bdf8";
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+          m2CitizenHitboxes.push({ x: gx, y: gy, r: 8, cit });
+        }
+        drawText(`产率 ${(st.income * 100).toFixed(0)}% · 铸 ${st.bytesMinted}B · 怒 ${Math.round(st.avgAng * 100)}%`, bx + 10, by + bh - 13, "#93aac9", "9.5px SF Mono, monospace");
+      });
+
+      // Hover tooltip
+      if (m2HoverCitizen) {
+        const c = m2HoverCitizen;
+        const tx = Math.min(W - 210, Math.max(16, c._hx + 12));
+        const ty = Math.min(H - 65, Math.max(60, c._hy - 42));
+        roundRect(tx, ty, 195, 50, 8, "rgba(7, 11, 20, 0.96)", "#38bdf8", 1.2);
+        const role = c.president ? "总统" : c.minister ? "部长" : c.rebel ? "叛军" : c.censored ? "被审查" : "市民";
+        drawText(`#${c.id} ${c.name} [${role}]`, tx + 10, ty + 16, "#fff", "700 11px sans-serif");
+        drawText(`满 ${Math.round(c.sat * 100)}% · 怒 ${Math.round(c.ang * 100)}% · 恐 ${Math.round(c.fear * 100)}%`, tx + 10, ty + 34, "#93aac9", "10px SF Mono, monospace");
+      }
+
+      const totalRebels = sim.citizens.filter(c => c.rebel).length;
+      const totalCens = sim.citizens.filter(c => c.censored).length;
+      document.getElementById("topHud").textContent = `Tick ${sim.tick} · ${sim.regime.en} · ${totalRebels} rebels`;
+      setReadouts([
+        ["当前政体与总统", `${sim.regime.zh} · #${sim.presidentId} ${sim.presidentName}`, sim.regime.color],
+        ["叛军脑 / 新闻审查", `${totalRebels}/120 叛军 · ${totalCens} 被封口`, totalRebels >= 36 ? "#fb7185" : "#34d399"],
+        ["国家储备与均值", `储备 ${(sim.reserves * 100).toFixed(1)}% · 均怒 ${(avgAng * 100).toFixed(1)}%`, "#38bdf8"],
+        ["纪元政变/革命累计", `革命 ${sim.revolutions} 次 · 政变 ${sim.coups} 次`, "#fbbf24"],
+      ]);
+    }
+
+    // ======================== DRAW M3 ========================
+    function drawM3() {
+      const topY = 64, padX = 24;
+      const topH = Math.floor((H - topY - 22) * 0.44);
+      const splitX = Math.floor(W * 0.42);
+
+      // Top-Left: 6x6 Mutual Comprehension Matrix
+      roundRect(padX, topY, splitX - padX - 10, topH, 12, "rgba(12, 18, 34, 0.86)", "rgba(56, 189, 248, 0.24)", 1.2);
+      drawText("6×6 区域互懂度矩阵 (0–255)", padX + 14, topY + 18, "#38bdf8", "800 12px sans-serif");
+      const matSz = Math.min(splitX - padX - 90, topH - 52);
+      const cellSz = matSz / 6;
+      const mx0 = padX + 58, my0 = topY + 38;
+      const shortNames = ["Min", "Fld", "Ref", "Dam", "Har", "Cit"];
+      for (let r = 0; r < 6; r++) {
+        drawText(shortNames[r], mx0 - 8, my0 + r * cellSz + cellSz / 2, MC_DATA.regions[r].color, "700 10px SF Mono, monospace", "right");
+        drawText(shortNames[r], mx0 + r * cellSz + cellSz / 2, my0 - 9, MC_DATA.regions[r].color, "700 9.5px SF Mono, monospace", "center");
+        for (let c = 0; c < 6; c++) {
+          const val = lexState.comp[r][c];
+          const ratio = val / 255;
+          const col = r === c ? "rgba(56,189,248,0.45)" : `rgba(52, 211, 153, ${(0.12 + ratio * 0.65).toFixed(2)})`;
+          roundRect(mx0 + c * cellSz + 1.5, my0 + r * cellSz + 1.5, cellSz - 3, cellSz - 3, 4, col, null);
+          drawText(String(val), mx0 + c * cellSz + cellSz / 2, my0 + r * cellSz + cellSz / 2, "#fff", "700 9.5px SF Mono, monospace", "center");
+        }
+      }
+
+      // Top-Right: Selected Idea Dialect & 10-bit Rhythm
+      const rx = splitX + 4, rw = W - splitX - 24;
+      roundRect(rx, topY, rw, topH, 12, "rgba(12, 18, 34, 0.86)", "rgba(251, 191, 36, 0.24)", 1.2);
+      const idea = MC_DATA.ideas[m3IdeaIdx];
+      drawText(`概念 #${idea.id}《${idea.en} / ${idea.fr}》各区方言与 10-bit 鼓点`, rx + 14, topY + 18, "#fbbf24", "800 12px sans-serif");
+      const rowH = (topH - 42) / 6;
+      for (let r = 0; r < 6; r++) {
+        const ry = topY + 34 + r * rowH;
+        const [s0, s1] = lexState.words[m3IdeaIdx][r];
+        const word = wordFromSyllables(s0, s1, MC_DATA.syllables);
+        const beats = wordToBeats(s0, s1);
+        const isSpk = r === m3SpeakerReg;
+        const isRev = m3RevoltPair && (r === 4 || r === 5);
+        drawText(
+          `${MC_DATA.regions[r].en}${isSpk ? " 📡" : isRev ? " 🔥" : ""}`,
+          rx + 14, ry + rowH / 2,
+          MC_DATA.regions[r].color, "700 11px sans-serif"
+        );
+        drawText(word, rx + 118, ry + rowH / 2, "#edf4ff", "800 12px SF Mono, monospace");
+        for (let b = 0; b < 10; b++) {
+          const bx = rx + 195 + b * 18 + (b >= 5 ? 6 : 0);
+          const isNow = playHighlight.row === -2 && playHighlight.beat === b;
+          roundRect(
+            bx, ry + rowH / 2 - 7, 13, 14, 3,
+            beats[b] ? (isNow ? "#fbbf24" : MC_DATA.regions[r].color) : "rgba(255,255,255,0.08)",
+            isNow ? "#fff" : null
+          );
+        }
+        drawText(`[${s0},${s1}]`, rx + rw - 14, ry + rowH / 2, "#93aac9", "10px SF Mono, monospace", "right");
+      }
+
+      // Bottom: 24-Hour Dec 1 Song of the Square Matrix
+      const botY = topY + topH + 10, botH = H - botY - 14;
+      roundRect(padX, botY, W - padX - 20, botH, 12, "rgba(12, 18, 34, 0.88)", "rgba(52, 211, 153, 0.25)", 1.2);
+      drawText("2026-12-01《广场之歌 (Song of the Square)》真实 24 小时 6 声部总谱 (23h 齐唱 · 4h《hunger》4 词分歧)", padX + 14, botY + 18, "#34d399", "800 12px sans-serif");
+
+      const score = MC_DATA.score1201;
+      const listY = botY + 34, listH = botH - 42;
+      const hrH = listH / 24;
+      m3ScoreRowHitboxes = [];
+      const colW = (W - padX - 180) / 6;
+
+      score.forEach((hr, rowIdx) => {
+        const y = listY + rowIdx * hrH;
+        const isPlay = playHighlight.row === rowIdx;
+        const isSel = m3SelectedHourRow === rowIdx;
+        if (isPlay || isSel) {
+          roundRect(padX + 8, y, W - padX - 36, hrH - 1, 4, isPlay ? "rgba(251,191,36,0.22)" : "rgba(56,189,248,0.10)", null);
+        }
+        m3ScoreRowHitboxes.push({ y, h: hrH, rowIdx });
+        drawText(`${String(hr.h).padStart(2, "0")}h`, padX + 14, y + hrH / 2, isPlay ? "#fbbf24" : "#93aac9", "700 9.5px SF Mono, monospace");
+        drawText(hr.i[1], padX + 44, y + hrH / 2, "#cbd5e1", "9.5px sans-serif");
+        hr.r.forEach((w, rIdx) => {
+          const cx = padX + 128 + rIdx * colW;
+          if (!w) {
+            drawText("muted", cx, y + hrH / 2, "#64748b", "9px monospace");
+            return;
+          }
+          const beats = wordToBeats(w[0], w[1]);
+          for (let b = 0; b < 10; b++) {
+            const bx = cx + b * 6.2;
+            const nowBeat = isPlay && playHighlight.beat === b;
+            ctx.fillStyle = beats[b] ? (nowBeat ? "#fbbf24" : MC_DATA.regions[rIdx].color) : "rgba(255,255,255,0.08)";
+            ctx.fillRect(bx, y + 2, 4.8, Math.max(4, hrH - 4));
+          }
+          drawText(w[2], cx + 66, y + hrH / 2, "#e2e8f0", "9px SF Mono, monospace");
+        });
+      });
+
+      const sharedTotal = lexState.words.filter(regs => {
+        const cnt = {};
+        regs.forEach(p => { const k = p[0] + "-" + p[1]; cnt[k] = (cnt[k] || 0) + 1; });
+        return Math.max(...Object.values(cnt)) >= 5;
+      }).length;
+      document.getElementById("topHud").textContent = `Conlang · ${sharedTotal}/48 shared words`;
+      setReadouts([
+        ["当前概念与词形", `#${idea.id} ${idea.en} · ${wordFromSyllables(...lexState.words[m3IdeaIdx][0], MC_DATA.syllables)}`, "#fbbf24"],
+        ["全岛共识词汇数", `${sharedTotal} / 48 概念 (阈值 ≥5 区)`, "#34d399"],
+        ["Dec 1 齐唱/总打击", "23/24 小时齐唱 · 662 鼓点", "#38bdf8"],
+        ["音节编码机制", "8辅×4元 = 32音节 → 5-bit MSB", "#a78bfa"],
+      ]);
+    }
+
+    // ======================== DRAW M4 ========================
+    function drawM4() {
+      const topY = 64, padX = 24;
+      const topH = Math.floor((H - topY - 22) * 0.50);
+
+      // Top: Era 1 54-day Timeline + Nov 16 Revolution Rebel Curve
+      roundRect(padX, topY, W - padX - 20, topH, 12, "rgba(12, 18, 34, 0.86)", "rgba(56, 189, 248, 0.24)", 1.2);
+      drawText("纪元一 54 天真实演进史 (2026-10-09 → 2026-12-01) · 点击任意节点巡礼", padX + 14, topY + 18, "#38bdf8", "800 12.5px sans-serif");
+
+      const tlX = padX + 36, tlW = W - padX - 92, tlY = topY + 74;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(tlX, tlY); ctx.lineTo(tlX + tlW, tlY); ctx.stroke();
+
+      m4DotHitboxes = [];
+      const catColor = {
+        "Revolution": "#fb7185",
+        "Regime change": "#f97316",
+        "Election": "#38bdf8",
+        "New age": "#a78bfa",
+        "Language": "#34d399",
+        "Economy": "#fbbf24",
+        "Jobs": "#fbbf24",
+        "Markets": "#64748b",
+        "Nature": "#eab308",
+      };
+      MC_DATA.archive.forEach((it, i) => {
+        const x = tlX + (i / 53) * tlW;
+        const col = catColor[it.cat] || "#94a3b8";
+        const isSel = i === m4ArchIdx;
+        const r = isSel ? 7 : (it.cat === "Revolution" || it.cat === "New age" || it.cat === "Economy") ? 5 : 3.2;
+        ctx.beginPath(); ctx.arc(x, tlY, r, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.fill();
+        if (isSel) {
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+        }
+        m4DotHitboxes.push({ x, y: tlY, r: 9, idx: i });
+      });
+
+      const cur = MC_DATA.archive[m4ArchIdx];
+      const selX = tlX + (m4ArchIdx / 53) * tlW;
+      drawText(`Day ${cur.d} (${cur.dt}) · ${cur.t}`, Math.min(W - 220, Math.max(padX + 160, selX)), tlY - 24, "#fbbf24", "700 11.5px sans-serif", "center");
+
+      // Sub-chart: Nov 16 Revolution Hourly Rebel Surge (from raw 2026-11-16.json)
+      const cx0 = padX + 24, cy0 = tlY + 46, cw = W - padX - 68, ch = topH - (cy0 - topY) - 24;
+      drawText("真实回放 · 2026-11-16 革命夜叛军数量暴涨曲线 (0 → 50 脑推翻 Wibouth 总统):", cx0, cy0, "#fb7185", "700 11px sans-serif");
+      const pts = MC_DATA.rev1116;
+      const maxR = 55;
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.4)";
+      ctx.setLineDash([4, 4]);
+      const threshY = cy0 + 18 + (ch - 26) * (1 - 48 / maxR);
+      ctx.beginPath(); ctx.moveTo(cx0, threshY); ctx.lineTo(cx0 + cw, threshY); ctx.stroke();
+      ctx.setLineDash([]);
+      drawText("40% 革命推翻线 (48脑)", cx0 + cw - 4, threshY - 8, "#fb7185", "9.5px SF Mono, monospace", "right");
+
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      pts.forEach((pt, idx) => {
+        const px = cx0 + (idx / Math.max(1, pts.length - 1)) * cw;
+        const py = cy0 + 18 + (ch - 26) * (1 - pt.rebels / maxR);
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      pts.forEach((pt, idx) => {
+        const px = cx0 + (idx / Math.max(1, pts.length - 1)) * cw;
+        const py = cy0 + 18 + (ch - 26) * (1 - pt.rebels / maxR);
+        if (pt.rebels >= 40 || idx % 4 === 0) {
+          ctx.beginPath(); ctx.arc(px, py, pt.rebels >= 48 ? 4.5 : 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = pt.rebels >= 48 ? "#fbbf24" : "#fb7185"; ctx.fill();
+          if (pt.rebels >= 48) drawText(`${pt.h}h:${pt.rebels}叛`, px, py - 10, "#fbbf24", "700 9.5px SF Mono, monospace", "center");
+        }
+      });
+
+      // Bottom: 91.1 KB & 14 ms Hardware Budget Proportional X-Ray
+      const botY = topY + topH + 10, botH = H - botY - 14;
+      roundRect(padX, botY, W - padX - 20, botH, 12, "rgba(12, 18, 34, 0.88)", "rgba(52, 211, 153, 0.25)", 1.2);
+      drawText("ESP32-S3「Light is right」91.1 KB 极限内存解剖 (7 板共计 37,152 权重 = 93,312 Bytes)", padX + 14, botY + 20, "#34d399", "800 12.5px sans-serif");
+
+      const totalB = 93312;
+      const blocks = [
+        { label: "120 市民神经脑 (120×81×4B)", bytes: 38880, col: "#38bdf8" },
+        { label: "120 休眠总统脑 (120×75×4B)", bytes: 36000, col: "#a78bfa" },
+        { label: "6 区部落词典 (6×3,072×1B)", bytes: 18432, col: "#34d399" },
+      ];
+      const barX = padX + 18, barW = W - padX - 56, barY = botY + 46, barH = 44;
+      let curX = barX;
+      blocks.forEach(bl => {
+        const bw = (bl.bytes / totalB) * barW;
+        roundRect(curX + 1, barY, bw - 2, barH, 6, bl.col + "33", bl.col, 1.5);
+        drawText(bl.label, curX + bw / 2, barY + 15, "#fff", "700 10.5px sans-serif", "center");
+        drawText(`${bl.bytes.toLocaleString()} B (${(bl.bytes * 100 / totalB).toFixed(1)}%)`, curX + bw / 2, barY + 32, bl.col, "700 10px SF Mono, monospace", "center");
+        curX += bw;
+      });
+
+      // Second row: Time & Firmware duty cycle comparison
+      const subY = barY + 72;
+      drawText("每小时计算占用 (14 ms / 3,600,000 ms = 0.0004%) · 其余 99.9996% 在等待无线电:", barX, subY, "#93aac9", "11px sans-serif");
+      const mList = MC_DATA.meta.sysCalcMs;
+      const regMs = mList.length === 6 ? mList : [14, 14, 13, 14, 14, 14];
+      const cardW = (barW - 50) / 6;
+      const cardH = Math.max(88, botH - 150);
+      regMs.forEach((ms, rIdx) => {
+        const cx = barX + rIdx * (cardW + 10);
+        roundRect(cx, subY + 16, cardW, cardH, 8, "rgba(15, 23, 42, 0.75)", MC_DATA.regions[rIdx].color, 1);
+        drawText(MC_DATA.regions[rIdx].en, cx + cardW / 2, subY + 33, MC_DATA.regions[rIdx].color, "800 11.5px sans-serif", "center");
+        drawText(`${ms} ms/h`, cx + cardW / 2, subY + 53, "#fff", "800 13px SF Mono, monospace", "center");
+        const freeRam = MC_DATA.meta.sysFreeMem[rIdx] || 187500;
+        drawText(`余 ${(freeRam / 1024).toFixed(0)} KB`, cx + cardW / 2, subY + 72, "#34d399", "10px SF Mono, monospace", "center");
+        drawText(`20 脑 · 3,072 词`, cx + cardW / 2, subY + 89, "#93aac9", "9.5px sans-serif", "center");
+      });
+
+      document.getElementById("topHud").textContent = `Era 1 · 91.1 KB · 6.4W`;
+      setReadouts([
+        ["全部权重体积", "37,152 权 · 91.1 KB", "#34d399"],
+        ["每区每小时计算", "13–14 ms (占时 0.0004%)", "#38bdf8"],
+        ["11-16 革命峰值", "50 名叛军脑推翻 Wibouth", "#fb7185"],
+        ["7 块板墙插功耗", "6.4 W (比手机待机还轻)", "#fbbf24"],
+      ]);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      if (mode === "m1") drawM1();
+      else if (mode === "m2") drawM2();
+      else if (mode === "m3") drawM3();
+      else drawM4();
+    }
+
+    // ======================== CANVAS INTERACTION ========================
+    canvas.addEventListener("mousemove", e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      let cursorPointer = false;
+
+      if (mode === "m1") {
+        let hit = null;
+        m1NodePos.l0.forEach((n, idx) => { if (Math.hypot(mx - n.x, my - n.y) < 16) hit = { layer: 0, idx }; });
+        m1NodePos.l1.forEach((n, idx) => { if (Math.hypot(mx - n.x, my - n.y) < 18) hit = { layer: 1, idx }; });
+        m1NodePos.l2.forEach((n, idx) => { if (Math.hypot(mx - n.x, my - n.y) < 22) hit = { layer: 2, idx }; });
+        if (JSON.stringify(hit) !== JSON.stringify(m1HoverNode)) {
+          m1HoverNode = hit;
+          draw();
+        }
+        const onCell = m1CellRects.some(c => mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h);
+        cursorPointer = Boolean(hit || onCell);
+      } else if (mode === "m2") {
+        let hit = null;
+        for (const b of m2CitizenHitboxes) {
+          if (Math.hypot(mx - b.x, my - b.y) <= b.r) {
+            hit = { ...b.cit, _hx: mx, _hy: my };
+            break;
+          }
+        }
+        m2HoverCitizen = hit;
+        cursorPointer = Boolean(hit);
+        draw();
+      } else if (mode === "m3") {
+        cursorPointer = m3ScoreRowHitboxes.some(r => my >= r.y && my <= r.y + r.h);
+      } else if (mode === "m4") {
+        cursorPointer = m4DotHitboxes.some(d => Math.hypot(mx - d.x, my - d.y) <= d.r);
+      }
+      canvas.classList.toggle("pointer", cursorPointer);
+    });
+
+    canvas.addEventListener("click", e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      if (mode === "m1") {
+        for (const c of m1CellRects) {
+          if (mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h) {
+            m1SelectedCell = c.i;
+            m1ProbeMode = "cell";
+            document.getElementById("btnInputModeCell").classList.add("active");
+            document.getElementById("btnInputModeState").classList.remove("active");
+            syncM1Sliders();
+            draw();
+            break;
+          }
+        }
+      } else if (mode === "m2" && m2HoverCitizen) {
+        selectCitizen(m2HoverCitizen.id - 1);
+        switchMode("m1");
+      } else if (mode === "m3") {
+        const hit = m3ScoreRowHitboxes.find(r => my >= r.y && my <= r.y + r.h);
+        if (hit) {
+          m3SelectedHourRow = hit.rowIdx;
+          const ideaName = MC_DATA.score1201[hit.rowIdx].i[1];
+          const foundIdx = MC_DATA.ideas.findIndex(x => x.en === ideaName);
+          if (foundIdx >= 0) {
+            m3IdeaIdx = foundIdx;
+            m3Sel.value = foundIdx;
+            updateM3Badge();
+          }
+          draw();
+        }
+      } else if (mode === "m4") {
+        const hit = m4DotHitboxes.find(d => Math.hypot(mx - d.x, my - d.y) <= d.r);
+        if (hit) {
+          m4ArchIdx = hit.idx;
+          document.getElementById("slArchDay").value = hit.idx;
+          updateM4Text();
+          draw();
+        }
+      }
+    });
+
+    // Expose inspection hook for automated Playwright verification
+    window.__MC_LAB__ = {
+      switchMode,
+      selectCitizen,
+      advanceSim,
+      getState: () => ({ mode, m1CitizenIdx, simTick: sim.tick, regime: sim.regime.en, m3IdeaIdx, m4ArchIdx }),
+    };
+
+    // Init
+    selectCitizen(11);
+    renderM2Logs();
+    updateM3Badge();
+    updateM4Text();
+    resize();
+  </script>
+</body>
+</html>

@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 58: 📦⚡ Thinpack.js · 运行时能力树摇与微缩单文件打包实验室</title>
+  <style>
+    :root {
+      --bg: #070b10;
+      --panel: #0d131d;
+      --card: #121a27;
+      --card-hi: #182334;
+      --border: rgba(52, 211, 153, 0.24);
+      --green: #22c55e;
+      --mint: #34d399;
+      --cyan: #38bdf8;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #eef4fc;
+      --muted: #93a3ba;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 14% 0%, #10241d 0%, #070b10 55%, #040609 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 16, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #34d399, #38bdf8, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--mint);
+      background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.34);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(18, 26, 39, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--mint); color: var(--mint); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.24), rgba(56, 189, 248, 0.2));
+      border-color: var(--mint); color: #fff; box-shadow: 0 0 12px rgba(52, 211, 153, 0.2);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 20px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--mint); display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+    .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--cyan); color: #fff; }
+    .chip.mint.active { background: rgba(52, 211, 153, 0.22); border-color: var(--mint); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.warn.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .btn-primary {
+      padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #04100b;
+      background: linear-gradient(90deg, var(--mint), var(--cyan));
+      box-shadow: 0 4px 12px rgba(52, 211, 153, 0.24);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-label { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 14px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.cyan { color: var(--cyan); }
+    .kpi-val.rose { color: var(--rose); }
+
+    textarea.code-area, pre.code-pre, input.path-input, select.slim-sel {
+      width: 100%; background: #05080d; color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 9px;
+      padding: 10px; font-family: var(--mono); font-size: 11.5px; line-height: 1.48;
+      outline: none;
+    }
+    textarea.code-area { min-height: 220px; resize: vertical; tab-size: 2; }
+    pre.code-pre { min-height: 180px; max-height: 265px; overflow: auto; white-space: pre; }
+    input.path-input { padding: 7px 10px; min-height: 0; }
+    select.slim-sel { width: auto; padding: 4px 8px; font-size: 11px; }
+
+    .note-box {
+      padding: 8px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.26); color: #dbeafe;
+    }
+    .note-box.warn { background: rgba(251, 113, 133, 0.1); border-color: rgba(251, 113, 133, 0.35); color: #ffe4e6; }
+    .note-box.mint { background: rgba(52, 211, 153, 0.1); border-color: rgba(52, 211, 153, 0.32); color: #d1fae5; }
+
+    .tag-pill {
+      font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+      background: rgba(148, 163, 184, 0.14); color: var(--text); border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .tag-pill.mint { background: rgba(52, 211, 153, 0.14); color: var(--mint); border-color: rgba(52, 211, 153, 0.32); }
+    .tag-pill.gold { background: rgba(251, 191, 36, 0.14); color: var(--gold); border-color: rgba(251, 191, 36, 0.32); }
+    .tag-pill.cyan { background: rgba(56, 189, 248, 0.14); color: var(--cyan); border-color: rgba(56, 189, 248, 0.32); }
+    .tag-pill.rose { background: rgba(251, 113, 133, 0.14); color: var(--rose); border-color: rgba(251, 113, 133, 0.32); }
+
+    /* M2: 43-Capability Grid */
+    .caps-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 7px;
+    }
+    .cap-node {
+      border-radius: 9px; padding: 7px 9px; border: 1px solid rgba(148, 163, 184, 0.18);
+      background: #0a0f17; cursor: pointer; transition: all 0.14s;
+      display: flex; flex-direction: column; gap: 3px; position: relative; overflow: hidden;
+    }
+    .cap-node:hover { transform: translateY(-1px); border-color: var(--cyan); }
+    .cap-node.state-ambient { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.5); }
+    .cap-node.state-direct { background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.55); }
+    .cap-node.state-transitive { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.45); }
+    .cap-node.state-pruned { opacity: 0.45; }
+    .cap-node.state-pruned:hover { opacity: 0.9; }
+    .cap-top { display: flex; justify-content: space-between; align-items: center; gap: 5px; min-width: 0; }
+    .cap-name { font-family: var(--mono); font-size: 10.5px; font-weight: 800; color: #fff; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cap-role { font-family: var(--mono); font-size: 9px; padding: 1px 4px; border-radius: 4px; flex-shrink: 0; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cap-role.ambient { background: rgba(52, 211, 153, 0.25); color: #a7f3d0; }
+    .cap-role.direct { background: rgba(251, 191, 36, 0.25); color: #fde68a; }
+    .cap-role.transitive { background: rgba(56, 189, 248, 0.25); color: #bae6fd; }
+    .cap-role.pruned { background: rgba(148, 163, 184, 0.18); color: #94a3b8; }
+    .cap-meta { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* M3: VFS Steps & Binary Segment Bar */
+    .step-list { display: flex; flex-direction: column; gap: 6px; }
+    .step-item {
+      display: grid; grid-template-columns: 24px 135px 1fr; gap: 8px; align-items: center;
+      padding: 6px 9px; border-radius: 7px; background: #070b12; border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 11px;
+    }
+    .step-idx {
+      width: 22px; height: 22px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 10px; font-weight: 800; background: rgba(56, 189, 248, 0.2); color: var(--cyan);
+    }
+    .sec-bar { display: flex; height: 24px; border-radius: 7px; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.28); }
+    .sec-seg {
+      display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+      font-family: var(--mono); color: #04070d; cursor: pointer; transition: filter 0.12s;
+      overflow: hidden; white-space: nowrap; padding: 0 4px;
+    }
+    .sec-seg:hover, .sec-seg.active { filter: brightness(1.16); outline: 2px solid #fff; outline-offset: -2px; }
+
+    /* M4: Tables & Bars */
+    table.bench-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+    table.bench-tbl th, table.bench-tbl td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); text-align: left; font-family: var(--mono);
+    }
+    table.bench-tbl th { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .bar-track { height: 8px; background: rgba(148, 163, 184, 0.14); border-radius: 99px; overflow: hidden; margin-top: 3px; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+    .gap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 8px; }
+    .gap-card {
+      background: #090e15; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px; padding: 9px 11px;
+    }
+    .gap-hd { font-size: 11.5px; font-weight: 800; color: var(--gold); margin-bottom: 4px; }
+    .gap-txt { font-size: 11px; color: #cbd5e1; line-height: 1.48; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">📦⚡ Lab 58: Thinpack.js · 运行时能力树摇与微缩单文件打包实验室</div>
+      <span class="lab-pill">v0.3.1 · 4–9 MiB · 43 Built-ins</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 TS剥离与Oxc分析</button>
+      <button class="nav-btn" data-mod="m2">M2 43节点能力闭包</button>
+      <button class="nav-btn" data-mod="m3">M3 VFS步行与v6尾标</button>
+      <button class="nav-btn" data-mod="m4">M4 M5实测与带宽算盘</button>
+      <a class="nav-btn" href="../index.html">🏠 返回猫窝</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ==================== M1 ==================== -->
+    <section id="m1" class="mod-panel active">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🔬 M1 · Stage 01–02：TypeScript 原地剥离（<code>swc_ts_fast_strip</code>）与 Oxc 静态导入/遮蔽图谱</div>
+            <div class="card-sub">按 Node <code>strip-only</code> 规则擦除类型并保留精确行号；同时跑作用域遮蔽检测（未遮蔽 <code>fetch</code> 会拉入整个 <code>undici</code> 与 16 个重依赖，被局部声明遮蔽则 0 开销）</div>
+          </div>
+          <div class="chip-row">
+            <select id="m1Filename" class="slim-sel">
+              <option value="cli.ts">cli.ts (TypeScript)</option>
+              <option value="index.js">index.js (JavaScript)</option>
+              <option value="demo.tsx">demo.tsx (禁止JSX)</option>
+              <option value="node_modules/pkg/a.ts">node_modules/pkg/a.ts</option>
+            </select>
+            <button class="chip warn" id="m1StrictBtn">--strict: OFF</button>
+            <button class="btn-primary" id="m1SendToM2">送入 M2 算闭包 →</button>
+          </div>
+        </div>
+
+        <div class="chip-row" id="m1Presets"></div>
+
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-label">Pack 分析状态</div><div class="kpi-val mint" id="m1KpiStatus">—</div></div>
+          <div class="kpi"><div class="kpi-label">直引能力模块 (Direct)</div><div class="kpi-val gold" id="m1KpiDirect">—</div></div>
+          <div class="kpi"><div class="kpi-label">闭包总模块 (Closure)</div><div class="kpi-val cyan" id="m1KpiClosure">—</div></div>
+          <div class="kpi"><div class="kpi-label">预估 QuickJS 模板体</div><div class="kpi-val mint" id="m1KpiSize">—</div></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card" style="padding:10px; background:var(--card);">
+            <div class="card-hd">
+              <span class="card-title" style="font-size:12px;">📝 待打包源码输入（可自由编辑即时重算）</span>
+              <span class="card-sub" id="m1PresetNote"></span>
+            </div>
+            <textarea id="m1Editor" class="code-area" spellcheck="false"></textarea>
+            <div id="m1DiagBox" class="note-box mint">就绪</div>
+          </div>
+
+          <div class="card" style="padding:10px; background:var(--card);">
+            <div class="card-hd">
+              <span class="card-title" style="font-size:12px;">⚙️ Stage 01 剥离结果 &amp; Stage 02 依赖追踪</span>
+              <span class="tag-pill cyan" id="m1LineCheck">行号 1:1 保留</span>
+            </div>
+            <pre id="m1StrippedOut" class="code-pre"></pre>
+            <div id="m1TraceTags" class="chip-row"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== M2 ==================== -->
+    <section id="m2" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🌳 M2 · Stage 03：<code>capabilities.toml</code> 43 节点 Rust Cargo 能力闭包实验室</div>
+            <div class="card-sub">点击下方任意模块切换直引或 <code>--without</code>；观察 <code>ambient</code>（5 项常驻）、<code>deps</code>（硬传递边）、<code>optional_deps</code>（惰性断链边界）与真 64-bit FNV-1a 哈希联动</div>
+          </div>
+          <div class="chip-row">
+            <button class="chip" id="m2ResetBtn">↺ 重置为最小基底</button>
+          </div>
+        </div>
+
+        <div class="chip-row" id="m2Presets"></div>
+
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-label">已链接模块 / 43 总目录</div><div class="kpi-val mint" id="m2KpiCount">—</div></div>
+          <div class="kpi"><div class="kpi-label">QuickJS (--rebuild 估算)</div><div class="kpi-val cyan" id="m2KpiQjs">—</div></div>
+          <div class="kpi"><div class="kpi-label">V8 JIT 估算 / Layer 扩展</div><div class="kpi-val gold" id="m2KpiV8">—</div></div>
+          <div class="kpi"><div class="kpi-label">FNV-1a 64-bit capabilities_hash</div><div class="kpi-val" id="m2KpiHash" style="font-size:12px;">—</div></div>
+        </div>
+
+        <div id="m2AlertBox" class="note-box">提示：点击任意模块卡片可加入直引或强制剥离；绿色为 ambient 常驻基底（不可被 --without 移除）。</div>
+
+        <div class="caps-grid" id="m2CapsGrid"></div>
+
+        <div class="note-box warn" id="m2OptBox" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- ==================== M3 ==================== -->
+    <section id="m3" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🗂️ M3 · Stage 04：<code>/app/**</code> 只读 Brotli VFS 步行器 &amp; Format v6 24B 尾标解剖</div>
+            <div class="card-sub">左侧 1:1 复现 <code>crates/thinpack-vfs</code> 逐段解析（含本次 M5 Max 实测抓到的 <code>path.join()</code> 预折叠 vs 原生直传差异）；右侧实时封装并反解 Format v6 二进制</div>
+          </div>
+        </div>
+
+        <div class="grid-eq">
+          <div class="card" style="padding:10px; background:var(--card);">
+            <div class="card-hd">
+              <span class="card-title" style="font-size:12px;">🧭 Vfs::key() 路径步行实况</span>
+              <div class="chip-row">
+                <button class="chip" id="m3JoinToggle">path.join 预折叠: OFF</button>
+                <button class="chip warn" id="m3WriteToggle">尝试写入: OFF</button>
+              </div>
+            </div>
+            <div class="chip-row" id="m3VfsPresets"></div>
+            <input id="m3PathInput" class="path-input" value="/app/ghost/../assets/banner.txt" />
+            <div id="m3VfsVerdict" class="note-box"></div>
+            <div class="step-list" id="m3VfsSteps"></div>
+          </div>
+
+          <div class="card" style="padding:10px; background:var(--card);">
+            <div class="card-hd">
+              <span class="card-title" style="font-size:12px;">📦 Format v6 单文件二进制帧与 24B Trailer 解析</span>
+              <span class="tag-pill mint" id="m3PackSummary">—</span>
+            </div>
+            <div class="chip-row" id="m3BinPresets"></div>
+            <div class="sec-bar" id="m3SecBar"></div>
+            <div id="m3SecInfo" class="note-box"></div>
+            <pre id="m3HexOut" class="code-pre" style="min-height:130px; max-height:165px; white-space:pre-wrap; word-break:break-all;"></pre>
+            <div id="m3DecodedInfo" class="note-box mint" style="font-family:var(--mono); font-size:10.5px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== M4 ==================== -->
+    <section id="m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🚀 Apple M5 Max 三引擎实测（<code>v0.3.1</code>）vs Node v24.21.0</div>
+              <div class="card-sub">同台运行 <code>ts_cli</code>（TS 剥离 + 5,000 次 SHA-256 + <code>/app</code> VFS + <code>node:sea</code> 资产），独立隔离目录运行不依赖 <code>node_modules</code></div>
+            </div>
+          </div>
+          <table class="bench-tbl">
+            <thead>
+              <tr><th>方案 / 后端</th><th>二进制体积</th><th>gzip -9</th><th>5000×SHA256 总耗时</th><th>输出校验</th></tr>
+            </thead>
+            <tbody id="m4LocalBody"></tbody>
+          </table>
+          <div class="note-box mint" id="m4ProbeNote"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">📡 月度发行 CDN 带宽与下载时间节省计算器</div>
+              <div class="card-sub">源自官方 <code>docs/benchmarks.md</code> &amp; <code>baseline.toml</code> 实测 gzip -9 体积对比 <code>bun build --compile</code></div>
+            </div>
+          </div>
+          <div class="chip-row">
+            <span class="card-sub">CLI：</span>
+            <select id="m4AppSel" class="slim-sel"></select>
+            <span class="card-sub">月下载：</span>
+            <select id="m4DlSel" class="slim-sel">
+              <option value="10000">10K / 月</option>
+              <option value="100000" selected>100K / 月</option>
+              <option value="1000000">1M / 月</option>
+            </select>
+            <span class="card-sub">网速：</span>
+            <select id="m4BwSel" class="slim-sel">
+              <option value="10">10 Mbps</option>
+              <option value="50" selected>50 Mbps</option>
+              <option value="250">250 Mbps</option>
+            </select>
+          </div>
+          <div class="kpi-strip" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="kpi"><div class="kpi-label">每月省下流量</div><div class="kpi-val mint" id="m4SavedTb">—</div></div>
+            <div class="kpi"><div class="kpi-label">Thinpack 单次拉取</div><div class="kpi-val cyan" id="m4TpTime">—</div></div>
+            <div class="kpi"><div class="kpi-label">Bun 单次拉取</div><div class="kpi-val rose" id="m4BunTime">—</div></div>
+          </div>
+          <table class="bench-tbl">
+            <thead>
+              <tr><th>NPM CLI 项目</th><th>Thinpack (v0.3.1 / main)</th><th>Bun 1.4.4</th><th>Node 26.8 SEA</th><th>SEA 可用性</th></tr>
+            </thead>
+            <tbody id="m4UpstreamBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">⚠️ 诚实工程边界（源自 <code>docs/gaps.md</code>：要么表现如 Node，要么大声抛 <code>ERR_NOT_IMPLEMENTED</code>）</div>
+        </div>
+        <div class="gap-grid" id="m4GapsGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="data.js"></script>
+  <script src="engine.js"></script>
+  <script>
+    const DATA = window.THINPACK_DATA;
+    const ENG = window.THINPACK_ENGINE;
+
+    // Navigation
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.mod).classList.add("active");
+      });
+    });
+
+    // ==================== M1 ====================
+    const M1_PRESETS = [
+      {
+        id: "ts_cli",
+        label: "TypeScript CLI",
+        file: "cli.ts",
+        strict: false,
+        note: "保留精确行号的 strip-only 擦除；import type 自动消失",
+        code: [
+          'import fs from "node:fs";',
+          'import path from "node:path";',
+          'import crypto from "node:crypto";',
+          'import { getAsset } from "node:sea";',
+          'import type { BenchMeta } from "./types.ts";',
+          "",
+          "interface LocalCfg { label: string; rounds: number; }",
+          "const cfg: LocalCfg = { label: 'm5max', rounds: 5000 };",
+          'const motd = fs.readFileSync(path.join(__dirname, "assets/banner.txt"), "utf8");',
+          'const h = crypto.createHash("sha256").update(motd).digest("hex");',
+          'console.log(cfg.label, h.slice(0, 12), getAsset("greeting", "utf8"));',
+        ].join("\n"),
+      },
+      {
+        id: "fetch_unshadow",
+        label: "fetch 未遮蔽爆炸 (7→22)",
+        file: "index.js",
+        strict: false,
+        note: "即使在死分支里引用未遮蔽 fetch，也会触发 undici 与 16 个硬依赖",
+        code: [
+          "// 哪怕分支永远不会走，Oxc IsGlobalReference 仍会抓出未遮蔽全局 fetch",
+          "if (false) {",
+          "  console.log(typeof fetch);",
+          "}",
+          'console.log("hello minimal?");',
+        ].join("\n"),
+      },
+      {
+        id: "fetch_shadow",
+        label: "const fetch 局部遮蔽 (7项)",
+        file: "index.js",
+        strict: false,
+        note: "局部声明遮蔽全局 fetch，静态分析证明 undici 永不可达，净省 15 个 crate",
+        code: [
+          "function demo() {",
+          "  const fetch = () => 'local-stub';",
+          "  return fetch();",
+          "}",
+          "console.log(demo());",
+        ].join("\n"),
+      },
+      {
+        id: "dyn_tpl",
+        label: "模板路径 ./plugins/${name}.js",
+        file: "index.js",
+        strict: false,
+        note: "以 ./ 开头且 / 结尾前缀 + 明确后缀筛选，自动扫出匹配候选插件",
+        code: [
+          'const fs = require("node:fs");',
+          'const path = require("node:path");',
+          'const opts = { MOTD: "data/motd.txt" };',
+          'const motd = fs.readFileSync(path.join(__dirname, opts.MOTD), "utf8");',
+          'const name = process.argv[2] || "alpha";',
+          "const mod = require(`./plugins/${name}.js`);",
+          "console.log(motd, mod());",
+        ].join("\n"),
+      },
+      {
+        id: "ts_enum",
+        label: "TS enum 拒绝报错",
+        file: "cli.ts",
+        strict: false,
+        note: "enum 需要代码生成而非类型擦除，pack 期直接对标 Node 拒绝",
+        code: [
+          "enum Color { Red = 1, Blue = 2 }",
+          "console.log(Color.Red);",
+        ].join("\n"),
+      },
+      {
+        id: "dyn_strict",
+        label: "--strict 动态 require 阻断",
+        file: "index.js",
+        strict: true,
+        note: "无法静态求值的 require(target) 在普通模式报警告，在 --strict 下直接阻断",
+        code: [
+          "const target = process.argv[2];",
+          "console.log(require(target));",
+        ].join("\n"),
+      },
+    ];
+
+    let m1State = { strict: false, activePreset: "ts_cli", lastAnalysis: null };
+    const m1PresetsEl = document.getElementById("m1Presets");
+    const m1Editor = document.getElementById("m1Editor");
+    const m1FileSel = document.getElementById("m1Filename");
+    const m1StrictBtn = document.getElementById("m1StrictBtn");
+
+    M1_PRESETS.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (p.id === m1State.activePreset ? " active mint" : "");
+      btn.textContent = p.label;
+      btn.dataset.id = p.id;
+      btn.addEventListener("click", () => {
+        m1State.activePreset = p.id;
+        m1State.strict = p.strict;
+        m1FileSel.value = p.file;
+        m1Editor.value = p.code;
+        document.getElementById("m1PresetNote").textContent = p.note;
+        syncM1Chips();
+        runM1();
+      });
+      m1PresetsEl.appendChild(btn);
+    });
+
+    function syncM1Chips() {
+      m1PresetsEl.querySelectorAll(".chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.id === m1State.activePreset);
+        c.classList.toggle("mint", c.dataset.id === m1State.activePreset);
+      });
+      m1StrictBtn.textContent = `--strict: ${m1State.strict ? "ON" : "OFF"}`;
+      m1StrictBtn.classList.toggle("active", m1State.strict);
+    }
+
+    m1StrictBtn.addEventListener("click", () => {
+      m1State.strict = !m1State.strict;
+      syncM1Chips();
+      runM1();
+    });
+    m1FileSel.addEventListener("change", runM1);
+    m1Editor.addEventListener("input", runM1);
+
+    function runM1() {
+      const res = ENG.analyzeAndStripSource(m1Editor.value, m1FileSel.value, { strict: m1State.strict }, DATA.modules);
+      m1State.lastAnalysis = res;
+      const closure = ENG.computeClosure(DATA.modules, res.directCapabilities);
+
+      const statusEl = document.getElementById("m1KpiStatus");
+      if (res.errors.length > 0) {
+        statusEl.textContent = `ERR (${res.errors.length})`;
+        statusEl.className = "kpi-val rose";
+      } else if (res.warnings.length > 0) {
+        statusEl.textContent = `WARN (${res.warnings.length})`;
+        statusEl.className = "kpi-val gold";
+      } else {
+        statusEl.textContent = "PASS";
+        statusEl.className = "kpi-val mint";
+      }
+      document.getElementById("m1KpiDirect").textContent = `${res.directCapabilities.length} 项`;
+      document.getElementById("m1KpiClosure").textContent = `${closure.activeNames.length} / 43`;
+      document.getElementById("m1KpiSize").textContent = `${closure.estQjsMib} MiB`;
+
+      const inLines = m1Editor.value.split("\n").length;
+      const outLines = res.strippedCode.split("\n").length;
+      document.getElementById("m1LineCheck").textContent = `输入 ${inLines} 行 → 剥离后 ${outLines} 行 (1:1)`;
+      document.getElementById("m1StrippedOut").textContent = res.strippedCode;
+
+      const diagBox = document.getElementById("m1DiagBox");
+      if (res.errors.length > 0) {
+        diagBox.className = "note-box warn";
+        diagBox.textContent = res.errors.map((e) => `[${e.code}] ${e.msg}`).join(" | ");
+      } else if (res.warnings.length > 0) {
+        diagBox.className = "note-box";
+        diagBox.textContent = "⚠ " + res.warnings.join(" | ");
+      } else {
+        diagBox.className = "note-box mint";
+        diagBox.textContent = `✔ Oxc 分析通过：${res.directCapabilities.length} 项直引展开为 ${closure.activeNames.length} 项 Cargo 能力闭包 (hash=${closure.hashBeHex})`;
+      }
+
+      const tagsEl = document.getElementById("m1TraceTags");
+      tagsEl.innerHTML = "";
+      res.capabilityReasons.forEach((r) => {
+        const sp = document.createElement("span");
+        sp.className = "tag-pill " + (r.shadowed ? "mint" : r.guarded ? "cyan" : "gold");
+        sp.textContent = `L${r.line}: ${r.module} ← ${r.source}${r.guarded ? " [try可选]" : ""}`;
+        tagsEl.appendChild(sp);
+      });
+      res.staticAssets.forEach((a) => {
+        const sp = document.createElement("span");
+        sp.className = "tag-pill mint";
+        sp.textContent = `L${a.line}: 资产 ${a.api} → ${a.path} (${a.mode})`;
+        tagsEl.appendChild(sp);
+      });
+      res.dynamicDirs.forEach((d) => {
+        const sp = document.createElement("span");
+        sp.className = "tag-pill cyan";
+        sp.textContent = `L${d.line}: 动态目录 ${d.dir}*${d.extFilter}`;
+        tagsEl.appendChild(sp);
+      });
+      res.relativeImports.forEach((ri) => {
+        const sp = document.createElement("span");
+        sp.className = "tag-pill";
+        sp.textContent = `L${ri.line}: 相对模块 ${ri.spec}`;
+        tagsEl.appendChild(sp);
+      });
+    }
+
+    // ==================== M2 ====================
+    const M2_PRESETS = [
+      { id: "hello", label: "hello.js (7 项)", roots: [] },
+      { id: "jsyaml", label: "js-yaml (14 项)", roots: ["fs", "path", "util"] },
+      { id: "tsc", label: "tsc 5.9 (18 项)", roots: ["fs", "path", "os", "crypto", "module"] },
+      { id: "eslint", label: "eslint (19 项)", roots: ["fs", "path", "os", "module", "assert", "tty"] },
+      { id: "fetch", label: "fetch / WebSocket (22 项)", roots: ["fetch"] },
+      { id: "pi", label: "pi-agent (35 项)", roots: ["fetch", "child_process", "tty", "os", "module", "vm", "readline"] },
+      { id: "all", label: "全量预设模板 (43/43)", roots: DATA.modules.map((m) => m.name) },
+    ];
+
+    let m2State = { roots: ["fs", "path", "crypto", "sea"], withList: [], withoutList: [] };
+    const m2PresetsEl = document.getElementById("m2Presets");
+    M2_PRESETS.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => {
+        m2State.roots = [...p.roots];
+        m2State.withList = [];
+        m2State.withoutList = [];
+        renderM2();
+      });
+      m2PresetsEl.appendChild(btn);
+    });
+
+    document.getElementById("m2ResetBtn").addEventListener("click", () => {
+      m2State = { roots: [], withList: [], withoutList: [] };
+      renderM2();
+    });
+
+    document.getElementById("m1SendToM2").addEventListener("click", () => {
+      if (m1State.lastAnalysis) {
+        m2State = { roots: [...m1State.lastAnalysis.directCapabilities], withList: [], withoutList: [] };
+        renderM2();
+        document.querySelector('.nav-btn[data-mod="m2"]').click();
+      }
+    });
+
+    function renderM2() {
+      const res = ENG.computeClosure(DATA.modules, m2State.roots, m2State.withList, m2State.withoutList);
+      document.getElementById("m2KpiCount").textContent = `${res.activeNames.length} / ${res.totalCatalog}`;
+      document.getElementById("m2KpiQjs").textContent = `${res.estQjsMib} MiB (gz ${res.estQjsGzipMib})`;
+      document.getElementById("m2KpiV8").textContent = `${res.estV8Mib} MiB` + (res.layers.length ? ` · ${res.layers.join(",")}` : "");
+      document.getElementById("m2KpiHash").textContent = `${res.hashBeHex} (LE:${res.hashLeHex.slice(0, 8)}…)`;
+
+      const alertEl = document.getElementById("m2AlertBox");
+      if (res.warnings.length > 0) {
+        alertEl.className = "note-box warn";
+        alertEl.textContent = res.warnings.join(" | ");
+      } else {
+        alertEl.className = "note-box mint";
+        alertEl.textContent = `当前闭包已选中 ${res.activeNames.length} 项：ambient 基底 ${res.ambientNames.length} 项 + 其余按需编译进 thinpack-rt；点击任意卡片可实时切换直引/剥离。`;
+      }
+
+      const optEl = document.getElementById("m2OptBox");
+      if (res.optionalCut.length > 0) {
+        optEl.style.display = "block";
+        const preview = res.optionalCut.slice(0, 6).map((x) => `${x.from} ✂ ${x.missing}`).join(" · ");
+        optEl.textContent = `✂ optional_deps 惰性剪枝 (${res.optionalCut.length} 条断链，调用对应边缘 API 时才抛 ERR_NOT_IMPLEMENTED)：${preview}${res.optionalCut.length > 6 ? " …" : ""}`;
+      } else {
+        optEl.style.display = "none";
+      }
+
+      const grid = document.getElementById("m2CapsGrid");
+      grid.innerHTML = "";
+      const activeSet = new Set(res.activeNames);
+      for (const m of DATA.modules) {
+        const isActive = activeSet.has(m.name);
+        const via = res.parentOf[m.name] || "pruned";
+        const cls = !isActive ? "pruned" : via === "ambient" ? "ambient" : via === "direct" || via === "with" ? "direct" : "transitive";
+        const card = document.createElement("div");
+        card.className = `cap-node state-${cls}`;
+        const roleTxt = !isActive ? "pruned" : via === "ambient" ? "ambient" : via === "direct" || via === "with" ? "direct" : `← ${via}`;
+        const infoParts = [];
+        if (m.deps && m.deps.length) infoParts.push(`deps:${m.deps.length}`);
+        if (m.globals && m.globals.length) infoParts.push(`glob:${m.globals[0]}`);
+        if (m.per_isolate) infoParts.push("per_iso");
+        if (m.optional) infoParts.push("opt");
+        card.innerHTML = `
+          <div class="cap-top" title="${m.name} (${roleTxt})">
+            <span class="cap-name">${m.name}</span>
+            <span class="cap-role ${cls}">${roleTxt}</span>
+          </div>
+          <div class="cap-meta">${infoParts.join(" · ") || m.builtins.join(",")}</div>
+        `;
+        card.addEventListener("click", () => {
+          if (m.ambient) {
+            m2State.withoutList.push(m.name);
+          } else if (m2State.roots.includes(m.name)) {
+            m2State.roots = m2State.roots.filter((x) => x !== m.name);
+          } else if (isActive) {
+            // Transitive node clicked -> toggle --without
+            if (!m2State.withoutList.includes(m.name)) m2State.withoutList.push(m.name);
+            else m2State.withoutList = m2State.withoutList.filter((x) => x !== m.name);
+          } else {
+            m2State.withoutList = m2State.withoutList.filter((x) => x !== m.name);
+            m2State.roots.push(m.name);
+          }
+          renderM2();
+        });
+        grid.appendChild(card);
+      }
+    }
+
+    // ==================== M3 ====================
+    const PACKED_VFS_FILES = new Map([
+      ["/app/index.js", "console.log('hi');\n"],
+      ["/app/assets/banner.txt", "CJS-AUTO-ASSET-OK"],
+      ["/app/plugins/alpha.js", "module.exports = () => 'arm64';"],
+    ]);
+    const PACKED_VFS_DIRS = new Set(["/app", "/app/assets", "/app/plugins"]);
+    const M3_VFS_PRESETS = [
+      { label: "读 /app/assets/banner.txt", path: "/app/assets/banner.txt", join: false, write: false },
+      { label: "直传 ghost/../ 拦截", path: "/app/ghost/../assets/banner.txt", join: false, write: false },
+      { label: "path.join 预折叠放行", path: "/app/ghost/../assets/banner.txt", join: true, write: false },
+      { label: "写入 /app 触发 EROFS", path: "/app/assets/banner.txt", join: false, write: true },
+      { label: "越狱 /app/../../etc/passwd", path: "/app/../../etc/passwd", join: false, write: false },
+      { label: "宿主机 /etc/hosts 透传", path: "/etc/hosts", join: false, write: false },
+    ];
+    let m3State = { viaPathJoin: false, write: false, selectedSeg: "trailer", binPreset: "ts_cli" };
+
+    const m3PresetsEl = document.getElementById("m3VfsPresets");
+    const m3PathEl = document.getElementById("m3PathInput");
+    const m3JoinBtn = document.getElementById("m3JoinToggle");
+    const m3WriteBtn = document.getElementById("m3WriteToggle");
+
+    M3_VFS_PRESETS.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => {
+        m3PathEl.value = p.path;
+        m3State.viaPathJoin = p.join;
+        m3State.write = p.write;
+        syncM3Toggles();
+        renderM3Vfs();
+      });
+      m3PresetsEl.appendChild(btn);
+    });
+    m3JoinBtn.addEventListener("click", () => { m3State.viaPathJoin = !m3State.viaPathJoin; syncM3Toggles(); renderM3Vfs(); });
+    m3WriteBtn.addEventListener("click", () => { m3State.write = !m3State.write; syncM3Toggles(); renderM3Vfs(); });
+    m3PathEl.addEventListener("input", renderM3Vfs);
+
+    function syncM3Toggles() {
+      m3JoinBtn.textContent = `path.join 预折叠: ${m3State.viaPathJoin ? "ON" : "OFF"}`;
+      m3JoinBtn.classList.toggle("active", m3State.viaPathJoin);
+      m3WriteBtn.textContent = `尝试写入: ${m3State.write ? "ON" : "OFF"}`;
+      m3WriteBtn.classList.toggle("active", m3State.write);
+    }
+
+    function renderM3Vfs() {
+      const res = ENG.vfsResolve(m3PathEl.value.trim(), PACKED_VFS_FILES, PACKED_VFS_DIRS, {
+        viaPathJoin: m3State.viaPathJoin,
+        write: m3State.write,
+      });
+      const vBox = document.getElementById("m3VfsVerdict");
+      vBox.className = res.ok ? "note-box mint" : "note-box warn";
+      vBox.textContent = `[${res.code}] mount=${res.mount} · resolved=${res.resolved || "None"}${res.content ? ` · 读取内容="${res.content}"` : ""}`;
+
+      const stepsEl = document.getElementById("m3VfsSteps");
+      stepsEl.innerHTML = "";
+      res.steps.forEach((s, i) => {
+        const div = document.createElement("div");
+        div.className = "step-item";
+        div.innerHTML = `<div class="step-idx">${i + 1}</div><div style="font-weight:700; color:var(--cyan);">${s.phase}</div><div style="color:#cbd5e1;">${s.detail}</div>`;
+        stepsEl.appendChild(div);
+      });
+    }
+
+    const M3_BIN_PRESETS = [
+      { id: "hello", label: "hello (QuickJS)", entry: "/app/hello.js", backend: "quickjs", roots: [] },
+      { id: "ts_cli", label: "ts_cli (QuickJS)", entry: "/app/cli.ts", backend: "quickjs", roots: ["fs", "path", "crypto", "sea"] },
+      { id: "jsc_ts", label: "ts_cli (macOS JSC)", entry: "/app/cli.ts", backend: "jsc", roots: ["fs", "path", "crypto", "sea"] },
+    ];
+    const m3BinEl = document.getElementById("m3BinPresets");
+    M3_BIN_PRESETS.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (p.id === m3State.binPreset ? " active mint" : "");
+      btn.dataset.id = p.id;
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => {
+        m3State.binPreset = p.id;
+        m3BinEl.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c.dataset.id === p.id));
+        renderM3Bin();
+      });
+      m3BinEl.appendChild(btn);
+    });
+
+    function toHexAscii(bytes, start, end) {
+      const slice = bytes.slice(start, end);
+      const lines = [];
+      for (let off = 0; off < slice.length; off += 16) {
+        const row = slice.slice(off, off + 16);
+        const hex = Array.from(row, (b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(47, " ");
+        const asc = Array.from(row, (b) => (b >= 32 && b <= 126 ? String.fromCharCode(b) : ".")).join("");
+        lines.push(`${(start + off).toString(16).padStart(4, "0")}: ${hex}  |${asc}|`);
+      }
+      return lines.join("\n");
+    }
+
+    function renderM3Bin() {
+      const p = M3_BIN_PRESETS.find((x) => x.id === m3State.binPreset);
+      const cl = ENG.computeClosure(DATA.modules, p.roots);
+      const bin = ENG.buildFormatV6Binary({
+        runtimeStubLen: 48,
+        entry: p.entry,
+        backend: p.backend,
+        capabilities: cl.activeNames,
+        files: [{ path: p.entry, data: 'console.log("thinpack-v6");\n' }],
+        assets: p.id === "hello" ? [] : [{ key: "greeting", data: "meow-from-sea" }],
+      });
+      const dec = ENG.decodeFormatV6Trailer(bin.bytes);
+      document.getElementById("m3PackSummary").textContent = `总长 ${bin.bytes.length} B · payload ${bin.payloadLen} B · v${dec.version}`;
+
+      const bar = document.getElementById("m3SecBar");
+      bar.innerHTML = "";
+      const shortNames = { runtime: "Runtime", pad: "Pad", p_hdr: "Hdr", manifest: "Manifest v6", blob: "Blob", trailer: "24B Tail" };
+      bin.segments.forEach((seg) => {
+        const len = seg.end - seg.start;
+        if (len === 0) return;
+        const pct = Math.max(11, (len / bin.bytes.length) * 100);
+        const el = document.createElement("div");
+        el.className = "sec-seg" + (seg.id === m3State.selectedSeg ? " active" : "");
+        el.style.width = pct + "%";
+        if (seg.id === "trailer") el.style.minWidth = "68px";
+        el.style.background = seg.color;
+        el.title = `${seg.label} (${len} B)`;
+        el.textContent = shortNames[seg.id] || seg.id;
+        el.addEventListener("click", () => {
+          m3State.selectedSeg = seg.id;
+          renderM3Bin();
+        });
+        bar.appendChild(el);
+      });
+
+      const activeSeg = bin.segments.find((s) => s.id === m3State.selectedSeg) || bin.segments[bin.segments.length - 1];
+      document.getElementById("m3SecInfo").textContent = `[0x${activeSeg.start.toString(16)}..0x${activeSeg.end.toString(16)}] ${activeSeg.label} (${activeSeg.end - activeSeg.start} B)：${activeSeg.desc}`;
+      document.getElementById("m3HexOut").textContent = toHexAscii(bin.bytes, activeSeg.start, activeSeg.end) || "(0 字节对齐填充)";
+      document.getElementById("m3DecodedInfo").textContent =
+        `decodeFormatV6Trailer() => magic="${dec.magic}" | version=${dec.version} | backend=${dec.backend} | entry=${dec.entry} | caps=${dec.capCount} | cap_hash=${dec.capHash} | manifest=${dec.manifestLen}B | blob=${dec.blobLen}B`;
+    }
+
+    // ==================== M4 ====================
+    function renderM4() {
+      const m5 = DATA.m5_bench;
+      const localBody = document.getElementById("m4LocalBody");
+      const rows = [
+        { name: "Thinpack QuickJS (v0.3.1 全量)", mib: m5.ts_cli.qjs.bytes / 1048576, gz: "5.48 MiB", ms: `${m5.ts_cli.qjs.warm_median_ms} ms (冷 ${m5.ts_cli.qjs.cold_ms})`, color: "#34d399", ok: "hash fc3cb971 + sea + EROFS" },
+        { name: "Thinpack macOS JSC (系统引擎)", mib: m5.ts_cli.jsc.bytes / 1048576, gz: "4.50 MiB", ms: `${m5.ts_cli.jsc.warm_median_ms} ms (冷 ${m5.ts_cli.jsc.cold_ms})`, color: "#38bdf8", ok: "hash fc3cb971 + sea (零引擎打包)" },
+        { name: "Thinpack V8 (JIT 加速)", mib: m5.ts_cli.v8.bytes / 1048576, gz: "18.73 MiB", ms: `${m5.ts_cli.v8.warm_median_ms} ms (纯算 7ms)`, color: "#fbbf24", ok: "hash fc3cb971 + sea + V8 JIT" },
+        { name: "原生 Node v24.21.0 可执行", mib: m5.node_binary_mib, gz: "~45 MiB", ms: `${m5.node_hello_warm_ms} ms (hello)`, color: "#fb7185", ok: "无 node:sea 资产 (需额外 blob)" },
+      ];
+      localBody.innerHTML = rows.map((r) => `
+        <tr>
+          <td style="font-weight:700;">${r.name}</td>
+          <td>${r.mib.toFixed(2)} MiB<div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, (r.mib / 120) * 100)}%; background:${r.color};"></div></div></td>
+          <td>${r.gz}</td>
+          <td>${r.ms}</td>
+          <td style="color:#cbd5e1; font-size:10px;">${r.ok}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("m4ProbeNote").textContent =
+        `Apple M5 Max 现场实测探针：CJS /app 写入真抛 "${m5.probes.cjs_run.includes("EROFS") ? "EROFS: read-only file system" : "EROFS"}" · fetch 未遮蔽=${m5.probes.fetch_unshadowed_count} 项 vs 局部遮蔽=${m5.probes.fetch_shadowed_count} 项 · enum 报错="${m5.probes.enum_reject.split(":").pop().trim()}"`;
+
+      const appSel = document.getElementById("m4AppSel");
+      const appsWithGz = DATA.upstream_apps.filter((a) => a.bun_gz);
+      appsWithGz.forEach((a) => {
+        const opt = document.createElement("option");
+        opt.value = a.id;
+        opt.textContent = `${a.name} (${a.thinpack_gz} vs ${a.bun_gz}M)`;
+        if (a.id === "tsc") opt.selected = true;
+        appSel.appendChild(opt);
+      });
+
+      const updateCalc = () => {
+        const a = appsWithGz.find((x) => x.id === appSel.value) || appsWithGz[0];
+        const dls = Number(document.getElementById("m4DlSel").value);
+        const mbps = Number(document.getElementById("m4BwSel").value);
+        const savedMib = (a.bun_gz - a.thinpack_gz) * dls;
+        const savedTb = savedMib / (1024 * 1024);
+        const tpSec = (a.thinpack_gz * 8.388608) / mbps;
+        const bunSec = (a.bun_gz * 8.388608) / mbps;
+        document.getElementById("m4SavedTb").textContent = savedTb >= 0.1 ? `${savedTb.toFixed(2)} TB` : `${(savedMib / 1024).toFixed(1)} GB`;
+        document.getElementById("m4TpTime").textContent = `${tpSec.toFixed(2)} s`;
+        document.getElementById("m4BunTime").textContent = `${bunSec.toFixed(2)} s`;
+      };
+      appSel.addEventListener("change", updateCalc);
+      document.getElementById("m4DlSel").addEventListener("change", updateCalc);
+      document.getElementById("m4BwSel").addEventListener("change", updateCalc);
+      updateCalc();
+
+      const upBody = document.getElementById("m4UpstreamBody");
+      upBody.innerHTML = DATA.upstream_apps.map((a) => {
+        const mainMib = (a.baseline_bytes / 1048576).toFixed(2);
+        const seaTag = a.sea_runs === "ok"
+          ? `<span class="tag-pill mint" style="white-space:nowrap;">✔ 可跑${a.sea_ms ? ` (${a.sea_ms}ms)` : ""}</span>`
+          : a.sea_runs === "ver_only"
+          ? `<span class="tag-pill gold" style="white-space:nowrap;">⚠ 仅 --version</span>`
+          : `<span class="tag-pill rose" style="white-space:nowrap;">✘ 加载失败</span>`;
+        return `
+          <tr>
+            <td style="font-weight:700;">${a.name}</td>
+            <td style="color:var(--mint); font-weight:700;">${a.thinpack_mib.toFixed(2)} / ${mainMib} MiB (${a.caps} caps)</td>
+            <td>${a.bun_mib.toFixed(2)} MiB</td>
+            <td>${a.sea_mib.toFixed(2)} MiB</td>
+            <td>${seaTag}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const gapsGrid = document.getElementById("m4GapsGrid");
+      gapsGrid.innerHTML = DATA.gaps.map((g) => `
+        <div class="gap-card">
+          <div class="gap-hd">${g.area}</div>
+          <div class="gap-txt">${g.limit}</div>
+        </div>
+      `).join("");
+    }
+
+    // Boot
+    m1Editor.value = M1_PRESETS[0].code;
+    document.getElementById("m1PresetNote").textContent = M1_PRESETS[0].note;
+    runM1();
+    renderM2();
+    syncM3Toggles();
+    renderM3Vfs();
+    renderM3Bin();
+    renderM4();
+  </script>
+</body>
+</html>

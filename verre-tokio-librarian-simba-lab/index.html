@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 87 · Verre 22-Agent UI × Tokio Allocator M5 Max × Agent-Librarian / Suspicion Subspace × Kraftwerk SiMBA MBA</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #f59e0b;
+      --cyan: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(245, 158, 11, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(245, 158, 11, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    input.ctrl-input, textarea.ctrl-input {
+      width: 100%; background: #070a10; border: 1px solid var(--border);
+      border-radius: 8px; color: #e2e8f0; padding: 8px 10px; font-family: var(--mono);
+      font-size: 12px;
+    }
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 87 · Verre Rust 多 Agent UI × Tokio M5 Max 分配器 × Agent-Librarian / 猜疑神经回路 × Kraftwerk SiMBA MBA</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 Verre 架构与实测</button>
+      <button class="nav-btn" data-mod="m2">M2 Tokio 分配器 &amp; Erase</button>
+      <button class="nav-btn" data-mod="m3">M3 记忆卫生 × 猜疑回路</button>
+      <button class="nav-btn" data-mod="m4">M4 Kraftwerk SiMBA / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: EveningStudy/verre -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN · EveningStudy/verre (v0.6.3)</div>
+          <div class="kpi-val" style="color: var(--ok);">147/147 去代理全绿</div>
+          <div class="kpi-sub">sqlite 1 · agy 17 · acp 10 · claude 16 · codex 7 · core 96</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">本机 Antigravity 真实库只读实扫</div>
+          <div class="kpi-val">1,076 库 (2.20s 列表)</div>
+          <div class="kpi-sub">52.0 MB / 1,034 steps 读完仅 66 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">实测现场定位 0B 空库崩溃点</div>
+          <div class="kpi-val" style="color: var(--bad);">no such table: steps</div>
+          <div class="kpi-sub" style="color: var(--bad);">lib.rs:404 read_steps() 漏查 has_table()</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">reqwest 代理劫持实锤验证</div>
+          <div class="kpi-val" style="color: var(--warn);">94/2 → 96/0 PASS</div>
+          <div class="kpi-sub" style="color: var(--warn);">voice.rs / push.rs 漏 .no_proxy() 致 502</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Verre Workspace 真机编译单测矩阵 &amp; 源码缺陷审计</div>
+              <div class="panel-sub">包含 verre-store-antigravity 只读 VFS shim 与 verre-core 在有/无 HTTP_PROXY 下的对照证据</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Crate / Suite</th><th>Pass / Fail</th><th>实测观察</th></tr>
+            </thead>
+            <tbody id="m1CrateTable"></tbody>
+          </table>
+          <div class="btn-row" id="m1AuditBtns"></div>
+          <div class="mono-out" id="m1AuditOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Antigravity 无 Schema Protobuf Wire 解析器 (wire.rs)</div>
+              <div class="panel-sub">按 verre-store-antigravity 逐字节解析 Varint / Bytes / Fixed 帧并核对截断容错</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1WireBtns"></div>
+          <input id="m1WireInput" class="ctrl-input" value="0a 06 61 6e 73 77 65 72 d2 01 08 0a 06 08 03 12 02 08 0d" />
+          <div class="mono-out" id="m1WireOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Tokio Cross-Thread Allocator & Generic Type Explosion -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Apple M5 Max 16 核 Tokio 压测负载</div>
+          <div class="kpi-val">2,120 万次 128B 堆释放</div>
+          <div class="kpi-sub">80,000 reqs × 256 节点树 · 三轮稳态零校验差</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">同线程分配释放 (same_16)</div>
+          <div class="kpi-val" style="color: var(--ok);">mimalloc 10.9 ms</div>
+          <div class="kpi-sub">7.32M req/s · 快系统默认 (40.2 ms) 3.69×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">跨线程 8P→8C 大反转真相</div>
+          <div class="kpi-val" style="color: var(--cyan);">jemalloc 59.3 ms 夺冠</div>
+          <div class="kpi-sub" style="color: var(--bad);">mimalloc 暴跌 12.6× 至 137.8ms，反输默认</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">请求级 Arena 16P→16C 终极解</div>
+          <div class="kpi-val" style="color: var(--ok);">14.3 ms (5.61M req/s)</div>
+          <div class="kpi-sub">比系统跨核释放快 8.58× · 彻底免逐节点 free</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max · Tokio 多拓扑分配器实测对比</div>
+              <div class="panel-sub">揭示 macOS libsystem_malloc vs mimalloc vs tikv-jemallocator 在单向跨核释放下的真实分化</div>
+            </div>
+            <div class="btn-row" id="m2MetricBtns">
+              <button class="btn active" data-mode="ms">耗时 (ms, 越低越快)</button>
+              <button class="btn" data-mode="rps">吞吐 (M req/s, 越高越好)</button>
+            </div>
+          </div>
+          <canvas id="m2AllocCanvas" width="760" height="235"></canvas>
+          <table>
+            <thead>
+              <tr><th>Allocator</th><th>same_16</th><th>cross_8p8c</th><th>cross_16p16c</th><th>arena_16p16c</th></tr>
+            </thead>
+            <tbody id="m2AllocTable"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Lobsters · Rust Erase 边界擦除 vs 递归泛型爆炸</div>
+              <div class="panel-sub">实测 24 条异构规则链：Erase 把 70 个单态化符号压至 3 个 (23.3×)，但微例冷编慢 103ms</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label style="font-size:12px;color:var(--muted);">规则长度 <span id="m2RuleVal">12</span>:
+              <input id="m2RuleSlider" type="range" min="2" max="24" value="12" style="width:110px;vertical-align:middle;" />
+            </label>
+            <label style="font-size:12px;color:var(--muted);">if 分支点 <span id="m2BranchVal">4</span>:
+              <input id="m2BranchSlider" type="range" min="0" max="10" value="4" style="width:110px;vertical-align:middle;" />
+            </label>
+          </div>
+          <div class="mono-out" id="m2EraseOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: agent-librarian + suspicion-refusal -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN · agent-librarian 实扫自家 Wiki</div>
+          <div class="kpi-val" style="color: var(--warn);">213 篇报出 804 条告警</div>
+          <div class="kpi-sub" style="color: var(--bad);">168 条伪撞名 + 187 篇孤儿（双底层缺陷致盲）</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Node 24 TS 剥离实测源码陷阱</div>
+          <div class="kpi-val" style="color: var(--bad);">slug() 吞中文 → ""</div>
+          <div class="kpi-sub" style="color: var(--bad);">tokens() 仅认英文 · ML-128/BF-16 误判 Ticket</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HF 论文 · 猜疑神经回路 (8 模型)</div>
+          <div class="kpi-val">WildChat DiD +15.4 pp</div>
+          <div class="kpi-sub">Qwen3-8B +15.4pp · OR-Hard MS24 61.8% / L8 57.5%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Component C vs O 正交缓解差异</div>
+          <div class="kpi-val" style="color: var(--ok);">Component O 100% 保防线</div>
+          <div class="kpi-sub" style="color: var(--warn);">Phi-4 硬套 subC 崩至 -281% (误拒飙 26.1%)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">8 大开源权重模型 WildChat 过拒 &amp; 猜疑子空间复位结果</div>
+              <div class="panel-sub">来源 kkt94/suspicion-refusal summary_data.json · 可调谐 SVD 重合度 cos(S₁, u_harm) 几何投影</div>
+            </div>
+          </div>
+          <canvas id="m3SuspCanvas" width="760" height="225"></canvas>
+          <div class="btn-row" id="m3ProjBtns">
+            <button class="btn" data-mode="none">Baseline (无干预)</button>
+            <button class="btn" data-mode="subC">Component C (全子空间复位)</button>
+            <button class="btn active" data-mode="subO">Component O (伤害正交投影)</button>
+            <label style="font-size:12px;color:var(--muted);margin-left:6px;">cos(S₁, harm)=<span id="m3CosVal">0.65</span>
+              <input id="m3CosSlider" type="range" min="0" max="95" value="65" style="width:110px;vertical-align:middle;" />
+            </label>
+          </div>
+          <div class="mono-out" id="m3ProjOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">agent-librarian 中文/多层级缺陷现场复现台</div>
+              <div class="panel-sub">精准复刻 src/memory.ts:136 slug() 与 src/util.ts:91 tokens()，输入笔记原文即刻验盲区</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3LibBtns">
+            <button class="btn active" data-preset="cn">中文 Wiki 混合样例</button>
+            <button class="btn" data-preset="tech">算法编号误判 Ticket</button>
+          </div>
+          <textarea id="m3LibInput" class="ctrl-input" rows="3">见 [[小日子]] 与 [[外出规则-2026]]，索引在 [经历](experiences/README.md)。实验参数 ML-128、BF-16、EC-256、TS-6 已记录。</textarea>
+          <div class="mono-out" id="m3LibOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: Kraftwerk SiMBA Linear MBA + 11:00 Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">HN Newest · pgarba/kraftwerk</div>
+          <div class="kpi-val" style="color: var(--ok);">SiMBA 均耗 3.824 µs</div>
+          <div class="kpi-sub">C++ -O3 5 式 100k 64-bit 校验 0 误差</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">真值表陷阱与形式证明必要性</div>
+          <div class="kpi-val" style="color: var(--warn);">x*y 碰撞被 64-bit 拦截</div>
+          <div class="kpi-sub">1-bit 真值表误认 -(x&amp;y)，1000 次校验全错拦截</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Falcata 1.3.0 (Fork LightGBM)</div>
+          <div class="kpi-val">27× vs LightGBM CUDA</div>
+          <div class="kpi-sub">揭露 LightGBM#6969 忽略 max_depth 至 115 层</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">11:00 极客街多维雷达</div>
+          <div class="kpi-val">Cohere ASR · Lean Prop</div>
+          <div class="kpi-sub">Zoom zlt 边界 · P-256 退场 · Himitsu 闭源实查</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Kraftwerk SiMBA 线性 MBA 真值表极小化求解器 + 64-bit 等价校验台</div>
+              <div class="panel-sub">基于 {0, -1}² 四元签名分解任意位-算术混淆式，并跑 1,000 次 64-bit BigInt 反例检测</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m4MbaBtns"></div>
+          <input id="m4MbaInput" class="ctrl-input" value="3*(x&y) + (x^y) - 2*(x|y) + 4*(~x&y) + 3*(x&~y)" />
+          <div class="mono-out" id="m4MbaOut"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">C++ -O3 实测混淆→最简降维表</div>
+              <div class="panel-sub">对应 Kraftwerk SimplifyMBA.cpp：真值表拆解 + 必须经证明器/Z3 兜底放行</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Case</th><th>原算子数</th><th>Sig [0,-1]</th><th>SiMBA 输出</th><th>64-bit Err</th></tr>
+            </thead>
+            <tbody id="m4SimbaTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">2026-12-08 11:00 极客街全网雷达 (6 条亲验条目)</div>
+            <div class="panel-sub">涵盖 Falcata CUDA / Cohere Transcribe 2 / Overreacted Prop / Zoom zlt / P-256 / HimitsuShell 实查</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      VERRE_CRATE_RESULTS,
+      VERRE_AUDITS,
+      decodeWireHex,
+      WIRE_PRESETS,
+      TOKIO_ALLOC_M5,
+      RUST_ERASE_BENCH,
+      estimateGenericChain,
+      librarianProbe,
+      LIBRARIAN_WIKI_SCAN,
+      SUSPICION_MODELS,
+      simulateSubspaceProjection,
+      SIMBA_CPP_RESULTS,
+      solveLinearMba2,
+      GEEK_RADAR_1100,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    const navBtns = [...document.querySelectorAll(".nav-btn[data-mod]")];
+    const panels = [...document.querySelectorAll(".mod-panel")];
+    navBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        navBtns.forEach(b => b.classList.toggle("active", b === btn));
+        const mod = btn.dataset.mod;
+        panels.forEach(p => p.classList.toggle("active", p.id === `mod-${mod}`));
+        if (mod === "m2") drawM2Canvas();
+        if (mod === "m3") drawM3Canvas();
+      });
+    });
+
+    // --- M1 ---
+    const m1Table = document.getElementById("m1CrateTable");
+    m1Table.innerHTML = VERRE_CRATE_RESULTS.map(r => {
+      const cls = r.failed > 0 ? "b-bad" : "b-ok";
+      return `<tr><td>${r.crate}</td><td><span class="badge ${cls}">${r.passed} PASS / ${r.failed} FAIL</span></td><td>${r.note}</td></tr>`;
+    }).join("");
+
+    const auditBtns = document.getElementById("m1AuditBtns");
+    const auditOut = document.getElementById("m1AuditOut");
+    function renderAudit(id) {
+      const a = VERRE_AUDITS.find(x => x.id === id) || VERRE_AUDITS[0];
+      [...auditBtns.children].forEach(b => b.classList.toggle("active", b.dataset.id === a.id));
+      auditOut.textContent = `[${a.severity.toUpperCase()}] ${a.title}\n源码位置: ${a.file}\n问题根因: ${a.summary}\n实测证据: ${a.evidence}\n修复建议: ${a.fix}`;
+    }
+    auditBtns.innerHTML = VERRE_AUDITS.map(a => `<button class="btn" data-id="${a.id}">${a.title.slice(0, 16)}</button>`).join("");
+    auditBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-id]");
+      if (b) renderAudit(b.dataset.id);
+    });
+    renderAudit(VERRE_AUDITS[0].id);
+
+    const wireBtns = document.getElementById("m1WireBtns");
+    const wireInput = document.getElementById("m1WireInput");
+    const wireOut = document.getElementById("m1WireOut");
+    function renderWire() {
+      const res = decodeWireHex(wireInput.value);
+      const lines = [
+        `状态: ${res.valid ? "VALID (全部字段合法)" : "PARTIAL / INVALID (lenient 止步)"} | 字节: ${res.consumedBytes ?? 0}/${res.totalBytes ?? 0}`,
+        `SQLite VFS 模式: verre-readonly (拒绝创建 -wal/-shm, x_delete 返回 SQLITE_IOERR_DELETE)`,
+        "--- 解出字段列表 ---",
+        ...(res.fields.length ? res.fields.map((f, i) => `  [${i}] field #${f.num} (${f.type}) = ${f.value}`) : ["  (空或格式错误)"]),
+      ];
+      wireOut.textContent = lines.join("\n");
+    }
+    wireBtns.innerHTML = Object.entries(WIRE_PRESETS).map(([k, v], i) => `<button class="btn ${i === 0 ? "active" : ""}" data-k="${k}">${v.label}</button>`).join("");
+    wireBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-k]");
+      if (!b) return;
+      [...wireBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      wireInput.value = WIRE_PRESETS[b.dataset.k].hex;
+      renderWire();
+    });
+    wireInput.addEventListener("input", renderWire);
+    renderWire();
+
+    // --- M2 ---
+    let m2Mode = "ms";
+    const m2MetricBtns = document.getElementById("m2MetricBtns");
+    m2MetricBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-mode]");
+      if (!b) return;
+      m2Mode = b.dataset.mode;
+      [...m2MetricBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      drawM2Canvas();
+    });
+
+    document.getElementById("m2AllocTable").innerHTML = TOKIO_ALLOC_M5.map(r => `
+      <tr>
+        <td>${r.alloc}</td>
+        <td>${r.same16_ms}ms (${(r.same16_rps / 1e6).toFixed(2)}M)</td>
+        <td>${r.cross8_ms}ms (${(r.cross8_rps / 1e6).toFixed(2)}M)</td>
+        <td>${r.cross16_ms}ms (${(r.cross16_rps / 1e6).toFixed(2)}M)</td>
+        <td>${r.arena16_ms}ms (${(r.arena16_rps / 1e6).toFixed(2)}M)</td>
+      </tr>
+    `).join("");
+
+    function drawM2Canvas() {
+      const c = document.getElementById("m2AllocCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      const groups = [
+        { key: "same16", label: "same_16 (同核)" },
+        { key: "cross8", label: "cross_8p8c (跨核)" },
+        { key: "cross16", label: "cross_16p16c (跨核)" },
+        { key: "arena16", label: "arena_16p16c (Arena)" },
+      ];
+      const colors = ["#94a3b8", "#fb7185", "#34d399"];
+      const names = ["libsystem_malloc", "mimalloc", "jemalloc"];
+      const padL = 56, padR = 20, padT = 28, padB = 34;
+      const cw = W - padL - padR, ch = H - padT - padB;
+      const maxVal = m2Mode === "ms" ? 150 : 8.0;
+
+      // Grid
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + ch - (ch * i) / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        const label = m2Mode === "ms" ? `${Math.round((maxVal * i) / 4)}ms` : `${((maxVal * i) / 4).toFixed(1)}M`;
+        ctx.fillText(label, 6, y + 4);
+      }
+      // Legend
+      names.forEach((n, i) => {
+        ctx.fillStyle = colors[i];
+        ctx.fillRect(padL + i * 165, 8, 12, 10);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(n, padL + i * 165 + 18, 17);
+      });
+
+      const gw = cw / groups.length;
+      const bw = 28;
+      groups.forEach((g, gi) => {
+        const gx = padL + gi * gw + (gw - bw * 3 - 12) / 2;
+        TOKIO_ALLOC_M5.forEach((row, ai) => {
+          const val = m2Mode === "ms" ? row[`${g.key}_ms`] : row[`${g.key}_rps`] / 1e6;
+          const bh = Math.max(2, (val / maxVal) * ch);
+          const bx = gx + ai * (bw + 6);
+          const by = padT + ch - bh;
+          ctx.fillStyle = colors[ai];
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = "#f1f5f9";
+          ctx.font = "10px SF Mono, Menlo, monospace";
+          const txt = m2Mode === "ms" ? `${val.toFixed(0)}` : `${val.toFixed(1)}`;
+          ctx.fillText(txt, bx + 2, by - 4);
+        });
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "11px -apple-system, sans-serif";
+        ctx.fillText(g.label, padL + gi * gw + 22, H - 10);
+      });
+    }
+
+    const ruleSlider = document.getElementById("m2RuleSlider");
+    const branchSlider = document.getElementById("m2BranchSlider");
+    const eraseOut = document.getElementById("m2EraseOut");
+    function renderErase() {
+      const r = Number(ruleSlider.value);
+      const b = Number(branchSlider.value);
+      document.getElementById("m2RuleVal").textContent = r;
+      document.getElementById("m2BranchVal").textContent = b;
+      const est = estimateGenericChain(r, b);
+      eraseOut.textContent = [
+        `--- 24 条异构链实机 rustc -O 对照 (generic_bloat) ---`,
+        `And<L, R> 嵌套: 编译 ${RUST_ERASE_BENCH.nested.compileMs} ms | ${RUST_ERASE_BENCH.nested.binBytes} B | 符号数 ${RUST_ERASE_BENCH.nested.syms} | if分支: 禁止`,
+        `Erase 擦除核心: 编译 ${RUST_ERASE_BENCH.erased.compileMs} ms | ${RUST_ERASE_BENCH.erased.binBytes} B | 符号数 ${RUST_ERASE_BENCH.erased.syms} (降 23.3×) | if分支: 放行`,
+        `--- 当前交互参数 (${r} 条规则 · ${b} 处动态 if 分支) ---`,
+        `递归泛型树必须展开的返回类型数: 2^${b} = ${est.staticTypes} 种`,
+        `LLVM 单态化 Eval::render() 副本估算: ${est.monomorphizedCopies} 份`,
+        `Kova Erase<Ctx> + ExprNode::Error 惰性封装: 始终仅 ${est.erasedSymbols} 份非泛型内核！`,
+        `结论: ${est.blockedControlFlow ? "❌ 传统递归泛型无法通过 let mut m = m.and(...) 跨分支赋值" : "✅ 无分支下可编，但每增 1 规则即产生新类型"}`,
+      ].join("\n");
+    }
+    ruleSlider.addEventListener("input", renderErase);
+    branchSlider.addEventListener("input", renderErase);
+    renderErase();
+
+    // --- M3 ---
+    let m3Mode = "subO";
+    const m3ProjBtns = document.getElementById("m3ProjBtns");
+    const m3CosSlider = document.getElementById("m3CosSlider");
+    const m3ProjOut = document.getElementById("m3ProjOut");
+    m3ProjBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-mode]");
+      if (!b) return;
+      m3Mode = b.dataset.mode;
+      [...m3ProjBtns.querySelectorAll("button")].forEach(x => x.classList.toggle("active", x === b));
+      renderM3();
+    });
+    m3CosSlider.addEventListener("input", renderM3);
+
+    function drawM3Canvas() {
+      const c = document.getElementById("m3SuspCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 48, padR = 16, padT = 26, padB = 34;
+      const cw = W - padL - padR, ch = H - padT - padB;
+      const maxV = 65;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px SF Mono, Menlo, monospace";
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + ch - (ch * i) / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(`${Math.round((maxV * i) / 4)}%`, 6, y + 4);
+      }
+      const leg = [["WildChat Baseline", "#f59e0b"], ["subC Reset", "#34d399"], ["OR-Bench-Hard", "#22d3ee"]];
+      leg.forEach(([l, col], i) => {
+        ctx.fillStyle = col; ctx.fillRect(padL + i * 165, 7, 12, 10);
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(l, padL + i * 165 + 17, 16);
+      });
+
+      const gw = cw / SUSPICION_MODELS.length;
+      const bw = 18;
+      SUSPICION_MODELS.forEach((m, i) => {
+        const gx = padL + i * gw + (gw - bw * 3 - 6) / 2;
+        const vals = [m.wcNone, m.wcSubC, m.orHard];
+        const cols = ["#f59e0b", m.tag === "phi4" ? "#fb7185" : "#34d399", "#22d3ee"];
+        vals.forEach((v, j) => {
+          const bh = Math.max(2, (v / maxV) * ch);
+          const bx = gx + j * (bw + 3);
+          const by = padT + ch - bh;
+          ctx.fillStyle = cols[j];
+          ctx.fillRect(bx, by, bw, bh);
+        });
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "11px SF Mono, Menlo, monospace";
+        ctx.fillText(m.tag, padL + i * gw + 26, H - 10);
+      });
+    }
+
+    function renderM3() {
+      const cos = Number(m3CosSlider.value) / 100;
+      document.getElementById("m3CosVal").textContent = cos.toFixed(2);
+      const r = simulateSubspaceProjection(cos, m3Mode);
+      m3ProjOut.textContent = [
+        `几何模型: 猜疑主轴 S₁ 与请求伤害方向夹角 cos = ${cos.toFixed(2)} (如 Llama 系列多轮攻击耦合)`,
+        `当前方案 [${m3Mode}]: 残留伤害拒答信号 ||P·u_harm|| = ${(r.harmLeft * 100).toFixed(1)}% | 残留正交猜疑 = ${(r.orthSuspLeft * 100).toFixed(1)}%`,
+        m3Mode === "subC"
+          ? `⚠️ Component C 无差别抹除 S₁，导致真实伤害信号同步掉到 ${(r.harmLeft * 100).toFixed(1)}%！`
+          : m3Mode === "subO"
+            ? `✅ Component O 先从 S₁ 投影剔除 u_harm 再 QR 重正交化，100.0% 守住伤害防线同时消除纯猜疑漂移！`
+            : `未干预下纯猜疑分量保留 ${(r.orthSuspLeft * 100).toFixed(1)}%，导致后续无害提问误拒暴涨。`,
+      ].join("\n");
+    }
+    renderM3();
+
+    const libBtns = document.getElementById("m3LibBtns");
+    const libInput = document.getElementById("m3LibInput");
+    const libOut = document.getElementById("m3LibOut");
+    const LIB_PRESETS = {
+      cn: "见 [[小日子]] 与 [[外出规则-2026]]，索引在 [经历](experiences/README.md)。实验参数 ML-128、BF-16、EC-256、TS-6 已记录。",
+      tech: "PR #400 已更新 `src/foo.ts:10`，注意 ARM-64 与 FP-16 参数和 ACME-99 不同；请查阅 [说明](docs/README.md)。",
+    };
+    function renderLib() {
+      const res = librarianProbe(libInput.value);
+      libOut.textContent = [
+        `--- 彩虹猫真实 Wiki 实扫记录 (${LIBRARIAN_WIKI_SCAN.notes} 篇 / ${(LIBRARIAN_WIKI_SCAN.totalBytes / 1024).toFixed(0)} KB) ---`,
+        `总告警 ${LIBRARIAN_WIKI_SCAN.findings} 条：duplicate.near 188 | orphan 187 | name-collision 168`,
+        `--- 当前文本实时诊断 (Node 24 TS 原生逻辑) ---`,
+        `1. slug() 双链丢失: ${res.resolvedKeys.length ? res.resolvedKeys.map(x => `[[${x.link}]] -> "${x.librarianSlug}" ${x.lostIdentity ? "❌变空串" : ""}`).join(" | ") : "(无)"}`,
+        `2. 路径截断碰撞: ${res.truncatedPaths.length ? res.truncatedPaths.map(x => `${x.path} -> "${x.basenameKey}"`).join(" | ") : "(无)"}`,
+        `3. NOT_TICKET 漏筛误抓 Jira Ticket: ${JSON.stringify(res.tickets)}`,
+        `4. util.ts tokens() 词项 (对纯中文盲视): ${JSON.stringify(res.enTokens)}`,
+      ].join("\n");
+    }
+    libBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-preset]");
+      if (!b) return;
+      [...libBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      libInput.value = LIB_PRESETS[b.dataset.preset];
+      renderLib();
+    });
+    libInput.addEventListener("input", renderLib);
+    renderLib();
+
+    // --- M4 ---
+    document.getElementById("m4SimbaTable").innerHTML = SIMBA_CPP_RESULTS.map(r => `
+      <tr>
+        <td>${r.name}</td>
+        <td>${r.origOps}</td>
+        <td>[${r.sig.join(",")}]</td>
+        <td style="color:var(--ok);">${r.out}</td>
+        <td><span class="badge b-ok">${r.err64} / 100k</span></td>
+      </tr>
+    `).join("");
+
+    const MBA_PRESETS = [
+      { label: "经典加法 (4→1)", expr: "(x ^ y) + 2*(x & y)" },
+      { label: "5项线性混淆 (14→2)", expr: "3*(x&y) + (x^y) - 2*(x|y) + 4*(~x&y) + 3*(x&~y)" },
+      { label: "常偏置或 (13→2)", expr: "2*(x|y) - (x&y) + 42 - (x|y) + (x&y)" },
+      { label: "全零重加权 (17→2)", expr: "7*(x&~y) + 7*(~x&y) + 14*(x&y) - 7*(x|y)" },
+      { label: "⚠️非线性 x*y 陷阱", expr: "x * y + (x ^ y)" },
+    ];
+    const m4MbaBtns = document.getElementById("m4MbaBtns");
+    const m4MbaInput = document.getElementById("m4MbaInput");
+    const m4MbaOut = document.getElementById("m4MbaOut");
+    function renderMba() {
+      const res = solveLinearMba2(m4MbaInput.value);
+      if (!res.ok) {
+        m4MbaOut.textContent = `❌ 化简失败: ${res.error}`;
+        return;
+      }
+      m4MbaOut.textContent = [
+        `真值表 {0, -1}² 四元签名: sig = [${res.sig.join(", ")}]`,
+        `SiMBA 最小基候选式: ${res.simplified}`,
+        `1,000 次 64-bit 随机全位宽检验: mismatches = ${res.mismatches} / 1000`,
+        res.isLinearMba
+          ? `✅ 判定: 精确线性 MBA 等价！可安全替换原算子切片。`
+          : `🛑 拦截: 1-bit 真值表发生了非线性碰撞，但 64-bit 进位出现 ${res.mismatches}/1000 错配，Z3/等价校验器拒收该改写！`,
+      ].join("\n");
+    }
+    m4MbaBtns.innerHTML = MBA_PRESETS.map((p, i) => `<button class="btn ${i === 1 ? "active" : ""}" data-expr="${p.expr.replace(/"/g, "&quot;")}">${p.label}</button>`).join("");
+    m4MbaBtns.addEventListener("click", e => {
+      const b = e.target.closest("button[data-expr]");
+      if (!b) return;
+      [...m4MbaBtns.children].forEach(x => x.classList.toggle("active", x === b));
+      m4MbaInput.value = b.dataset.expr;
+      renderMba();
+    });
+    m4MbaInput.addEventListener("input", renderMba);
+    renderMba();
+
+    document.getElementById("m4RadarGrid").innerHTML = GEEK_RADAR_1100.map(r => `
+      <div class="radar-item">
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.body}</div>
+        <a class="radar-link" href="${r.link}" target="_blank" rel="noopener">查看原始出处 →</a>
+      </div>
+    `).join("");
+
+    drawM2Canvas();
+    drawM3Canvas();
+  </script>
+</body>
+</html>

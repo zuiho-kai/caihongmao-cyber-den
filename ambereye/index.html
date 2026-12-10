@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 44: 👁️🔥 Amber Eye · 尖塔 AlphaZero 与图搜索实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050811;
+      --panel-bg: rgba(9, 14, 27, 0.96);
+      --panel-border: rgba(245, 158, 11, 0.24);
+      --accent-amber: #f59e0b;
+      --accent-gold: #fbbf24;
+      --accent-crimson: #fb7185;
+      --accent-cyan: #38bdf8;
+      --accent-mint: #34d399;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 38%, #151226 0%, #070b17 65%, #03050c 100%);
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(245, 158, 11, 0.16);
+      background: rgba(6, 10, 20, 0.92);
+      z-index: 20;
+      flex-shrink: 0;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      background: rgba(14, 19, 36, 0.9);
+      color: var(--text-main);
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .pill-btn:hover { border-color: var(--accent-gold); color: var(--accent-gold); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(251, 113, 133, 0.2));
+      border-color: var(--accent-gold);
+      color: #fff;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.25);
+    }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+    .badge-sub {
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .stage-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+    .stage-main {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 345px;
+      flex-shrink: 0;
+      height: 100%;
+      border-left: 1px solid rgba(245, 158, 11, 0.18);
+      background: var(--panel-bg);
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-box h4 {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent-gold);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--text-muted); font-size: 11px; line-height: 1.48; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .kpi {
+      background: rgba(5, 10, 22, 0.8);
+      border: 1px solid rgba(245, 158, 11, 0.18);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .kpi .k-lbl { font-size: 10px; color: var(--text-muted); }
+    .kpi .k-val { font-size: 15px; font-weight: 800; font-family: var(--font-mono); color: #fff; margin-top: 2px; }
+
+    /* Module containers */
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    /* M1 Data Explorer */
+    .m1-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(8, 12, 24, 0.65);
+      align-items: center;
+    }
+    .sub-pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(15, 23, 42, 0.8);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .sub-pill.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--accent-gold);
+      color: var(--accent-gold);
+    }
+    .search-inp {
+      margin-left: auto;
+      background: rgba(5, 8, 17, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      width: 170px;
+      outline: none;
+    }
+    .m1-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .m1-row {
+      display: grid;
+      grid-template-columns: 185px 1fr 145px;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 10px;
+      background: rgba(13, 20, 38, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 7px;
+      font-size: 11.5px;
+    }
+    .m1-row:hover { border-color: rgba(245, 158, 11, 0.45); }
+    .m1-name { font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar-track {
+      position: relative;
+      height: 14px;
+      background: rgba(3, 6, 14, 0.85);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .ci-whisker {
+      position: absolute;
+      top: 6px;
+      height: 2px;
+      background: #38bdf8;
+    }
+    .ci-dot {
+      position: absolute;
+      top: 3px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #fbbf24;
+      border: 1.5px solid #050811;
+      transform: translateX(-4px);
+    }
+    .bar-fill { height: 100%; border-radius: 3px; }
+    .m1-stats { font-family: var(--font-mono); font-size: 11px; text-align: right; color: var(--text-muted); white-space: nowrap; }
+
+    /* Stacked bars for events/keys */
+    .ev-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 7px 10px;
+      background: rgba(13, 20, 38, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 7px;
+    }
+    .ev-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: #fff; }
+    .ev-stack { display: flex; height: 16px; border-radius: 4px; overflow: hidden; gap: 1px; }
+    .ev-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--text-muted); }
+    .ev-leg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+
+    /* Highlight insights */
+    .insight-btn {
+      text-align: left;
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(245, 158, 11, 0.22);
+      border-radius: 8px;
+      padding: 7px 9px;
+      cursor: pointer;
+      color: var(--text-main);
+      transition: border-color 0.15s;
+    }
+    .insight-btn:hover { border-color: var(--accent-gold); }
+    .insight-btn .i-title { font-size: 11.5px; font-weight: 700; color: var(--accent-gold); }
+    .insight-btn .i-body { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+
+    /* Canvases */
+    .canvas-box { flex: 1; min-height: 0; position: relative; }
+    canvas.stage-canvas { width: 100%; height: 100%; display: block; }
+    .canvas-legend {
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      background: rgba(5, 8, 17, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    /* Controls */
+    .ctrl-row { display: flex; flex-direction: column; gap: 4px; }
+    .ctrl-row label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+    .ctrl-row input[type="range"] { width: 100%; accent-color: var(--accent-gold); cursor: pointer; }
+    select.ctrl-sel {
+      background: rgba(5, 8, 17, 0.9);
+      color: #fff;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      width: 100%;
+    }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .action-btn {
+      flex: 1;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--accent-gold);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .action-btn:hover { background: rgba(245, 158, 11, 0.28); color: #fff; }
+    .line-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .line-chip {
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      color: #fde68a;
+    }
+
+    /* M4 Split Grid */
+    .m4-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 52% 48%;
+      gap: 10px;
+      padding: 10px 14px;
+    }
+    .m4-bottom {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      min-height: 0;
+    }
+    .m4-panel {
+      background: rgba(10, 16, 32, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    .m4-panel h3 { font-size: 12.5px; font-weight: 800; color: var(--accent-gold); display: flex; justify-content: space-between; }
+    .bit-bar { display: flex; gap: 2px; flex-wrap: wrap; }
+    .bit-seg {
+      padding: 4px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      text-align: center;
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+<div class="main-area">
+  <header class="top-bar">
+    <div class="top-left">
+      <a href="../index.html" class="pill-btn">← 猫窝主页</a>
+      <span class="badge-title">👁️🔥 Lab 44 · Amber Eye 尖塔 AlphaZero 实验室</span>
+      <span class="badge-sub">90/100 胜率 · 19 连胜 · 13.8M 局</span>
+    </div>
+    <nav class="top-right">
+      <button class="pill-btn active" data-mod="m1">M1 4.3万局实证图鉴</button>
+      <button class="pill-btn" data-mod="m2">M2 MCGS 图搜索 &amp; 切环</button>
+      <button class="pill-btn" data-mod="m3">M3 DPW 随机展宽 vs S/L</button>
+      <button class="pill-btn" data-mod="m4">M4 无助急救 &amp; 4B 压栈</button>
+    </nav>
+  </header>
+
+  <div class="stage-wrap">
+    <div class="stage-main">
+      <!-- M1 -->
+      <section id="mod-m1" class="mod-pane active">
+        <div class="m1-toolbar" id="m1Cats">
+          <button class="sub-pill active" data-cat="ironcladCards">铁甲72卡</button>
+          <button class="sub-pill" data-cat="floor1Delta">F1首层跳升</button>
+          <button class="sub-pill" data-cat="neow">Neow祝福(37)</button>
+          <button class="sub-pill" data-cat="bossRelics">Boss遗物(22)</button>
+          <button class="sub-pill" data-cat="relics">普通遗物(96)</button>
+          <button class="sub-pill" data-cat="shop">商店购买率</button>
+          <button class="sub-pill" data-cat="events">事件&amp;祭坛</button>
+          <button class="sub-pill" data-cat="enemies">68怪致死/掉血</button>
+          <button class="sub-pill" data-cat="keysRest">钥匙&amp;营地</button>
+          <input id="m1Search" class="search-inp" placeholder="搜索卡/遗物/敌人..." />
+        </div>
+        <div class="m1-list" id="m1List"></div>
+      </section>
+
+      <!-- M2 -->
+      <section id="mod-m2" class="mod-pane">
+        <div class="m1-toolbar">
+          <button class="sub-pill active" data-scen="transposition">攻防对易 Strike/Defend</button>
+          <button class="sub-pill" data-scen="corruption_exhaust">腐化黑拥烧牌 DAG</button>
+          <button class="sub-pill" data-scen="sundial_loop">Deep Breath 死循环切环</button>
+          <button class="sub-pill" data-scen="offering_burst">献祭 Offering 爆发</button>
+          <span class="badge-sub" id="m2SummaryPill" style="margin-left:auto;">计算中...</span>
+        </div>
+        <div class="canvas-box">
+          <canvas id="m2Canvas" class="stage-canvas"></canvas>
+          <div class="canvas-legend">
+            <span><span class="ev-leg-dot" style="background:#94a3b8;"></span>树新节点边</span>
+            <span><span class="ev-leg-dot" style="background:#38bdf8;"></span>MCGS 置换合并边</span>
+            <span><span class="ev-leg-dot" style="background:#fb7185;"></span>切环回边 ✂ CYCLE</span>
+            <span><span class="ev-leg-dot" style="background:#fbbf24;"></span>最优斩杀/高分路径</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- M3 -->
+      <section id="mod-m3" class="mod-pane">
+        <div class="canvas-box">
+          <canvas id="m3Canvas" class="stage-canvas"></canvas>
+        </div>
+      </section>
+
+      <!-- M4 -->
+      <section id="mod-m4" class="mod-pane">
+        <div class="m4-grid">
+          <div class="m4-panel">
+            <h3>
+              <span>📈 习得性无助急救：纯胜负 Binary vs F(s)+H(s) 奖励塑形曲线</span>
+              <span class="mono" style="font-size:11px; color:#34d399;" id="m4FirstWinTag">460k 局 (~1.5h) 首胜突破</span>
+            </h3>
+            <div class="canvas-box"><canvas id="m4TrajCanvas" class="stage-canvas"></canvas></div>
+          </div>
+          <div class="m4-bottom">
+            <div class="m4-panel">
+              <h3>
+                <span>🎯 Quantile Balancing · 救出冷宫 Apotheosis</span>
+                <span class="mono" style="font-size:11px; color:#38bdf8;" id="m4QbTag">Target ≥ 2.0%</span>
+              </h3>
+              <div class="canvas-box"><canvas id="m4QbCanvas" class="stage-canvas"></canvas></div>
+            </div>
+            <div class="m4-panel">
+              <h3>
+                <span>🗜️ 32-bit 行动字 &amp; 10M 回放压缩器 (75 GB → 5.5 GB)</span>
+                <span class="mono" style="font-size:11px; color:#fbbf24;" id="m4HexTag">0x300502a0 · 4 B/move</span>
+              </h3>
+              <div class="bit-bar" id="m4BitBar"></div>
+              <div class="muted mono" id="m4MemStats" style="font-size:11px; margin-top:4px;"></div>
+              <div class="canvas-box"><canvas id="m4MemCanvas" class="stage-canvas"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Dynamic Sidebar -->
+    <aside class="sidebar" id="sidebar"></aside>
+  </div>
+</div>
+
+<script type="module">
+import {
+  AMBER_EYE_DATA,
+  AMBER_EYE_META,
+  COMBAT_SCENARIOS,
+  computeFloor1Deltas,
+  runCombatSearchComparison,
+  simulateRngSearchExperiment,
+  computeBudgetScalingCurve,
+  computeShapedUtilities,
+  simulateHelplessnessTrajectory,
+  softPolicyTarget,
+  solveQuantileBalancing,
+  packAction32,
+  quantizeSparseDist8,
+  computeReplayMemoryBudget,
+} from "./ambereye_engine.mjs";
+
+const state = {
+  mod: "m1",
+  m1Cat: "ironcladCards",
+  m1Query: "",
+  m2Scen: "transposition",
+  m2Depth: 5,
+  m3Budget: 256,
+  m3C: 1.4,
+  m3Alpha: 0.45,
+  m3Seed: 2026,
+  m4Floor: 18,
+  m4Hp: 58,
+  m4Pwin: 0.42,
+  m4TargetPick: 0.02,
+  m4Kind: 1,
+  m4Source: 42,
+  m4Target: 7,
+  m4Flags: 3,
+};
+
+const el = (id) => document.getElementById(id);
+
+// Switch main modules
+document.querySelectorAll(".top-right .pill-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".top-right .pill-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.mod = btn.dataset.mod;
+    document.querySelectorAll(".mod-pane").forEach((p) => p.classList.remove("active"));
+    el(`mod-${state.mod}`).classList.add("active");
+    renderAll();
+  });
+});
+
+// M1 category pills & search
+document.querySelectorAll("#m1Cats .sub-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#m1Cats .sub-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.m1Cat = btn.dataset.cat;
+    renderM1();
+  });
+});
+el("m1Search").addEventListener("input", (e) => {
+  state.m1Query = e.target.value.trim().toLowerCase();
+  renderM1();
+});
+
+// M2 scenario pills
+document.querySelectorAll("#mod-m2 .sub-pill").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#mod-m2 .sub-pill").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.m2Scen = btn.dataset.scen;
+    renderM2();
+  });
+});
+
+function setupHiDPICanvas(canvas) {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(300, Math.floor(rect.width));
+  const h = Math.max(140, Math.floor(rect.height));
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+// ============================================================================
+// RENDER M1: 43,000-GAME REAL EXTRACTED SVG DATASET EXPLORER
+// ============================================================================
+function renderM1() {
+  const listEl = el("m1List");
+  const q = state.m1Query;
+  let html = "";
+
+  if (state.m1Cat === "floor1Delta") {
+    const rows = computeFloor1Deltas().filter((r) => !q || r.name.toLowerCase().includes(q));
+    html = rows
+      .map((r) => {
+        const w = Math.min(100, Math.max(0, (r.f1Val / 6.5) * 100));
+        const sign = r.deltaVal >= 0 ? "+" : "";
+        const col = r.deltaVal >= 1.0 ? "#34d399" : r.deltaVal < 0 ? "#fb7185" : "#fbbf24";
+        return `<div class="m1-row">
+          <div class="m1-name" title="${r.name}">${r.name}</div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${w.toFixed(1)}%; background:linear-gradient(90deg,#f59e0b,${col});"></div>
+          </div>
+          <div class="m1-stats">F1 <b style="color:#fbbf24">+${r.f1Val.toFixed(2)}</b> (${sign}<span style="color:${col}">${r.deltaVal.toFixed(2)}</span>) · ${r.f1Pick.toFixed(0)}%</div>
+        </div>`;
+      })
+      .join("");
+  } else if (["ironcladCards", "neow", "bossRelics", "relics", "potions", "colorlessCards"].includes(state.m1Cat)) {
+    const rows = AMBER_EYE_DATA[state.m1Cat].filter((r) => !q || r.name.toLowerCase().includes(q));
+    const maxVal = Math.max(1.5, ...rows.map((r) => r.ciHigh || r.val || 1));
+    html = rows
+      .map((r) => {
+        const lPct = Math.max(0, ((r.ciLow ?? r.val) / maxVal) * 100);
+        const hPct = Math.min(100, ((r.ciHigh ?? r.val) / maxVal) * 100);
+        const vPct = Math.min(100, (r.val / maxVal) * 100);
+        const pickTxt = r.pick !== undefined ? ` · 选 ${r.pick.toFixed(1)}%` : "";
+        return `<div class="m1-row">
+          <div class="m1-name" title="${r.name}">${r.name}</div>
+          <div class="bar-track">
+            <div class="ci-whisker" style="left:${lPct.toFixed(1)}%; width:${Math.max(1, hPct - lPct).toFixed(1)}%;"></div>
+            <div class="ci-dot" style="left:${vPct.toFixed(1)}%;"></div>
+          </div>
+          <div class="m1-stats"><b style="color:#fbbf24">+${r.val.toFixed(2)}%pt</b>${pickTxt}</div>
+        </div>`;
+      })
+      .join("");
+  } else if (state.m1Cat === "shop") {
+    const merged = [
+      ...AMBER_EYE_DATA.shopRelics.map((x) => ({ ...x, kind: "遗物" })),
+      ...AMBER_EYE_DATA.shopCards.map((x) => ({ ...x, kind: "红卡" })),
+      ...AMBER_EYE_DATA.shopColorless.map((x) => ({ ...x, kind: "无色" })),
+      ...AMBER_EYE_DATA.shopPotions.map((x) => ({ ...x, kind: "药水" })),
+    ]
+      .filter((r) => !q || r.name.toLowerCase().includes(q))
+      .sort((a, b) => b.buy - a.buy);
+    html = merged
+      .map(
+        (r) => `<div class="m1-row">
+        <div class="m1-name">[${r.kind}] ${r.name}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${r.buy.toFixed(1)}%; background:linear-gradient(90deg,#fb7185,#f59e0b);"></div></div>
+        <div class="m1-stats">商店购买率 <b style="color:#fbbf24">${r.buy.toFixed(1)}%</b></div>
+      </div>`
+      )
+      .join("");
+  } else if (state.m1Cat === "enemies") {
+    const rows = AMBER_EYE_DATA.enemies.filter((r) => !q || r.name.toLowerCase().includes(q));
+    html = rows
+      .map((r) => {
+        const dw = Math.min(100, (r.death / 4.5) * 100);
+        const hpCol = r.hpLost > 0 ? "#fb7185" : "#34d399";
+        return `<div class="m1-row">
+          <div class="m1-name" title="${r.name}">${r.name}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${dw.toFixed(1)}%; background:linear-gradient(90deg,#f59e0b,#ef4444);"></div></div>
+          <div class="m1-stats">死 <b style="color:#fbbf24">${r.death.toFixed(2)}%</b> · 净掉血 <b style="color:${hpCol}">${r.hpLost >= 0 ? "+" : ""}${r.hpLost.toFixed(1)}</b></div>
+        </div>`;
+      })
+      .join("");
+  } else if (state.m1Cat === "events") {
+    const groups = [
+      ["Act 1 事件", AMBER_EYE_DATA.eventsAct1],
+      ["Act 2 事件", AMBER_EYE_DATA.eventsAct2],
+      ["Act 3 事件", AMBER_EYE_DATA.eventsAct3],
+      ["祭坛 Shrines", AMBER_EYE_DATA.eventsShrines],
+    ];
+    html = groups
+      .flatMap(([gLabel, evs]) =>
+        evs
+          .filter((e) => !q || e.name.toLowerCase().includes(q))
+          .map((e) => {
+            const rowsHtml = e.rows
+              .map(
+                (row) => `
+                <div class="ev-stack">${row.map((s) => `<div style="width:${s.pct}%; background:${s.color};" title="${s.choice}: ${s.pct}%"></div>`).join("")}</div>
+                <div class="ev-legend">${row.map((s) => `<span><span class="ev-leg-dot" style="background:${s.color};"></span>${s.choice} <b>${s.pct}%</b></span>`).join("")}</div>`
+              )
+              .join("");
+            return `<div class="ev-row"><div class="ev-head"><span>${e.name}</span><span class="mono" style="color:#93aac9;font-size:10.5px;">${gLabel}</span></div>${rowsHtml}</div>`;
+          })
+      )
+      .join("");
+  } else if (state.m1Cat === "keysRest") {
+    const keyHtml = AMBER_EYE_DATA.keys
+      .map((e) =>
+        e.rows
+          .map(
+            (row) => `<div class="ev-row">
+            <div class="ev-head"><span>🔑 ${e.name}</span><span class="mono" style="color:#38bdf8;">拿钥匙章节分布</span></div>
+            <div class="ev-stack">${row.map((s) => `<div style="width:${s.pct}%; background:${s.color};"></div>`).join("")}</div>
+            <div class="ev-legend">${row.map((s) => `<span><span class="ev-leg-dot" style="background:${s.color};"></span>${s.choice} <b>${s.pct}%</b></span>`).join("")}</div>
+          </div>`
+          )
+          .join("")
+      )
+      .join("");
+    const restHtml = AMBER_EYE_DATA.restSite
+      .map(
+        (r) => `<div class="m1-row">
+        <div class="m1-name">🔥 营地：${r.action}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(r["Act 1"], r["Act 2"], r["Act 3"], r["Act 4"])}%; background:linear-gradient(90deg,#38bdf8,#34d399);"></div></div>
+        <div class="m1-stats">A1:${r["Act 1"]}% · A2:${r["Act 2"]}% · A3:${r["Act 3"]}% · A4:${r["Act 4"]}%</div>
+      </div>`
+      )
+      .join("");
+    html = keyHtml + restHtml;
+  }
+
+  listEl.innerHTML = html || `<div class="muted" style="padding:20px;">没有匹配 “${q}” 的条目喵。</div>`;
+  renderSidebar();
+}
+
+// ============================================================================
+// RENDER M2: LIVE MCGS DAG TOPOLOGY & CYCLE CUTTING
+// ============================================================================
+function renderM2() {
+  const res = runCombatSearchComparison(state.m2Scen, state.m2Depth, 1600);
+  el("m2SummaryPill").textContent = `树 ${res.treeNodes} 节点 vs DAG ${res.dagUniqueNodes} 节点 · 合并 ${res.transpositionHits} 次 · 切环 ${res.cycleCuts} 次`;
+
+  const canvas = el("m2Canvas");
+  const { ctx, w, h } = setupHiDPICanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle background grid
+  ctx.strokeStyle = "rgba(148,163,184,0.06)";
+  ctx.lineWidth = 1;
+  for (let gx = 40; gx < w; gx += 48) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+  }
+  for (let gy = 40; gy < h; gy += 48) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+  }
+
+  // Group displayed DAG nodes by depth
+  const byDepth = new Map();
+  let maxD = 0;
+  for (const n of res.nodes) {
+    maxD = Math.max(maxD, n.depth);
+    if (!byDepth.has(n.depth)) byDepth.set(n.depth, []);
+    byDepth.get(n.depth).push(n);
+  }
+
+  const pos = new Map();
+  const padX = 64, padY = 44;
+  for (let d = 0; d <= maxD; d++) {
+    const col = byDepth.get(d) || [];
+    const x = maxD === 0 ? w / 2 : padX + (d / Math.max(1, maxD)) * (w - padX * 2);
+    // Depth column label
+    ctx.fillStyle = "rgba(147,170,201,0.5)";
+    ctx.font = "700 11px 'SF Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`Depth ${d}`, x, 22);
+
+    col.forEach((n, idx) => {
+      const y = padY + ((idx + 0.5) / Math.max(1, col.length)) * (h - padY - 56);
+      pos.set(n.id, { x, y, node: n });
+    });
+  }
+
+  // Compute optimal path node IDs for highlighting
+  const bestEdgeSet = new Set();
+  {
+    let curId = 0;
+    for (const card of res.bestLine) {
+      const e = res.edges.find((ed) => ed.from === curId && ed.label === card && !ed.isCycleCut);
+      if (!e) break;
+      bestEdgeSet.add(`${e.from}->${e.to}`);
+      curId = e.to;
+    }
+  }
+
+  // Draw edges
+  for (const e of res.edges) {
+    const a = pos.get(e.from);
+    const b = pos.get(e.to);
+    if (!a || !b) continue;
+    const isBest = bestEdgeSet.has(`${e.from}->${e.to}`);
+
+    ctx.save();
+    ctx.beginPath();
+    if (e.isCycleCut) {
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.2;
+      const cx = (a.x + b.x) / 2 - 22;
+      const cy = Math.min(a.y, b.y) - 42;
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(cx, cy, b.x, b.y);
+      ctx.stroke();
+      ctx.fillStyle = "#fb7185";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`✂ ${e.label}`, cx, Math.max(32, cy + 8));
+    } else {
+      ctx.strokeStyle = isBest ? "#fbbf24" : e.isMerge ? "rgba(56,189,248,0.85)" : "rgba(148,163,184,0.28)";
+      ctx.lineWidth = isBest ? 2.8 : e.isMerge ? 1.8 : 1.0;
+      const mx = (a.x + b.x) / 2;
+      const curveOffset = e.isMerge ? 20 : 0;
+      ctx.moveTo(a.x, a.y);
+      ctx.bezierCurveTo(mx, a.y + curveOffset, mx, b.y - curveOffset, b.x, b.y);
+      ctx.stroke();
+      if (isBest) {
+        ctx.fillStyle = "#fde68a";
+        ctx.font = "700 10px 'SF Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(e.label, mx, (a.y + b.y) / 2 - 6);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Draw nodes
+  for (const [id, p] of pos.entries()) {
+    const n = p.node;
+    const r = id === 0 ? 11 : n.win ? 10 : 7;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = id === 0 ? "#f59e0b" : n.win ? "#34d399" : n.dead ? "#ef4444" : "#1e293b";
+    ctx.fill();
+    ctx.lineWidth = id === 0 || n.win ? 2.2 : 1.3;
+    ctx.strokeStyle = n.win ? "#6ee7b7" : id === 0 ? "#fde68a" : "#38bdf8";
+    ctx.stroke();
+
+    if (id === 0 || n.win || pos.size <= 24) {
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 10px 'SF Mono', monospace";
+      ctx.textAlign = "center";
+      const tag = id === 0 ? "ROOT" : n.win ? `WIN(${n.state.hp}HP)` : `E${n.state.energy}|HP${n.state.enemyHp}`;
+      ctx.fillText(tag, p.x, p.y - r - 5);
+    }
+  }
+
+  renderSidebar(res);
+}
+
+// ============================================================================
+// RENDER M3: DOUBLE PROGRESSIVE WIDENING VS SAVESCUMMING TRAP
+// ============================================================================
+function renderM3() {
+  const exp = simulateRngSearchExperiment({
+    budget: state.m3Budget,
+    c: state.m3C,
+    alpha: state.m3Alpha,
+    trials: 140,
+    seed: state.m3Seed,
+  });
+  const scaling = computeBudgetScalingCurve();
+
+  const canvas = el("m3Canvas");
+  const { ctx, w, h } = setupHiDPICanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  const topH = Math.floor(h * 0.52);
+  const botY = topH + 14;
+  const botH = h - botY - 14;
+
+  // Panel 1: Method Comparison Bars
+  ctx.fillStyle = "rgba(11, 18, 34, 0.85)";
+  ctx.strokeStyle = "rgba(245, 158, 11, 0.22)";
+  ctx.lineWidth = 1;
+  roundRect(ctx, 16, 14, w - 32, topH - 18, 10, true, true);
+
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "800 13px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`随机抽牌 & 意图搜法大对决（每步预算 N = ${state.m3Budget} · DPW k_max = ${Math.ceil(state.m3C * Math.pow(state.m3Budget, state.m3Alpha))}）`, 30, 38);
+
+  const bars = [
+    { label: "Naive 每次重洗 (Depth=1 停滞)", val: exp.naive.honestWinRate, sub: `均重采样 ${exp.naive.avgDistinctResamples} · 深度 ${exp.naive.maxDepthReached}`, col: "#94a3b8" },
+    { label: "DPW 双渐进展宽 (Amber Eye 正解)", val: exp.dpw.honestWinRate, sub: `限宽 ${exp.dpw.avgDistinctResamples} 支 · 深度 ${exp.dpw.maxDepthReached}`, col: "#34d399" },
+    { label: "剧透作弊 (Savescum ON 偷看未来)", val: exp.savescum.leakedWinRate, sub: "依赖种子泄密挑脆皮高赌线", col: "#fbbf24" },
+    { label: "作弊关掉后 (Savescum OFF 实盘崩盘)", val: exp.savescum.honestWinRate, sub: "对应原文 88% → ~40% 断崖暴跌!", col: "#fb7185" },
+  ];
+
+  const bx = 310, bw = w - bx - 110;
+  bars.forEach((b, i) => {
+    const y = 64 + i * ((topH - 86) / 4);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 12px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(b.label, bx - 14, y + 14);
+    ctx.fillStyle = "#93aac9";
+    ctx.font = "10.5px 'SF Mono', monospace";
+    ctx.fillText(b.sub, bx - 14, y + 29);
+
+    ctx.fillStyle = "rgba(5, 8, 17, 0.9)";
+    roundRect(ctx, bx, y + 4, bw, 20, 5, true, false);
+    ctx.fillStyle = b.col;
+    roundRect(ctx, bx, y + 4, Math.max(4, (b.val / 100) * bw), 20, 5, true, false);
+
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 13px 'SF Mono', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`${b.val.toFixed(1)}%`, bx + (b.val / 100) * bw + 8, y + 19);
+  });
+
+  // Panel 2: Scaling Law + Model Progression
+  ctx.fillStyle = "rgba(11, 18, 34, 0.85)";
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.24)";
+  ctx.lineWidth = 1;
+  roundRect(ctx, 16, botY, w - 32, botH, 10, true, true);
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "800 13px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("计算预算缩放律（每翻 4× 搜索量 ≈ +1%pt 胜率） & 三代模型自弈接力（0.44M → 1.2M → 5.4M）", 30, botY + 24);
+
+  const gx = 74, gy = botY + 46, gw = w - 120, gh = botH - 78;
+  // Grid & Axes
+  for (let p = 75; p <= 95; p += 5) {
+    const yy = gy + gh - ((p - 75) / 20) * gh;
+    ctx.strokeStyle = "rgba(148,163,184,0.12)";
+    ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke();
+    ctx.fillStyle = "#93aac9";
+    ctx.font = "10.5px 'SF Mono', monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`${p}%`, gx - 8, yy + 4);
+  }
+  ctx.beginPath();
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.8;
+  scaling.forEach((pt, idx) => {
+    const xx = gx + (idx / (scaling.length - 1)) * gw;
+    const yy = gy + gh - ((pt.winrate - 75) / 20) * gh;
+    if (idx === 0) ctx.moveTo(xx, yy);
+    else ctx.lineTo(xx, yy);
+  });
+  ctx.stroke();
+
+  scaling.forEach((pt, idx) => {
+    const xx = gx + (idx / (scaling.length - 1)) * gw;
+    const yy = gy + gh - ((pt.winrate - 75) / 20) * gh;
+    ctx.beginPath();
+    ctx.arc(xx, yy, pt.budget === 262144 ? 7 : 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = pt.budget === 262144 ? "#fbbf24" : "#34d399";
+    ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 10.5px 'SF Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(pt.budget >= 1024 ? `${pt.budget / 1024}k` : `${pt.budget}`, xx, gy + gh + 16);
+    ctx.fillStyle = pt.budget === 262144 ? "#fbbf24" : "#cbd5e1";
+    ctx.fillText(`${pt.winrate}%`, xx, yy - 10);
+  });
+
+  renderSidebar(exp);
+}
+
+// ============================================================================
+// RENDER M4: HELPLESSNESS CURE + QUANTILE BALANCING + 4B CODEC
+// ============================================================================
+function renderM4() {
+  const traj = simulateHelplessnessTrajectory();
+  const c1 = el("m4TrajCanvas");
+  {
+    const { ctx, w, h } = setupHiDPICanvas(c1);
+    ctx.clearRect(0, 0, w, h);
+    const gx = 46, gy = 14, gw = w - 70, gh = h - 38;
+    for (let p = 0; p <= 100; p += 25) {
+      const yy = gy + gh - (p / 100) * gh;
+      ctx.strokeStyle = "rgba(148,163,184,0.12)";
+      ctx.beginPath(); ctx.moveTo(gx, yy); ctx.lineTo(gx + gw, yy); ctx.stroke();
+      ctx.fillStyle = "#93aac9"; ctx.font = "10px monospace"; ctx.textAlign = "right";
+      ctx.fillText(`${p}%`, gx - 6, yy + 3);
+    }
+    // Binary curve (stuck at 0)
+    ctx.strokeStyle = "#fb7185"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    traj.forEach((t, i) => {
+      const x = gx + (i / (traj.length - 1)) * gw;
+      const y = gy + gh - (t.binaryPred * 100 / 100) * gh;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Floor progression (scaled to 100%)
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    traj.forEach((t, i) => {
+      const x = gx + (i / (traj.length - 1)) * gw;
+      const y = gy + gh - (t.shapedFloor / 56) * gh;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Shaped winrate
+    ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    traj.forEach((t, i) => {
+      const x = gx + (i / (traj.length - 1)) * gw;
+      const y = gy + gh - (t.shapedWin / 100) * gh;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // 460k marker
+    const x460 = gx + (460 / 2000) * gw;
+    ctx.strokeStyle = "rgba(251,191,36,0.7)";
+    ctx.beginPath(); ctx.moveTo(x460, gy); ctx.lineTo(x460, gy + gh); ctx.stroke();
+    ctx.fillStyle = "#fbbf24"; ctx.font = "700 10.5px sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("★ 460k 局首胜", x460 + 6, gy + gh - 26);
+    ctx.fillStyle = "#38bdf8"; ctx.fillText("— 到达层数 Floor/56", gx + 8, gy + 14);
+    ctx.fillStyle = "#34d399"; ctx.fillText("— F+H 塑形胜率 (→85%)", gx + 150, gy + 14);
+    ctx.fillStyle = "#fb7185"; ctx.fillText("--- 纯胜负预测塌缩 (0%)", gx + 318, gy + 14);
+  }
+
+  // Quantile Balancing
+  const qb = solveQuantileBalancing(
+    [
+      { name: "Offering", logit: 2.6 },
+      { name: "Dark Embrace", logit: 1.4 },
+      { name: "Apotheosis (冷宫)", logit: -4.2 },
+      { name: "Skip", logit: 0.9 },
+    ],
+    state.m4TargetPick
+  );
+  el("m4QbTag").textContent = `Target ≥ ${(state.m4TargetPick * 100).toFixed(1)}% · Apo 补 +${qb[2].biasNeeded}`;
+  const c2 = el("m4QbCanvas");
+  {
+    const { ctx, w, h } = setupHiDPICanvas(c2);
+    ctx.clearRect(0, 0, w, h);
+    qb.forEach((q, idx) => {
+      const y = 10 + idx * ((h - 14) / 4);
+      ctx.fillStyle = q.rescued ? "#fbbf24" : "#e2e8f0";
+      ctx.font = "700 11px sans-serif"; ctx.textAlign = "left";
+      ctx.fillText(q.name, 6, y + 12);
+      ctx.fillStyle = "#93aac9"; ctx.font = "10px monospace";
+      ctx.fillText(`原 ${q.basePct.toFixed(2)}% → 补正 +${q.biasNeeded.toFixed(2)} → ${q.boostedPct.toFixed(1)}%`, 132, y + 12);
+      const bw = w - 140;
+      ctx.fillStyle = "rgba(5,8,17,0.9)";
+      roundRect(ctx, 132, y + 17, bw, 8, 3, true, false);
+      ctx.fillStyle = q.rescued ? "#fbbf24" : "#38bdf8";
+      roundRect(ctx, 132, y + 17, Math.max(3, (q.boostedPct / 80) * bw), 8, 3, true, false);
+    });
+  }
+
+  // 32-bit Packing & Memory Bar
+  const packed = packAction32({ kindId: state.m4Kind, sourceId: state.m4Source, targetId: state.m4Target, flags: state.m4Flags });
+  el("m4HexTag").textContent = `${packed.hex} · 4 Bytes/move`;
+  const kindNames = ["EndTurn", "PlayCard", "Potion", "PickReward", "ShopBuy", "RestSite"];
+  el("m4BitBar").innerHTML = `
+    <div class="bit-seg" style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fde68a;">kind(4b)<br><b>${kindNames[state.m4Kind] || state.m4Kind}</b></div>
+    <div class="bit-seg" style="background:rgba(251,113,133,0.2);border:1px solid #fb7185;color:#fecdd3;">flags(4b)<br><b>0x${state.m4Flags.toString(16)}</b></div>
+    <div class="bit-seg" style="background:rgba(56,189,248,0.2);border:1px solid #38bdf8;color:#bae6fd;">source(12b)<br><b>#${state.m4Source}</b></div>
+    <div class="bit-seg" style="background:rgba(52,211,153,0.2);border:1px solid #34d399;color:#a7f3d0;">target(12b)<br><b>#${state.m4Target}</b></div>
+  `;
+  const mem = computeReplayMemoryBudget(10_000_000);
+  const sparse = quantizeSparseDist8(Array.from({ length: 57 }, (_, i) => (Math.abs(i - state.m4Floor) <= 4 ? 0.11 : 0)));
+  el("m4MemStats").textContent = `10M 回放池: 原始 ${mem.naiveGB} GB → RAM 共享字典 ${mem.ramCompressedGB} GB (${mem.ramRatio}×) · 8b 非零切片 ${sparse.bytes} B/分布`;
+
+  const c3 = el("m4MemCanvas");
+  {
+    const { ctx, w, h } = setupHiDPICanvas(c3);
+    ctx.clearRect(0, 0, w, h);
+    const items = [
+      { l: "Naive 原始状态 (7.5 KB)", v: mem.naiveGB, col: "#fb7185" },
+      { l: "RAM Token 字典 (550 B)", v: mem.ramCompressedGB, col: "#38bdf8" },
+      { l: "盘面压缩标签 (140 B)", v: mem.diskTargetsGB, col: "#34d399" },
+    ];
+    items.forEach((it, idx) => {
+      const y = 6 + idx * ((h - 10) / 3);
+      ctx.fillStyle = "#cbd5e1"; ctx.font = "10.5px sans-serif"; ctx.textAlign = "left";
+      ctx.fillText(it.l, 2, y + 11);
+      ctx.fillStyle = "rgba(5,8,17,0.9)";
+      roundRect(ctx, 165, y + 2, w - 220, 12, 4, true, false);
+      ctx.fillStyle = it.col;
+      roundRect(ctx, 165, y + 2, Math.max(4, (it.v / 75) * (w - 220)), 12, 4, true, false);
+      ctx.fillStyle = "#fff"; ctx.font = "700 10.5px monospace";
+      ctx.fillText(`${it.v} GB`, w - 50, y + 12);
+    });
+  }
+
+  renderSidebar();
+}
+
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+// ============================================================================
+// SIDEBAR RENDERER PER MODULE
+// ============================================================================
+function renderSidebar(extra) {
+  const sb = el("sidebar");
+  if (state.mod === "m1") {
+    sb.innerHTML = `
+      <div class="card-box">
+        <h4>📊 43,000 局自弈全景指标 <span>A20H</span></h4>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="k-lbl">实盘测试胜率</div><div class="k-val" style="color:#34d399;">90 / 100</div></div>
+          <div class="kpi"><div class="k-lbl">最长连胜纪录</div><div class="k-val" style="color:#fbbf24;">19 连胜</div></div>
+          <div class="kpi"><div class="k-lbl">单 GPU 练局量</div><div class="k-val">13.8M 局</div></div>
+          <div class="kpi"><div class="k-lbl">CPU 搜索吞吐</div><div class="k-val" style="color:#38bdf8;">800k/s</div></div>
+        </div>
+        <p class="muted">全站 18 张矢量图数据均直取自 <code>8e9f.github.io/amber_eye/</code>，精确还原 Option Value（选某卡相对次优项的胜率百分点增量）与 95% CI。</p>
+      </div>
+      <div class="card-box">
+        <h4>💡 Amber Eye 反直觉名场面（点击直达）</h4>
+        <button class="insight-btn" data-jump="ironcladCards" data-q="Offering">
+          <div class="i-title">Offering +3.36%pt 断层榜一</div>
+          <div class="i-body">紧随其后全是烧牌无限引擎：Feel No Pain、Second Wind、Dark Embrace、Sever Soul、Reckless Charge！</div>
+        </button>
+        <button class="insight-btn" data-jump="bossRelics" data-q="">
+          <div class="i-title">Runic Pyramid +9.46%pt · 拒换 Boss 遗物</div>
+          <div class="i-body">Boss Swap 平均暴亏 7–8%pt 从不点；Black Blood 仅 +0.002%pt 垫底，Pocketwatch 称霸普通遗物。</div>
+        </button>
+        <button class="insight-btn" data-jump="enemies" data-q="Lagavulin">
+          <div class="i-title">死冒险者乐加维林 4.25% 致死超心脏！</div>
+          <div class="i-body">Dead Adventurer 事件 88.6% 敢翻尸体，结果硬生生翻出全游戏第一杀手（心脏 2.71%）。</div>
+        </button>
+        <button class="insight-btn" data-jump="events" data-q="Shining Light">
+          <div class="i-title">Shining Light 99.9% 转身就走</div>
+          <div class="i-body">宁可去 Augmenter 90.5% 变两张牌、买 69.8% 算盘 The Abacus，也不愿白掉血随机升两张卡。</div>
+        </button>
+        <button class="insight-btn" data-jump="shop" data-q="Apotheosis">
+          <div class="i-title">Apotheosis 的冷宫逆袭</div>
+          <div class="i-body">训练中期曾被评成全游戏最差卡，靠 Quantile Balancing 强制保留 1–3% 探索才翻身成商店无色第一！</div>
+        </button>
+      </div>
+    `;
+    sb.querySelectorAll(".insight-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.m1Cat = b.dataset.jump;
+        state.m1Query = b.dataset.q.toLowerCase();
+        el("m1Search").value = b.dataset.q;
+        document.querySelectorAll("#m1Cats .sub-pill").forEach((p) => p.classList.toggle("active", p.dataset.cat === state.m1Cat));
+        renderM1();
+      });
+    });
+  } else if (state.mod === "m2" && extra) {
+    sb.innerHTML = `
+      <div class="card-box">
+        <h4>🕸️ MCTS 树 vs MCGS 图搜索实测</h4>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="k-lbl">MCTS 树展开节点</div><div class="k-val" style="color:#fb7185;">${extra.treeNodes}${extra.treeTruncated ? "+" : ""}</div></div>
+          <div class="kpi"><div class="k-lbl">MCGS 去重节点</div><div class="k-val" style="color:#34d399;">${extra.dagUniqueNodes}</div></div>
+          <div class="kpi"><div class="k-lbl">置换状态合并</div><div class="k-val" style="color:#38bdf8;">${extra.transpositionHits} (${extra.mergePct}%)</div></div>
+          <div class="kpi"><div class="k-lbl">死循环切环次数</div><div class="k-val" style="color:#fbbf24;">${extra.cycleCuts} 次</div></div>
+        </div>
+        <div class="ctrl-row">
+          <label><span>搜索深度 Depth</span><b class="mono">${state.m2Depth}</b></label>
+          <input id="m2DepthRange" type="range" min="3" max="7" step="1" value="${state.m2Depth}">
+        </div>
+      </div>
+      <div class="card-box">
+        <h4>⚔️ 最优动作链 (Val = ${extra.bestVal})</h4>
+        <p class="muted">${COMBAT_SCENARIOS[state.m2Scen].desc}</p>
+        <div class="line-chips">
+          ${extra.bestLine.map((c) => `<span class="line-chip">${c}</span>`).join("") || '<span class="muted">End Turn</span>'}
+        </div>
+      </div>
+      <div class="card-box">
+        <h4>⚡ 为什么 1.2× 削减能变成 15× 算力？</h4>
+        <p class="muted">在单回合对易（Strike→Defend == Defend→Strike）下，平均分支因子哪怕只砍 <b>1.2×</b>，在 262,144 节点的深搜树中指数级复利就会滚雪球成 <b>~15× 等效算力优势</b>！另外有向图允许无限循环，所以必须用祖先栈切除回边。</p>
+      </div>
+    `;
+    el("m2DepthRange").addEventListener("input", (e) => {
+      state.m2Depth = Number(e.target.value);
+      renderM2();
+    });
+  } else if (state.mod === "m3" && extra) {
+    sb.innerHTML = `
+      <div class="card-box">
+        <h4>🎲 Double Progressive Widening</h4>
+        <p class="muted">理想尖塔（RNGFix）不允许偷看牌序与敌方意图。每次揭示隐藏 RNG 就有限额地重采样：<code style="color:#fbbf24;">k_max = ceil(c · N^α)</code>。</p>
+        <div class="ctrl-row">
+          <label><span>搜索预算 N</span><b class="mono">${state.m3Budget}</b></label>
+          <input id="m3Budget" type="range" min="32" max="2048" step="32" value="${state.m3Budget}">
+        </div>
+        <div class="ctrl-row">
+          <label><span>展宽系数 c</span><b class="mono">${state.m3C.toFixed(1)}</b></label>
+          <input id="m3C" type="range" min="0.6" max="3.0" step="0.2" value="${state.m3C}">
+        </div>
+        <div class="ctrl-row">
+          <label><span>幂次 α</span><b class="mono">${state.m3Alpha.toFixed(2)}</b></label>
+          <input id="m3Alpha" type="range" min="0.20" max="0.75" step="0.05" value="${state.m3Alpha}">
+        </div>
+        <div class="btn-row">
+          <button id="m3RerollBtn" class="action-btn">🎲 换随机种子 (#${state.m3Seed})</button>
+        </div>
+      </div>
+      <div class="card-box">
+        <h4>⚠️ 作弊 S/L 为什么会练废网络？</h4>
+        <p class="muted">作者最初短暂允许模型偷看随机结果（Savescumming）：小模型立刻学会「先用搜索探测哪张牌会抽到再来押宝」，胜率暴冲 <b>88%</b>；一旦关掉作弊立刻摔回 <b>~40%</b>，策略完全无法泛化到真实牌局！</p>
+      </div>
+    `;
+    el("m3Budget").addEventListener("input", (e) => { state.m3Budget = Number(e.target.value); renderM3(); });
+    el("m3C").addEventListener("input", (e) => { state.m3C = Number(e.target.value); renderM3(); });
+    el("m3Alpha").addEventListener("input", (e) => { state.m3Alpha = Number(e.target.value); renderM3(); });
+    el("m3RerollBtn").addEventListener("click", () => { state.m3Seed = (state.m3Seed * 1664525 + 1013904223) >>> 0; state.m3Seed %= 9999; renderM3(); });
+  } else if (state.mod === "m4") {
+    const deathProbs = Array(56).fill(0);
+    deathProbs[Math.min(55, Math.max(0, state.m4Floor - 1))] = 1 - state.m4Pwin;
+    const u = computeShapedUtilities({
+      pWin: state.m4Pwin,
+      floorDeathProbs: deathProbs,
+      currentFloor: state.m4Floor,
+      expectedHpByFloor: Array(56).fill(state.m4Hp),
+    });
+    const soft = softPolicyTarget([0.88, 0.10, 0.02]);
+    sb.innerHTML = `
+      <div class="card-box">
+        <h4>🧪 F(s) + H(s) 实时公式验算器</h4>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="k-lbl">楼层进度 F(s)</div><div class="k-val" style="color:#38bdf8;">${u.F.toFixed(3)}</div></div>
+          <div class="kpi"><div class="k-lbl">血量积分 H(s)</div><div class="k-val" style="color:#34d399;">${u.H.toFixed(3)}</div></div>
+          <div class="kpi"><div class="k-lbl">战内 F + 0.5H</div><div class="k-val" style="color:#fbbf24;">${u.lateInCombatUtility.toFixed(3)}</div></div>
+          <div class="kpi"><div class="k-lbl">战外 P + 0.25H</div><div class="k-val">${u.lateOutCombatUtility.toFixed(3)}</div></div>
+        </div>
+        <div class="ctrl-row">
+          <label><span>当前层数 Floor</span><b class="mono">${state.m4Floor} / 56</b></label>
+          <input id="m4FloorR" type="range" min="1" max="56" value="${state.m4Floor}">
+        </div>
+        <div class="ctrl-row">
+          <label><span>预期血量 HP</span><b class="mono">${state.m4Hp} / 255</b></label>
+          <input id="m4HpR" type="range" min="5" max="150" value="${state.m4Hp}">
+        </div>
+        <div class="ctrl-row">
+          <label><span>P(win | s)</span><b class="mono">${(state.m4Pwin * 100).toFixed(0)}%</b></label>
+          <input id="m4PwR" type="range" min="0" max="100" value="${Math.round(state.m4Pwin * 100)}">
+        </div>
+        <p class="muted">Soft Policy p<sup>1/4</sup>：[0.88, 0.10, 0.02] → [${soft.join(", ")}]，强迫策略头学次优排序。</p>
+      </div>
+      <div class="card-box">
+        <h4>🎛️ Quantile Balancing &amp; 32-bit 封包</h4>
+        <div class="ctrl-row">
+          <label><span>冷门卡最低采样 Target</span><b class="mono">${(state.m4TargetPick * 100).toFixed(1)}%</b></label>
+          <input id="m4PickR" type="range" min="0.5" max="5.0" step="0.5" value="${(state.m4TargetPick * 100).toFixed(1)}">
+        </div>
+        <div class="ctrl-row">
+          <label><span>Action Kind (4 bit)</span></label>
+          <select id="m4KindSel" class="ctrl-sel">
+            <option value="1" ${state.m4Kind === 1 ? "selected" : ""}>1: PlayCard</option>
+            <option value="2" ${state.m4Kind === 2 ? "selected" : ""}>2: UsePotion</option>
+            <option value="3" ${state.m4Kind === 3 ? "selected" : ""}>3: PickReward</option>
+            <option value="4" ${state.m4Kind === 4 ? "selected" : ""}>4: ShopPurchase</option>
+            <option value="5" ${state.m4Kind === 5 ? "selected" : ""}>5: Campfire</option>
+          </select>
+        </div>
+        <div class="ctrl-row">
+          <label><span>Source Token ID (12 bit)</span><b class="mono">#${state.m4Source}</b></label>
+          <input id="m4SrcR" type="range" min="1" max="512" value="${state.m4Source}">
+        </div>
+      </div>
+    `;
+    el("m4FloorR").addEventListener("input", (e) => { state.m4Floor = Number(e.target.value); renderM4(); });
+    el("m4HpR").addEventListener("input", (e) => { state.m4Hp = Number(e.target.value); renderM4(); });
+    el("m4PwR").addEventListener("input", (e) => { state.m4Pwin = Number(e.target.value) / 100; renderM4(); });
+    el("m4PickR").addEventListener("input", (e) => { state.m4TargetPick = Number(e.target.value) / 100; renderM4(); });
+    el("m4KindSel").addEventListener("change", (e) => { state.m4Kind = Number(e.target.value); renderM4(); });
+    el("m4SrcR").addEventListener("input", (e) => { state.m4Source = Number(e.target.value); renderM4(); });
+  }
+}
+
+function renderAll() {
+  if (state.mod === "m1") renderM1();
+  else if (state.mod === "m2") renderM2();
+  else if (state.mod === "m3") renderM3();
+  else if (state.mod === "m4") renderM4();
+}
+
+window.addEventListener("resize", () => {
+  if (state.mod !== "m1") renderAll();
+});
+renderAll();
+</script>
+</body>
+</html>

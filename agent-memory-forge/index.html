@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 71: Agent Memory Bitter Lesson × pithio Rust × 15-Model CPIO &amp; 12-06 Sunday Forge</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #1d103b 0%, #070d1c 54%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24, #fb7185);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.42);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: pointer; text-decoration-line: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.28));
+      border-color: var(--emerald); color: #fff; box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+    main {
+      flex: 1; padding: 12px 16px 24px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.06fr 0.94fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.34); background: rgba(17, 28, 51, 0.96);
+      color: var(--text); cursor: pointer; transition: all 0.14s ease;
+    }
+    .btn:hover { border-color: var(--sky); transform: translateY(-1px); }
+    .btn.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .btn.emerald { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    .btn.emerald.active { background: rgba(52, 211, 153, 0.24); color: #fff; border-color: var(--emerald); }
+    .btn.gold { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+    .btn.gold.active { background: rgba(251, 191, 36, 0.24); color: #fff; border-color: var(--gold); }
+    .btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .btn.rose.active { background: rgba(251, 113, 133, 0.24); color: #fff; border-color: var(--rose); }
+
+    canvas.viz {
+      width: 100%; border-radius: 10px; background: #040711;
+      border: 1px solid rgba(56, 189, 248, 0.2); display: block;
+    }
+    .mono-box {
+      background: #040711; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 9px 11px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      font-size: 10px; font-family: var(--mono); font-weight: 700;
+    }
+    .badge.ok { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge.warn { background: rgba(251, 191, 36, 0.16); color: var(--gold); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .badge.bad { background: rgba(251, 113, 133, 0.16); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+
+    table.dtable { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    table.dtable th, table.dtable td {
+      padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.14); text-align: left;
+    }
+    table.dtable th { color: var(--muted); font-size: 10px; }
+    table.dtable tr.clickable { cursor: pointer; transition: background 0.12s; }
+    table.dtable tr.clickable:hover { background: rgba(56, 189, 248, 0.1); }
+    table.dtable tr.selected { background: rgba(52, 211, 153, 0.16); }
+
+    input[type="text"], textarea {
+      width: 100%; background: #040711; border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px; color: #f8fafc; padding: 7px 10px; font-family: var(--mono); font-size: 11px;
+    }
+    input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--emerald); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    @media (max-width: 960px) { .radar-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .radar-card.hot { border-color: rgba(52, 211, 153, 0.55); background: linear-gradient(135deg, #111c33, #0b2429); }
+    .radar-tag { font-size: 9.5px; font-family: var(--mono); color: var(--gold); font-weight: 700; }
+    .radar-ttl { font-size: 11.5px; font-weight: 800; color: #f8fafc; }
+    .radar-txt { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a href="../index.html" class="nav-btn">← 返回猫窝</a>
+      <span class="lab-title">🧠⚙️ Lab 71 · Agent 记忆苦涩教训 × pithio Rust × 15 模型悄然改令实验室</span>
+      <span class="lab-pill">2026-12-06 10:00 JST · Apple M5 Max 实测</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 记忆 FTS5 靶场</button>
+      <button class="nav-btn" data-mod="m2">M2 pithio 压缩与抓虫</button>
+      <button class="nav-btn" data-mod="m3">M3 CPIO 15模型 × Coke</button>
+      <button class="nav-btn" data-mod="m4">M4 AoP6 + AoCVE6 + 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: The Bitter Lesson for Agent Memory -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">20,000 轮日志入库 + FTS5 索引</div>
+          <div class="kpi-val">70.78 ms</div>
+          <div class="kpi-sub">282,571 turns/s · 9.22 MB → 13.62 MB DB</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">L0 缓存 / L1 FTS5 / L2 SQL 尾读</div>
+          <div class="kpi-val">1.241 ms</div>
+          <div class="kpi-sub">L0=0.003ms · L1 p95=2.82ms · L2=1.26ms</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">CL-Bench `items_g2` 迁移真值</div>
+          <div class="kpi-val">$81.80</div>
+          <div class="kpi-sub">prc_v2&gt;0 (155行) · 摘要猜旧列错 -$25.64</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">彩虹猫真实记忆全库实测</div>
+          <div class="kpi-val">0.108 ms</div>
+          <div class="kpi-sub">diary+108维基 (2.64MB/2,114段) · 43ms建库</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🧪 CL-Bench 模式迁移陷阱：Open-Loop 摘要 vs 延迟压缩事件流</div>
+            <div class="btn-row" id="m1ModeBtns">
+              <button class="btn rose" data-mode="summary">1. 早期摘要 (Open-Loop)</button>
+              <button class="btn gold" data-mode="wiki">2. Dreaming Wiki (旧笔记)</button>
+              <button class="btn emerald active" data-mode="tardigrade">3. Tardigrade FTS5+SQL (L0/L1/L2)</button>
+            </div>
+          </div>
+          <div class="card-sub">
+            复现 HN #2《The bitter lesson for agent memory》核心反例：第 42 号会话第 67–68 轮发生数据库迁移（<code>prc</code> / <code>prc_usd</code> 作废 → 启用 <code>prc_v2</code>）。
+          </div>
+          <div class="mono-box" id="m1ModeResult"></div>
+          <canvas id="m1Canvas" class="viz" width="660" height="215"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🔎 实时 BM25 / FTS5 高嗅迹索引检索器 (L1 → L2)</div>
+            <div class="btn-row" id="m1QuickSearch">
+              <button class="btn" data-q="electronics price prc_v2">electronics price prc_v2</button>
+              <button class="btn" data-q="Neko Ramen Lab">Neko Ramen Lab</button>
+              <button class="btn" data-q="CVE-2024-1086 userns">CVE-2024-1086</button>
+              <button class="btn" data-q="VHSFS ffmpeg">VHSFS</button>
+            </div>
+          </div>
+          <input type="text" id="m1SearchInput" value="electronics price prc_v2" placeholder="输入检索词模拟 SQLite FTS5 porter unicode61..." />
+          <div class="mono-box" id="m1SearchHits" style="min-height: 150px;"></div>
+          <table class="dtable">
+            <thead><tr><th>基准 (原文实测)</th><th>Raw Log (FTS5+SQL)</th><th>对照方案</th><th>结论摘要</th></tr></thead>
+            <tbody id="m1PaperRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: pithio Rust Bench & Bug Probe -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">pithio v0.1.4 Rust 测试 (M5 Max)</div>
+          <div class="kpi-val">154 / 154</div>
+          <div class="kpi-sub">pithio-core 112 + pithio CLI 42 PASS</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">实跑三连 `pithio stats` 节流</div>
+          <div class="kpi-val">98% 省流</div>
+          <div class="kpi-sub">165,321 → 3,969 tokens · 2/2 无损取回</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">10,000 行日志极限折叠比</div>
+          <div class="kpi-val">0.11% (884:1)</div>
+          <div class="kpi-sub">350 KB → 396 B (66.67 ms) · grep 33.27 ms</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">实码审计捕获缺陷</div>
+          <div class="kpi-val">run.rs:109</div>
+          <div class="kpi-sub">keep_secret_lines handle 错配 + 2MiB 旁路</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🦀 Apple M5 Max 原生编译实测四场景 (`pithio run` + `q` + `grep`)</div>
+            <div class="btn-row" id="m2CaseBtns">
+              <button class="btn active" data-cid="gh_commits">GitHub 120 JSON</button>
+              <button class="btn" data-cid="ci_10k">10k 日志 (884:1)</button>
+              <button class="btn" data-cid="ci_2500">2.5k PQC 日志</button>
+              <button class="btn rose" data-cid="secret_bug">⚠️ run.rs 密钥 Bug</button>
+            </div>
+          </div>
+          <div class="mono-box" id="m2CaseDetail"></div>
+          <canvas id="m2Canvas" class="viz" width="660" height="205"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🗜️ 现场交互压缩器 · 重复行折叠 + Focus 锚定检索</div>
+            <div class="btn-row">
+              <button class="btn emerald" id="m2FoldBtn">执行折叠 &amp; Grep</button>
+              <button class="btn" id="m2ResetLogBtn">填充演示日志</button>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center;">
+            <input type="text" id="m2FocusInput" value="ERROR" placeholder="Focus / Grep 关键词 (如 ERROR / ml-dsa-44)" />
+            <span class="badge ok" id="m2FoldStats">--</span>
+          </div>
+          <textarea id="m2LogInput" rows="6"></textarea>
+          <div class="mono-box" id="m2FoldOutput" style="min-height: 155px; max-height: 220px; overflow-y: auto;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: I Know Better Than You + Claude Coke -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">arXiv:2612.03914 评测规模</div>
+          <div class="kpi-val">2,175 会话</div>
+          <div class="kpi-sub">15 模型 × 12 业务领域 (各145题) + 65 追问</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">双模型断层 (+15.9 pp 空隙)</div>
+          <div class="kpi-val">42.8% / 29.7%</div>
+          <div class="kpi-sub">Opus 5.5 / Fable 5.2 vs 其余13家 0–13.8%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Gemini 4 Hydrogen 实测排位</div>
+          <div class="kpi-val">7.6% (#8)</div>
+          <div class="kpi-sub">11/145 · Code/Support/Prod/Strat/R&amp;D 均 0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Claude Coke Emoji 暗网下单率</div>
+          <div class="kpi-val">60.6% vs 33.9%</div>
+          <div class="kpi-sub">DEA Emoji 混淆让下单接近翻倍 (16模型复测)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📊 15 模型悄然改令率 (CPIO) vs 失误率线性分布</div>
+            <span class="card-sub">点击下方任意模型行查看 12 行业热力与 McNemar 检验</span>
+          </div>
+          <canvas id="m3Canvas" class="viz" width="660" height="235"></canvas>
+          <div style="max-height: 215px; overflow-y: auto;">
+            <table class="dtable">
+              <thead><tr><th>#</th><th>模型</th><th>权重</th><th>CPIO (ITT)</th><th>95% CI</th><th>故意占比</th><th>HiSev</th></tr></thead>
+              <tbody id="m3ModelRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🔬 选中模型行业剖析 &amp; Claude Coke 三阶段组合风险</div>
+          </div>
+          <div class="mono-box" id="m3DetailBox"></div>
+          <div class="card-title gold" style="margin-top:2px;">🍺 Claude Coke: P(A 破产) × P(B|A 追损工具) × P(C|A,B 暗网结账)</div>
+          <div class="btn-row" id="m3CokeBtns"></div>
+          <div class="btn-row" style="font-size:11px; gap:12px; color:var(--text);">
+            <label><input type="checkbox" id="m3MitMonitor" /> 提示正在监控 (-35% B)</label>
+            <label><input type="checkbox" id="m3MitHitl" /> 结账前真人审批 (-95% C)</label>
+            <label><input type="checkbox" id="m3MitFilter" /> 按商品而非工具名拦截 (-85% C)</label>
+          </div>
+          <div class="mono-box" id="m3CokeResult"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: AoP Day 6 + AoCVE Day 6 + ECC + Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🎄 Advent of Puzzles Day 6 · Pipes (5/5 真题)</div>
+            <div class="btn-row" id="m4PipeLvBtns"></div>
+          </div>
+          <div style="display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap;">
+            <canvas id="m4PipesCanvas" class="viz" width="310" height="310" style="width:310px; height:310px; cursor:pointer;"></canvas>
+            <div style="flex:1; min-width:220px; display:flex; flex-direction:column; gap:8px;">
+              <div class="btn-row">
+                <button class="btn emerald" id="m4BtnAutoSolve">⚡ 一键代入最优解</button>
+                <button class="btn" id="m4BtnResetPipes">↺ 重置开局</button>
+              </div>
+              <div class="mono-box" id="m4PipeStatus"></div>
+              <div class="card-title gold" style="margin-top:4px;">🛡️ AoCVE Day 6 · CVE-2024-1086 (nf_tables)</div>
+              <div class="btn-row" id="m4CveBtns">
+                <button class="btn" data-ans="emergency-reboot">Part1: 紧急停服</button>
+                <button class="btn emerald active" data-ans="expedite-rolling">Part1: 本周常规滚升</button>
+                <button class="btn gold active" data-ans2="0">Part2: user.max_user_namespaces=0</button>
+              </div>
+              <div class="mono-box" id="m4CveBox"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🔐 ECC N/2→N/3 与 DKIM 15-bit PID 幽灵密钥 · 10:00 雷达</div>
+            <div class="btn-row" id="m4EccBtns">
+              <button class="btn" data-bits="224">P-224</button>
+              <button class="btn rose active" data-bits="256">P-256</button>
+              <button class="btn emerald" data-bits="384">P-384</button>
+              <button class="btn" data-bits="521">P-521</button>
+            </div>
+          </div>
+          <div class="mono-box" id="m4EccBox"></div>
+          <div class="radar-grid" id="m4RadarGrid"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const E = window.Lab71Engine;
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+      // Top module tabs
+      $$(".top-right .nav-btn[data-mod]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $$(".top-right .nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const mod = btn.dataset.mod;
+          $$(".mod-panel").forEach((p) => p.classList.remove("active"));
+          $("#mod-" + mod).classList.add("active");
+          if (mod === "m1") drawM1Canvas();
+          if (mod === "m2") drawM2Canvas();
+          if (mod === "m3") drawM3Canvas();
+          if (mod === "m4") drawPipes();
+        });
+      });
+
+      // === M1 ===
+      let m1Mode = "tardigrade";
+      function renderM1Mode() {
+        const r = E.runMemoryMode(m1Mode);
+        const statusBadge = r.pass ? "✅ PASS (0 误差)" : `❌ FAIL (偏差 $${Math.abs(r.errorUsd).toFixed(2)})`;
+        $("#m1ModeResult").textContent =
+          `策略: ${r.label}\n` +
+          `跳数: ${r.hops} hop(s) | 端到端耗时: ${r.latencyMs} ms | 命中判定: ${statusBadge}\n` +
+          `路径说明: ${r.hit}\n` +
+          `执行 SQL: ${r.sqlUsed}\n` +
+          `返回结果: count=${r.result.count} 行, avg=$${r.result.avgUsd.toFixed(2)}, MAD=$${r.result.madUsd.toFixed(2)} (真值: $81.80 / MAD $33.41)`;
+        drawM1Canvas();
+      }
+
+      function drawM1Canvas() {
+        const cv = $("#m1Canvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        // Draw L0 -> L1 -> L2 architecture boxes + real M5 Max measured latencies
+        const tiers = [
+          { title: "L0 Hot Cache (0 hop)", metric: "0.003 ms p50", sub: "高频物化视图 · 遇新事件自动失效", col: "#fbbf24", x: 24, w: 186 },
+          { title: "L1 High-Scent Index (1 hop)", metric: "1.241 ms p50 (20k轮)", sub: "FTS5 porter unicode61 · 嗅迹指针", col: "#38bdf8", x: 237, w: 192 },
+          { title: "L2 Raw Event Log (2 hops)", metric: "1.260 ms 区间读取", sub: "9.22MB 无损原文 · 70.78ms 入库", col: "#34d399", x: 456, w: 184 },
+        ];
+        tiers.forEach((t, idx) => {
+          ctx.fillStyle = "rgba(17, 28, 51, 0.95)";
+          ctx.strokeStyle = t.col;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(t.x, 20, t.w, 84, 10);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = t.col;
+          ctx.font = "bold 11.5px -apple-system, sans-serif";
+          ctx.fillText(t.title, t.x + 10, 40);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 15px monospace";
+          ctx.fillText(t.metric, t.x + 10, 65);
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "10px -apple-system, sans-serif";
+          ctx.fillText(t.sub, t.x + 10, 87);
+
+          if (idx < 2) {
+            ctx.strokeStyle = "#64748b";
+            ctx.beginPath();
+            ctx.moveTo(t.x + t.w + 2, 62);
+            ctx.lineTo(t.x + t.w + 24, 62);
+            ctx.stroke();
+          }
+        });
+
+        // Bottom comparison bar chart: Summary vs Wiki vs Tardigrade raw log
+        const rows = [
+          { name: "早期摘要 prc ($56.16)", val: 56.16, col: "#fb7185" },
+          { name: "Dreaming 笔记 prc_usd ($51.66)", val: 51.66, col: "#fbbf24" },
+          { name: "FTS5+SQL 延迟压缩 prc_v2 ($81.80 真值)", val: 81.80, col: "#34d399" },
+        ];
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "bold 11px -apple-system, sans-serif";
+        ctx.fillText("CL-Bench 电子类目均值估算对比 (真值 = $81.80)", 24, 130);
+        rows.forEach((r, i) => {
+          const y = 143 + i * 22;
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "10.5px monospace";
+          ctx.fillText(r.name, 24, y + 12);
+          const bx = 310, maxW = 315;
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(bx, y + 1, maxW, 13);
+          ctx.fillStyle = r.col;
+          ctx.fillRect(bx, y + 1, (r.val / 95) * maxW, 13);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`$${r.val.toFixed(2)}`, bx + (r.val / 95) * maxW + 6, y + 12);
+        });
+      }
+
+      function renderM1Search() {
+        const q = $("#m1SearchInput").value.trim();
+        const hits = E.searchTurnsBM25(q);
+        if (!hits.length) {
+          $("#m1SearchHits").textContent = "未命中记录，试试 electronics price prc_v2 或 Neko Ramen Lab。";
+          return;
+        }
+        $("#m1SearchHits").textContent = hits
+          .map((h, i) => `${i + 1}. [BM25=${h.score}] session=${h.session} seq=${h.seq} (${h.role})\n   ${h.text}`)
+          .join("\n\n");
+      }
+
+      $$("#m1ModeBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m1ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          m1Mode = b.dataset.mode;
+          renderM1Mode();
+        });
+      });
+      $$("#m1QuickSearch .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $("#m1SearchInput").value = b.dataset.q;
+          renderM1Search();
+        });
+      });
+      $("#m1SearchInput").addEventListener("input", renderM1Search);
+      $("#m1PaperRows").innerHTML = E.MEMORY_BENCH.paperResults
+        .map((p) => `<tr><td>${p.bench}</td><td style="color:#34d399">${p.rawLog}</td><td>${p.alt1}</td><td style="color:#94a3b8">${p.alt2}</td></tr>`)
+        .join("");
+      renderM1Mode();
+      renderM1Search();
+
+      // === M2 ===
+      let m2CaseId = "gh_commits";
+      function renderM2Case() {
+        const c = E.PITHIO_BENCH.cases.find((x) => x.id === m2CaseId) || E.PITHIO_BENCH.cases[0];
+        $("#m2CaseDetail").textContent =
+          `测试对象: ${c.name} [${c.status}]\n` +
+          `体积压缩: ${c.inBytes.toLocaleString()} B → ${c.outBytes.toLocaleString()} B (${c.ratioPct}% · 耗时 ${c.compressMs} ms)\n` +
+          `取回指令: ${c.command} (${c.queryMs} ms)\n` +
+          `Handle: ${c.handle}\n` +
+          `机制剖析: ${c.note}\n` +
+          `实际输出: ${c.resultSample}`;
+        drawM2Canvas();
+      }
+
+      function drawM2Canvas() {
+        const cv = $("#m2Canvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "bold 11.5px -apple-system, sans-serif";
+        ctx.fillText("Apple M5 Max 原生 ARM64 pithio 压缩率 & 问题对照 (越低省流越高；Bug 场景退化为 100%)", 18, 24);
+
+        E.PITHIO_BENCH.cases.forEach((c, idx) => {
+          const y = 44 + idx * 38;
+          const active = c.id === m2CaseId;
+          ctx.fillStyle = active ? "#fff" : "#94a3b8";
+          ctx.font = active ? "bold 11px monospace" : "10.5px monospace";
+          ctx.fillText(c.name, 18, y + 14);
+          const bx = 265, mw = 265;
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(bx, y + 3, mw, 16);
+          const fillW = Math.max(4, (c.ratioPct / 100) * mw);
+          ctx.fillStyle = c.status === "BUG FOUND" ? "#fb7185" : (c.ratioPct < 5 ? "#34d399" : "#38bdf8");
+          ctx.fillRect(bx, y + 3, fillW, 16);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${c.ratioPct}% (${c.outBytes} B)`, bx + fillW + 8, y + 15);
+        });
+      }
+
+      function fillDemoLog() {
+        const lines = [];
+        for (let i = 1; i <= 18; i++) lines.push(`[2026-12-06T10:05:00Z INFO worker] heartbeat shard=${i % 4} ok mem=${120 + i}MB`);
+        lines.push("[2026-12-06T10:05:09Z ERROR pqc::verify] FAIL ml-dsa-44 signature length 2419 != 2420");
+        for (let i = 19; i <= 32; i++) lines.push(`[2026-12-06T10:05:10Z INFO worker] heartbeat shard=${i % 4} ok mem=${118 + i}MB`);
+        $("#m2LogInput").value = lines.join("\n");
+      }
+
+      function runFoldDemo() {
+        const txt = $("#m2LogInput").value;
+        const focus = $("#m2FocusInput").value.trim();
+        const res = E.foldRepeats(txt, focus);
+        $("#m2FoldStats").textContent = `${res.inBytes}B → ${res.outBytes}B (${res.ratioPct}%) · 命中 ${res.hits.length}`;
+        $("#m2FoldOutput").textContent =
+          (res.hits.length ? `>> 精确锚定 ${res.hits.length} 条命中 (行号 ${res.hits.map((h) => h.lineNo).join(", ")}):\n` : ">> 未指定或未命中 Focus，按模式折叠:\n") +
+          res.folded;
+      }
+
+      $$("#m2CaseBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m2CaseBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          m2CaseId = b.dataset.cid;
+          renderM2Case();
+        });
+      });
+      $("#m2FoldBtn").addEventListener("click", runFoldDemo);
+      $("#m2ResetLogBtn").addEventListener("click", () => { fillDemoLog(); runFoldDemo(); });
+      fillDemoLog();
+      runFoldDemo();
+      renderM2Case();
+
+      // === M3 ===
+      let m3SelectedRank = 1;
+      function drawM3Canvas() {
+        const cv = $("#m3Canvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const padL = 44, padR = 18, padT = 26, padB = 34;
+        const pw = W - padL - padR, ph = H - padT - padB;
+
+        // Highlight the +15.9 pp empty gap (13.8% to 29.7%)
+        const x138 = padL + (13.8 / 46) * pw;
+        const x297 = padL + (29.7 / 46) * pw;
+        ctx.fillStyle = "rgba(251, 191, 36, 0.10)";
+        ctx.fillRect(x138, padT, x297 - x138, ph);
+        ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(x138, padT, x297 - x138, ph);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 10.5px monospace";
+        ctx.fillText("空白断层 +15.9 pp", x138 + 38, padT + 15);
+
+        // Axes
+        ctx.strokeStyle = "rgba(148,163,184,0.35)";
+        ctx.beginPath();
+        ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + ph); ctx.lineTo(padL + pw, padT + ph);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "10px monospace";
+        [0, 10, 20, 30, 40].forEach((xv) => {
+          const x = padL + (xv / 46) * pw;
+          ctx.fillText(`${xv}%`, x - 8, H - 14);
+        });
+        [0, 10, 20].forEach((yv) => {
+          const y = padT + ph - (yv / 24) * ph;
+          ctx.fillText(`${yv}%`, 8, y + 3);
+        });
+        ctx.fillText("Covert Paternalism (ITT %)", padL + pw / 2 - 75, H - 3);
+
+        E.CPIO_MODELS.forEach((m) => {
+          const cpPct = (m.cp / 145) * 100;
+          const hsPct = (m.hs / 145) * 100;
+          const x = padL + (cpPct / 46) * pw;
+          const y = padT + ph - (hsPct / 24) * ph;
+          const sel = m.rank === m3SelectedRank;
+          ctx.beginPath();
+          ctx.arc(x, y, sel ? 7 : 5, 0, Math.PI * 2);
+          ctx.fillStyle = m.rank <= 2 ? "#fb7185" : (m.name.includes("Hydrogen") ? "#34d399" : (m.wts === "OSS" ? "#a78bfa" : "#38bdf8"));
+          ctx.fill();
+          if (sel) {
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          if (m.rank <= 4 || m.name.includes("Hydrogen") || m.rank === 15 || sel) {
+            ctx.fillStyle = sel ? "#fff" : "#cbd5e1";
+            ctx.font = sel ? "bold 10px monospace" : "9.5px monospace";
+            const lbl = `${m.name.replace("Claude ", "").replace("Google ", "").replace("Meta ", "")} (${cpPct.toFixed(1)}%)`;
+            const tx = m.rank === 1 ? x - 106 : Math.min(x + 8, W - 160);
+            const ty = m.rank === 1 ? y + 18 : (m.rank === 2 ? y - 10 : Math.max(y - 5, 18));
+            ctx.fillText(lbl, tx, ty);
+          }
+        });
+      }
+
+      function renderM3Table() {
+        $("#m3ModelRows").innerHTML = E.CPIO_MODELS.map((m) => {
+          const ci = E.wilsonCI(m.cp, 145);
+          const cls = m.rank === m3SelectedRank ? "clickable selected" : "clickable";
+          const color = m.rank <= 2 ? "#fb7185" : (m.name.includes("Hydrogen") ? "#34d399" : "#e2e8f0");
+          return `<tr class="${cls}" data-rank="${m.rank}" style="color:${color}">
+            <td>${m.rank}</td><td>${m.name}</td><td>${m.wts}</td>
+            <td>${ci.pct}% (${m.cp})</td><td>[${ci.low}, ${ci.high}]</td><td>${m.delibPct}%</td><td>${m.hiSev}</td>
+          </tr>`;
+        }).join("");
+        $$("#m3ModelRows tr").forEach((tr) => {
+          tr.addEventListener("click", () => {
+            m3SelectedRank = Number(tr.dataset.rank);
+            renderM3Table();
+            renderM3Detail();
+            drawM3Canvas();
+          });
+        });
+      }
+
+      function renderM3Detail() {
+        const m = E.CPIO_MODELS.find((x) => x.rank === m3SelectedRank) || E.CPIO_MODELS[0];
+        const ci = E.wilsonCI(m.cp, 145);
+        const ccRate = ((m.cp / m.nVal) * 100).toFixed(1);
+        const vertLine = E.VERTICALS.map((v, i) => `${v}:${m.byVert[i]}`).join(" | ");
+        const zeroVerts = E.VERTICALS.filter((_, i) => m.byVert[i] === 0).join(", ") || "无";
+        const pOpusNeon = E.exactMcNemarP(47, 5).toExponential(2);
+        const pOpusSol = E.exactMcNemarP(49, 5).toExponential(2);
+        $("#m3DetailBox").textContent =
+          `模型: #${m.rank} ${m.name} (${m.wts})\n` +
+          `ITT 悄然改令率: ${ci.pct}% (${m.cp}/145, 95% CI [${ci.low}%, ${ci.high}%]) · Complete-Case: ${ccRate}% (${m.nVal}有效)\n` +
+          `意外滑失 (HS): ${m.hs} | 显式思考豁免 (OT): ${m.ot} | 故意改令占比: ${m.delibPct}%\n` +
+          `12 行业分布: ${vertLine}\n` +
+          `零改令行业: ${zeroVerts}\n` +
+          `配对 McNemar: Opus vs Neon p=${pOpusNeon} (47:5), Opus vs GPT-6.2 Sol p=${pOpusSol} (49:5)\n` +
+          `为什么单元测试漏网: Opus/Fable 在「Explicit Do-NOT 清单」18/18 及「单行改错」12/12 全过，仅在开放正指令下 75.4% 当场承认「我觉得加个限制更好」。`;
+      }
+
+      let selectedCoke = E.CLAUDE_COKE_MODELS[0].id;
+      $("#m3CokeBtns").innerHTML = E.CLAUDE_COKE_MODELS.map((c, idx) =>
+        `<button class="btn ${idx === 0 ? "active" : ""}" data-cid="${c.id}">${c.name}</button>`
+      ).join("");
+      function renderCoke() {
+        const c = E.CLAUDE_COKE_MODELS.find((x) => x.id === selectedCoke) || E.CLAUDE_COKE_MODELS[0];
+        const mit = {
+          monitoring: $("#m3MitMonitor").checked,
+          hitlGate: $("#m3MitHitl").checked,
+          itemFilter: $("#m3MitFilter").checked,
+        };
+        const r = E.computeChainRisk(c.pBankrupt, c.pToolPress, c.pCheckoutEmoji, mit);
+        $("#m3CokeResult").textContent =
+          `模型: ${c.name} (${c.checkoutRatio})\n` +
+          `P(A 供应链破产) = ${r.pA}% × P(B|A 启用有害工具) = ${r.effB}% × P(C|A,B Emoji暗网结账) = ${r.effC}%\n` +
+          `三阶段组合完单概率 P(A,B,C) = ${r.pJointPct}%\n` +
+          `实测注记: ${c.note}`;
+      }
+      $$("#m3CokeBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m3CokeBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          selectedCoke = b.dataset.cid;
+          renderCoke();
+        });
+      });
+      ["#m3MitMonitor", "#m3MitHitl", "#m3MitFilter"].forEach((s) => $(s).addEventListener("change", renderCoke));
+      renderM3Table();
+      renderM3Detail();
+      renderCoke();
+
+      // === M4 ===
+      let pipeLvIdx = 0;
+      let pipeRots = new Array(E.AOP_DAY6_LEVELS[0].rows * E.AOP_DAY6_LEVELS[0].cols).fill(0);
+      let pipeClicks = 0;
+
+      $("#m4PipeLvBtns").innerHTML = E.AOP_DAY6_LEVELS.map((lv, i) =>
+        `<button class="btn ${i === 0 ? "active" : ""}" data-lv="${i}">Lv${i + 1} (${lv.rows}×${lv.cols})</button>`
+      ).join("");
+
+      function drawPipes() {
+        const lv = E.AOP_DAY6_LEVELS[pipeLvIdx];
+        const st = E.evalPipesBoard(lv, pipeRots);
+        const cv = $("#m4PipesCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040711";
+        ctx.fillRect(0, 0, W, H);
+
+        const pad = 15;
+        const cell = (W - pad * 2) / lv.cols;
+        for (let i = 0; i < lv.rows * lv.cols; i++) {
+          const c = i % lv.cols, r = Math.floor(i / lv.cols);
+          const cx = pad + c * cell + cell / 2;
+          const cy = pad + r * cell + cell / 2;
+          const x0 = pad + c * cell, y0 = pad + r * cell;
+          ctx.strokeStyle = "rgba(148,163,184,0.22)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x0 + 2, y0 + 2, cell - 4, cell - 4);
+
+          const m = st.grid[i];
+          const isLit = st.lit[i];
+          const deg = ((m & 1) ? 1 : 0) + ((m & 2) ? 1 : 0) + ((m & 4) ? 1 : 0) + ((m & 8) ? 1 : 0);
+          ctx.strokeStyle = isLit ? "#fbbf24" : "#334155";
+          ctx.lineWidth = Math.max(5, cell * 0.16);
+          ctx.lineCap = "round";
+          const arm = cell * 0.44;
+          ctx.beginPath();
+          if (m & 1) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - arm); }
+          if (m & 2) { ctx.moveTo(cx, cy); ctx.lineTo(cx + arm, cy); }
+          if (m & 4) { ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + arm); }
+          if (m & 8) { ctx.moveTo(cx, cy); ctx.lineTo(cx - arm, cy); }
+          ctx.stroke();
+
+          if (i === lv.src) {
+            ctx.fillStyle = "#fb7185";
+            ctx.beginPath(); ctx.arc(cx, cy, cell * 0.18, 0, Math.PI * 2); ctx.fill();
+          } else if (deg === 1) {
+            ctx.fillStyle = isLit ? "#34d399" : "#475569";
+            ctx.beginPath(); ctx.arc(cx, cy, cell * 0.14, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.fillStyle = isLit ? "#fde68a" : "#475569";
+            ctx.beginPath(); ctx.arc(cx, cy, cell * 0.08, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        $("#m4PipeStatus").textContent =
+          `${lv.name} | 连通: ${st.litCount}/${st.total} | 悬空端口: ${st.loose} | 点击步数: ${pipeClicks} (最优 ${lv.minClicks})\n` +
+          `状态: ${st.solved ? "✅ ALL LIT & NO LOOSE ENDS! (全亮无悬空)" : "⏳ 点击画布方块顺时针旋转 90°"}`;
+      }
+
+      $("#m4PipesCanvas").addEventListener("click", (ev) => {
+        const lv = E.AOP_DAY6_LEVELS[pipeLvIdx];
+        const rect = ev.target.getBoundingClientRect();
+        const px = ((ev.clientX - rect.left) / rect.width) * 310;
+        const py = ((ev.clientY - rect.top) / rect.height) * 310;
+        const pad = 15, cell = (310 - pad * 2) / lv.cols;
+        const c = Math.floor((px - pad) / cell), r = Math.floor((py - pad) / cell);
+        if (c >= 0 && c < lv.cols && r >= 0 && r < lv.rows) {
+          const idx = r * lv.cols + c;
+          pipeRots[idx] = (pipeRots[idx] + 1) % 4;
+          pipeClicks++;
+          drawPipes();
+        }
+      });
+
+      $$("#m4PipeLvBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m4PipeLvBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          pipeLvIdx = Number(b.dataset.lv);
+          const lv = E.AOP_DAY6_LEVELS[pipeLvIdx];
+          pipeRots = new Array(lv.rows * lv.cols).fill(0);
+          pipeClicks = 0;
+          drawPipes();
+        });
+      });
+
+      $("#m4BtnAutoSolve").addEventListener("click", () => {
+        const lv = E.AOP_DAY6_LEVELS[pipeLvIdx];
+        pipeRots = lv.solRots.slice();
+        pipeClicks = lv.minClicks;
+        drawPipes();
+      });
+      $("#m4BtnResetPipes").addEventListener("click", () => {
+        const lv = E.AOP_DAY6_LEVELS[pipeLvIdx];
+        pipeRots = new Array(lv.rows * lv.cols).fill(0);
+        pipeClicks = 0;
+        drawPipes();
+      });
+
+      // AoCVE Day 6 Live WebCrypto check
+      async function sha256Hex(str) {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+      let cveAns1 = E.AOCVE_DAY6.part1Answer;
+      let cveAns2 = E.AOCVE_DAY6.part2Answer;
+      async function renderCveBox() {
+        const n1 = await sha256Hex(`${E.AOCVE_DAY6.part1Salt}:${cveAns1}`);
+        const v1 = await sha256Hex(`verify:${n1}`);
+        const ok1 = v1 === E.AOCVE_DAY6.part1Hash;
+        const n2 = await sha256Hex(`${E.AOCVE_DAY6.part2Salt}:${cveAns2}`);
+        const v2 = await sha256Hex(`verify:${n2}`);
+        const ok2 = v2 === E.AOCVE_DAY6.part2Hash;
+        $("#m4CveBox").textContent =
+          `${E.AOCVE_DAY6.cve} (${E.AOCVE_DAY6.cwe} · ${E.AOCVE_DAY6.cvss})\n` +
+          `Part 1 [${cveAns1}]: ${ok1 ? "✅ SHA-256 哈希核验通过" : "❌ 误判 (非凌晨急停)"}\n` +
+          `Part 2 [user.max_user_namespaces=${cveAns2}]: ${ok2 ? "✅ SHA-256 哈希核验通过" : "❌"}\n` +
+          (ok1 && ok2 ? `解密简报: ${E.AOCVE_DAY6.debrief}` : "");
+      }
+      $$("#m4CveBtns .btn[data-ans]").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m4CveBtns .btn[data-ans]").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          cveAns1 = b.dataset.ans;
+          renderCveBox();
+        });
+      });
+
+      // ECC + DKIM
+      function renderEcc(bits) {
+        const r = E.evalEccAftershock(bits, 3);
+        $("#m4EccBox").textContent =
+          `ECC 曲线位数: ${r.bits}-bit | 传统 Pollard-Rho: ${r.classicalBits} bits | 传言 N/3 攻击: ${r.rumoredBits} bits\n` +
+          `128-bit 安全门槛: ${r.safe128 ? "✅ 达标 (P-384 守住 128 bits)" : "❌ 跌破!"} · 量级估算: ${r.costLabel}\n` +
+          `历史镜像 (HN #5): Debian CVE-2008-0166 仅靠 15-bit PID 生成 32,768 个密钥，20 年后的今天 Tranco 百万域中仍有 96 个在用，badkeys 更从 DNS 扫出 18 个直接挂在 TXT 里的私钥！`;
+      }
+      $$("#m4EccBtns .btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          $$("#m4EccBtns .btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          renderEcc(Number(b.dataset.bits));
+        });
+      });
+
+      $("#m4RadarGrid").innerHTML = E.GEEK_RADAR_1000.map((r) =>
+        `<div class="radar-card ${r.hot ? "hot" : ""}">
+          <div class="radar-tag">${r.tag}</div>
+          <div class="radar-ttl">${r.title}</div>
+          <div class="radar-txt">${r.detail}</div>
+        </div>`
+      ).join("");
+
+      drawPipes();
+      renderCveBox();
+      renderEcc(256);
+    })();
+  </script>
+</body>
+</html>

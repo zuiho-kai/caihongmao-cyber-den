@@ -1,0 +1,2133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 22: 🎯📐 Design Tool Hover Hit-Box Lab · 设计工具选框隐形热区 X 光实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.24);
+      --c-top: #34d399;
+      --c-right: #c084fc;
+      --c-corner: #ff6b35;
+      --c-rot: #38bdf8;
+      --c-spec: #fbbf24;
+      --accent-cyan: #38bdf8;
+      --accent-pink: #fb7185;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --text-main: #edf4ff;
+      --text-muted: #90a4c2;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 48% 42%, #0e1934 0%, #070b18 68%, #04060d 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(11, 17, 34, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 5px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.25), rgba(52, 211, 153, 0.22));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--accent-mint); }
+    .hud-chip.bug { border-color: rgba(251, 113, 133, 0.65); color: var(--accent-pink); }
+
+    .bottom-strip {
+      height: 122px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.05fr 1.05fr 1.2fr;
+      gap: 10px;
+      padding: 9px 12px;
+      background: rgba(7, 11, 24, 0.97);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(14, 21, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .area-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stacked-bar {
+      height: 12px;
+      width: 100%;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      display: flex;
+    }
+    .bar-seg { height: 100%; transition: width 0.22s ease; }
+    .stat-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .stat-mini {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      color: #d7e5f8;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d6e4f8;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 326px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 11px 13px;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      color: var(--c-corner);
+    }
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.24;
+    }
+    .brand-title .grad-txt {
+      background: linear-gradient(90deg, #ffffff, #38bdf8, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .ctrl-box {
+      background: rgba(16, 24, 48, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-label span.sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+    }
+    .tool-btn {
+      background: rgba(8, 13, 28, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 7px;
+      color: #cadcf4;
+      padding: 5px 6px;
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      transition: all 0.14s ease;
+      text-align: left;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .tool-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .tool-btn.active {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.22);
+      color: #fff;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
+    }
+    .tool-name { overflow: hidden; text-overflow: ellipsis; }
+    .tool-pill {
+      font-family: var(--font-mono);
+      font-size: 8.8px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #a9bed8;
+      flex-shrink: 0;
+    }
+    .tool-btn.quirk-bug .tool-pill { background: rgba(251, 113, 133, 0.22); color: #fda4af; }
+    .tool-btn.quirk-star .tool-pill { background: rgba(251, 191, 36, 0.2); color: #fde68a; }
+    .tool-btn.quirk-warn .tool-pill { background: rgba(255, 107, 53, 0.2); color: #fdba74; }
+
+    .seg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-btn {
+      background: rgba(10, 15, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      color: #cfe0f5;
+      padding: 5px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.24;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .seg-btn.active {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.2);
+      color: #fff;
+    }
+
+    .act-btn {
+      background: rgba(16, 28, 56, 0.95);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e4f2ff;
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .act-btn:hover { border-color: var(--accent-cyan); background: rgba(24, 42, 82, 0.98); }
+    .act-btn.primary {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.24));
+      border-color: var(--accent-mint);
+      color: #fff;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #d6e4f8;
+    }
+    .slider-head span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    select.ctrl-select {
+      width: 100%;
+      background: rgba(8, 13, 28, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 7px;
+      color: #eef6ff;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 10.5px;
+      color: #d7e5f8;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .code-box {
+      background: rgba(5, 8, 18, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 7px 8px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      line-height: 1.4;
+      color: #a9d5ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.8px;
+      color: #dbe8f8;
+      cursor: pointer;
+    }
+    .toggle-row input { accent-color: var(--accent-mint); cursor: pointer; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<div class="main-area">
+  <div class="viewport">
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="pill-btn back-btn">← 返回猫窝主页</a>
+        <button class="pill-btn active" data-mode="1" onclick="setMode(1)">1. 50×50 扫描图鉴</button>
+        <button class="pill-btn" data-mode="2" onclick="setMode(2)">2. 活体选框沙盒</button>
+        <button class="pill-btn" data-mode="3" onclick="setMode(3)">3. Rive -4.5° 与微缩坍缩</button>
+        <button class="pill-btn" data-mode="4" onclick="setMode(4)">4. 自研热区法则</button>
+      </div>
+      <div class="top-right">
+        <button id="soundBtn" class="pill-btn" onclick="toggleSound()">🔇 声呐音效</button>
+        <div id="hudChip" class="hud-chip ok">16 TOOLS · 2,500 PROBES</div>
+      </div>
+    </div>
+    <canvas id="mainCanvas"></canvas>
+  </div>
+
+  <div class="bottom-strip">
+    <div class="strip-card">
+      <div class="strip-title">
+        <span>🎯 光标探针与实时命中</span>
+        <span id="probeTag" class="tag">CURSOR: default</span>
+      </div>
+      <div class="reg-grid">
+        <div class="reg-row"><span class="reg-k">命中区域</span><span id="probeZone" class="reg-v">移动鼠标到画布内探测</span></div>
+        <div class="reg-row"><span class="reg-k">局部极坐标</span><span id="probePolar" class="reg-v">dx=0, dy=0 | r=0px, θ=0°</span></div>
+        <div class="reg-row"><span class="reg-k">判定规则</span><span id="probeRule" class="reg-v">等待采样指针落点…</span></div>
+      </div>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip-title">
+        <span id="auditTitle">📊 热区几何占比审计</span>
+        <span id="auditTag" class="tag">2,500 CELLS</span>
+      </div>
+      <div class="area-bars">
+        <div id="stackedBar" class="stacked-bar"></div>
+        <div id="statMiniGrid" class="stat-mini-grid"></div>
+      </div>
+    </div>
+
+    <div class="strip-card">
+      <div class="strip-title">
+        <span>🐱 彩虹猫实测解剖笔记</span>
+        <span id="noteBadge" class="tag">TLDRAW 2026</span>
+      </div>
+      <div id="insightCopy" class="insight-copy"></div>
+    </div>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div class="brand-head">
+    <div class="brand-eyebrow">LAB 22 · HIT-BOX X-RAY OBSERVATORY</div>
+    <div class="brand-title">🎯 <span class="grad-txt">设计工具隐形热区实验室</span></div>
+    <div class="brand-sub">还原 Steve Ruiz 用 Hammerspoon 扫出 16 款软件 50×50 光标矩阵：选框边、角、旋转月牙与微缩灾难一网打尽。</div>
+  </div>
+
+  <div class="ctrl-box">
+    <div class="ctrl-label"><span>颜色语义图例</span><span class="sub">SEMANTIC PALETTE</span></div>
+    <div class="legend-grid">
+      <div class="legend-item"><span class="legend-swatch" style="background:var(--c-top)"></span>顶边缩放 (ns)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:var(--c-right)"></span>右边缩放 (ew)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:var(--c-corner)"></span>角等比缩放 (nesw)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:var(--c-rot)"></span>角外旋转 (rotate)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:var(--c-spec)"></span>特殊点 / 移动 / 圆角</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#334155"></span>背景 / 隐身无光标</div>
+    </div>
+  </div>
+
+  <div id="toolSelectorBox" class="ctrl-box">
+    <div class="ctrl-label"><span>选择设计软件 (16 款)</span><span id="toolCountSub" class="sub">01 / 16</span></div>
+    <div id="toolGrid" class="tool-grid"></div>
+  </div>
+
+  <div id="panelMode1" class="ctrl-box">
+    <div class="ctrl-label"><span>50×50 探针扫描控制</span><span class="sub">HAMMERSPOON</span></div>
+    <div class="seg-grid-3">
+      <button class="act-btn primary" onclick="startScan(true)">▶ 重放扫描</button>
+      <button id="scanPauseBtn" class="act-btn" onclick="toggleScanPause()">⏸ 暂停</button>
+      <button class="act-btn" onclick="finishScanInstant()">⚡ 全亮</button>
+    </div>
+    <div class="seg-grid-2">
+      <button id="palSemBtn" class="seg-btn active" onclick="setPaletteMode('sem')">统一语义色</button>
+      <button id="palRawBtn" class="seg-btn" onclick="setPaletteMode('raw')">博客原图色</button>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>X 光叠图对比 (Overlay)</span><span id="compareTag" class="val">关闭</span></div>
+      <select id="compareSelect" class="ctrl-select" onchange="setCompareTool(this.value)">
+        <option value="">-- 不叠加第二款工具 --</option>
+      </select>
+    </div>
+    <label class="toggle-row">
+      <span>显示角点坐标轴与估算几何框</span>
+      <input id="showGuidesChk" type="checkbox" checked onchange="state.showGuides = this.checked">
+    </label>
+  </div>
+
+  <div id="panelMode2" class="ctrl-box hidden">
+    <div class="ctrl-label"><span>活体选框互动规则</span><span class="sub">LIVE SANDBOX</span></div>
+    <label class="toggle-row">
+      <span>👁️ 显示隐形热区 X 光透视层</span>
+      <input id="xrayChk" type="checkbox" checked onchange="state.sandbox.xray = this.checked">
+    </label>
+    <label class="toggle-row">
+      <span>🔁 允许拉过对边翻转 (Flip)</span>
+      <input id="flipChk" type="checkbox" checked onchange="state.sandbox.allowFlip = this.checked">
+    </label>
+    <label class="toggle-row">
+      <span>🔒 拖角保持等比例缩放</span>
+      <input id="aspectChk" type="checkbox" onchange="state.sandbox.lockAspect = this.checked">
+    </label>
+    <div class="seg-grid-2">
+      <button class="seg-btn" onclick="applySandboxPreset(260, 170, 0)">标准 260×170</button>
+      <button class="seg-btn" onclick="applySandboxPreset(240, 34, 0)">细条 240×34</button>
+      <button class="seg-btn" onclick="applySandboxPreset(24, 24, 0)">极小 24×24</button>
+      <button class="seg-btn" onclick="applySandboxPreset(240, 160, -24)">旋转 -24°</button>
+    </div>
+  </div>
+
+  <div id="panelMode3" class="ctrl-box hidden">
+    <div class="ctrl-label"><span>Rive 幽灵角 &amp; 微缩坍缩参数</span><span class="sub">ANATOMY</span></div>
+    <div class="slider-row">
+      <div class="slider-head"><span>旋转弧偏置角 θ_offset</span><span id="riveAngleVal" class="val">-4.5°</span></div>
+      <input id="riveAngleSlider" type="range" min="-45" max="15" step="0.5" value="-4.5" oninput="setRiveAngle(this.value)">
+    </div>
+    <div class="seg-grid-3">
+      <button id="riveBtn45" class="seg-btn" onclick="setRiveAngle(-45)">标准 -45°</button>
+      <button id="riveBtn45d" class="seg-btn active" onclick="setRiveAngle(-4.5)">Rive -4.5°</button>
+      <button id="riveBtn08" class="seg-btn" onclick="setRiveAngle(-0.8)">弧度误 -0.8°</button>
+    </div>
+    <div class="slider-row" style="margin-top:4px">
+      <div class="slider-head"><span>Bjango 微缩正方形边长</span><span id="tinySizeVal" class="val">34 px</span></div>
+      <input id="tinySizeSlider" type="range" min="10" max="180" step="2" value="34" oninput="setTinySize(this.value)">
+    </div>
+    <div class="seg-grid-2">
+      <button id="tinyAnimBtn" class="act-btn primary" onclick="toggleTinyAnim()">▶ 呼吸压缩演示</button>
+      <button id="bjangoFixBtn" class="seg-btn active" onclick="toggleBjangoFix()">🛡️ 外推救援: 开</button>
+    </div>
+  </div>
+
+  <div id="panelMode4" class="ctrl-box hidden">
+    <div class="ctrl-label"><span>自研选框热区法则调参</span><span class="sub">CUSTOM DSL</span></div>
+    <div class="slider-row">
+      <div class="slider-head"><span>边缘热区宽度 (Edge)</span><span id="cEdgeWVal" class="val">12 px</span></div>
+      <input id="cEdgeRange" type="range" min="0" max="24" step="1" value="12" oninput="setCustomParam('edgeW', +this.value, 'cEdgeWVal', 'px')">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>角部手柄尺寸 (Corner)</span><span id="cCornSVal" class="val">16 px</span></div>
+      <input id="cCornerRange" type="range" min="6" max="30" step="1" value="16" oninput="setCustomParam('cornerSize', +this.value, 'cCornSVal', 'px')">
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>角旋转外扩半径 (Rotate)</span><span id="cRotSVal" class="val">24 px</span></div>
+      <input id="cRotRange" type="range" min="0" max="36" step="1" value="24" oninput="setCustomParam('rotSize', +this.value, 'cRotSVal', 'px')">
+    </div>
+    <div class="seg-grid-3">
+      <button class="seg-btn active" data-ec="rect" onclick="setCustomShape('edgeShape','rect',this)">直边</button>
+      <button class="seg-btn" data-ec="taper" onclick="setCustomShape('edgeShape','taper',this)">锥形边</button>
+      <button class="seg-btn" data-ec="none" onclick="setCustomShape('edgeShape','none',this)">无边</button>
+    </div>
+    <div class="seg-grid-3">
+      <button class="seg-btn active" data-cc="square" onclick="setCustomShape('cornerShape','square',this)">方角</button>
+      <button class="seg-btn" data-cc="circle" onclick="setCustomShape('cornerShape','circle',this)">圆角</button>
+      <button class="seg-btn" data-cc="teardrop" onclick="setCustomShape('cornerShape','teardrop',this)">水滴角</button>
+    </div>
+    <div class="seg-grid-3">
+      <button class="seg-btn active" data-rc="arc" onclick="setCustomShape('rotShape','arc',this)">包角弧</button>
+      <button class="seg-btn" data-rc="square" onclick="setCustomShape('rotShape','square',this)">外贴方</button>
+      <button class="seg-btn" data-rc="none" onclick="setCustomShape('rotShape','none',this)">旋钮</button>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span>判定优先级 (Z-Order)</span></div>
+      <select id="zOrderSelect" class="ctrl-select" onchange="state.custom.zOrder = this.value; updateCustomAnalysis();">
+        <option value="corner_edge_rot">Corner 优先 → Edge → Rotate (推荐)</option>
+        <option value="edge_corner_rot">Edge 优先 → Corner → Rotate (易撞角)</option>
+        <option value="rot_corner_edge">Rotate 优先 → Corner → Edge (Draw.io式)</option>
+      </select>
+    </div>
+    <label class="toggle-row">
+      <span>🛡️ 小框自动外推角点保护移动区</span>
+      <input id="customRescueChk" type="checkbox" checked onchange="state.custom.tinyRescue = this.checked; updateCustomAnalysis();">
+    </label>
+  </div>
+
+  <div id="customCodeBox" class="ctrl-box hidden">
+    <div class="ctrl-label"><span>实时判定几何逻辑</span><span id="customScoreTag" class="sub">A+ 黄金平衡</span></div>
+    <div id="customCode" class="code-box"></div>
+  </div>
+</aside>
+
+<script>
+const TOOLS = [{"id": "01_tldraw", "name": "tldraw", "tag": "基准", "cx": 26.5, "cy": 26.0, "hasRot": true, "hasEdge": true, "quirk": "ok", "note": "Steve Ruiz 设计的基准形态：角缩放方块略大且微外偏，旋转方块内角正好贴住几何框角点，清晰干脆零叠压。", "specLabel": "无", "sem": "A426E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A25D14E11A25D14E11A25D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14A16B20D14A16B20D14A16B20D14A16B20D14A36D14A36D14A38C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A18", "raw": "A426E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A25D14E11A25D14E11A25D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14E11A5B20D14A16B20D14A16B20D14A16B20D14A16B20D14A36D14A36D14A38C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A18", "counts": {"0": 1633, "1": 200, "2": 160, "3": 210, "4": 297, "5": 0}}, {"id": "02_figma", "name": "Figma", "tag": "圆弧", "cx": 24.0, "cy": 25.0, "hasRot": true, "hasEdge": true, "quirk": "star", "note": "圆形角手柄与边缘等宽贴合，外侧旋转区是包角弧带，内侧还多出一颗专属黄色圆角半径把手（原图配色顺序与语义不同，本页支持一键切换）。", "specLabel": "圆角半径点 (Radius)", "sem": "A519E11A37E15A33E19A30E21A28E23A26E25A24E27A23E27A12B21D7E11A11B19D11E9A11B18D13E9A10B18D13E9A10B17D15E8A10B17D15E8A10B17D15E8A10B17D15E8A10B17D15E8A10B17D15E8A10B17D15E8A10B18D13CE8A10B18D13CE8A10B19D11C2E7A11B10F4B4C3D7C4E7A19F7A2C15E6A19F9AC15E6A18F11C15E5A19F12C14E4A20F12C14E3A21F12C14E2A22F12C14A24F11C15A25F10C15A26F8AC15A27F6A2C15A35C15A35C15A35C15A35C15A35C15A35C15A18", "raw": "A519E11A37E15A33E19A30E21A28E23A26E25A24E27A23E27A12D21B7E11A11D19B11E9A11D18B13E9A10D18B13E9A10D17B15E8A10D17B15E8A10D17B15E8A10D17B15E8A10D17B15E8A10D17B15E8A10D17B15E8A10D18B13CE8A10D18B13CE8A10D19B11C2E7A11D10F4D4C3B7C4E7A19F7A2C15E6A19F9AC15E6A18F11C15E5A19F12C14E4A20F12C14E3A21F12C14E2A22F12C14A24F11C15A25F10C15A26F8AC15A27F6A2C15A35C15A35C15A35C15A35C15A35C15A35C15A18", "counts": {"0": 1349, "1": 264, "2": 262, "3": 193, "4": 318, "5": 114}}, {"id": "03_sketch", "name": "Sketch", "tag": "大旋", "cx": 24.5, "cy": 24.5, "hasRot": true, "hasEdge": true, "quirk": "ok", "note": "角部缩放区比细边略大，外侧覆盖一块以角为心向内微包的正方形旋转区，盲操容错相当舒服。", "specLabel": "无", "sem": "A510E30A20E30A20E30A20E30A20E30A20E30A20E30A20E30A20E30A20E9D12E9A20E9D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A29D12E9A29D12E9A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A21", "raw": "A510E30A20E30A20E30A20E30A20E30A20E30A20E30A20E30A20E30A20E9D12E9A20E9D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A10B19D12E9A29D12E9A29D12E9A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8E11A31C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A21", "counts": {"0": 1557, "1": 152, "2": 152, "3": 144, "4": 495, "5": 0}}, {"id": "04_paper", "name": "Paper", "tag": "水滴", "cx": 24.4, "cy": 24.7, "hasRot": true, "hasEdge": true, "quirk": "weird", "note": "相当奇特！角点缩放由圆形和方块拼成“水滴状”，旋转方块内角反而锁在边缘内侧形成 L 形包角（原图绿/橙已做语义映射）。", "specLabel": "无", "sem": "A466E25A25E25A25E25A25E25A25E25A25E25A9B16E25A9B16E5D10E10A9B16E4D11E10A9B16E3D13E9A9B16E2D15E8A9B16ED17E7A9B16ED17E7A9B16ED17E7A9B16ED17E7A9B16D19E6A9B16D18E7A9B16D18E7A9B16D18E7A9B16D18E7A9B16D17E8A9B16D16E9A9B16D15E10A9B16D15E10A9B16D10E15A25C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A15", "raw": "A466E25A25E25A25E25A25E25A25E25A25E25A9D16E25A9D16E5B10E10A9D16E4B11E10A9D16E3B13E9A9D16E2B15E8A9D16EB17E7A9D16EB17E7A9D16EB17E7A9D16EB17E7A9D16B19E6A9D16B18E7A9D16B18E7A9D16B18E7A9D16B18E7A9D16B17E8A9D16B16E9A9D16B15E10A9D16B15E10A9D16B10E15A25C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A31C19A15", "counts": {"0": 1267, "1": 304, "2": 304, "3": 281, "4": 344, "5": 0}}, {"id": "05_framer", "name": "Framer", "tag": "微叠", "cx": 25.0, "cy": 25.0, "hasRot": true, "hasEdge": true, "quirk": "warn", "note": "圆形角点与边缘半径一致，外贴大旋转区；细看右边与顶边交界：顶边略微吃掉右边一小块，原文被作者扣了一分。", "specLabel": "无", "sem": "A571E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A10B23E17A10B23D5E12A10B22D7E11A10B21D9E10A10B21D9E10A10B21D9E10A10B21D9E10A10B21D9E10A10B21CD7C2E9A10B21C2D5C3E9A31C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A19", "raw": "A571E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A31E19A10B23E17A10B23D5E12A10B22D7E11A10B21D9E10A10B21D9E10A10B21D9E10A10B21D9E10A10B21D9E10A10B21CD7C2E9A10B21C2D5C3E9A31C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A40C10A19", "counts": {"0": 1729, "1": 215, "2": 208, "3": 69, "4": 279, "5": 0}}, {"id": "06_excalidraw", "name": "Excalidraw", "tag": "极简", "cx": 23.5, "cy": 26.5, "hasRot": false, "hasEdge": true, "quirk": "ok", "note": "理性的灯塔！角块和边缘严格等宽对齐、毫不拖泥带水；没有隐藏角外旋转区（改用顶部旋转杆），黄色区显示抓手移动。", "specLabel": "内部移动抓手 (Move)", "sem": "A1150B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22", "raw": "A1150B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22B20D8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22F20C8A22", "counts": {"0": 1744, "1": 160, "2": 152, "3": 64, "4": 0, "5": 380}}, {"id": "07_pencil", "name": "Pencil", "tag": "巨旋", "cx": 28.0, "cy": 24.0, "hasRot": true, "hasEdge": true, "quirk": "ok", "note": "边缘与角手柄严格等宽，最醒目的是外侧一块面积高达 600 格的超大正方形旋转区——以角点为中心并裁剪掉内部图形区域。", "specLabel": "无", "sem": "A361E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15A35C15A35C15A35C15A35C15A35C15A35C15A35C15A14", "raw": "A361E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A15E35A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A4B21D15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15E10A25C15A35C15A35C15A35C15A35C15A35C15A35C15A35C15A14", "counts": {"0": 1090, "1": 315, "2": 270, "3": 225, "4": 600, "5": 0}}, {"id": "08_mural", "name": "Mural", "tag": "离体", "cx": 25.5, "cy": 24.5, "hasRot": true, "hasEdge": true, "quirk": "ok", "note": "整体逻辑像加宽版 Excalidraw：边缘和角点宽敞好点，角外留出一段安全间隙后再放旋转方区，几乎不会误触。", "specLabel": "无", "sem": "A229E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A16", "raw": "A229E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A32E18A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16E13A3B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A16B18D16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A16", "counts": {"0": 1385, "1": 288, "2": 272, "3": 256, "4": 299, "5": 0}}, {"id": "09_canva", "name": "Canva", "tag": "圆角", "cx": 24.2, "cy": 25.8, "hasRot": false, "hasEdge": true, "quirk": "star", "note": "细节控福利：边缘和角块等宽对齐，且外角顺滑切成了大圆角！采用独立旋转杆所以没有角外旋转热区。", "specLabel": "无", "sem": "A900B17D11A22B17D13A20B17D14A19B17D15A18B17D15A18B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A17", "raw": "A900B17D11A22B17D13A20B17D14A19B17D15A18B17D15A18B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A17B17D16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A17", "counts": {"0": 1728, "1": 272, "2": 256, "3": 244, "4": 0, "5": 0}}, {"id": "10_miro", "name": "Miro", "tag": "叠压", "cx": 27.0, "cy": 25.0, "hasRot": true, "hasEdge": true, "quirk": "warn", "note": "热区反面教材：橙色角点竟然比绿色/紫色边缘还窄小（仅 121 格 vs 352 格），而且顶边和右边在角内侧还互相打架叠压。", "specLabel": "无", "sem": "A950B22A28B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22C12A16B22C12A16B22C12A16B22C12A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A16", "raw": "A950B22A28B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22D11A17B22C12A16B22C12A16B22C12A16B22C12A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A34C16A16", "counts": {"0": 1739, "1": 352, "2": 288, "3": 121, "4": 0, "5": 0}}, {"id": "11_spline3d", "name": "Spline (3D)", "tag": "3D", "cx": 25.5, "cy": 24.5, "hasRot": false, "hasEdge": true, "quirk": "ok", "note": "三维视口里没有角落旋转热区（交给 3D 轴球控件），但它在透视三维空间中依然能稳稳命中边和角。", "specLabel": "无", "sem": "A970D12A38D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A38D12A38D12A40C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A20", "raw": "A970D12A38D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A18B20D12A38D12A38D12A40C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A42C8A20", "counts": {"0": 2044, "1": 160, "2": 152, "3": 144, "4": 0, "5": 0}}, {"id": "12_spline_hana", "name": "Spline Hana", "tag": "锥边", "cx": 23.8, "cy": 24.6, "hasRot": true, "hasEdge": true, "quirk": "star", "note": "作者私心最爱的小众神作！绿/紫边缘靠近角点时做成梯形收窄（Tapered Edges）让位给大圆角点，再外挂偏心大圆旋转区！", "specLabel": "无", "sem": "A376E6A41E12A36E16A33E18A31E20A29E22A27E23A27E24A25E25A25E6D5E15A24E4D9E13A24E2D12E12A23E2D14E11A23E2D15E10A8B3A12ED17E9A8B13A3D17E9A8B16D17E9A8B15D18E9A8B15D18E8A9B15D18E8A9B15AD17E7A10B5A11D17E7A27D15E7A28D15E6A30D13E6A32D10E6A36D7E5A39C5A45C5A45C5A45C5A45C5A44C6A44C6A44C6A44C7A43C7A43C7A43C7A43C7A43C7A43C7A43C7A22", "raw": "A376E6A41E12A36E16A33E18A31E20A29E22A27E23A27E24A25E25A25E6D5E15A24E4D9E13A24E2D12E12A23E2D14E11A23E2D15E10A8B3A12ED17E9A8B13A3D17E9A8B16D17E9A8B15D18E9A8B15D18E8A9B15D18E8A9B15AD17E7A10B5A11D17E7A27D15E7A28D15E6A30D13E6A32D10E6A36D7E5A39C5A45C5A45C5A45C5A45C5A44C6A44C6A44C6A44C7A43C7A43C7A43C7A43C7A43C7A43C7A43C7A22", "counts": {"0": 1710, "1": 97, "2": 99, "3": 254, "4": 340, "5": 0}}, {"id": "13_drawio", "name": "Draw.io", "tag": "错位", "cx": 22.3, "cy": 25.7, "hasRot": true, "hasEdge": false, "quirk": "warn", "note": "完全不提供边缘拉伸热区，只靠大号角点；而且蓝色旋转区斜跨在角部前方并压住了部分角点轮廓。", "specLabel": "无", "sem": "A277E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A20D13E17A20D13E17A20D13E17A20D13E17A20D13E17A20D13E17A20D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A767", "raw": "A277E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A33E17A20D13E17A20D13E17A20D13E17A20D13E17A20D13E17A20D13E17A20D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A31D19A767", "counts": {"0": 1886, "1": 0, "2": 0, "3": 325, "4": 289, "5": 0}}, {"id": "14_illustrator", "name": "Illustrator", "tag": "隐身", "cx": 27.7, "cy": 27.3, "hasRot": true, "hasEdge": false, "quirk": "weird", "note": "视觉欺诈！它的顶边/右边互动时根本不改鼠标光标（在探测图上隐身成灰底），却拥有最高优先级——直接把角和旋转环啃出两个矩形缺口！", "specLabel": "角落辅助控制 (Control)", "sem": "A866E23A27E23A27E23A27E23A27E23A27E23A27E6D11E6A27E6D11E6A27E6D11E6A27E6D11E6A27E6D11E6A35D9E6A35D9E6A35D9E6A35D9E6A39D5E6A39D5E6A39E11A39E11A18F13A8E11A18F13A8E11A18F13A8E11A18F13A8E11A18F13A37F13A37F13A37F13A37F13A37F13A37F13A37F13A37F13A80", "raw": "A866E23A27E23A27E23A27E23A27E23A27E23A27E6D11E6A27E6D11E6A27E6D11E6A27E6D11E6A27E6D11E6A35D9E6A35D9E6A35D9E6A35D9E6A39D5E6A39D5E6A39E11A39E11A18F13A8E11A18F13A8E11A18F13A8E11A18F13A8E11A18F13A37F13A37F13A37F13A37F13A37F13A37F13A37F13A37F13A80", "counts": {"0": 1930, "1": 0, "2": 0, "3": 101, "4": 300, "5": 169}}, {"id": "15_mspaint", "name": "MSPaint", "tag": "巨块", "cx": 23.5, "cy": 25.5, "hasRot": false, "hasEdge": false, "quirk": "weird", "note": "经典老派（实测为 JSPaint）：不支持单边拉伸与角旋转，但把角缩放方块做到了惊人的 32×32=1024 格巨无霸级尺寸！", "specLabel": "内部移动区 (Move)", "sem": "A508D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F24A26F24A26F24A26F24A26F24A26F24A26F24A26F24A26", "raw": "A508D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A18D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F8D32A10F24A26F24A26F24A26F24A26F24A26F24A26F24A26F24A26", "counts": {"0": 1156, "1": 0, "2": 0, "3": 1024, "4": 0, "5": 320}}, {"id": "16_rive", "name": "Rive", "tag": "-4.5°", "cx": 26.2, "cy": 23.9, "hasRot": true, "hasEdge": true, "quirk": "bug", "note": "全场最离谱奇观！705 格巨圆角点外包一圈神秘偏斜的蓝色旋转月牙——Steve Ruiz 一眼揪出 suspect：极坐标角度写成了 -4.5° 而非 -45°！", "specLabel": "无", "sem": "A23E11A39E14A37E15A35E16A34E18A32E19A31E20A30E21A29E22A29D3E19A24D11E15A22D15E14A20D18E13A17D21E12AB15D23E12B15D24E11B14D25E11B13D27E10B13D27E10B12D29E9B12D29E9B12D29E9B12D30E8B12D30E8B12D30E8B12D30E8B12D30E8B12D29E9B12D29E9B13D28E9B13D27E10B13D27E10B14D25E11B15D24E11A16D22E12A17D20E12A18CD18E13A18C2D15E14A19C5D10E15A20C12E18A20C12E17A21C12E16A22C12E15A23C12E14A24C13E12A25C13E10A27C13E8A29C13E6CA30C13E3C4A30C20A13", "raw": "A23E11A39E14A37E15A35E16A34E18A32E19A31E20A30E21A29E22A29D3E19A24D11E15A22D15E14A20D18E13A17D21E12AB15D23E12B15D24E11B14D25E11B13D27E10B13D27E10B12D29E9B12D29E9B12D29E9B12D30E8B12D30E8B12D30E8B12D30E8B12D30E8B12D29E9B12D29E9B13D28E9B13D27E10B13D27E10B14D25E11B15D24E11A16D22E12A17D20E12A18CD18E13A18C2D15E14A19C5D10E15A20C12E18A20C12E17A21C12E16A22C12E15A23C12E14A24C13E12A25C13E10A27C13E8A29C13E6CA30C13E3C4A30C20A13", "counts": {"0": 775, "1": 258, "2": 158, "3": 705, "4": 604, "5": 0}}];
+const ALPHA = "ABCDEF";
+
+function decodeRLE(str) {
+  const arr = new Uint8Array(2500);
+  let idx = 0, i = 0;
+  while (i < str.length && idx < 2500) {
+    const code = ALPHA.indexOf(str[i++]);
+    let j = i;
+    while (j < str.length && str.charCodeAt(j) >= 48 && str.charCodeAt(j) <= 57) j++;
+    const cnt = j > i ? parseInt(str.slice(i, j), 10) : 1;
+    i = j;
+    for (let k = 0; k < cnt && idx < 2500; k++) arr[idx++] = code;
+  }
+  return arr;
+}
+
+for (const t of TOOLS) {
+  t.semGrid = decodeRLE(t.sem);
+  t.rawGrid = decodeRLE(t.raw);
+}
+
+const SEM_COLORS = {
+  0: "rgba(226, 232, 240, 0.08)",
+  1: "#34d399", // Top edge
+  2: "#c084fc", // Right edge
+  3: "#ff6b35", // Corner resize
+  4: "#38bdf8", // Rotate
+  5: "#fbbf24", // Special (radius / move / ctrl)
+};
+
+const RAW_COLORS = {
+  0: "#d9dad9",
+  1: "#4bcc67",
+  2: "#cc4ecc",
+  3: "#ff6634",
+  4: "#319aff",
+  5: "#ffcc33",
+};
+
+const ZONE_META = {
+  0: { label: "背景 / 默认指针", cursor: "default", color: "#94a3b8" },
+  1: { label: "顶边纵向缩放 (Top Edge)", cursor: "ns-resize", color: "#34d399" },
+  2: { label: "右边横向缩放 (Right Edge)", cursor: "ew-resize", color: "#c084fc" },
+  3: { label: "角部等比缩放 (Corner Resize)", cursor: "nesw-resize", color: "#ff6b35" },
+  4: { label: "角外旋转区 (Rotate Zone)", cursor: "grab", color: "#38bdf8" },
+  5: { label: "特殊控制点 / 移动区 (Special)", cursor: "move", color: "#fbbf24" },
+};
+
+const state = {
+  mode: 1,
+  toolIdx: 0,
+  compareIdx: -1,
+  paletteMode: "sem",
+  showGuides: true,
+  sound: false,
+  scanIdx: 2500,
+  scanning: false,
+  scanPaused: false,
+  scanSpeed: 58,
+  hoverCell: null,
+  mouse: { x: 0, y: 0, inside: false },
+  sandbox: {
+    cx: 0,
+    cy: 0,
+    w: 260,
+    h: 170,
+    rot: 0,
+    radius: 16,
+    xray: true,
+    allowFlip: true,
+    lockAspect: false,
+    initialized: false,
+    hoverHit: null,
+    drag: null,
+  },
+  anatomy: {
+    riveOffsetDeg: -4.5,
+    tinySize: 34,
+    tinyAnim: false,
+    tinyDir: -1,
+    bjangoFix: true,
+  },
+  custom: {
+    edgeW: 12,
+    cornerSize: 16,
+    rotSize: 24,
+    edgeShape: "rect",
+    cornerShape: "square",
+    rotShape: "arc",
+    zOrder: "corner_edge_rot",
+    tinyRescue: true,
+    box: { cx: 0, cy: 0, w: 190, h: 128, rot: 0, initialized: false, drag: null, hoverHit: null },
+  },
+};
+
+let audioCtx = null;
+let lastToneKey = "";
+let lastToneTime = 0;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+}
+
+function playBeep(code, force = false) {
+  if (!state.sound || code === 0) return;
+  const now = performance.now();
+  if (!force && now - lastToneTime < 45) return;
+  lastToneTime = now;
+  try {
+    ensureAudio();
+    if (!audioCtx) return;
+    const freqs = { 1: 523.25, 2: 587.33, 3: 659.25, 4: 783.99, 5: 880.0 };
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = code === 4 ? "triangle" : "sine";
+    osc.frequency.setValueAtTime(freqs[code] || 440, audioCtx.currentTime);
+    g.gain.setValueAtTime(0.035, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0005, audioCtx.currentTime + 0.08);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.085);
+  } catch (_) {}
+}
+
+function toggleSound() {
+  state.sound = !state.sound;
+  const btn = document.getElementById("soundBtn");
+  btn.textContent = state.sound ? "🔊 声呐开启" : "🔇 声呐音效";
+  btn.classList.toggle("sound-on", state.sound);
+  if (state.sound) {
+    ensureAudio();
+    playBeep(4, true);
+  }
+}
+
+const canvas = document.getElementById("mainCanvas");
+const ctx = canvas.getContext("2d");
+let viewW = 900, viewH = 650, dpr = 1;
+
+function resizeCanvas() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewW = Math.max(300, rect.width);
+  viewH = Math.max(300, rect.height);
+  canvas.width = Math.round(viewW * dpr);
+  canvas.height = Math.round(viewH * dpr);
+  if (!state.sandbox.initialized) {
+    state.sandbox.cx = viewW * 0.5;
+    state.sandbox.cy = viewH * 0.53;
+    state.sandbox.initialized = true;
+  }
+  if (!state.custom.box.initialized) {
+    state.custom.box.cx = viewW * 0.36;
+    state.custom.box.cy = viewH * 0.55;
+    state.custom.box.initialized = true;
+  }
+}
+window.addEventListener("resize", resizeCanvas);
+
+function buildToolUI() {
+  const grid = document.getElementById("toolGrid");
+  const sel = document.getElementById("compareSelect");
+  grid.innerHTML = "";
+  TOOLS.forEach((t, idx) => {
+    const b = document.createElement("button");
+    b.className = `tool-btn quirk-${t.quirk}${idx === 0 ? " active" : ""}`;
+    b.dataset.idx = idx;
+    b.innerHTML = `<span class="tool-name">${t.name}</span><span class="tool-pill">${t.tag}</span>`;
+    b.onclick = () => selectTool(idx);
+    grid.appendChild(b);
+
+    const opt = document.createElement("option");
+    opt.value = String(idx);
+    opt.textContent = `${String(idx + 1).padStart(2, "0")}. ${t.name} (${t.tag})`;
+    sel.appendChild(opt);
+  });
+}
+
+function selectTool(idx) {
+  state.toolIdx = idx;
+  document.querySelectorAll(".tool-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+  document.getElementById("toolCountSub").textContent = `${String(idx + 1).padStart(2, "0")} / 16`;
+  if (state.mode === 2) {
+    document.getElementById("hudChip").textContent = `KERNEL: ${TOOLS[idx].name.toUpperCase()}`;
+  }
+  updateBottomStats();
+  if (state.mode === 1) {
+    startScan(true);
+  }
+  playBeep(3, true);
+}
+
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll(".top-left .pill-btn[data-mode]").forEach((b) => {
+    b.classList.toggle("active", +b.dataset.mode === m);
+  });
+  document.getElementById("toolSelectorBox").classList.toggle("hidden", m === 3 || m === 4);
+  document.getElementById("panelMode1").classList.toggle("hidden", m !== 1);
+  document.getElementById("panelMode2").classList.toggle("hidden", m !== 2);
+  document.getElementById("panelMode3").classList.toggle("hidden", m !== 3);
+  document.getElementById("panelMode4").classList.toggle("hidden", m !== 4);
+  document.getElementById("customCodeBox").classList.toggle("hidden", m !== 4);
+
+  if (m === 1) {
+    document.getElementById("hudChip").textContent = "16 TOOLS · 2,500 PROBES";
+    document.getElementById("hudChip").className = "hud-chip ok";
+  } else if (m === 2) {
+    document.getElementById("hudChip").textContent = `KERNEL: ${TOOLS[state.toolIdx].name.toUpperCase()}`;
+    document.getElementById("hudChip").className = "hud-chip";
+  } else if (m === 3) {
+    document.getElementById("hudChip").textContent = "BUG ANATOMY · RIVE & BJANGO";
+    document.getElementById("hudChip").className = "hud-chip bug";
+  } else {
+    document.getElementById("hudChip").textContent = "CUSTOM HIT-BOX BUILDER";
+    document.getElementById("hudChip").className = "hud-chip ok";
+    updateCustomAnalysis();
+  }
+  canvas.style.cursor = "default";
+  updateBottomStats();
+}
+
+function startScan(reset = true) {
+  if (reset) state.scanIdx = 0;
+  state.scanning = true;
+  state.scanPaused = false;
+  document.getElementById("scanPauseBtn").textContent = "⏸ 暂停";
+}
+
+function toggleScanPause() {
+  if (!state.scanning && state.scanIdx >= 2500) {
+    startScan(true);
+    return;
+  }
+  state.scanPaused = !state.scanPaused;
+  document.getElementById("scanPauseBtn").textContent = state.scanPaused ? "▶ 继续" : "⏸ 暂停";
+}
+
+function finishScanInstant() {
+  state.scanIdx = 2500;
+  state.scanning = false;
+  state.scanPaused = false;
+  document.getElementById("scanPauseBtn").textContent = "⏸ 暂停";
+}
+
+function setPaletteMode(pm) {
+  state.paletteMode = pm;
+  document.getElementById("palSemBtn").classList.toggle("active", pm === "sem");
+  document.getElementById("palRawBtn").classList.toggle("active", pm === "raw");
+}
+
+function setCompareTool(val) {
+  state.compareIdx = val === "" ? -1 : parseInt(val, 10);
+  document.getElementById("compareTag").textContent = state.compareIdx >= 0 ? TOOLS[state.compareIdx].name : "关闭";
+}
+
+function applySandboxPreset(w, h, rotDeg) {
+  state.sandbox.w = w;
+  state.sandbox.h = h;
+  state.sandbox.rot = (rotDeg * Math.PI) / 180;
+  state.sandbox.cx = viewW * 0.5;
+  state.sandbox.cy = viewH * 0.53;
+}
+
+function setRiveAngle(val) {
+  const v = parseFloat(val);
+  state.anatomy.riveOffsetDeg = v;
+  document.getElementById("riveAngleSlider").value = v;
+  document.getElementById("riveAngleVal").textContent = `${v.toFixed(1)}°`;
+  document.getElementById("riveBtn45").classList.toggle("active", Math.abs(v + 45) < 0.2);
+  document.getElementById("riveBtn45d").classList.toggle("active", Math.abs(v + 4.5) < 0.2);
+  document.getElementById("riveBtn08").classList.toggle("active", Math.abs(v + 0.8) < 0.2);
+  updateBottomStats();
+}
+
+function setTinySize(val) {
+  const v = parseInt(val, 10);
+  state.anatomy.tinySize = v;
+  document.getElementById("tinySizeSlider").value = v;
+  document.getElementById("tinySizeVal").textContent = `${v} px`;
+  updateBottomStats();
+}
+
+function toggleTinyAnim() {
+  state.anatomy.tinyAnim = !state.anatomy.tinyAnim;
+  document.getElementById("tinyAnimBtn").textContent = state.anatomy.tinyAnim ? "⏸ 停止呼吸" : "▶ 呼吸压缩演示";
+}
+
+function toggleBjangoFix() {
+  state.anatomy.bjangoFix = !state.anatomy.bjangoFix;
+  const btn = document.getElementById("bjangoFixBtn");
+  btn.classList.toggle("active", state.anatomy.bjangoFix);
+  btn.textContent = state.anatomy.bjangoFix ? "🛡️ 外推救援: 开" : "🛡️ 外推救援: 关";
+  updateBottomStats();
+}
+
+function setCustomParam(key, val, labelId, suffix) {
+  state.custom[key] = val;
+  document.getElementById(labelId).textContent = `${val} ${suffix}`;
+  updateCustomAnalysis();
+  updateBottomStats();
+}
+
+function setCustomShape(key, val, btn) {
+  state.custom[key] = val;
+  const attr = key === "edgeShape" ? "data-ec" : key === "cornerShape" ? "data-cc" : "data-rc";
+  document.querySelectorAll(`[${attr}]`).forEach((el) => el.classList.toggle("active", el === btn));
+  updateCustomAnalysis();
+  updateBottomStats();
+}
+
+function updateBottomStats() {
+  const bar = document.getElementById("stackedBar");
+  const grid = document.getElementById("statMiniGrid");
+  const note = document.getElementById("insightCopy");
+  const noteBadge = document.getElementById("noteBadge");
+  const auditTitle = document.getElementById("auditTitle");
+  const auditTag = document.getElementById("auditTag");
+
+  if (state.mode === 1 || state.mode === 2) {
+    const t = TOOLS[state.toolIdx];
+    const c = t.counts;
+    const activeTotal = c[1] + c[2] + c[3] + c[4] + c[5];
+    auditTitle.textContent = state.mode === 1 ? `📊 ${t.name} 格数占比` : `📊 ${t.name} 占比`;
+    auditTag.textContent = `${activeTotal}/2500 (${((activeTotal / 2500) * 100).toFixed(1)}%)`;
+
+    const segs = [
+      { label: "顶边", val: c[1], color: "var(--c-top)" },
+      { label: "右边", val: c[2], color: "var(--c-right)" },
+      { label: "角缩", val: c[3], color: "var(--c-corner)" },
+      { label: "旋转", val: c[4], color: "var(--c-rot)" },
+      { label: "特殊", val: c[5], color: "var(--c-spec)" },
+    ];
+    bar.innerHTML = segs
+      .map((s) => `<div class="bar-seg" style="width:${(s.val / Math.max(1, activeTotal)) * 100}%;background:${s.color}"></div>`)
+      .join("");
+    grid.innerHTML = segs
+      .map((s) => `<div class="stat-mini"><span class="dot" style="background:${s.color}"></span><span>${s.label} ${s.val}</span></div>`)
+      .join("") + `<div class="stat-mini"><span class="dot" style="background:#475569"></span><span>空白 ${c[0]}</span></div>`;
+
+    noteBadge.textContent = t.name.toUpperCase();
+    note.textContent = state.mode === 1
+      ? t.note
+      : `当前沙盒已切换为【${t.name}】热区法则！直接拖拽画布中央选框的边、角与外角，亲手对比它在极小尺寸或倾斜状态下的手感。`;
+  } else if (state.mode === 3) {
+    const S = state.anatomy.tinySize;
+    const edgeW = 12;
+    const naiveMoveW = Math.max(0, S - edgeW * 2);
+    const naiveMovePct = ((naiveMoveW * naiveMoveW) / (S * S)) * 100;
+    const rescueOffset = state.anatomy.bjangoFix ? Math.max(0, Math.min(12, (48 - S) * 0.35)) : 0;
+    const innerEdge = Math.max(2, edgeW - rescueOffset);
+    const rescueMoveW = Math.max(0, S - innerEdge * 2);
+    const rescueMovePct = ((rescueMoveW * rescueMoveW) / (S * S)) * 100;
+
+    auditTitle.textContent = `📊 ${S}×${S}px 内部可移动区域幸存率`;
+    auditTag.textContent = state.anatomy.bjangoFix ? `外推救援 +${(rescueMovePct - naiveMovePct).toFixed(0)}%` : "未开启救援";
+    bar.innerHTML = `<div class="bar-seg" style="width:${rescueMovePct}%;background:var(--c-top)"></div><div class="bar-seg" style="width:${Math.max(0, 100 - rescueMovePct)}%;background:#fb7185"></div>`;
+    grid.innerHTML = `
+      <div class="stat-mini"><span class="dot" style="background:#fb7185"></span><span>朴素可移 ${naiveMovePct.toFixed(0)}%</span></div>
+      <div class="stat-mini"><span class="dot" style="background:var(--c-top)"></span><span>救援可移 ${rescueMovePct.toFixed(0)}%</span></div>
+      <div class="stat-mini"><span class="dot" style="background:var(--c-rot)"></span><span>Rive偏角 ${state.anatomy.riveOffsetDeg.toFixed(1)}°</span></div>
+    `;
+    noteBadge.textContent = "RIVE & BJANGO";
+    note.textContent = `左图对比 Rive 实测弧线：把理想 -45° 改成 ${state.anatomy.riveOffsetDeg.toFixed(1)}° 即可看清极坐标错位；右图展示方块缩到 ${S}px 时，朴素热区仅剩 ${naiveMovePct.toFixed(0)}% 空间可移动，开启 Bjango 外推后救回至 ${rescueMovePct.toFixed(0)}%！`;
+  } else {
+    const diag = computeCustomDiagnostics();
+    auditTitle.textContent = "📊 自研法则 20×20 小框与覆盖审计";
+    auditTag.textContent = `总评: ${diag.grade}`;
+    bar.innerHTML = `
+      <div class="bar-seg" style="width:${diag.movePct20}%;background:var(--c-top)"></div>
+      <div class="bar-seg" style="width:${Math.max(0, 100 - diag.movePct20)}%;background:var(--c-corner)"></div>
+    `;
+    grid.innerHTML = `
+      <div class="stat-mini"><span class="dot" style="background:var(--c-top)"></span><span>小框可移 ${diag.movePct20.toFixed(0)}%</span></div>
+      <div class="stat-mini"><span class="dot" style="background:var(--c-rot)"></span><span>旋转覆盖 ${diag.rotArea}px²</span></div>
+      <div class="stat-mini"><span class="dot" style="background:var(--c-spec)"></span><span>冲突风险 ${diag.conflict}</span></div>
+    `;
+    noteBadge.textContent = `GRADE ${diag.grade}`;
+    note.textContent = diag.verdict;
+  }
+}
+
+// ==========================================
+// Mode 2 & 4 Geometry & Hit Testing Kernels
+// ==========================================
+function getBoxToolProfile(toolId) {
+  const id = toolId;
+  let edgeW = 12, cornerR = 14, rotR = 26, edgeShape = "rect", cornerShape = "square", rotShape = "square";
+  let hasEdge = true, hasRot = true, rotKnob = false, radiusHandles = false, hiddenEdge = false, zOrder = "corner_edge_rot";
+  let rotOffsetDeg = -45, cornerOut = 0, edgeOverlapCorner = false, tinyRescue = true;
+
+  if (id === "01_tldraw") {
+    edgeW = 11; cornerR = 16; rotR = 28; cornerOut = 2;
+  } else if (id === "02_figma") {
+    edgeW = 13; cornerR = 14; rotR = 30; cornerShape = "circle"; rotShape = "arc"; radiusHandles = true;
+  } else if (id === "03_sketch") {
+    edgeW = 10; cornerR = 15; rotR = 30; rotShape = "square";
+  } else if (id === "04_paper") {
+    edgeW = 14; cornerR = 17; rotR = 30; cornerShape = "teardrop"; rotShape = "square";
+  } else if (id === "05_framer") {
+    edgeW = 12; cornerR = 12; rotR = 28; cornerShape = "circle"; edgeOverlapCorner = true;
+  } else if (id === "06_excalidraw") {
+    edgeW = 11; cornerR = 11; hasRot = false; rotKnob = true;
+  } else if (id === "07_pencil") {
+    edgeW = 14; cornerR = 14; rotR = 34; rotShape = "square";
+  } else if (id === "08_mural") {
+    edgeW = 15; cornerR = 15; rotR = 34; cornerOut = 2; rotShape = "square";
+  } else if (id === "09_canva") {
+    edgeW = 14; cornerR = 15; hasRot = false; rotKnob = true; cornerShape = "rounded";
+  } else if (id === "10_miro") {
+    edgeW = 16; cornerR = 10; hasRot = false; zOrder = "edge_corner_rot";
+  } else if (id === "11_spline3d") {
+    edgeW = 10; cornerR = 14; hasRot = false;
+  } else if (id === "12_spline_hana") {
+    edgeW = 11; cornerR = 16; rotR = 30; edgeShape = "taper"; cornerShape = "circle"; rotShape = "circle";
+  } else if (id === "13_drawio") {
+    hasEdge = false; cornerR = 18; rotR = 30; zOrder = "rot_corner_edge";
+  } else if (id === "14_illustrator") {
+    edgeW = 12; cornerR = 14; rotR = 28; rotShape = "arc"; hiddenEdge = true; zOrder = "edge_corner_rot";
+  } else if (id === "15_mspaint") {
+    hasEdge = false; hasRot = false; cornerR = 26;
+  } else if (id === "16_rive") {
+    edgeW = 12; cornerR = 22; rotR = 36; cornerShape = "circle"; rotShape = "arc"; rotOffsetDeg = -4.5;
+  }
+  return { edgeW, cornerR, rotR, edgeShape, cornerShape, rotShape, hasEdge, hasRot, rotKnob, radiusHandles, hiddenEdge, zOrder, rotOffsetDeg, cornerOut, edgeOverlapCorner, tinyRescue };
+}
+
+function worldToLocal(wx, wy, box) {
+  const dx = wx - box.cx;
+  const dy = wy - box.cy;
+  const c = Math.cos(-box.rot);
+  const s = Math.sin(-box.rot);
+  return { x: dx * c - dy * s, y: dx * s + dy * c };
+}
+
+function hitTestProfile(lx, ly, box, p) {
+  const hw = box.w * 0.5;
+  const hh = box.h * 0.5;
+  const minDim = Math.min(box.w, box.h);
+  const rescue = p.tinyRescue && minDim < 48 ? Math.min(12, (48 - minDim) * 0.32) : 0;
+
+  // Top rotation knob (Excalidraw / Canva)
+  if (p.rotKnob) {
+    const kx = 0, ky = -hh - 26;
+    if (Math.hypot(lx - kx, ly - ky) <= 10) {
+      return { type: "rot_knob", code: 4, cursor: "grab", label: "顶部独立旋转旋钮", rule: "hypot(lx, ly + h/2 + 26) <= 10" };
+    }
+  }
+
+  // Figma yellow corner radius handles
+  if (p.radiusHandles && minDim >= 44) {
+    const rOff = Math.min(Math.max(12, box.radius), minDim * 0.4);
+    const pts = [
+      [-hw + rOff, -hh + rOff],
+      [hw - rOff, -hh + rOff],
+      [hw - rOff, hh - rOff],
+      [-hw + rOff, hh - rOff],
+    ];
+    for (let i = 0; i < 4; i++) {
+      if (Math.hypot(lx - pts[i][0], ly - pts[i][1]) <= 7.5) {
+        return { type: "radius", code: 5, cursor: "pointer", label: "圆角半径控制点 (Radius)", rule: "dist(local, corner - rInset) <= 7.5" };
+      }
+    }
+  }
+
+  const corners = [
+    { id: "tl", sx: -1, sy: -1, x: -hw - rescue, y: -hh - rescue, cursor: "nwse-resize" },
+    { id: "tr", sx: 1, sy: -1, x: hw + rescue, y: -hh - rescue, cursor: "nesw-resize" },
+    { id: "br", sx: 1, sy: 1, x: hw + rescue, y: hh + rescue, cursor: "nwse-resize" },
+    { id: "bl", sx: -1, sy: 1, x: -hw - rescue, y: hh + rescue, cursor: "nesw-resize" },
+  ];
+
+  const checkCorner = () => {
+    for (const c of corners) {
+      const dx = lx - (c.x + c.sx * p.cornerOut);
+      const dy = ly - (c.y + c.sy * p.cornerOut);
+      if (p.cornerShape === "circle") {
+        if (Math.hypot(dx, dy) <= p.cornerR * 0.72) {
+          return { type: "corner", id: c.id, sx: c.sx, sy: c.sy, code: 3, cursor: rotatedResizeCursor(c.cursor, box.rot), label: `角部缩放 (${c.id.toUpperCase()})`, rule: `circle dist <= ${(p.cornerR * 0.72).toFixed(1)}` };
+        }
+      } else if (p.cornerShape === "teardrop") {
+        const inCircle = Math.hypot(dx, dy) <= p.cornerR * 0.62;
+        const inTip = dx * c.sx >= 0 && dx * c.sx <= p.cornerR * 0.65 && dy * c.sy >= 0 && dy * c.sy <= p.cornerR * 0.65;
+        if (inCircle || inTip) {
+          return { type: "corner", id: c.id, sx: c.sx, sy: c.sy, code: 3, cursor: rotatedResizeCursor(c.cursor, box.rot), label: `水滴角缩放 (${c.id.toUpperCase()})`, rule: "circle || outerSquareCorner" };
+        }
+      } else {
+        const half = p.cornerR * 0.62;
+        if (Math.abs(dx) <= half && Math.abs(dy) <= half) {
+          return { type: "corner", id: c.id, sx: c.sx, sy: c.sy, code: 3, cursor: rotatedResizeCursor(c.cursor, box.rot), label: `方形角缩放 (${c.id.toUpperCase()})`, rule: `max(|dx|,|dy|) <= ${half.toFixed(1)}` };
+        }
+      }
+    }
+    return null;
+  };
+
+  const checkEdge = () => {
+    if (!p.hasEdge || p.edgeShape === "none" || p.edgeW <= 0) return null;
+    const halfE = p.edgeW * 0.5;
+    const inset = p.edgeOverlapCorner ? -4 : 2;
+    // Top & Bottom
+    if (Math.abs(lx) <= Math.max(2, hw - inset)) {
+      const taperScale = p.edgeShape === "taper" ? Math.max(0.35, 1 - Math.abs(lx) / Math.max(10, hw) * 0.58) : 1;
+      const eH = halfE * taperScale;
+      if (Math.abs(ly + hh + rescue * 0.5) <= eH) {
+        return { type: "edge", id: "top", sx: 0, sy: -1, code: 1, cursor: p.hiddenEdge ? "default" : rotatedResizeCursor("ns-resize", box.rot), label: p.hiddenEdge ? "隐身顶边 (不改光标)" : "顶边纵向缩放", rule: `|ly + hh| <= ${eH.toFixed(1)}` };
+      }
+      if (Math.abs(ly - hh - rescue * 0.5) <= eH) {
+        return { type: "edge", id: "bottom", sx: 0, sy: 1, code: 1, cursor: p.hiddenEdge ? "default" : rotatedResizeCursor("ns-resize", box.rot), label: p.hiddenEdge ? "隐身底边 (不改光标)" : "底边纵向缩放", rule: `|ly - hh| <= ${eH.toFixed(1)}` };
+      }
+    }
+    // Left & Right
+    if (Math.abs(ly) <= Math.max(2, hh - inset)) {
+      const taperScale = p.edgeShape === "taper" ? Math.max(0.35, 1 - Math.abs(ly) / Math.max(10, hh) * 0.58) : 1;
+      const eW = halfE * taperScale;
+      if (Math.abs(lx - hw - rescue * 0.5) <= eW) {
+        return { type: "edge", id: "right", sx: 1, sy: 0, code: 2, cursor: p.hiddenEdge ? "default" : rotatedResizeCursor("ew-resize", box.rot), label: p.hiddenEdge ? "隐身右边 (不改光标)" : "右边横向缩放", rule: `|lx - hw| <= ${eW.toFixed(1)}` };
+      }
+      if (Math.abs(lx + hw + rescue * 0.5) <= eW) {
+        return { type: "edge", id: "left", sx: -1, sy: 0, code: 2, cursor: p.hiddenEdge ? "default" : rotatedResizeCursor("ew-resize", box.rot), label: p.hiddenEdge ? "隐身左边 (不改光标)" : "左边横向缩放", rule: `|lx + hw| <= ${eW.toFixed(1)}` };
+      }
+    }
+    return null;
+  };
+
+  const checkRotate = () => {
+    if (!p.hasRot || p.rotShape === "none" || p.rotR <= 0) return null;
+    for (const c of corners) {
+      const dx = lx - c.x;
+      const dy = ly - c.y;
+      if (p.rotShape === "arc") {
+        // Polar sector around corner outward diagonal, with optional Rive offset
+        const dist = Math.hypot(dx, dy);
+        if (dist <= p.rotR && dist >= Math.max(4, p.cornerR * 0.45)) {
+          // Base corner angle in local screen coords
+          const baseAng = Math.atan2(c.sy, c.sx);
+          const offsetRad = ((p.rotOffsetDeg + 45) * Math.PI) / 180;
+          const ang = Math.atan2(dy, dx);
+          let diff = ang - (baseAng + offsetRad);
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) <= Math.PI * 0.46) {
+            return { type: "rotate", id: c.id, sx: c.sx, sy: c.sy, code: 4, cursor: "grab", label: `角外旋转弧 (${c.id.toUpperCase()})`, rule: `r<=${p.rotR} && |Δθ|<83°` };
+          }
+        }
+      } else if (p.rotShape === "circle") {
+        const ox = c.sx * 6;
+        const oy = c.sy * 6;
+        if (Math.hypot(dx - ox, dy - oy) <= p.rotR * 0.65 && (dx * c.sx > -2 || dy * c.sy > -2)) {
+          return { type: "rotate", id: c.id, sx: c.sx, sy: c.sy, code: 4, cursor: "grab", label: `偏心圆旋转区 (${c.id.toUpperCase()})`, rule: `offsetCircle r<=${(p.rotR * 0.65).toFixed(1)}` };
+        }
+      } else {
+        // Outward square
+        const ox = dx * c.sx;
+        const oy = dy * c.sy;
+        const inInner = Math.abs(lx) < hw - 2 && Math.abs(ly) < hh - 2;
+        if (!inInner && ox >= -6 && ox <= p.rotR && oy >= -6 && oy <= p.rotR) {
+          return { type: "rotate", id: c.id, sx: c.sx, sy: c.sy, code: 4, cursor: "grab", label: `角外方形旋转 (${c.id.toUpperCase()})`, rule: `outSq in [-6, ${p.rotR}]` };
+        }
+      }
+    }
+    return null;
+  };
+
+  let order = [checkCorner, checkEdge, checkRotate];
+  if (p.zOrder === "edge_corner_rot") order = [checkEdge, checkCorner, checkRotate];
+  else if (p.zOrder === "rot_corner_edge") order = [checkRotate, checkCorner, checkEdge];
+
+  for (const fn of order) {
+    const hit = fn();
+    if (hit) return hit;
+  }
+
+  if (Math.abs(lx) <= hw && Math.abs(ly) <= hh) {
+    return { type: "move", code: 5, cursor: "move", label: "选框内部平移区 (Move)", rule: "|lx|<=w/2 && |ly|<=h/2" };
+  }
+  return { type: "none", code: 0, cursor: "default", label: "选框外部空白", rule: "miss" };
+}
+
+function rotatedResizeCursor(base, rotRad) {
+  const dirs = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
+  const map = { "ew-resize": 0, "nwse-resize": 1, "ns-resize": 2, "nesw-resize": 3 };
+  if (!(base in map)) return base;
+  const step = Math.round((rotRad / (Math.PI / 4)));
+  const idx = ((map[base] + step) % 4 + 4) % 4;
+  return dirs[idx];
+}
+
+// ==========================================
+// Mode 1: 50x50 Real Matrix Scanner Renderer
+// ==========================================
+function renderMode1() {
+  const tool = TOOLS[state.toolIdx];
+  const comp = state.compareIdx >= 0 ? TOOLS[state.compareIdx] : null;
+  const grid = state.paletteMode === "sem" ? tool.semGrid : tool.rawGrid;
+  const pal = state.paletteMode === "sem" ? SEM_COLORS : RAW_COLORS;
+
+  const padTop = 58;
+  const size = Math.min(viewW - 140, viewH - 96, 520);
+  const cell = size / 50;
+  const x0 = Math.round((viewW - size) * 0.5);
+  const y0 = Math.round(padTop + (viewH - padTop - size) * 0.48);
+
+  // Subtle blueprint background around grid
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 13, 28, 0.78)";
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x0 - 14, y0 - 34, size + 28, size + 58, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Header inside frame
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "700 13px -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`${tool.name} · 50×50 右上角真实扫描矩`, x0, y0 - 12);
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "700 11px SF Mono, Menlo, monospace";
+  ctx.textAlign = "right";
+  ctx.fillText(`SCAN ${state.scanIdx} / 2500`, x0 + size, y0 - 12);
+
+  // Grid cells
+  for (let r = 0; r < 50; r++) {
+    for (let c = 0; c < 50; c++) {
+      const idx = r * 50 + c;
+      const cx = x0 + c * cell;
+      const cy = y0 + r * cell;
+      if (idx < state.scanIdx) {
+        const code = grid[idx];
+        ctx.fillStyle = pal[code];
+        ctx.fillRect(cx, cy, cell + 0.3, cell + 0.3);
+      } else {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
+        ctx.fillRect(cx, cy, cell - 0.5, cell - 0.5);
+      }
+    }
+  }
+
+  // Optional overlay comparison border
+  if (comp && state.scanIdx >= 2500) {
+    const cg = state.paletteMode === "sem" ? comp.semGrid : comp.rawGrid;
+    ctx.lineWidth = 1.5;
+    for (let r = 0; r < 50; r++) {
+      for (let c = 0; c < 50; c++) {
+        const idx = r * 50 + c;
+        const v = cg[idx];
+        if (v === 0) continue;
+        // Draw crisp dashed-style boundary edges where neighbor differs
+        const cx = x0 + c * cell;
+        const cy = y0 + r * cell;
+        const nTop = r > 0 ? cg[(r - 1) * 50 + c] : 0;
+        const nBot = r < 49 ? cg[(r + 1) * 50 + c] : 0;
+        const nL = c > 0 ? cg[r * 50 + (c - 1)] : 0;
+        const nR = c < 49 ? cg[r * 50 + (c + 1)] : 0;
+        if (nTop !== v || nBot !== v || nL !== v || nR !== v) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+          if (nTop !== v) ctx.fillRect(cx, cy, cell, 1.4);
+          if (nBot !== v) ctx.fillRect(cx, cy + cell - 1.4, cell, 1.4);
+          if (nL !== v) ctx.fillRect(cx, cy, 1.4, cell);
+          if (nR !== v) ctx.fillRect(cx + cell - 1.4, cy, 1.4, cell);
+        }
+      }
+    }
+    ctx.fillStyle = "#fde047";
+    ctx.font = "700 11px SF Mono, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`⬜ 白边叠加轮廓: ${comp.name}`, x0, y0 + size + 16);
+  } else {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 11px SF Mono, Menlo, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText("移动鼠标至像素格上探测真实 CSS 光标与偏移坐标", x0, y0 + size + 16);
+  }
+
+  // Pixel grid lines faint
+  ctx.strokeStyle = "rgba(6, 9, 19, 0.28)";
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  for (let i = 0; i <= 50; i += 5) {
+    ctx.moveTo(x0 + i * cell, y0);
+    ctx.lineTo(x0 + i * cell, y0 + size);
+    ctx.moveTo(x0, y0 + i * cell);
+    ctx.lineTo(x0 + size, y0 + i * cell);
+  }
+  ctx.stroke();
+
+  // Estimated selection box top-right corner guides
+  if (state.showGuides) {
+    const gx = x0 + tool.cx * cell;
+    const gy = y0 + tool.cy * cell;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x0, gy);
+    ctx.lineTo(gx, gy);
+    ctx.lineTo(gx, y0 + size);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(gx, gy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#060913";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Active scan laser beam
+  if (state.scanning && !state.scanPaused && state.scanIdx < 2500) {
+    const sr = Math.floor(state.scanIdx / 50);
+    const sc = state.scanIdx % 50;
+    const bx = x0 + (sc + 0.5) * cell;
+    const by = y0 + (sr + 0.5) * cell;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x0, by);
+    ctx.lineTo(x0 + size, by);
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(bx, by, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hover highlight cell
+  state.hoverCell = null;
+  if (state.mouse.inside) {
+    const mc = Math.floor((state.mouse.x - x0) / cell);
+    const mr = Math.floor((state.mouse.y - y0) / cell);
+    if (mc >= 0 && mc < 50 && mr >= 0 && mr < 50) {
+      const code = grid[mr * 50 + mc];
+      state.hoverCell = { r: mr, c: mc, code };
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0 + mc * cell, y0 + mr * cell, cell, cell);
+      let cursor = ZONE_META[code].cursor;
+      if (code === 5 && tool.id === "02_figma") cursor = "pointer";
+      if (code === 5 && tool.id === "14_illustrator") cursor = "crosshair";
+      canvas.style.cursor = cursor;
+
+      const dx = (mc + 0.5 - tool.cx).toFixed(1);
+      const dy = (mr + 0.5 - tool.cy).toFixed(1);
+      const dist = Math.hypot(mc + 0.5 - tool.cx, mr + 0.5 - tool.cy).toFixed(1);
+      const ang = Math.round((Math.atan2(mr + 0.5 - tool.cy, mc + 0.5 - tool.cx) * 180) / Math.PI);
+      updateProbeUI(cursor, ZONE_META[code].label, `格(${mc},${mr}) Δ(${dx},${dy}) r=${dist} θ=${ang}°`, `${tool.name} · 采样点 #${mr * 50 + mc}`);
+      if (lastToneKey !== `${mr},${mc}` && code > 0) {
+        lastToneKey = `${mr},${mc}`;
+        playBeep(code);
+      }
+    } else {
+      canvas.style.cursor = "default";
+      updateProbeUI("default", "网格外部区域", "将鼠标移入 50×50 格盘内探测", `${tool.name} · 50×50 显微视图`);
+    }
+  }
+  ctx.restore();
+}
+
+// ==========================================
+// Mode 2 & 4 Shared Live Selection Box Renderer
+// ==========================================
+function drawXRayZones(box, p) {
+  const hw = box.w * 0.5;
+  const hh = box.h * 0.5;
+  const minDim = Math.min(box.w, box.h);
+  const rescue = p.tinyRescue && minDim < 48 ? Math.min(12, (48 - minDim) * 0.32) : 0;
+
+  ctx.save();
+  ctx.translate(box.cx, box.cy);
+  ctx.rotate(box.rot);
+
+  // Rotate zones (Blue)
+  if (p.hasRot && p.rotShape !== "none" && p.rotR > 0) {
+    ctx.fillStyle = "rgba(56, 189, 248, 0.34)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.72)";
+    ctx.lineWidth = 1;
+    const cs = [
+      [-1, -1, -hw - rescue, -hh - rescue],
+      [1, -1, hw + rescue, -hh - rescue],
+      [1, 1, hw + rescue, hh + rescue],
+      [-1, 1, -hw - rescue, hh + rescue],
+    ];
+    for (const [sx, sy, cx, cy] of cs) {
+      ctx.beginPath();
+      if (p.rotShape === "arc") {
+        const base = Math.atan2(sy, sx);
+        const off = ((p.rotOffsetDeg + 45) * Math.PI) / 180;
+        const a0 = base + off - Math.PI * 0.46;
+        const a1 = base + off + Math.PI * 0.46;
+        ctx.arc(cx, cy, p.rotR, a0, a1);
+        ctx.arc(cx, cy, Math.max(4, p.cornerR * 0.45), a1, a0, true);
+        ctx.closePath();
+      } else if (p.rotShape === "circle") {
+        ctx.arc(cx + sx * 6, cy + sy * 6, p.rotR * 0.65, 0, Math.PI * 2);
+      } else {
+        const rx = sx > 0 ? cx - 6 : cx - p.rotR;
+        const ry = sy > 0 ? cy - 6 : cy - p.rotR;
+        ctx.rect(rx, ry, p.rotR + 6, p.rotR + 6);
+      }
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Edge zones (Green / Purple)
+  if (p.hasEdge && p.edgeShape !== "none" && p.edgeW > 0) {
+    const halfE = p.edgeW * 0.5;
+    const spanX = Math.max(2, hw - (p.edgeOverlapCorner ? -4 : 2));
+    const spanY = Math.max(2, hh - (p.edgeOverlapCorner ? -4 : 2));
+    const fillEdge = (x0, y0, x1, y1, horizontal, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (p.edgeShape === "taper") {
+        if (horizontal) {
+          ctx.moveTo(-spanX, y0 - halfE * 0.42);
+          ctx.lineTo(0, y0 - halfE);
+          ctx.lineTo(spanX, y0 - halfE * 0.42);
+          ctx.lineTo(spanX, y0 + halfE * 0.42);
+          ctx.lineTo(0, y0 + halfE);
+          ctx.lineTo(-spanX, y0 + halfE * 0.42);
+        } else {
+          ctx.moveTo(x0 - halfE * 0.42, -spanY);
+          ctx.lineTo(x0 - halfE, 0);
+          ctx.lineTo(x0 - halfE * 0.42, spanY);
+          ctx.lineTo(x0 + halfE * 0.42, spanY);
+          ctx.lineTo(x0 + halfE, 0);
+          ctx.lineTo(x0 + halfE * 0.42, -spanY);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        if (horizontal) ctx.fillRect(-spanX, y0 - halfE, spanX * 2, p.edgeW);
+        else ctx.fillRect(x0 - halfE, -spanY, p.edgeW, spanY * 2);
+      }
+    };
+    const topCol = p.hiddenEdge ? "rgba(148, 163, 184, 0.25)" : "rgba(52, 211, 153, 0.42)";
+    const sideCol = p.hiddenEdge ? "rgba(148, 163, 184, 0.25)" : "rgba(192, 132, 252, 0.42)";
+    fillEdge(0, -hh - rescue * 0.5, 0, 0, true, topCol);
+    fillEdge(0, hh + rescue * 0.5, 0, 0, true, topCol);
+    fillEdge(hw + rescue * 0.5, 0, 0, 0, false, sideCol);
+    fillEdge(-hw - rescue * 0.5, 0, 0, 0, false, sideCol);
+  }
+
+  // Corner zones (Orange)
+  const cs = [
+    [-1, -1, -hw - rescue, -hh - rescue],
+    [1, -1, hw + rescue, -hh - rescue],
+    [1, 1, hw + rescue, hh + rescue],
+    [-1, 1, -hw - rescue, hh + rescue],
+  ];
+  ctx.fillStyle = "rgba(255, 107, 53, 0.55)";
+  ctx.strokeStyle = "rgba(255, 107, 53, 0.9)";
+  ctx.lineWidth = 1;
+  for (const [sx, sy, cx, cy] of cs) {
+    const px = cx + sx * p.cornerOut;
+    const py = cy + sy * p.cornerOut;
+    ctx.beginPath();
+    if (p.cornerShape === "circle") {
+      ctx.arc(px, py, p.cornerR * 0.72, 0, Math.PI * 2);
+    } else if (p.cornerShape === "teardrop") {
+      ctx.arc(px, py, p.cornerR * 0.62, 0, Math.PI * 2);
+      ctx.rect(sx > 0 ? px : px - p.cornerR * 0.65, sy > 0 ? py : py - p.cornerR * 0.65, p.cornerR * 0.65, p.cornerR * 0.65);
+    } else {
+      const h = p.cornerR * 0.62;
+      ctx.roundRect(px - h, py - h, h * 2, h * 2, p.cornerShape === "rounded" ? 5 : 1);
+    }
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Knob indicator
+  if (p.rotKnob) {
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -hh);
+    ctx.lineTo(0, -hh - 26);
+    ctx.stroke();
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(0, -hh - 26, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawSelectionEntity(box, p, titleText) {
+  const hw = box.w * 0.5;
+  const hh = box.h * 0.5;
+  const r = Math.min(box.radius || 0, Math.min(box.w, box.h) * 0.5);
+
+  ctx.save();
+  ctx.translate(box.cx, box.cy);
+  ctx.rotate(box.rot);
+
+  // Card body
+  const grad = ctx.createLinearGradient(-hw, -hh, hw, hh);
+  grad.addColorStop(0, "rgba(30, 58, 138, 0.62)");
+  grad.addColorStop(1, "rgba(109, 40, 217, 0.55)");
+  ctx.fillStyle = grad;
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-hw, -hh, box.w, box.h, r);
+  ctx.fill();
+  ctx.stroke();
+
+  if (box.w > 78 && box.h > 42) {
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 12px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(titleText, 0, -6);
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "600 10px SF Mono, Menlo, monospace";
+    ctx.fillText(`${Math.round(box.w)}×${Math.round(box.h)} · ${(box.rot * 180 / Math.PI).toFixed(0)}°`, 0, 10);
+  }
+
+  // Visual handles
+  const cs = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+  for (const [hx, hy] of cs) {
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(hx - 4, hy - 4, 8, 8);
+    ctx.strokeRect(hx - 4, hy - 4, 8, 8);
+  }
+
+  if (p.radiusHandles && Math.min(box.w, box.h) >= 44) {
+    const rOff = Math.min(Math.max(12, box.radius), Math.min(box.w, box.h) * 0.4);
+    const pts = [[-hw + rOff, -hh + rOff], [hw - rOff, -hh + rOff], [hw - rOff, hh - rOff], [-hw + rOff, hh - rOff]];
+    ctx.fillStyle = "#fbbf24";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    for (const [rx, ry] of pts) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function renderMode2() {
+  const box = state.sandbox;
+  const tool = TOOLS[state.toolIdx];
+  const prof = getBoxToolProfile(tool.id);
+
+  // Blueprint grid background
+  drawBlueprintGrid();
+
+  if (box.xray) drawXRayZones(box, prof);
+  drawSelectionEntity(box, prof, tool.name);
+
+  if (state.mouse.inside && !box.drag) {
+    const loc = worldToLocal(state.mouse.x, state.mouse.y, box);
+    const hit = hitTestProfile(loc.x, loc.y, box, prof);
+    box.hoverHit = hit;
+    canvas.style.cursor = hit.cursor;
+    updateProbeUI(hit.cursor, hit.label, `局部(${loc.x.toFixed(0)}, ${loc.y.toFixed(0)}) | r=${Math.hypot(loc.x, loc.y).toFixed(0)}px`, `${tool.name}: ${hit.rule}`);
+  }
+}
+
+function drawBlueprintGrid() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < viewW; x += 28) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, viewH);
+    ctx.stroke();
+  }
+  for (let y = 0; y < viewH; y += 28) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(viewW, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ==========================================
+// Mode 3: Rive -4.5° & Bjango Tiny Collapse
+// ==========================================
+function renderMode3() {
+  drawBlueprintGrid();
+  const padTop = 58;
+  const gap = 16;
+  const panelW = (viewW - 36 - gap) * 0.5;
+  const panelH = viewH - padTop - 16;
+  const lx0 = 18, rx0 = 18 + panelW + gap, py0 = padTop;
+
+  // Left Panel: Rive -4.5 deg Ghost Angle
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 14, 30, 0.86)";
+  ctx.strokeStyle = "rgba(251, 113, 133, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(lx0, py0, panelW, panelH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#fda4af";
+  ctx.font = "700 13px -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("🐞 左半台：Rive -4.5° 旋转扇区偏移破案", lx0 + 14, py0 + 24);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 11px -apple-system, sans-serif";
+  ctx.fillText("实测网格叠加极坐标公式 θ_offset，拉动右侧角度滑块亲眼对齐", lx0 + 14, py0 + 42);
+
+  // Render real Rive 50x50 dimly behind
+  const riveTool = TOOLS[15];
+  const mSize = Math.min(panelW - 44, panelH - 96, 360);
+  const mx0 = lx0 + (panelW - mSize) * 0.5;
+  const my0 = py0 + 62 + (panelH - 76 - mSize) * 0.5;
+  const cell = mSize / 50;
+  ctx.globalAlpha = 0.38;
+  for (let r = 0; r < 50; r++) {
+    for (let c = 0; c < 50; c++) {
+      const code = riveTool.semGrid[r * 50 + c];
+      if (code > 0) {
+        ctx.fillStyle = SEM_COLORS[code];
+        ctx.fillRect(mx0 + c * cell, my0 + r * cell, cell + 0.3, cell + 0.3);
+      }
+    }
+  }
+  ctx.globalAlpha = 1.0;
+
+  // Parametric overlay centered on Rive corner
+  const rcx = mx0 + riveTool.cx * cell;
+  const rcy = my0 + riveTool.cy * cell;
+  const outerR = mSize * 0.46;
+  const innerR = mSize * 0.25;
+  const offDeg = state.anatomy.riveOffsetDeg;
+  const centerAng = (offDeg * Math.PI) / 180;
+
+  // Ideal -45 axis ghost
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(rcx, rcy);
+  ctx.lineTo(rcx + Math.cos(-Math.PI / 4) * outerR * 1.15, rcy + Math.sin(-Math.PI / 4) * outerR * 1.15);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Parametric rotated crescent
+  ctx.fillStyle = "rgba(56, 189, 248, 0.36)";
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(rcx, rcy, outerR, centerAng - Math.PI * 0.46, centerAng + Math.PI * 0.46);
+  ctx.arc(rcx, rcy, innerR, centerAng + Math.PI * 0.46, centerAng - Math.PI * 0.46, true);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Giant orange circle
+  ctx.strokeStyle = "#ff6b35";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(rcx, rcy, innerR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Angle axis line
+  ctx.strokeStyle = "#fde047";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(rcx, rcy);
+  ctx.lineTo(rcx + Math.cos(centerAng) * outerR * 1.1, rcy + Math.sin(centerAng) * outerR * 1.1);
+  ctx.stroke();
+  ctx.fillStyle = "#fde047";
+  ctx.font = "700 11px SF Mono, Menlo, monospace";
+  ctx.fillText(`θ = ${offDeg.toFixed(1)}°`, rcx + Math.cos(centerAng) * outerR * 0.62 + 8, rcy + Math.sin(centerAng) * outerR * 0.62 - 6);
+  ctx.restore();
+
+  // Right Panel: Bjango Tiny Collapse
+  ctx.save();
+  ctx.fillStyle = "rgba(9, 14, 30, 0.86)";
+  ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(rx0, py0, panelW, panelH, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#6ee7b7";
+  ctx.font = "700 13px -apple-system, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("🛡️ 右半台：Bjango 极小矩形热区坍缩对比", rx0 + 14, py0 + 24);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "600 11px -apple-system, sans-serif";
+  ctx.fillText("当选中对象缩至极小时，内部绿色 Move 移动区如何被吞噬或拯救", rx0 + 14, py0 + 42);
+
+  if (state.anatomy.tinyAnim) {
+    state.anatomy.tinySize += state.anatomy.tinyDir * 0.9;
+    if (state.anatomy.tinySize <= 14) { state.anatomy.tinySize = 14; state.anatomy.tinyDir = 1; }
+    if (state.anatomy.tinySize >= 150) { state.anatomy.tinySize = 150; state.anatomy.tinyDir = -1; }
+    document.getElementById("tinySizeSlider").value = Math.round(state.anatomy.tinySize);
+    document.getElementById("tinySizeVal").textContent = `${Math.round(state.anatomy.tinySize)} px`;
+    updateBottomStats();
+  }
+
+  const S = state.anatomy.tinySize;
+  const zoom = 1.45;
+  const subH = (panelH - 70) * 0.5;
+  const cxLeft = rx0 + panelW * 0.5;
+  const cyTop = py0 + 62 + subH * 0.5;
+  const cyBot = py0 + 62 + subH + subH * 0.5;
+
+  const drawTinyCase = (cy, label, isRescue) => {
+    const drawS = S * zoom;
+    const edgeW = 12 * zoom;
+    const cornerS = 16 * zoom;
+    const off = isRescue ? Math.max(0, Math.min(12, (48 - S) * 0.35)) * zoom : 0;
+
+    // Move interior
+    ctx.fillStyle = "rgba(52, 211, 153, 0.25)";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(cxLeft - drawS * 0.5, cy - drawS * 0.5, drawS, drawS);
+    ctx.strokeRect(cxLeft - drawS * 0.5, cy - drawS * 0.5, drawS, drawS);
+
+    // Outer rotation halos
+    const pts = [
+      [-drawS * 0.5 - off, -drawS * 0.5 - off],
+      [drawS * 0.5 + off, -drawS * 0.5 - off],
+      [drawS * 0.5 + off, drawS * 0.5 + off],
+      [-drawS * 0.5 - off, drawS * 0.5 + off],
+    ];
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.72)";
+    ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+    ctx.lineWidth = 1.2;
+    for (const [px, py] of pts) {
+      const sx = px >= 0 ? 1 : -1;
+      const sy = py >= 0 ? 1 : -1;
+      ctx.beginPath();
+      if (isRescue) ctx.arc(cxLeft + px + sx * 8, cy + py + sy * 8, cornerS * 0.75, 0, Math.PI * 2);
+      else ctx.rect(cxLeft + px + (sx > 0 ? -4 : -cornerS * 0.9), cy + py + (sy > 0 ? -4 : -cornerS * 0.9), cornerS * 0.9, cornerS * 0.9);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Edges eating interior
+    ctx.fillStyle = "rgba(192, 132, 252, 0.48)";
+    ctx.fillRect(cxLeft - drawS * 0.5, cy - drawS * 0.5 - off * 0.65 - edgeW * 0.5, drawS, edgeW);
+    ctx.fillRect(cxLeft - drawS * 0.5, cy + drawS * 0.5 + off * 0.65 - edgeW * 0.5, drawS, edgeW);
+    ctx.fillRect(cxLeft - drawS * 0.5 - off * 0.65 - edgeW * 0.5, cy - drawS * 0.5, edgeW, drawS);
+    ctx.fillRect(cxLeft + drawS * 0.5 + off * 0.65 - edgeW * 0.5, cy - drawS * 0.5, edgeW, drawS);
+
+    // Corners
+    ctx.fillStyle = "rgba(255, 107, 53, 0.76)";
+    for (const [px, py] of pts) {
+      ctx.beginPath();
+      if (isRescue) ctx.arc(cxLeft + px, cy + py, cornerS * 0.44, 0, Math.PI * 2);
+      else ctx.rect(cxLeft + px - cornerS * 0.44, cy + py - cornerS * 0.44, cornerS * 0.88, cornerS * 0.88);
+      ctx.fill();
+    }
+
+    // Remaining clear move square
+    const clearW = Math.max(0, drawS - Math.max(0, edgeW - off * 1.2));
+    if (clearW > 2) {
+      ctx.fillStyle = "rgba(52, 211, 153, 0.68)";
+      ctx.fillRect(cxLeft - clearW * 0.5, cy - clearW * 0.5, clearW, clearW);
+    }
+
+    ctx.fillStyle = isRescue ? "#6ee7b7" : "#fda4af";
+    ctx.font = "700 11px SF Mono, Menlo, monospace";
+    ctx.textAlign = "center";
+    const pct = Math.max(0, Math.pow(Math.max(0, S - (isRescue ? Math.max(2, 12 - off / zoom) * 2 : 24)) / S, 2) * 100);
+    ctx.fillText(`${label} (Move幸存 ${pct.toFixed(0)}%)`, cxLeft, cy + drawS * 0.5 + off + 36);
+  };
+
+  drawTinyCase(cyTop - 16, "BEFORE · 朴素重叠", false);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(rx0 + 24, py0 + 62 + subH);
+  ctx.lineTo(rx0 + panelW - 24, py0 + 62 + subH);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  drawTinyCase(cyBot - 10, state.anatomy.bjangoFix ? "AFTER · Bjango 外推救援" : "AFTER · 救援已关闭", state.anatomy.bjangoFix);
+  ctx.restore();
+
+  if (state.mouse.inside) {
+    canvas.style.cursor = "crosshair";
+    const dx = (state.mouse.x - rcx).toFixed(0);
+    const dy = (state.mouse.y - rcy).toFixed(0);
+    const ang = ((Math.atan2(state.mouse.y - rcy, state.mouse.x - rcx) * 180) / Math.PI).toFixed(1);
+    updateProbeUI("crosshair", "Bug 解剖台指针", `相对 Rive 角(${dx},${dy}) θ=${ang}°`, `Rive偏移=${state.anatomy.riveOffsetDeg.toFixed(1)}° | 小框=${Math.round(S)}px`);
+  }
+}
+
+// ==========================================
+// Mode 4: Custom Hit-Box Designer + Live 50x50
+// ==========================================
+function getCustomProfile() {
+  const c = state.custom;
+  return {
+    edgeW: c.edgeW,
+    cornerR: c.cornerSize,
+    rotR: c.rotSize,
+    edgeShape: c.edgeShape,
+    cornerShape: c.cornerShape,
+    rotShape: c.rotShape,
+    hasEdge: c.edgeShape !== "none" && c.edgeW > 0,
+    hasRot: c.rotShape !== "none" && c.rotSize > 0,
+    rotKnob: c.rotShape === "none",
+    radiusHandles: false,
+    hiddenEdge: false,
+    zOrder: c.zOrder,
+    rotOffsetDeg: -45,
+    cornerOut: 0,
+    edgeOverlapCorner: false,
+    tinyRescue: c.tinyRescue,
+  };
+}
+
+function computeCustomDiagnostics() {
+  const c = state.custom;
+  const p = getCustomProfile();
+  const minS = 20;
+  const rescue = c.tinyRescue ? Math.min(12, (48 - minS) * 0.32) : 0;
+  const effEdge = p.hasEdge ? Math.max(0, c.edgeW * 0.5 - rescue * 0.5) : 0;
+  const moveSide = Math.max(0, minS - effEdge * 2);
+  const movePct20 = ((moveSide * moveSide) / (minS * minS)) * 100;
+  const rotArea = p.hasRot ? Math.round(Math.PI * (c.rotSize * c.rotSize - Math.pow(c.cornerSize * 0.45, 2)) * 0.46) : 0;
+  const conflict = c.zOrder === "rot_corner_edge" ? "高 (旋转遮角)" : c.zOrder === "edge_corner_rot" ? "中 (边抢角)" : "低 (健康)";
+  let grade = "A";
+  let verdict = "非常均衡的自研热区设计！";
+  if (movePct20 < 15) {
+    grade = "C";
+    verdict = "警告：在 20×20 小图形下边缘会彻底吞掉移动区！建议打开小框外推救援或调窄 Edge。";
+  } else if (c.zOrder === "rot_corner_edge" && p.hasRot) {
+    grade = "B-";
+    verdict = "注意：Rotate 优先级高于 Corner 会重演 Draw.io 悲剧，用户想等比缩放时容易误触旋转！";
+  } else if (c.edgeW >= 10 && c.edgeW <= 14 && c.cornerSize >= 14 && c.zOrder === "corner_edge_rot" && c.tinyRescue) {
+    grade = "S";
+    verdict = "黄金甜点配方！大框好点、角不误触、20×20 极小框仍保留足够平移空间，妥妥的 SDK 级手感喵！";
+  }
+  return { movePct20, rotArea, conflict, grade, verdict };
+}
+
+function updateCustomAnalysis() {
+  const c = state.custom;
+  const d = computeCustomDiagnostics();
+  document.getElementById("customScoreTag").textContent = `${d.grade} 级手感`;
+  document.getElementById("customCode").textContent =
+`hitTest(lx, ly) { // ${c.zOrder}
+  if (corner(${c.cornerSize},'${c.cornerShape}')) return CORNER;
+  if (edge(${c.edgeW},'${c.edgeShape}')) return EDGE;
+  if (${c.rotShape === "none" ? "topKnob()" : `rotate(${c.rotSize},'${c.rotShape}')`}) return ROTATE;
+  return inside(rescue=${c.tinyRescue}) ? MOVE : 0;
+}`;
+}
+
+function renderMode4() {
+  drawBlueprintGrid();
+  const box = state.custom.box;
+  const prof = getCustomProfile();
+
+  drawXRayZones(box, prof);
+  drawSelectionEntity(box, prof, "拖我试手感");
+
+  // Top-right mini live 50x50 portrait generated on the fly!
+  const miniSize = Math.min(240, viewW * 0.28, viewH * 0.45);
+  const mx0 = viewW - miniSize - 20;
+  const my0 = 64;
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 13, 28, 0.9)";
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(mx0 - 10, my0 - 28, miniSize + 20, miniSize + 48, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "700 11px SF Mono, Menlo, monospace";
+  ctx.textAlign = "left";
+  ctx.fillText("LIVE 50×50 上角肖像", mx0, my0 - 10);
+
+  const cell = miniSize / 50;
+  const simBox = { cx: 0, cy: 0, w: 120, h: 120, rot: 0, radius: 10 };
+  for (let r = 0; r < 50; r++) {
+    for (let c = 0; c < 50; c++) {
+      // Sample around top-right corner (60, -60) across [-45..+45]
+      const lx = 60 + (c - 25) * 1.9;
+      const ly = -60 + (r - 25) * 1.9;
+      const h = hitTestProfile(lx, ly, simBox, prof);
+      const code = h.code === 5 ? 0 : h.code;
+      ctx.fillStyle = code > 0 ? SEM_COLORS[code] : "rgba(255,255,255,0.03)";
+      ctx.fillRect(mx0 + c * cell, my0 + r * cell, cell + 0.3, cell + 0.3);
+    }
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(mx0, my0 + miniSize * 0.5);
+  ctx.lineTo(mx0 + miniSize * 0.5, my0 + miniSize * 0.5);
+  ctx.lineTo(mx0 + miniSize * 0.5, my0 + miniSize);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  if (state.mouse.inside && !box.drag) {
+    const loc = worldToLocal(state.mouse.x, state.mouse.y, box);
+    const hit = hitTestProfile(loc.x, loc.y, box, prof);
+    box.hoverHit = hit;
+    canvas.style.cursor = hit.cursor;
+    updateProbeUI(hit.cursor, hit.label, `局部(${loc.x.toFixed(0)}, ${loc.y.toFixed(0)}) | w=${Math.round(box.w)} h=${Math.round(box.h)}`, hit.rule);
+  }
+}
+
+function updateProbeUI(cursor, zone, polar, rule) {
+  document.getElementById("probeTag").textContent = `CURSOR: ${cursor}`;
+  document.getElementById("probeZone").textContent = zone;
+  document.getElementById("probePolar").textContent = polar;
+  document.getElementById("probeRule").textContent = rule;
+}
+
+// ==========================================
+// Pointer Interactions for Mode 2 & 4
+// ==========================================
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+canvas.addEventListener("pointermove", (e) => {
+  const pt = getCanvasPos(e);
+  state.mouse.x = pt.x;
+  state.mouse.y = pt.y;
+  state.mouse.inside = true;
+
+  const activeBox = state.mode === 2 ? state.sandbox : state.mode === 4 ? state.custom.box : null;
+  if (!activeBox || !activeBox.drag) return;
+
+  const d = activeBox.drag;
+  const allowFlip = state.mode === 2 ? state.sandbox.allowFlip : true;
+  const lockAspect = state.mode === 2 ? state.sandbox.lockAspect : false;
+
+  if (d.type === "move") {
+    activeBox.cx = d.startBox.cx + (pt.x - d.startPt.x);
+    activeBox.cy = d.startBox.cy + (pt.y - d.startPt.y);
+  } else if (d.type === "rotate" || d.type === "rot_knob") {
+    const a0 = Math.atan2(d.startPt.y - activeBox.cy, d.startPt.x - activeBox.cx);
+    const a1 = Math.atan2(pt.y - activeBox.cy, pt.x - activeBox.cx);
+    activeBox.rot = d.startBox.rot + (a1 - a0);
+  } else if (d.type === "radius") {
+    const loc = worldToLocal(pt.x, pt.y, activeBox);
+    const distEdge = Math.min(activeBox.w * 0.5 - Math.abs(loc.x), activeBox.h * 0.5 - Math.abs(loc.y));
+    activeBox.radius = Math.max(0, Math.min(Math.min(activeBox.w, activeBox.h) * 0.45, distEdge));
+  } else if (d.type === "edge" || d.type === "corner") {
+    const loc0 = worldToLocal(d.startPt.x, d.startPt.y, d.startBox);
+    const loc1 = worldToLocal(pt.x, pt.y, d.startBox);
+    let dlx = loc1.x - loc0.x;
+    let dly = loc1.y - loc0.y;
+    let newW = d.startBox.w + d.sx * dlx * (d.sx !== 0 ? 1 : 0);
+    let newH = d.startBox.h + d.sy * dly * (d.sy !== 0 ? 1 : 0);
+
+    if (lockAspect && d.type === "corner") {
+      const ratio = d.startBox.w / Math.max(1, d.startBox.h);
+      if (Math.abs(dlx) > Math.abs(dly)) newH = newW / ratio;
+      else newW = newH * ratio;
+    }
+
+    const minSize = allowFlip ? -360 : 12;
+    if (allowFlip) {
+      if (Math.abs(newW) < 10) newW = newW >= 0 ? 10 : -10;
+      if (Math.abs(newH) < 10) newH = newH >= 0 ? 10 : -10;
+    } else {
+      newW = Math.max(minSize, newW);
+      newH = Math.max(minSize, newH);
+    }
+
+    const shiftLocalX = d.sx !== 0 ? (newW - d.startBox.w) * 0.5 * d.sx : 0;
+    const shiftLocalY = d.sy !== 0 ? (newH - d.startBox.h) * 0.5 * d.sy : 0;
+    const c = Math.cos(d.startBox.rot), s = Math.sin(d.startBox.rot);
+    activeBox.cx = d.startBox.cx + shiftLocalX * c - shiftLocalY * s;
+    activeBox.cy = d.startBox.cy + shiftLocalX * s + shiftLocalY * c;
+    activeBox.w = Math.abs(newW);
+    activeBox.h = Math.abs(newH);
+  }
+});
+
+canvas.addEventListener("pointerdown", (e) => {
+  const pt = getCanvasPos(e);
+  if (state.mode === 1) {
+    if (state.hoverCell && state.hoverCell.code > 0) playBeep(state.hoverCell.code, true);
+    return;
+  }
+  const activeBox = state.mode === 2 ? state.sandbox : state.mode === 4 ? state.custom.box : null;
+  if (!activeBox) return;
+  const prof = state.mode === 2 ? getBoxToolProfile(TOOLS[state.toolIdx].id) : getCustomProfile();
+  const loc = worldToLocal(pt.x, pt.y, activeBox);
+  const hit = hitTestProfile(loc.x, loc.y, activeBox, prof);
+  if (hit.type !== "none") {
+    activeBox.drag = {
+      type: hit.type,
+      sx: hit.sx || 0,
+      sy: hit.sy || 0,
+      startPt: pt,
+      startBox: { ...activeBox },
+    };
+    canvas.setPointerCapture(e.pointerId);
+    playBeep(hit.code, true);
+  }
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (state.sandbox.drag) state.sandbox.drag = null;
+  if (state.custom.box.drag) state.custom.box.drag = null;
+  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+});
+
+canvas.addEventListener("pointerleave", () => {
+  state.mouse.inside = false;
+  canvas.style.cursor = "default";
+});
+
+function tick() {
+  if (state.mode === 1 && state.scanning && !state.scanPaused) {
+    const prevCode = state.scanIdx < 2500 ? TOOLS[state.toolIdx].semGrid[state.scanIdx] : 0;
+    state.scanIdx = Math.min(2500, state.scanIdx + state.scanSpeed);
+    const curCode = state.scanIdx < 2500 ? TOOLS[state.toolIdx].semGrid[state.scanIdx] : 0;
+    if (curCode > 0 && curCode !== prevCode) playBeep(curCode);
+    if (state.scanIdx >= 2500) state.scanning = false;
+  }
+
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, viewW, viewH);
+
+  if (state.mode === 1) renderMode1();
+  else if (state.mode === 2) renderMode2();
+  else if (state.mode === 3) renderMode3();
+  else renderMode4();
+
+  ctx.restore();
+  requestAnimationFrame(tick);
+}
+
+resizeCanvas();
+buildToolUI();
+updateBottomStats();
+updateCustomAnalysis();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

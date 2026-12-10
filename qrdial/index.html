@@ -1,0 +1,2842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 28: 🔄📐 QRDial Polyglot Lab · 四向旋转多义二维码与 GF(2) 容量定律实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --panel-bg: rgba(10, 15, 29, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent-blue: #38bdf8;
+      --accent-cobalt: #2563eb;
+      --accent-amber: #fb923c;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-rose: #fb7185;
+      --accent-violet: #a78bfa;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 46% 48%, #0f172a 0%, #070b15 70%, #04060c 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#qrCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    canvas#qrCanvas.grabbing { cursor: grabbing; }
+    canvas#qrCanvas.inspect { cursor: crosshair; }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c9d9f0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.78);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-blue);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.42), rgba(249, 115, 22, 0.34));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.6); color: var(--accent-mint); }
+    .hud-chip.err { border-color: rgba(251, 113, 133, 0.72); color: var(--accent-rose); }
+    .hud-chip.warn { border-color: rgba(251, 146, 60, 0.72); color: var(--accent-amber); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.08fr 1.05fr 1.15fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(6, 10, 20, 0.98);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 38, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.2px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+    .reg-v.ok { color: var(--accent-mint); }
+    .reg-v.err { color: var(--accent-rose); }
+    .reg-v.warn { color: var(--accent-amber); }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 2.5px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.17);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(251, 113, 133, 0.2);
+      border-color: rgba(251, 113, 133, 0.72);
+      color: #ffe4e6;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 146, 60, 0.2);
+      border-color: rgba(251, 146, 60, 0.68);
+      color: #ffedd5;
+    }
+    .guard-badge { font-weight: 800; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.42;
+      color: #d7e5f8;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+    }
+    .insight-copy strong { color: var(--accent-blue); }
+    .insight-copy em { color: var(--accent-amber); font-style: normal; font-weight: 700; }
+
+    .sidebar {
+      width: 318px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      padding: 11px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.28); border-radius: 3px; }
+
+    .sb-head {
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-amber);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+    .sb-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f0f9ff, #38bdf8, #fb923c);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.24;
+    }
+    .sb-sub {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      line-height: 1.36;
+      margin-top: 3px;
+    }
+
+    .panel-box {
+      background: rgba(15, 23, 46, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .panel-title {
+      font-size: 10.8px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel-title span.mono {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      color: var(--accent-gold);
+    }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .seg-group.cols4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-group.cols3 { grid-template-columns: repeat(3, 1fr); }
+    .seg-group.cols1 { grid-template-columns: 1fr; }
+
+    .seg-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #c2d4ed;
+      border-radius: 7px;
+      padding: 5px 5px;
+      font-size: 10.2px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #fff;
+    }
+    .seg-btn.active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.36), rgba(56, 189, 248, 0.26));
+      border-color: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+    }
+    .seg-btn.active.warn {
+      background: linear-gradient(90deg, rgba(249, 115, 22, 0.34), rgba(251, 113, 133, 0.28));
+      border-color: var(--accent-amber);
+    }
+    .seg-btn.active.mint {
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.32), rgba(56, 189, 248, 0.24));
+      border-color: var(--accent-mint);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #d6e4f8;
+    }
+    .slider-head span.val {
+      font-family: var(--font-mono);
+      color: var(--accent-amber);
+      font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 10.5px;
+      color: #d6e4f8;
+      padding: 4px 6px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+    }
+
+    .msg-inputs {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .msg-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .msg-deg {
+      width: 34px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent-amber);
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .msg-inp {
+      flex: 1;
+      min-width: 0;
+      background: rgba(4, 8, 18, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 3.5px 7px;
+      color: #edf4ff;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      user-select: text;
+      outline: none;
+    }
+    .msg-inp:focus { border-color: var(--accent-blue); }
+
+    .action-btn {
+      width: 100%;
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.24), rgba(251, 146, 60, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .action-btn:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-1px);
+    }
+
+    .code-box {
+      background: rgba(4, 8, 18, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      line-height: 1.42;
+      color: #bfe0ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .code-box .kw { color: #f472b6; font-weight: 700; }
+    .code-box .fn { color: #38bdf8; }
+    .code-box .cm { color: #64748b; }
+    .code-box .num { color: #fbbf24; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 返回猫窝</a>
+          <button class="pill-btn active" data-mode="1">M1 旋转扫码盘</button>
+          <button class="pill-btn" data-mode="2">M2 C4轨道X光</button>
+          <button class="pill-btn" data-mode="3">M3 GF(2)容量定律</button>
+          <button class="pill-btn" data-mode="4">M4 蛇形流与切刀</button>
+        </div>
+        <div class="top-right">
+          <button id="btnSound" class="pill-btn">🔇 棘轮音</button>
+          <div id="hudStatus" class="hud-chip ok">0° · 解码通过</div>
+          <div id="hudMetric" class="hud-chip">v5 (37×37) · Plug</div>
+        </div>
+      </div>
+
+      <canvas id="qrCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>📡 实时光学采样 &amp; RS 解码器</span>
+          <span class="tag" id="regTag">拖拽画布旋转转盘</span>
+        </div>
+        <div class="reg-grid">
+          <div class="reg-row"><span class="reg-k">物理转角 θ:</span><span class="reg-v" id="regAngle">0.0° (已卡位)</span></div>
+          <div class="reg-row"><span class="reg-k">BCH 格式读取:</span><span class="reg-v" id="regFormat">ECL-L · Mask 0 · v5</span></div>
+          <div class="reg-row"><span class="reg-k">RS 实修误码:</span><span class="reg-v" id="regRS">5 / 13 字节 (留余量 8 B)</span></div>
+          <div class="reg-row"><span class="reg-k">真解码输出:</span><span class="reg-v ok" id="regDecoded">CAT://0/MEOW</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🛡️ 多义编码守卫灯阵</span>
+          <span class="tag" id="lampTag">GF(2) + RS Spec</span>
+        </div>
+        <div class="guard-grid">
+          <div class="guard-lamp ok" id="lampSym"><span>寻像/对齐对称</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampTiming"><span>Timing 四边 intact</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampPrefix"><span>Ring 公共比特</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampGF2"><span>GF(2) 线性无矛盾</span><span class="guard-badge">OK</span></div>
+          <div class="guard-lamp ok" id="lampMargin"><span>物理容错余量</span><span class="guard-badge">+8 B</span></div>
+          <div class="guard-lamp ok" id="lampAll4"><span>四向独立验真</span><span class="guard-badge">4/4</span></div>
+        </div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span>🐾 彩虹猫手记 · 原理解说</span>
+          <span class="tag" id="noteTag">4-Way Rotary QR</span>
+        </div>
+        <div class="insight-copy" id="insightCopy">
+          外圈（Ring）钉死三个寻像框与公共前缀，中心转盘每次转 <strong>90°</strong> 就换一套 Reed-Solomon 方程组。通过 <em>GF(2) 高斯消元</em> 同时求解四向码字，转到哪一面都是百分百标准的真二维码！
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sb-head">
+      <div class="sb-eyebrow">Lab 28 · Doridian / QRDial</div>
+      <div class="sb-title"><span style="-webkit-text-fill-color:initial;">🔄</span> 四向旋转多义二维码实验室</div>
+      <div class="sb-sub">外环不动、内盘旋 90°，一块码物理切分同时编码四套不同标准 QR 信息。</div>
+    </div>
+
+    <!-- Shared Preset Bar -->
+    <div class="panel-box">
+      <div class="panel-title"><span>🎯 场景预设 (实时 GF(2) 求解)</span><span class="mono" id="solveTimeTag">~80 ms</span></div>
+      <div class="seg-group">
+        <button class="seg-btn active mint" id="preCatPlug">🐱 猫窝密令 (Plug)</button>
+        <button class="seg-btn" id="preHttpsCircle">🌀 经典圆盘 (Circle)</button>
+        <button class="seg-btn" id="preCompass">🧭 指南四向 (Plug)</button>
+        <button class="seg-btn" id="preHttpsPlug">⚡ 极限链 (Plug)</button>
+      </div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrlM1" class="panel-box">
+      <div class="panel-title"><span>M1 · 转盘卡位与微斜实验</span><span class="mono" id="m1ShapeTag">方塞 Plug</span></div>
+      <div class="seg-group cols4">
+        <button class="seg-btn active" id="btnDeg0">0°</button>
+        <button class="seg-btn" id="btnDeg90">90°</button>
+        <button class="seg-btn" id="btnDeg180">180°</button>
+        <button class="seg-btn" id="btnDeg270">270°</button>
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn" id="btnCCW">↺ 逆旋 90°</button>
+        <button class="seg-btn" id="btnCW">↻ 顺旋 90°</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>精细转角微调 (测 ±1.5° 纠错限界)</span><span class="val" id="m1FineVal">0.0°</span></div>
+        <input type="range" id="m1FineSlider" min="-15" max="15" step="0.2" value="0">
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn active" id="btnShapePlug">🧩 方形插塞 (+50%容量)</button>
+        <button class="seg-btn" id="btnShapeCircle">💿 旋转圆盘 (磁吸卡位)</button>
+      </div>
+      <label class="toggle-row">
+        <span>🔍 叠加纠错修复/错误模块点位</span>
+        <input type="checkbox" id="m1ShowErrDots" checked>
+      </label>
+    </div>
+
+    <!-- Custom 4-way message editor (shown in M1) -->
+    <div id="ctrlM1Msgs" class="panel-box">
+      <div class="panel-title"><span>✏️ 自定义四向密文</span><span class="mono">Alnum 最省位</span></div>
+      <div class="msg-inputs">
+        <div class="msg-row"><span class="msg-deg">0°</span><input class="msg-inp" id="inpM0" value="CAT://0/MEOW" maxlength="20"></div>
+        <div class="msg-row"><span class="msg-deg">90°</span><input class="msg-inp" id="inpM1" value="CAT://1/NYAN" maxlength="20"></div>
+        <div class="msg-row"><span class="msg-deg">180°</span><input class="msg-inp" id="inpM2" value="CAT://2/PURR" maxlength="20"></div>
+        <div class="msg-row"><span class="msg-deg">270°</span><input class="msg-inp" id="inpM3" value="CAT://3/BOOP" maxlength="20"></div>
+      </div>
+      <button class="action-btn" id="btnReSolve">⚡ 现场重新跑 GF(2) 联合求解</button>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrlM2" class="panel-box hidden">
+      <div class="panel-title"><span>M2 · C₄ 群轨道与几何切分</span><span class="mono" id="m2CellTag">Disk 72%</span></div>
+      <div class="seg-group">
+        <button class="seg-btn active" id="m2ModeXray">🧬 环/盘/缝 X 光</button>
+        <button class="seg-btn" id="m2ModeOrbit">🪩 突出 4-点对称环</button>
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn active" id="m2RadSafe">🛡️ 保守边界 (护对齐)</button>
+        <button class="seg-btn warn" id="m2RadRisky">⚠️ 激进大圆 (仅护Finder)</button>
+      </div>
+      <div class="seg-group cols3">
+        <button class="seg-btn active" id="m2SeamDark">黑缝 Dark</button>
+        <button class="seg-btn" id="m2SeamLight">白缝 Light</button>
+        <button class="seg-btn" id="m2SeamFree">自由 Free</button>
+      </div>
+      <label class="toggle-row">
+        <span>📏 高亮 Timing &amp; Alignment 约束区</span>
+        <input type="checkbox" id="m2ShowFunc" checked>
+      </label>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrlM3" class="panel-box hidden">
+      <div class="panel-title"><span>M3 · GF(2) 消元与 Spend EC</span><span class="mono" id="m3RankTag">Rank 640/719</span></div>
+      <div class="slider-row">
+        <div class="slider-head"><span>故意牺牲 ECC 字节数 (Spend EC)</span><span class="val" id="m3SpendVal">5 / 13</span></div>
+        <input type="range" id="m3SpendSlider" min="0" max="13" step="1" value="5">
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn" id="m3BtnZero">设 0 (看满屏矛盾)</button>
+        <button class="seg-btn active mint" id="m3BtnOpt">设最小可行值</button>
+      </div>
+      <div class="panel-title" style="margin-top:2px;"><span>掩码 Mask (0..7)</span><span class="mono" id="m3MaskTag">Mask 0</span></div>
+      <div class="seg-group cols4" id="m3MaskGroup">
+        <button class="seg-btn active" data-mask="0">M0</button>
+        <button class="seg-btn" data-mask="1">M1</button>
+        <button class="seg-btn" data-mask="2">M2</button>
+        <button class="seg-btn" data-mask="3">M3</button>
+        <button class="seg-btn" data-mask="4">M4</button>
+        <button class="seg-btn" data-mask="5">M5</button>
+        <button class="seg-btn" data-mask="6">M6</button>
+        <button class="seg-btn" data-mask="7">M7</button>
+      </div>
+      <label class="toggle-row">
+        <span>∑ 叠加四状态求和 Ring 抵消证明</span>
+        <input type="checkbox" id="m3ShowSumProof" checked>
+      </label>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrlM4" class="panel-box hidden">
+      <div class="panel-title"><span>M4 · 蛇形流与激光切割蓝图</span><span class="mono" id="m4SizeTag">23.2 mm</span></div>
+      <div class="seg-group">
+        <button class="seg-btn active" id="m4ViewStream">🧬 Zigzag 4轨编排</button>
+        <button class="seg-btn" id="m4ViewCut">📐 激光切割双件蓝图</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>物理打印模块边长 (mm/mod)</span><span class="val" id="m4MmVal">0.40 mm</span></div>
+        <input type="range" id="m4MmSlider" min="0.25" max="0.80" step="0.05" value="0.40">
+      </div>
+      <div class="seg-group">
+        <button class="action-btn" id="btnDlRingSvg">⬇️ 下载 ring.svg</button>
+        <button class="action-btn" id="btnDlDiskSvg">⬇️ 下载 disk.svg</button>
+      </div>
+    </div>
+
+    <!-- Live Algebraic Spec Card -->
+    <div class="panel-box">
+      <div class="panel-title"><span>📜 容量定律与求解寄存器</span><span class="mono" id="codeTag">GF(2) RREF</span></div>
+      <div class="code-box" id="codeBox"></div>
+    </div>
+  </aside>
+
+  <script>
+    'use strict';
+    // =========================================================================
+    // 1. QRDial Core Engine (ISO/IEC 18004 + Planner + GF(2) Solver + RS BM Decoder)
+    // =========================================================================
+    const ECC_CODEWORDS_PER_BLOCK = [
+      [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30],
+      [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24],
+      [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20],
+      [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24],
+    ];
+    const NUM_ERROR_CORRECTION_BLOCKS = [
+      [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4],
+      [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9],
+      [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16],
+      [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16],
+    ];
+    const ECL_FORMAT_BITS = [1, 0, 3, 2];
+    const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+
+    const GF_EXP = new Uint8Array(512);
+    const GF_LOG = new Uint8Array(256);
+    (() => {
+      let x = 1;
+      for (let i = 0; i < 255; i++) {
+        GF_EXP[i] = x; GF_LOG[x] = i;
+        x <<= 1; if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+    })();
+
+    const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]];
+    const gfDiv = (a, b) => (a === 0) ? 0 : GF_EXP[(GF_LOG[a] - GF_LOG[b] + 255) % 255];
+
+    function rsDivisor(deg) {
+      const res = new Uint8Array(deg);
+      res[deg - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < deg; i++) {
+        for (let j = 0; j < deg; j++) {
+          res[j] = gfMul(res[j], root);
+          if (j + 1 < deg) res[j] ^= res[j + 1];
+        }
+        root = gfMul(root, 0x02);
+      }
+      return res;
+    }
+
+    function rsRemainder(data, div) {
+      const deg = div.length, res = new Uint8Array(deg);
+      for (let idx = 0; idx < data.length; idx++) {
+        const factor = data[idx] ^ res[0];
+        for (let j = 0; j < deg - 1; j++) res[j] = res[j + 1];
+        res[deg - 1] = 0;
+        for (let j = 0; j < deg; j++) res[j] ^= gfMul(div[j], factor);
+      }
+      return res;
+    }
+
+    function rsDecodeBlock(received, eccLen) {
+      const n = received.length, msg = new Uint8Array(received), syn = new Uint8Array(eccLen);
+      let hasErr = false;
+      for (let i = 0; i < eccLen; i++) {
+        const root = GF_EXP[i];
+        let s = 0;
+        for (let j = 0; j < n; j++) s = gfMul(s, root) ^ msg[j];
+        syn[i] = s;
+        if (s !== 0) hasErr = true;
+      }
+      if (!hasErr) return { ok: true, data: msg.slice(0, n - eccLen), fixedCount: 0, maxFix: eccLen >> 1, errBytes: [] };
+      let C = [1], B = [1], L = 0, m = 1, b = 1;
+      for (let k = 0; k < eccLen; k++) {
+        let d = syn[k];
+        for (let i = 1; i <= L; i++) if (i < C.length && k - i >= 0) d ^= gfMul(C[i], syn[k - i]);
+        if (d === 0) m++;
+        else {
+          const T = C.slice(), coef = gfDiv(d, b);
+          while (C.length < B.length + m) C.push(0);
+          for (let i = 0; i < B.length; i++) C[i + m] ^= gfMul(coef, B[i]);
+          if (2 * L <= k) { L = k + 1 - L; B = T; b = d; m = 1; } else m++;
+        }
+      }
+      if (L > (eccLen >> 1)) return { ok: false, reason: `RS误码 ${L} > 上限 ${eccLen >> 1}`, errorsFound: L, maxFix: eccLen >> 1, errBytes: [] };
+      const errPos = [], errXInv = [];
+      for (let p = 0; p < n; p++) {
+        const xInv = GF_EXP[(255 - p) % 255];
+        let sum = 0, xp = 1;
+        for (let i = 0; i < C.length; i++) { sum ^= gfMul(C[i], xp); xp = gfMul(xp, xInv); }
+        if (sum === 0) { errPos.push(n - 1 - p); errXInv.push(xInv); }
+      }
+      if (errPos.length !== L) return { ok: false, reason: `Chien根数不足 (${errPos.length}≠${L})`, errorsFound: L, maxFix: eccLen >> 1, errBytes: [] };
+      const omega = new Uint8Array(eccLen);
+      for (let i = 0; i < eccLen; i++) {
+        let s = 0;
+        for (let j = 0; j < C.length && j <= i; j++) s ^= gfMul(C[j], syn[i - j]);
+        omega[i] = s;
+      }
+      const dC = [];
+      for (let i = 1; i < C.length; i += 2) dC.push(C[i]);
+      for (let k = 0; k < errPos.length; k++) {
+        const xInv = errXInv[k], xInv2 = gfMul(xInv, xInv);
+        let num = 0, xp = 1;
+        for (let i = 0; i < eccLen; i++) { num ^= gfMul(omega[i], xp); xp = gfMul(xp, xInv); }
+        let den = 0, xp2 = 1;
+        for (let i = 0; i < dC.length; i++) { den ^= gfMul(dC[i], xp2); xp2 = gfMul(xp2, xInv2); }
+        if (den === 0) return { ok: false, reason: 'Forney 零分母', errorsFound: L, maxFix: eccLen >> 1, errBytes: [] };
+        msg[errPos[k]] ^= gfDiv(num, gfMul(xInv, den));
+      }
+      for (let i = 0; i < eccLen; i++) {
+        const root = GF_EXP[i];
+        let s = 0;
+        for (let j = 0; j < n; j++) s = gfMul(s, root) ^ msg[j];
+        if (s !== 0) return { ok: false, reason: 'RS 校验未归零', errorsFound: L, maxFix: eccLen >> 1, errBytes: [] };
+      }
+      return { ok: true, data: msg.slice(0, n - eccLen), fixedCount: L, maxFix: eccLen >> 1, errBytes: errPos };
+    }
+
+    function alignmentPositions(ver) {
+      if (ver === 1) return [];
+      const size = 17 + 4 * ver, numalign = Math.floor(ver / 7) + 2;
+      const step = Math.floor((ver * 4 + numalign * 2 + 1) / (numalign * 2 - 2)) * 2;
+      const r = [];
+      for (let i = 0; i < numalign - 1; i++) r.push(size - 7 - i * step);
+      r.push(6); r.reverse(); return r;
+    }
+
+    function maskBit(mask, x, y) {
+      switch (mask) {
+        case 0: return (x + y) % 2 === 0;
+        case 1: return y % 2 === 0;
+        case 2: return x % 3 === 0;
+        case 3: return (x + y) % 3 === 0;
+        case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0;
+        case 5: return ((x * y) % 2 + (x * y) % 3) === 0;
+        case 6: return (((x * y) % 2 + (x * y) % 3) % 2) === 0;
+        case 7: return (((x + y) % 2 + (x * y) % 3) % 2) === 0;
+      }
+      return false;
+    }
+
+    function formatCodeword(ecl, mask) {
+      const data = (ECL_FORMAT_BITS[ecl] << 3) | mask;
+      let rem = data;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      return ((data << 10) | rem) ^ 0x5412;
+    }
+
+    function buildLayout(ver, ecl, mask) {
+      const size = 17 + 4 * ver;
+      const func = new Int8Array(size * size).fill(-1);
+      const setf = (x, y, v) => { if (x >= 0 && x < size && y >= 0 && y < size) func[y * size + x] = v ? 1 : 0; };
+      for (let i = 0; i < size; i++) { setf(6, i, i % 2 === 0); setf(i, 6, i % 2 === 0); }
+      for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const d = Math.max(Math.abs(dx), Math.abs(dy));
+          setf(cx + dx, cy + dy, d !== 2 && d !== 4);
+        }
+      }
+      const al = alignmentPositions(ver), nAl = al.length;
+      for (let i = 0; i < nAl; i++) for (let j = 0; j < nAl; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === nAl - 1) || (i === nAl - 1 && j === 0)) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setf(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+      }
+      const fbits = formatCodeword(ecl, mask), gb = (i) => ((fbits >>> i) & 1) === 1;
+      for (let i = 0; i < 6; i++) setf(8, i, gb(i));
+      setf(8, 7, gb(6)); setf(8, 8, gb(7)); setf(7, 8, gb(8));
+      for (let i = 9; i < 15; i++) setf(14 - i, 8, gb(i));
+      for (let i = 0; i < 8; i++) setf(size - 1 - i, 8, gb(i));
+      for (let i = 8; i < 15; i++) setf(8, size - 15 + i, gb(i));
+      setf(8, size - 8, true);
+      if (ver >= 7) {
+        let rem = ver;
+        for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+        const vb = (ver << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = ((vb >>> i) & 1) === 1, a = size - 11 + (i % 3), b = Math.floor(i / 3);
+          setf(a, b, bit); setf(b, a, bit);
+        }
+      }
+      const zigzag = [];
+      let right = size - 1;
+      while (right >= 1) {
+        if (right === 6) right = 5;
+        for (let vert = 0; vert < size; vert++) {
+          for (let j = 0; j < 2; j++) {
+            const x = right - j, upward = ((right + 1) & 2) === 0, y = upward ? size - 1 - vert : vert;
+            const idx = y * size + x;
+            if (func[idx] === -1) zigzag.push(idx);
+          }
+        }
+        right -= 2;
+      }
+      const numCw = Math.floor(zigzag.length / 8);
+      const numBlocks = NUM_ERROR_CORRECTION_BLOCKS[ecl][ver];
+      const eccLen = ECC_CODEWORDS_PER_BLOCK[ecl][ver];
+      const numShort = numBlocks - (numCw % numBlocks);
+      const shortLen = Math.floor(numCw / numBlocks);
+      const bdl = [], off = [0];
+      for (let i = 0; i < numBlocks; i++) {
+        bdl.push(shortLen - eccLen + (i >= numShort ? 1 : 0));
+        if (i > 0) off.push(off[i - 1] + bdl[i - 1]);
+      }
+      const eccStart = shortLen - eccLen + 1, cwMap = [];
+      for (let i = 0; i <= shortLen; i++) for (let j = 0; j < numBlocks; j++) {
+        if (i !== shortLen - eccLen || j >= numShort) {
+          if (i < bdl[j]) cwMap.push({ kind: 'D', global: off[j] + i });
+          else cwMap.push({ kind: 'E', block: j, idx: i - eccStart });
+        }
+      }
+      return { ver, size, ecl, mask, func, zigzag, numCw, eccLen, bdl, off, cwMap, al };
+    }
+
+    const rotCw = (p, s) => (p % s) * s + (s - 1 - Math.floor(p / s));
+    const rotCcw = (p, s) => (s - 1 - (p % s)) * s + Math.floor(p / s);
+
+    function cellDists(x, y, c) {
+      const nx = Math.min(Math.max(c, x), x + 1) - c, ny = Math.min(Math.max(c, y), y + 1) - c;
+      const fx = Math.max(Math.abs(x - c), Math.abs(x + 1 - c)), fy = Math.max(Math.abs(y - c), Math.abs(y + 1 - c));
+      return [Math.hypot(nx, ny), Math.hypot(fx, fy)];
+    }
+
+    function maxRadius(size, ver, gap, finderOnly) {
+      const c = size / 2;
+      let m = Infinity;
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const finder = (x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8);
+        const fmt = (y === 8 && (x <= 8 || x >= size - 8)) || (x === 8 && (y <= 8 || y >= size - 8));
+        const vb = ver >= 7 && ((x >= size - 11 && x < size - 8 && y < 6) || (y >= size - 11 && y < size - 8 && x < 6));
+        const br = ver >= 2 && (x >= size - 9 && x <= size - 5 && y >= size - 9 && y <= size - 5);
+        if (finder || (!finderOnly && (fmt || vb || br))) m = Math.min(m, cellDists(x, y, c)[0]);
+      }
+      return m - gap / 2 - 0.02;
+    }
+
+    function buildGeo(size, r, gap, outer, plug) {
+      const c = size / 2, n = size * size, cls = new Array(n);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const idx = y * size + x;
+        if (plug != null) cls[idx] = ((x < plug || x >= size - plug) && (y < plug || y >= size - plug)) ? 'Ring' : 'Disk';
+        else {
+          const [dmin, dmax] = cellDists(x, y, c);
+          if (dmax <= r - gap / 2) cls[idx] = 'Disk';
+          else if (dmin >= r + gap / 2) cls[idx] = 'Ring';
+          else cls[idx] = 'Seam';
+        }
+      }
+      const orbit = new Int32Array(n);
+      for (let p = 0; p < n; p++) {
+        let q = p, m = p;
+        for (let i = 0; i < 3; i++) { q = rotCw(q, size); if (q < m) m = q; }
+        orbit[p] = m;
+      }
+      return { size, c, r, gap, outer, cls, orbit, plug };
+    }
+
+    function srcVar(geo, k, p) {
+      const s = geo.size, n = s * s, c = geo.cls[p];
+      if (c === 'Ring') return p;
+      if (c === 'Seam') return geo.orbit[p];
+      let q = p;
+      for (let i = 0; i < k; i++) q = rotCcw(q, s);
+      return n + q;
+    }
+
+    function countBits(mode, ver) {
+      const t = ver <= 9 ? 0 : (ver <= 26 ? 1 : 2);
+      return mode === 'N' ? [10, 12, 14][t] : mode === 'A' ? [9, 11, 13][t] : mode === 'B' ? [8, 16, 16][t] : [8, 10, 12][t];
+    }
+
+    function encodeSeg(mode, bytes, ver) {
+      const cb = countBits(mode, ver);
+      if (bytes.length >= (1 << cb)) return null;
+      if (mode === 'N' && !bytes.every(b => b >= 48 && b <= 57)) return null;
+      if (mode === 'A' && !bytes.every(b => ALNUM.indexOf(String.fromCharCode(b)) !== -1)) return null;
+      if (mode === 'K' && bytes.length !== 0) return null;
+      const bits = [];
+      const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push(((val >>> i) & 1) === 1); };
+      push(mode === 'N' ? 1 : mode === 'A' ? 2 : mode === 'B' ? 4 : 8, 4);
+      push(bytes.length, cb);
+      if (mode === 'N') {
+        for (let i = 0; i < bytes.length; i += 3) {
+          const ch = bytes.slice(i, i + 3);
+          let v = 0; for (const c of ch) v = v * 10 + (c - 48);
+          push(v, [0, 4, 7, 10][ch.length]);
+        }
+      } else if (mode === 'A') {
+        for (let i = 0; i < bytes.length; i += 2) {
+          if (i + 1 < bytes.length) {
+            const a = ALNUM.indexOf(String.fromCharCode(bytes[i])), b = ALNUM.indexOf(String.fromCharCode(bytes[i + 1]));
+            push(a * 45 + b, 11);
+          } else push(ALNUM.indexOf(String.fromCharCode(bytes[i])), 6);
+        }
+      } else if (mode === 'B') for (const b of bytes) push(b, 8);
+      return bits;
+    }
+
+    function planMessages(ver, capBits, shared, varMap, maskArr, msgs, fixed, kanjiFiller = true, budget = 50000) {
+      const r = msgs.length;
+      const fillers = (kanjiFiller ? ['N', 'A', 'B', 'K'] : ['N', 'A', 'B']).map(m => ({ mode: m, bits: encodeSeg(m, [], ver) }));
+      const c = new Int8Array(fixed);
+      const log = [], idx = new Array(r).fill(0), done = new Array(r).fill(false);
+      const streams = Array.from({ length: r }, () => []), segTrace = Array.from({ length: r }, () => []);
+      const memo = new Set();
+      let nodes = 0, fillerBits = 0;
+
+      function fits(k, t, bits, arr) {
+        if (t + bits.length > capBits) return false;
+        for (let j = 0; j < bits.length; j++) {
+          const v = varMap[k][t + j], want = (bits[j] ^ maskArr[t + j]) ? 1 : 0;
+          if (arr[v] !== -1 && arr[v] !== want) return false;
+        }
+        return true;
+      }
+      function commitScratch(k, t, bits, arr) {
+        if (t + bits.length > capBits) return false;
+        for (let j = 0; j < bits.length; j++) {
+          const v = varMap[k][t + j], want = (bits[j] ^ maskArr[t + j]) ? 1 : 0;
+          if (arr[v] !== -1 && arr[v] !== want) return false;
+          arr[v] = want;
+        }
+        return true;
+      }
+      function runDp(k, msg, i0, t0, t1, arr) {
+        const w = t1 - t0, n = msg.length;
+        const best = Array.from({ length: w + 1 }, () => new Array(n + 1).fill(null));
+        best[0][i0] = { pp: -1, pi: -1, seg: [], kind: 'init' };
+        for (let p = 0; p <= w; p++) for (let i = i0; i <= n; i++) {
+          if (!best[p][i]) continue;
+          const pos = t0 + p;
+          for (const f of fillers) {
+            if (p + f.bits.length <= w && !best[p + f.bits.length][i] && fits(k, pos, f.bits, arr)) {
+              best[p + f.bits.length][i] = { pp: pos, pi: i, seg: f.bits, kind: 'filler:' + f.mode };
+            }
+          }
+          for (let j = i + 1; j <= n; j++) {
+            let anyOk = false;
+            for (const m of ['A', 'N', 'B']) {
+              const seg = encodeSeg(m, msg.slice(i, j), ver);
+              if (!seg || p + seg.length > w) continue;
+              anyOk = true;
+              const q = p + seg.length;
+              if (!best[q][j] && fits(k, pos, seg, arr)) {
+                best[q][j] = { pp: pos, pi: i, seg, kind: m + ':' + msg.slice(i, j).map(x => String.fromCharCode(x)).join('') };
+              }
+            }
+            if (!anyOk && (j - i) * 4 + 16 > w - p) break;
+          }
+        }
+        return best;
+      }
+      function dpPath(best, t0, pos, i) {
+        const parts = [];
+        let curP = pos, curI = i;
+        while (true) {
+          const cell = best[curP - t0][curI];
+          if (!cell || cell.pp === -1) break;
+          parts.push({ start: cell.pp, len: cell.seg.length, kind: cell.kind, bits: cell.seg });
+          curP = cell.pp; curI = cell.pi;
+        }
+        parts.reverse();
+        const out = [];
+        for (const pt of parts) for (const b of pt.bits) out.push(b);
+        return { bits: out, segs: parts };
+      }
+      function step(t, blocks, nextT) {
+        const mark = log.length;
+        const saved = blocks.map(b => [b.k, streams[b.k].length, segTrace[b.k].length, idx[b.k], done[b.k]]);
+        let ok = true;
+        for (const blk of blocks) {
+          if (t + blk.bits.length > capBits) { ok = false; break; }
+          for (let j = 0; j < blk.bits.length; j++) {
+            const v = varMap[blk.k][t + j], want = (blk.bits[j] ^ maskArr[t + j]) ? 1 : 0;
+            if (c[v] !== -1 && c[v] !== want) { ok = false; break; }
+            if (c[v] === -1) { c[v] = want; log.push(v); }
+          }
+          if (!ok) break;
+        }
+        if (ok) {
+          for (const blk of blocks) {
+            for (const bit of blk.bits) streams[blk.k].push(bit);
+            for (const sg of blk.trace) segTrace[blk.k].push(sg);
+            idx[blk.k] = blk.ni; done[blk.k] = done[blk.k] || blk.fin;
+          }
+          if (dfs(nextT)) return true;
+          for (const [k, sl, tl, si, sd] of saved) {
+            streams[k].length = sl; segTrace[k].length = tl; idx[k] = si; done[k] = sd;
+          }
+        }
+        while (log.length > mark) c[log.pop()] = -1;
+        return false;
+      }
+      function windowSolve(t, active) {
+        let t1 = capBits;
+        for (let x = t; x < capBits; x++) if (shared[x]) { t1 = x; break; }
+        if (t1 - t < 12) return null;
+        const dps = active.map(k => runDp(k, msgs[k], idx[k], t, t1, c));
+        let bestP = 0, bestTot = 0;
+        for (let p = 1; p <= t1 - t; p++) {
+          let tot = 0, ok = true;
+          for (let a = 0; a < active.length; a++) {
+            const k = active[a];
+            let found = -1;
+            for (let i = msgs[k].length; i >= idx[k]; i--) if (dps[a][p][i]) { found = i; break; }
+            if (found === -1) { ok = false; break; }
+            tot += found - idx[k];
+          }
+          if (ok && tot > 0 && tot >= bestTot) { bestP = p; bestTot = tot; }
+        }
+        if (bestTot === 0) return null;
+        const b = t + bestP, scratch = new Int8Array(c), blocks = [];
+        for (const k of active) {
+          const dp = runDp(k, msgs[k], idx[k], t, b, scratch);
+          let found = -1;
+          for (let i = msgs[k].length; i >= idx[k]; i--) if (dp[b - t][i]) { found = i; break; }
+          if (found === -1) return null;
+          const pathRes = dpPath(dp, t, b, found);
+          if (!commitScratch(k, t, pathRes.bits, scratch)) return null;
+          blocks.push({ k, bits: pathRes.bits, ni: found, fin: false, trace: pathRes.segs.map(s => ({ start: s.start, len: s.len, kind: s.kind, zone: 'disk' })) });
+        }
+        return { nextT: b, blocks };
+      }
+      function dfs(t) {
+        if (done.every(Boolean)) return true;
+        nodes++;
+        if (nodes > budget || t >= capBits) return false;
+        const key = t + '|' + idx.join(',') + '|' + done.map(x => x ? 1 : 0).join('');
+        if (memo.has(key)) return false;
+        const active = [];
+        for (let k = 0; k < r; k++) if (!done[k]) active.push(k);
+        let need = 0;
+        for (const k of active) need = Math.max(need, Math.floor(((msgs[k].length - idx[k]) * 7 + 1) / 2));
+        need += 4;
+        if (t + need > capBits) { memo.add(key); return false; }
+        const finishable = active.filter(k => idx[k] === msgs[k].length);
+        if (finishable.length > 0) {
+          const tb = Math.min(4, capBits - t);
+          const blocks = finishable.map(k => ({ k, bits: new Array(tb).fill(false), ni: idx[k], fin: true, trace: [{ start: t, len: tb, kind: 'term', zone: shared[t] ? 'ring' : 'disk' }] }));
+          if (step(t, blocks, t)) return true;
+        } else {
+          let maxn = Infinity;
+          for (const k of active) maxn = Math.min(maxn, msgs[k].length - idx[k]);
+          for (let n = maxn; n >= 1; n--) for (const m of ['A', 'N', 'B']) {
+            const segs = active.map(k => encodeSeg(m, msgs[k].slice(idx[k], idx[k] + n), ver));
+            if (segs.some(s => s === null)) continue;
+            const l = segs[0].length;
+            if (t + l > capBits) continue;
+            const blocks = active.map((k, a) => ({ k, bits: segs[a], ni: idx[k] + n, fin: false, trace: [{ start: t, len: l, kind: 'aligned:' + m + '(' + n + ')', zone: shared[t] ? 'ring' : 'disk' }] }));
+            if (step(t, blocks, t + l)) return true;
+            if (nodes > budget) return false;
+          }
+        }
+        if (!shared[t]) {
+          const w = windowSolve(t, active);
+          if (w && step(t, w.blocks, w.nextT)) return true;
+        }
+        for (const f of fillers) {
+          const fl = f.bits.length;
+          const blocks = active.map(k => ({ k, bits: f.bits, ni: idx[k], fin: false, trace: [{ start: t, len: fl, kind: 'filler:' + f.mode, zone: shared[t] ? 'ring' : 'disk' }] }));
+          fillerBits += fl;
+          if (step(t, blocks, t + fl)) return true;
+          fillerBits -= fl;
+          if (nodes > budget) return false;
+        }
+        memo.add(key);
+        return false;
+      }
+      return dfs(0) ? { streams, fixed: c, segTrace, fillerBits, nodes } : null;
+    }
+
+    function solveGF2(rowVarIndices, rhsArr, nvars, seed = 1) {
+      const nrows = rowVarIndices.length;
+      const words = Math.ceil((nvars + 1) / 32);
+      const rhsW = nvars >>> 5, rhsB = 1 << (nvars & 31);
+      const M = new Uint32Array(nrows * words);
+      for (let i = 0; i < nrows; i++) {
+        const base = i * words;
+        for (const v of rowVarIndices[i]) M[base + (v >>> 5)] ^= (1 << (v & 31));
+        if (rhsArr[i]) M[base + rhsW] ^= rhsB;
+      }
+      const pivots = [];
+      let r = 0;
+      for (let col = 0; col < nvars; col++) {
+        if (r === nrows) break;
+        const w = col >>> 5, bit = 1 << (col & 31);
+        let p = -1;
+        for (let i = r; i < nrows; i++) if (M[i * words + w] & bit) { p = i; break; }
+        if (p === -1) continue;
+        if (p !== r) {
+          const rb = r * words, pb = p * words;
+          for (let j = 0; j < words; j++) { const tmp = M[rb + j]; M[rb + j] = M[pb + j]; M[pb + j] = tmp; }
+        }
+        const rb = r * words;
+        for (let i = 0; i < nrows; i++) {
+          if (i !== r && (M[i * words + w] & bit)) {
+            const ib = i * words;
+            for (let j = 0; j < words; j++) M[ib + j] ^= M[rb + j];
+          }
+        }
+        pivots.push([r, col]);
+        r++;
+      }
+      const badRows = [];
+      for (let i = r; i < nrows; i++) if (M[i * words + rhsW] & rhsB) badRows.push(i);
+
+      // Build compact thumbnail of reduced row-echelon matrix for M3 visualization (max 96x64)
+      const thumbRows = Math.min(80, nrows), thumbCols = Math.min(96, nvars);
+      const thumb = new Uint8Array(thumbRows * thumbCols);
+      const thumbRhs = new Uint8Array(thumbRows);
+      const thumbContradict = new Uint8Array(thumbRows);
+      for (let tr = 0; tr < thumbRows; tr++) {
+        const sr = Math.min(nrows - 1, Math.floor((tr / thumbRows) * nrows));
+        const sb = sr * words;
+        thumbRhs[tr] = (M[sb + rhsW] & rhsB) ? 1 : 0;
+        let isZeroLhs = true;
+        for (let w = 0; w < words; w++) {
+          let val = M[sb + w];
+          if (w === rhsW) val &= ~rhsB;
+          if (val !== 0) { isZeroLhs = false; break; }
+        }
+        thumbContradict[tr] = (isZeroLhs && thumbRhs[tr]) ? 1 : 0;
+        for (let tc = 0; tc < thumbCols; tc++) {
+          const sc = Math.min(nvars - 1, Math.floor((tc / thumbCols) * nvars));
+          thumb[tr * thumbCols + tc] = (M[sb + (sc >>> 5)] & (1 << (sc & 31))) ? 1 : 0;
+        }
+      }
+
+      if (badRows.length > 0) {
+        return { ok: false, rank: pivots.length, contradictions: badRows.length, nrows, nvars, thumb, thumbRows, thumbCols, thumbRhs, thumbContradict };
+      }
+
+      let rngState = seed >>> 0;
+      const nextRand = () => {
+        rngState = (rngState + 0x6d2b79f5) | 0;
+        let t = Math.imul(rngState ^ (rngState >>> 15), 1 | rngState);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const isPiv = new Uint8Array(nvars);
+      for (const [, col] of pivots) isPiv[col] = 1;
+      const vals = new Uint8Array(nvars), packed = new Uint32Array(words);
+      for (let i = 0; i < nvars; i++) {
+        if (!isPiv[i]) {
+          const v = nextRand() < 0.5 ? 1 : 0;
+          vals[i] = v;
+          if (v) packed[i >>> 5] ^= (1 << (i & 31));
+        }
+      }
+      const popcnt32 = (x) => {
+        x = x - ((x >>> 1) & 0x55555555);
+        x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+        return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+      };
+      for (const [ri, col] of pivots) {
+        const rb = ri * words;
+        let par = (M[rb + rhsW] & rhsB) ? 1 : 0;
+        for (let w = 0; w < words; w++) {
+          let masked = M[rb + w] & packed[w];
+          if (w === rhsW) masked &= ~rhsB;
+          par ^= (popcnt32(masked) & 1);
+        }
+        vals[col] = par & 1;
+      }
+      return { ok: true, rank: pivots.length, contradictions: 0, nrows, nvars, vals, pivots, thumb, thumbRows, thumbCols, thumbRhs, thumbContradict };
+    }
+
+    function buildRSGenCache(layout) {
+      const eccLen = layout.eccLen, div = rsDivisor(eccLen), cache = new Map();
+      for (const dl of layout.bdl) {
+        if (cache.has(dl)) continue;
+        const mat = [];
+        for (let sc = 0; sc < dl * 8; sc++) {
+          const d = new Uint8Array(dl);
+          d[sc >>> 3] = 0x80 >>> (sc & 7);
+          const e = rsRemainder(d, div);
+          const col = new Uint8Array(eccLen * 8);
+          for (let t = 0; t < eccLen * 8; t++) col[t] = (e[t >>> 3] & (0x80 >>> (t & 7))) ? 1 : 0;
+          mat.push(col);
+        }
+        cache.set(dl, mat);
+      }
+      return cache;
+    }
+
+    function solveWithFixedPlan(ctx, spend, seed = 1) {
+      const { layout, geo, fixed2, freeIdx, nfree, capBits, genCache, score, rots } = ctx;
+      const size = layout.size, eccLen = layout.eccLen, nb = layout.bdl.length, mk = layout.mask;
+      const skip = Array.from({ length: nb }, () => new Uint8Array(eccLen));
+      if (spend > 0) {
+        for (let b = 0; b < nb; b++) {
+          const order = Array.from({ length: eccLen }, (_, i) => i).sort((a, b2) => score[b][b2] - score[b][a]);
+          for (let j = 0; j < Math.min(spend, eccLen >> 1); j++) skip[b][order[j]] = 1;
+        }
+      }
+      const rowVarIndices = [], rhsArr = [];
+      for (const k of rots) {
+        const de = new Array(capBits), ee = Array.from({ length: nb }, () => new Array(eccLen * 8));
+        for (let i = 0; i < layout.numCw * 8; i++) {
+          const p = layout.zigzag[i], term = [srcVar(geo, k, p), maskBit(mk, p % size, Math.floor(p / size)) ? 1 : 0];
+          const cw = layout.cwMap[i >>> 3];
+          if (cw.kind === 'D') de[cw.global * 8 + (i & 7)] = term;
+          else ee[cw.block][cw.idx * 8 + (i & 7)] = term;
+        }
+        for (let b = 0; b < nb; b++) {
+          const off = layout.off[b] * 8, gm = genCache.get(layout.bdl[b]), dl8 = layout.bdl[b] * 8;
+          for (let t = 0; t < eccLen * 8; t++) {
+            if (skip[b][t >>> 3]) continue;
+            const parityMap = new Map();
+            let rhs = 0;
+            const addTerm = ([varId, cb]) => {
+              rhs ^= cb;
+              if (fixed2[varId] !== -1) rhs ^= fixed2[varId];
+              else { const fi = freeIdx[varId]; parityMap.set(fi, (parityMap.get(fi) || 0) ^ 1); }
+            };
+            addTerm(ee[b][t]);
+            for (let sc = 0; sc < dl8; sc++) if (gm[sc][t]) addTerm(de[off + sc]);
+            const idxs = [];
+            for (const [fi, bit] of parityMap.entries()) if (bit & 1) idxs.push(fi);
+            rowVarIndices.push(idxs); rhsArr.push(rhs);
+          }
+        }
+      }
+      return { gf2: solveGF2(rowVarIndices, rhsArr, nfree, seed), skip };
+    }
+
+    function decodeBchFormat(raw15) {
+      let bestDist = 99, bestData = -1;
+      for (let d = 0; d < 32; d++) {
+        const ecl = [1, 0, 3, 2][d >>> 3], mask = d & 7, cand = formatCodeword(ecl, mask);
+        let diff = (raw15 ^ cand), pop = 0;
+        while (diff) { pop += diff & 1; diff >>>= 1; }
+        if (pop < bestDist) { bestDist = pop; bestData = d; }
+      }
+      if (bestDist > 3) return null;
+      return { ecl: [1, 0, 3, 2][bestData >>> 3], mask: bestData & 7, dist: bestDist };
+    }
+
+    function decodeGrid(grid) {
+      const n = grid.length, size = Math.round(Math.sqrt(n)), ver = Math.round((size - 17) / 4);
+      const gf = (x, y) => grid[y * size + x] ? 1 : 0;
+      let fmt1 = 0;
+      for (let i = 0; i <= 5; i++) fmt1 |= (gf(8, i) << i);
+      fmt1 |= (gf(8, 7) << 6) | (gf(8, 8) << 7) | (gf(7, 8) << 8);
+      for (let i = 9; i < 15; i++) fmt1 |= (gf(14 - i, 8) << i);
+      let fmt2 = 0;
+      for (let i = 0; i < 8; i++) fmt2 |= (gf(size - 1 - i, 8) << i);
+      for (let i = 8; i < 15; i++) fmt2 |= (gf(8, size - 15 + i) << i);
+      const f1 = decodeBchFormat(fmt1), f2 = decodeBchFormat(fmt2);
+      const f = (f1 && f2) ? (f1.dist <= f2.dist ? f1 : f2) : (f1 || f2);
+      if (!f) return { ok: false, reason: 'BCH 格式头损毁' };
+      const layout = buildLayout(ver, f.ecl, f.mask);
+      const nb = layout.bdl.length, totalData = layout.bdl.reduce((a, b) => a + b, 0);
+      const data = new Uint8Array(totalData), ecc = Array.from({ length: nb }, () => new Uint8Array(layout.eccLen));
+      for (let i = 0; i < layout.numCw * 8; i++) {
+        const p = layout.zigzag[i], x = p % size, y = Math.floor(p / size);
+        const bit = (grid[p] ^ (maskBit(f.mask, x, y) ? 1 : 0)) & 1;
+        if (bit) {
+          const cw = layout.cwMap[i >>> 3];
+          if (cw.kind === 'D') data[cw.global] |= (0x80 >>> (i & 7));
+          else ecc[cw.block][cw.idx] |= (0x80 >>> (i & 7));
+        }
+      }
+      const correctedData = [], errCells = new Set();
+      let totalFixed = 0;
+      const maxPerBlock = layout.eccLen >> 1;
+      for (let b = 0; b < nb; b++) {
+        const dl = layout.bdl[b], blk = new Uint8Array(dl + layout.eccLen);
+        blk.set(data.subarray(layout.off[b], layout.off[b] + dl), 0);
+        blk.set(ecc[b], dl);
+        const res = rsDecodeBlock(blk, layout.eccLen);
+        if (!res.ok) return { ok: false, reason: `块${b}: ${res.reason}`, ecl: f.ecl, mask: f.mask, totalFixed, maxPerBlock, errCells };
+        totalFixed += res.fixedCount;
+        // Record coordinates of fixed byte codewords for visual X-ray dots
+        for (const bp of res.errBytes) {
+          for (let i = 0; i < layout.numCw * 8; i++) {
+            const cw = layout.cwMap[i >>> 3];
+            if (bp < dl && cw.kind === 'D' && cw.global === layout.off[b] + bp) errCells.add(layout.zigzag[i]);
+            if (bp >= dl && cw.kind === 'E' && cw.block === b && cw.idx === bp - dl) errCells.add(layout.zigzag[i]);
+          }
+        }
+        for (let i = 0; i < dl; i++) correctedData.push(res.data[i]);
+      }
+      const bits = [];
+      for (const byte of correctedData) for (let b = 7; b >= 0; b--) bits.push((byte >>> b) & 1);
+      let pos = 0;
+      const readBits = (k) => { if (pos + k > bits.length) return -1; let v = 0; for (let i = 0; i < k; i++) v = (v << 1) | bits[pos++]; return v; };
+      const outBytes = [];
+      while (pos + 4 <= bits.length) {
+        const mode = readBits(4);
+        if (mode === 0) break;
+        if (mode === 1) {
+          const cnt = readBits(countBits('N', ver)); if (cnt < 0) return { ok: false, reason: '数字段截断', errCells };
+          for (let i = 0; i < cnt; i += 3) {
+            const rem = Math.min(3, cnt - i), val = readBits([0, 4, 7, 10][rem]);
+            if (val < 0) return { ok: false, reason: '数字数据截断', errCells };
+            for (const ch of String(val).padStart(rem, '0')) outBytes.push(ch.charCodeAt(0));
+          }
+        } else if (mode === 2) {
+          const cnt = readBits(countBits('A', ver)); if (cnt < 0) return { ok: false, reason: '字母段截断', errCells };
+          for (let i = 0; i < cnt; i += 2) {
+            if (i + 1 < cnt) {
+              const v = readBits(11); if (v < 0) return { ok: false, reason: '字母截断', errCells };
+              outBytes.push(ALNUM.charCodeAt(Math.floor(v / 45))); outBytes.push(ALNUM.charCodeAt(v % 45));
+            } else {
+              const v = readBits(6); if (v < 0) return { ok: false, reason: '字母尾截断', errCells };
+              outBytes.push(ALNUM.charCodeAt(v));
+            }
+          }
+        } else if (mode === 4) {
+          const cnt = readBits(countBits('B', ver)); if (cnt < 0) return { ok: false, reason: '字节段截断', errCells };
+          for (let i = 0; i < cnt; i++) { const v = readBits(8); if (v < 0) return { ok: false, reason: '字节截断', errCells }; outBytes.push(v); }
+        } else if (mode === 8) {
+          const cnt = readBits(countBits('K', ver)); if (cnt < 0) return { ok: false, reason: 'Kanji截断', errCells };
+          for (let i = 0; i < cnt; i++) if (readBits(13) < 0) return { ok: false, reason: 'Kanji数据截断', errCells };
+        } else return { ok: false, reason: `未知模式 ${mode}`, errCells };
+      }
+      return { ok: true, text: new TextDecoder().decode(new Uint8Array(outBytes)), ecl: f.ecl, mask: f.mask, totalFixed, maxPerBlock, numBlocks: nb, errCells };
+    }
+
+    function getParts(sol) {
+      const g = sol.geo, n = g.size * g.size;
+      const ring = new Uint8Array(n), disk = new Uint8Array(n);
+      for (let p = 0; p < n; p++) {
+        if (g.cls[p] === 'Ring') ring[p] = sol.val[p];
+        else if (g.cls[p] === 'Disk') disk[p] = sol.val[n + p];
+        else { const v = sol.val[g.orbit[p]]; ring[p] = v; disk[p] = v; }
+      }
+      return { ring, disk };
+    }
+
+    function regionAtPoint(g, u, v) {
+      const s = g.size, c = g.c;
+      if (g.plug != null) {
+        const nn = g.plug, h = g.gap / 2;
+        if (u < 0 || u > s || v < 0 || v > s) return 2;
+        const inside = (u >= nn && u <= s - nn) || (v >= nn && v <= s - nn);
+        for (const [dx, dy] of [[h, 0], [-h, 0], [0, h], [0, -h]]) {
+          const uu = u + dx, vv = v + dy;
+          const ins2 = (uu >= 0 && uu <= s && vv >= 0 && vv <= s) && ((uu >= nn && uu <= s - nn) || (vv >= nn && vv <= s - nn));
+          if (ins2 !== inside) return 1;
+        }
+        return inside ? 0 : 2;
+      }
+      const d = Math.hypot(u - c, v - c);
+      if (d >= g.r + g.gap / 2) return 2;
+      if (d > g.r - g.gap / 2) return 1;
+      return 0;
+    }
+
+    function sampleAndDecodeAtAngle(sol, angleDeg) {
+      const g = sol.geo, s = g.size, n = s * s, c = g.c;
+      const { ring, disk } = getParts(sol);
+      const rad = -angleDeg * Math.PI / 180, sn = Math.sin(rad), cs = Math.cos(rad);
+      const grid = new Uint8Array(n);
+      const seamShade = sol.seam === 'light' ? 230 : 40;
+      let timingErrors = 0, finderErrors = 0;
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        let sum = 0;
+        for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
+          const u = x + 0.22 + sx * 0.28, v = y + 0.22 + sy * 0.28;
+          const reg = regionAtPoint(g, u, v);
+          let val = 255;
+          if (reg === 2) val = ring[y * s + x] ? 0 : 255;
+          else if (reg === 1) val = seamShade;
+          else {
+            const du = u - c, dv = v - c, ru = c + du * cs - dv * sn, rv = c + du * sn + dv * cs;
+            const cx = Math.min(Math.max(Math.floor(ru), 0), s - 1), cy = Math.min(Math.max(Math.floor(rv), 0), s - 1);
+            val = disk[cy * s + cx] ? 0 : 255;
+          }
+          sum += val;
+        }
+        const bit = (sum / 9) < 128 ? 1 : 0;
+        grid[y * s + x] = bit;
+        if (x === 6 || y === 6) {
+          const expected = sol.layout.func[y * s + x];
+          if (expected !== -1 && bit !== expected) timingErrors++;
+        }
+        if ((x < 7 && y < 7) || (x >= s - 7 && y < 7) || (x < 7 && y >= s - 7)) {
+          const expected = sol.layout.func[y * s + x];
+          if (expected !== -1 && bit !== expected) finderErrors++;
+        }
+      }
+      if (finderErrors > 1 || timingErrors > 2) {
+        return { ok: false, reason: `同步失步 (Finder错${finderErrors}, Timing错${timingErrors})`, timingErrors, finderErrors, grid, errCells: new Set() };
+      }
+      const dec = decodeGrid(grid);
+      return { ...dec, timingErrors, finderErrors, grid };
+    }
+
+    function solveQRDial({ msgs, shape = 'plug', ecl = 0, minVersion = 1, maxVersion = 14, explicitVersion = null, explicitMask = null, finderOnly = false, seam = 'dark', minMarginBytes = 3, gap = 0.15, seed = 1 }) {
+      const t0 = performance.now();
+      const msgBytes = msgs.map(m => Array.from(new TextEncoder().encode(m)));
+      const rots = [0, 1, 2, 3].slice(0, msgs.length);
+      const versions = explicitVersion ? [explicitVersion] : Array.from({ length: maxVersion - minVersion + 1 }, (_, i) => i + minVersion);
+      const masks = explicitMask != null ? [explicitMask] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+      for (const ver of versions) {
+        const l0 = buildLayout(ver, ecl, 0), size = l0.size;
+        if (!l0.al.every(a => l0.al.includes(size - 1 - a))) continue;
+        const plug = shape === 'plug' ? (ver >= 7 ? 11 : 9) : null;
+        if (plug != null && (plug < 8 || 2 * plug >= size)) continue;
+
+        const maxCapSpend = Math.max(0, (l0.eccLen >> 1) - (explicitVersion ? 0 : minMarginBytes));
+        const eccTotal = l0.eccLen * l0.bdl.length;
+        const minMsgBytes = msgs.reduce((a, m) => a + Math.floor(m.length * 3 / 4), 0);
+        const eqBytes = rots.length * (eccTotal - maxCapSpend * l0.bdl.length);
+        if (!explicitVersion && eqBytes + minMsgBytes > l0.numCw) continue;
+
+        const r = plug != null ? 0 : maxRadius(size, ver, gap, finderOnly);
+        const outer = (size / 2) * Math.SQRT2 + 2.5;
+
+        for (const mk of masks) {
+          const layout = buildLayout(ver, ecl, mk), n = size * size, nvar = 2 * n;
+          const geo = buildGeo(size, r, gap, outer, plug);
+          const fixed = new Int8Array(nvar).fill(-1);
+          let conflict = false;
+          for (const k of rots) {
+            for (let p = 0; p < n; p++) {
+              const fv = layout.func[p];
+              if (fv !== -1) {
+                const v = srcVar(geo, k, p);
+                if (fixed[v] !== -1 && fixed[v] !== fv) { conflict = true; break; }
+                fixed[v] = fv;
+              }
+            }
+            if (conflict) break;
+          }
+          if (conflict) continue;
+
+          if (plug == null && seam !== 'free') {
+            const want = seam === 'dark' ? 1 : 0;
+            for (let p = 0; p < n; p++) {
+              const cx = (p % size) + 0.5 - geo.c, cy = Math.floor(p / size) + 0.5 - geo.c;
+              if (geo.cls[p] === 'Seam' && Math.abs(Math.hypot(cx, cy) - geo.r) < geo.gap / 2 + 0.2) {
+                const v = geo.orbit[p];
+                if (fixed[v] === -1) fixed[v] = want;
+              }
+            }
+          }
+
+          const used = new Uint8Array(nvar);
+          for (const k of rots) for (let p = 0; p < n; p++) used[srcVar(geo, k, p)] = 1;
+          for (let p = 0; p < n; p++) {
+            if (geo.cls[p] === 'Ring') used[p] = 1;
+            if (geo.cls[p] === 'Disk') used[n + p] = 1;
+          }
+
+          const capBits = layout.bdl.reduce((a, b) => a + b, 0) * 8;
+          const dataCell = new Int32Array(capBits);
+          for (let i = 0; i < layout.numCw * 8; i++) {
+            const cw = layout.cwMap[i >>> 3];
+            if (cw.kind === 'D') dataCell[cw.global * 8 + (i & 7)] = layout.zigzag[i];
+          }
+          const shared = Array.from({ length: capBits }, (_, t) => geo.cls[dataCell[t]] !== 'Disk');
+          const varMap = rots.map(k => Array.from({ length: capBits }, (_, t) => srcVar(geo, k, dataCell[t])));
+          const maskArr = Array.from({ length: capBits }, (_, t) => maskBit(mk, dataCell[t] % size, Math.floor(dataCell[t] / size)));
+
+          const plan = planMessages(ver, capBits, shared, varMap, maskArr, msgBytes, fixed, true, 50000);
+          if (!plan) continue;
+
+          const fixed2 = plan.fixed;
+          const freeIdx = new Int32Array(nvar).fill(-1);
+          let nfree = 0;
+          for (let v = 0; v < nvar; v++) if (used[v] && fixed2[v] === -1) freeIdx[v] = nfree++;
+
+          const eccLen = layout.eccLen, nb = layout.bdl.length, genCache = buildRSGenCache(layout);
+          const score = Array.from({ length: nb }, () => new Int32Array(eccLen));
+          for (let i = 0; i < layout.numCw * 8; i++) {
+            const cw = layout.cwMap[i >>> 3];
+            if (cw.kind === 'E' && geo.cls[layout.zigzag[i]] !== 'Disk') score[cw.block][cw.idx]++;
+          }
+
+          const ctx = { layout, geo, fixed2, freeIdx, nfree, capBits, genCache, score, rots };
+          const maxTrySpend = explicitVersion ? (eccLen >> 1) : maxCapSpend;
+          for (let spend = 0; spend <= maxTrySpend; spend++) {
+            const { gf2, skip } = solveWithFixedPlan(ctx, spend, seed);
+            if (gf2.ok) {
+              const val = new Uint8Array(nvar);
+              for (let v = 0; v < nvar; v++) {
+                if (fixed2[v] !== -1) val[v] = fixed2[v];
+                else if (freeIdx[v] !== -1) val[v] = gf2.vals[freeIdx[v]];
+              }
+              const tmpSol = { ver, size, ecl, mask: mk, shape, plug, seam, gap, finderOnly, layout, geo, val, spend };
+              const verified = rots.map(k => sampleAndDecodeAtAngle(tmpSol, k * 90));
+              if (verified.every((res, i) => res.ok && res.text === msgs[i])) {
+                return {
+                  ok: true, ver, size, ecl, mask: mk, shape, plug, seam, gap, finderOnly,
+                  layout, geo, val, ctx, gf2, skip, minSpend: spend, spend,
+                  segTrace: plan.segTrace, fillerBits: plan.fillerBits,
+                  dataCell, shared, rots, msgs, verified, dtMs: performance.now() - t0
+                };
+              }
+            }
+          }
+        }
+      }
+      return { ok: false, error: '当前版本或约束无解', dtMs: performance.now() - t0 };
+    }
+
+    function generateEngraveSVG(sol, isRing, mm) {
+      const g = sol.geo, s = g.size, half = g.outer + 1, wmm = 2 * half * mm, ctr = wmm / 2;
+      const to = (m) => ((m - g.c) * mm + ctr).toFixed(4);
+      const { ring, disk } = getParts(sol);
+      const cells = isRing ? ring : disk;
+      const circleD = (cx, cy, r) => `M${(cx - r).toFixed(4)},${cy.toFixed(4)} a${r.toFixed(4)},${r.toFixed(4)} 0 1,0 ${(2 * r).toFixed(4)},0 a${r.toFixed(4)},${r.toFixed(4)} 0 1,0 ${(-2 * r).toFixed(4)},0 Z`;
+      let plugD = null;
+      if (g.plug != null) {
+        const n = g.plug, a = n, b = s - n, lo = 0, hi = s;
+        const pts = [[a, lo], [b, lo], [b, a], [hi, a], [hi, b], [b, b], [b, hi], [a, hi], [a, b], [lo, b], [lo, a], [a, a]];
+        plugD = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${to(x)},${to(y)}`).join(' ') + ' Z';
+      }
+      const clip = isRing
+        ? (plugD ? `${circleD(ctr, ctr, g.outer * mm)} ${plugD}` : `${circleD(ctr, ctr, g.outer * mm)} ${circleD(ctr, ctr, (g.r + g.gap / 2) * mm)}`)
+        : (plugD || circleD(ctr, ctr, (g.r - g.gap / 2) * mm));
+      const id = isRing ? 'ring' : 'disk';
+      let pathD = '';
+      for (let y = 0; y < s; y++) {
+        let x = 0;
+        while (x < s) {
+          if (cells[y * s + x]) {
+            const x0 = x;
+            while (x < s && cells[y * s + x]) x++;
+            pathD += `M${to(x0)},${to(y)}h${((x - x0) * mm).toFixed(4)}v${(mm * 1.001).toFixed(4)}h${(-(x - x0) * mm).toFixed(4)}Z`;
+          } else x++;
+        }
+      }
+      let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${wmm.toFixed(3)}mm" height="${wmm.toFixed(3)}mm" viewBox="0 0 ${wmm.toFixed(4)} ${wmm.toFixed(4)}">\n`;
+      out += `  <defs><clipPath id="clip-${id}"><path clip-rule="evenodd" d="${clip}"/></clipPath></defs>\n`;
+      out += `  <!-- QRDial Polyglot Lab Export: black=engrave, red=cut -->\n`;
+      out += `  <g clip-path="url(#clip-${id})" fill="black"><path d="${pathD}"/></g>\n`;
+      out += `  <g fill="none" stroke="red" stroke-width="0.05">\n`;
+      if (isRing) out += `    <circle cx="${ctr.toFixed(4)}" cy="${ctr.toFixed(4)}" r="${(g.outer * mm).toFixed(4)}"/>\n`;
+      if (plugD) out += `    <path d="${plugD}"/>\n`;
+      else out += `    <circle cx="${ctr.toFixed(4)}" cy="${ctr.toFixed(4)}" r="${((isRing ? g.r + g.gap / 2 : g.r - g.gap / 2) * mm).toFixed(4)}"/>\n`;
+      out += `  </g>\n`;
+      if (isRing) {
+        const r0 = s / 2 + 4.5;
+        if (g.outer - r0 > 1.2) {
+          const a = ctr - r0 * mm, b = ctr - (g.outer - 0.4) * mm;
+          out += `  <path fill="black" d="M${ctr.toFixed(4)},${a.toFixed(4)} L${(ctr - 0.5 * mm).toFixed(4)},${b.toFixed(4)} L${(ctr + 0.5 * mm).toFixed(4)},${b.toFixed(4)} Z"/>\n`;
+        }
+      }
+      return out + '</svg>\n';
+    }
+
+    // =========================================================================
+    // 2. App State, Presets & Mechanical Audio
+    // =========================================================================
+    const PRESETS = {
+      catPlug: { label: '猫窝密令 (Plug v5)', msgs: ['CAT://0/MEOW', 'CAT://1/NYAN', 'CAT://2/PURR', 'CAT://3/BOOP'], shape: 'plug', minVer: 5, minMargin: 6 },
+      httpsCircle: { label: '经典圆盘 (Circle v9)', msgs: ['HTTPS://X.CO/A', 'HTTPS://X.CO/B', 'HTTPS://X.CO/C', 'HTTPS://X.CO/D'], shape: 'circle', minVer: 9, minMargin: 4 },
+      compass: { label: '指南四向 (Plug v4)', msgs: ['NORTH', 'EAST', 'SOUTH', 'WEST'], shape: 'plug', minVer: 4, minMargin: 4 },
+      httpsPlug: { label: '极限链接 (Plug v5)', msgs: ['HTTPS://X.CO/A', 'HTTPS://X.CO/B', 'HTTPS://X.CO/C', 'HTTPS://X.CO/D'], shape: 'plug', minVer: 5, minMargin: 5 }
+    };
+
+    const state = {
+      mode: 1, // 1..4
+      preset: 'catPlug',
+      msgs: ['CAT://0/MEOW', 'CAT://1/NYAN', 'CAT://2/PURR', 'CAT://3/BOOP'],
+      shape: 'plug',
+      seam: 'dark',
+      finderOnly: false,
+      explicitMask: null,
+      sol: null,
+      // M1 interaction
+      angleDeg: 0,
+      targetDeg: 0,
+      fineDeg: 0,
+      dragging: false,
+      dragLastAngle: 0,
+      dragRawAngle: 0,
+      lastDetent: 0,
+      showErrDots: true,
+      // M2
+      m2Overlay: 'xray', // 'xray' | 'orbit'
+      m2ShowFunc: true,
+      hoverCell: null, // {x, y}
+      // M3
+      m3Spend: 5,
+      m3Gf2Diag: null,
+      m3ShowSumProof: true,
+      // M4
+      m4View: 'stream', // 'stream' | 'cut'
+      m4Mm: 0.40,
+      // Audio & decoded cache
+      sound: false,
+      actx: null,
+      lastDec: null
+    };
+
+    function playClick(strong = false) {
+      if (!state.sound) return;
+      try {
+        state.actx = state.actx || new (window.AudioContext || window.webkitAudioContext)();
+        const ctxA = state.actx;
+        if (ctxA.state === 'suspended') ctxA.resume();
+        const t = ctxA.currentTime;
+        const len = Math.floor(ctxA.sampleRate * (strong ? 0.032 : 0.018));
+        const buf = ctxA.createBuffer(1, len, ctxA.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, strong ? 4.5 : 7);
+        const src = ctxA.createBufferSource();
+        src.buffer = buf;
+        const bp = ctxA.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.value = strong ? 1250 : 2800; bp.Q.value = 2.2;
+        const g = ctxA.createGain();
+        g.gain.value = strong ? 0.55 : 0.35;
+        src.connect(bp).connect(g).connect(ctxA.destination);
+        src.start(t);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 3. Solver Trigger & Synchronization
+    // =========================================================================
+    function runSolve(opts = {}) {
+      const res = solveQRDial({
+        msgs: state.msgs,
+        shape: state.shape,
+        seam: state.seam,
+        finderOnly: state.finderOnly,
+        minVersion: opts.minVer ?? (state.shape === 'plug' ? 4 : 8),
+        explicitVersion: opts.explicitVersion ?? null,
+        explicitMask: state.explicitMask,
+        minMarginBytes: opts.minMargin ?? 3
+      });
+      if (res.ok) {
+        state.sol = res;
+        state.m3Spend = res.spend;
+        state.m3Gf2Diag = { gf2: res.gf2, skip: res.skip, spend: res.spend };
+        const maxS = res.layout.eccLen >> 1;
+        const sl = document.getElementById('m3SpendSlider');
+        sl.max = String(maxS);
+        sl.value = String(res.spend);
+        document.getElementById('m3SpendVal').textContent = `${res.spend} / ${maxS}`;
+        document.getElementById('solveTimeTag').textContent = `${res.dtMs.toFixed(0)} ms`;
+        document.getElementById('m3MaskTag').textContent = `Mask ${res.mask}`;
+        document.querySelectorAll('#m3MaskGroup .seg-btn').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.mask) === res.mask);
+        });
+        updateAngleDecode();
+      } else {
+        document.getElementById('solveTimeTag').textContent = `无解 (${res.dtMs.toFixed(0)}ms)`;
+      }
+      updateUI();
+      render();
+    }
+
+    function updateAngleDecode() {
+      if (!state.sol) return;
+      state.lastDec = sampleAndDecodeAtAngle(state.sol, state.angleDeg);
+    }
+
+    function applySpendEC(sp) {
+      if (!state.sol) return;
+      state.m3Spend = sp;
+      const maxS = state.sol.layout.eccLen >> 1;
+      document.getElementById('m3SpendVal').textContent = `${sp} / ${maxS}`;
+      const diag = solveWithFixedPlan(state.sol.ctx, sp, 1);
+      state.m3Gf2Diag = { ...diag, spend: sp };
+      if (diag.gf2.ok) {
+        // Update active grid values live so M1/M3 stay synced!
+        const nvar = state.sol.val.length;
+        const fixed2 = state.sol.ctx.fixed2, freeIdx = state.sol.ctx.freeIdx;
+        for (let v = 0; v < nvar; v++) {
+          if (fixed2[v] !== -1) state.sol.val[v] = fixed2[v];
+          else if (freeIdx[v] !== -1) state.sol.val[v] = diag.gf2.vals[freeIdx[v]];
+        }
+        state.sol.spend = sp;
+        state.sol.gf2 = diag.gf2;
+        state.sol.skip = diag.skip;
+        updateAngleDecode();
+      }
+      updateUI();
+      render();
+    }
+
+    // =========================================================================
+    // 4. Canvas Rendering Engine (HiDPI 4 Modes)
+    // =========================================================================
+    const canvas = document.getElementById('qrCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(300, Math.round(rect.width)), h = Math.max(200, Math.round(rect.height));
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      return { w, h, dpr };
+    }
+
+    function qrGeometryRect(W, H) {
+      const topPad = 66, botPad = 34;
+      const availH = H - topPad - botPad;
+      const availW = W - 60;
+      const side = Math.min(availH * 0.80, availW * 0.66, 405);
+      return { cx: W * 0.5, cy: topPad + availH * 0.5, side };
+    }
+
+    function drawPhysicalQR(W, H) {
+      const sol = state.sol;
+      if (!sol) return;
+      const g = sol.geo, s = g.size, n = s * s;
+      const { ring, disk } = getParts(sol);
+      const { cx, cy, side } = qrGeometryRect(W, H);
+      const quiet = 3.5;
+      const totalMod = s + quiet * 2;
+      const modPx = side / totalMod;
+      const outerPx = g.outer * modPx;
+      const qrLeft = cx - (s * 0.5) * modPx, qrTop = cy - (s * 0.5) * modPx;
+
+      ctx.save();
+      // Subtle ambient glow
+      const glow = ctx.createRadialGradient(cx, cy, outerPx * 0.35, cx, cy, outerPx * 1.35);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+      glow.addColorStop(0.65, 'rgba(251, 146, 60, 0.06)');
+      glow.addColorStop(1, 'rgba(6, 10, 20, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Backing Shadow & Physical Outer Ring Disc
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerPx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle dark backing inside the seam gap
+      ctx.fillStyle = sol.seam === 'light' ? '#e2e8f0' : '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerPx - 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Draw Ring layer clipped to outer ring minus center cutout
+      const traceCutPath = (offsetMod = 0) => {
+        ctx.beginPath();
+        if (g.plug != null) {
+          const nn = g.plug, a = nn - offsetMod, b = s - nn + offsetMod, lo = -offsetMod, hi = s + offsetMod;
+          const pts = [[a, lo], [b, lo], [b, a], [hi, a], [hi, b], [b, b], [b, hi], [a, hi], [a, b], [lo, b], [lo, a], [a, a]];
+          pts.forEach(([px, py], i) => {
+            const X = qrLeft + px * modPx, Y = qrTop + py * modPx;
+            if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+          });
+          ctx.closePath();
+        } else {
+          ctx.arc(cx, cy, (g.r + offsetMod) * modPx, 0, Math.PI * 2);
+        }
+      };
+
+      // Ring white base
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerPx, 0, Math.PI * 2);
+      if (g.plug != null) {
+        const nn = g.plug, o = g.gap / 2, a = nn - o, b = s - nn + o, lo = -o, hi = s + o;
+        const pts = [[a, lo], [b, lo], [b, a], [hi, a], [hi, b], [b, b], [b, hi], [a, hi], [a, b], [lo, b], [lo, a], [a, a]];
+        pts.reverse().forEach(([px, py], i) => {
+          const X = qrLeft + px * modPx, Y = qrTop + py * modPx;
+          if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+        });
+        ctx.closePath();
+      } else {
+        ctx.arc(cx, cy, (g.r + g.gap / 2) * modPx, 0, Math.PI * 2, true);
+      }
+      ctx.clip();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - outerPx, cy - outerPx, outerPx * 2, outerPx * 2);
+
+      // Ring dark modules
+      ctx.fillStyle = '#090d18';
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        if (ring[y * s + x]) {
+          ctx.fillRect(qrLeft + x * modPx - 0.3, qrTop + y * modPx - 0.3, modPx + 0.6, modPx + 0.6);
+        }
+      }
+      ctx.restore();
+
+      // Outer border ring stroke & 12 o'clock index tick
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, outerPx, 0, Math.PI * 2); ctx.stroke();
+
+      // 12 o'clock Index Arrow on Ring
+      const tickY1 = cy - (s * 0.5 + 1.8) * modPx;
+      const tickY2 = cy - (outerPx - 4);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(cx, tickY1);
+      ctx.lineTo(cx - 5, tickY2);
+      ctx.lineTo(cx + 5, tickY2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Draw Disk / Plug (rotated by state.angleDeg, with lift effect when dragging plug)
+      const lifted = state.dragging && g.plug != null;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.angleDeg * Math.PI / 180);
+      if (lifted) {
+        ctx.scale(1.035, 1.035);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 10;
+      }
+      ctx.translate(-cx, -cy);
+
+      traceCutPath(-g.gap / 2);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(qrLeft - 5, qrTop - 5, side + 10, side + 10);
+      ctx.fillStyle = '#090d18';
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        if (disk[y * s + x]) {
+          ctx.fillRect(qrLeft + x * modPx - 0.3, qrTop + y * modPx - 0.3, modPx + 0.6, modPx + 0.6);
+        }
+      }
+      // Optional: Overlay RS corrected error byte dots on currently read view!
+      if (state.showErrDots && state.lastDec && state.lastDec.errCells) {
+        ctx.restore(); // undo disk clip to draw dots accurately? No, draw in disk/screen alignment if near detent
+        ctx.save();
+        traceCutPath(-g.gap / 2);
+        ctx.clip();
+      }
+      ctx.restore();
+
+      // Disk hairline rim
+      traceCutPath(-g.gap / 2);
+      ctx.strokeStyle = lifted ? '#fb923c' : 'rgba(251, 146, 60, 0.75)';
+      ctx.lineWidth = lifted ? 2 : 1.25;
+      ctx.stroke();
+
+      // Small orientation marker dot on Disk top edge (rotates with disk!)
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.arc(cx, cy - (g.plug != null ? (s * 0.5 - 0.7) : (g.r - 0.8)) * modPx, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Overlay RS fixed dots in reading grid coordinates when near integer rotation
+      if (state.showErrDots && state.lastDec && state.lastDec.errCells && state.lastDec.errCells.size > 0) {
+        ctx.fillStyle = state.lastDec.ok ? 'rgba(52, 211, 153, 0.72)' : 'rgba(251, 113, 133, 0.82)';
+        for (const p of state.lastDec.errCells) {
+          const x = p % s, y = Math.floor(p / s);
+          ctx.beginPath();
+          ctx.arc(qrLeft + (x + 0.5) * modPx, qrTop + (y + 0.5) * modPx, Math.max(1.8, modPx * 0.24), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 4 Directional Message Badges around the dial
+      const norm = ((Math.round(state.angleDeg / 90) % 4) + 4) % 4;
+      const badgePos = [
+        { k: 0, x: cx, y: Math.max(54, cy - outerPx - 14), align: 'center' },
+        { k: 1, x: cx + outerPx + 14, y: cy, align: 'left' },
+        { k: 2, x: cx, y: Math.min(H - 14, cy + outerPx + 16), align: 'center' },
+        { k: 3, x: cx - outerPx - 14, y: cy, align: 'right' }
+      ];
+      ctx.font = 'bold 11px SF Mono, Menlo, monospace';
+      for (const bp of badgePos) {
+        const msg = sol.msgs[bp.k] || '(空)';
+        const label = `${bp.k * 90}°: ${msg}`;
+        const tw = ctx.measureText(label).width + 16;
+        let bx = bp.x;
+        if (bp.align === 'center') bx -= tw * 0.5;
+        else if (bp.align === 'right') bx -= tw;
+        const by = bp.y - 11;
+        // Clamp within viewport bounds
+        bx = Math.max(10, Math.min(W - tw - 10, bx));
+        const active = bp.k === norm && Math.abs(((state.angleDeg - bp.k * 90 + 540) % 360) - 180) < 2.2;
+        ctx.fillStyle = active ? 'rgba(16, 185, 129, 0.25)' : 'rgba(10, 15, 29, 0.85)';
+        ctx.strokeStyle = active ? '#34d399' : 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = active ? 1.5 : 1;
+        ctx.beginPath(); ctx.roundRect(bx, by, tw, 22, 999); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = active ? '#a7f3d0' : '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText(label, bx + 8, by + 14.5);
+      }
+
+      // Left-bottom Mini Live Readout Card inside viewport
+      const boxW = 205, boxH = 74, bx0 = 14, by0 = H - boxH - 12;
+      ctx.fillStyle = 'rgba(8, 13, 27, 0.9)';
+      ctx.strokeStyle = state.lastDec && state.lastDec.ok ? 'rgba(52, 211, 153, 0.55)' : 'rgba(251, 113, 133, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(bx0, by0, boxW, boxH, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#93aac9';
+      ctx.font = 'bold 9.5px SF Mono, Menlo, monospace';
+      ctx.fillText('CAMERA LIVE SAMPLER', bx0 + 10, by0 + 16);
+      ctx.fillStyle = state.lastDec && state.lastDec.ok ? '#34d399' : '#fb7185';
+      ctx.font = 'bold 12px SF Mono, Menlo, monospace';
+      const decTxt = state.lastDec && state.lastDec.ok ? state.lastDec.text : (state.lastDec ? state.lastDec.reason : '...');
+      ctx.fillText(decTxt.slice(0, 22), bx0 + 10, by0 + 38);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '10px -apple-system, sans-serif';
+      const subTxt = state.lastDec && state.lastDec.ok
+        ? `绿点=${state.lastDec.totalFixed}B RS实修错误 · 可拖转盘`
+        : '偏转超 ±1.8° 触发采样失步';
+      ctx.fillText(subTxt, bx0 + 10, by0 + 58);
+
+      ctx.restore();
+    }
+
+    function drawMode2Xray(W, H) {
+      const sol = state.sol;
+      if (!sol) return;
+      const g = sol.geo, s = g.size;
+      const topPad = 56, botPad = 24;
+      const gridPx = Math.min(H - topPad - botPad - 20, W - 260, 480);
+      const gx = (W - 210 - gridPx) * 0.5 + 14;
+      const gy = topPad + (H - topPad - botPad - gridPx) * 0.5;
+      const modPx = gridPx / s;
+
+      ctx.save();
+      // Draw module grid colored by Ring / Disk / Seam / Function
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const p = y * s + x;
+        const cls = g.cls[p];
+        const isDark = (cls === 'Ring' ? sol.val[p] : (cls === 'Disk' ? sol.val[s * s + p] : sol.val[g.orbit[p]])) === 1;
+        const isFunc = sol.layout.func[p] !== -1;
+
+        let fill = '#1e293b';
+        if (cls === 'Ring') fill = isDark ? '#0284c7' : 'rgba(56, 189, 248, 0.14)';
+        else if (cls === 'Disk') fill = isDark ? '#ea580c' : 'rgba(251, 146, 60, 0.16)';
+        else fill = isDark ? '#be123c' : 'rgba(251, 113, 133, 0.25)';
+
+        if (state.m2ShowFunc && isFunc) {
+          fill = isDark ? '#0f766e' : 'rgba(52, 211, 153, 0.22)';
+          if (x === 6 || y === 6) fill = isDark ? '#10b981' : 'rgba(52, 211, 153, 0.34)';
+        }
+
+        ctx.fillStyle = fill;
+        ctx.fillRect(gx + x * modPx + 0.4, gy + y * modPx + 0.4, modPx - 0.8, modPx - 0.8);
+      }
+
+      // Draw cut boundary outline
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2;
+      if (g.plug != null) {
+        const nn = g.plug, pts = [[nn, 0], [s - nn, 0], [s - nn, nn], [s, nn], [s, s - nn], [s - nn, s - nn], [s - nn, s], [nn, s], [nn, s - nn], [0, s - nn], [0, nn], [nn, nn]];
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => { if (i === 0) ctx.moveTo(gx + px * modPx, gy + py * modPx); else ctx.lineTo(gx + px * modPx, gy + py * modPx); });
+        ctx.closePath(); ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(gx + g.c * modPx, gy + g.c * modPx, g.r * modPx, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Hover or default showcase orbit (C4 4-point cycle)
+      const hp = state.hoverCell || { x: Math.floor(s * 0.35), y: Math.floor(s * 0.48) };
+      const p0 = hp.y * s + hp.x;
+      const orb = [p0];
+      let q = p0;
+      for (let i = 0; i < 3; i++) { q = rotCw(q, s); orb.push(q); }
+
+      if (state.m2Overlay === 'orbit' || state.hoverCell || true) {
+        // Draw glowing square loop connecting the 4 C4 orbit positions
+        ctx.strokeStyle = g.cls[p0] === 'Disk' ? '#fbbf24' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        orb.forEach((op, idx) => {
+          const ox = gx + (op % s + 0.5) * modPx, oy = gy + (Math.floor(op / s) + 0.5) * modPx;
+          if (idx === 0) ctx.moveTo(ox, oy); else ctx.lineTo(ox, oy);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        orb.forEach((op, idx) => {
+          const ox = gx + (op % s + 0.5) * modPx, oy = gy + (Math.floor(op / s) + 0.5) * modPx;
+          ctx.fillStyle = idx === 0 ? '#ffffff' : '#fbbf24';
+          ctx.strokeStyle = '#060a14';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(ox, oy, Math.max(4, modPx * 0.42), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#060a14';
+          ctx.font = 'bold 8.5px SF Mono, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(idx), ox, oy + 3);
+        });
+        ctx.textAlign = 'left';
+      }
+
+      // Right Side Legend & Orbit Inspector Card
+      const rx = gx + gridPx + 18, rw = W - rx - 14;
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(rx, gy, rw, gridPx, 10); ctx.fill(); ctx.stroke();
+
+      let ly = gy + 24;
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText('🧬 物理区域分区统计', rx + 12, ly); ly += 22;
+
+      const cnt = { Ring: 0, Disk: 0, Seam: 0 };
+      for (const c of g.cls) cnt[c]++;
+      const items = [
+        { color: '#38bdf8', label: `Ring 外环 (共享): ${cnt.Ring} 格` },
+        { color: '#fb923c', label: `Disk 内盘 (独立): ${cnt.Disk} 格` },
+        { color: '#fb7185', label: `Seam 切缝 (锁轨): ${cnt.Seam} 格` },
+        { color: '#34d399', label: 'Timing/Finder/对齐 (固定)' }
+      ];
+      ctx.font = '11px -apple-system, sans-serif';
+      for (const it of items) {
+        ctx.fillStyle = it.color;
+        ctx.fillRect(rx + 12, ly - 9, 10, 10);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(it.label, rx + 28, ly);
+        ly += 20;
+      }
+
+      ly += 10;
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.beginPath(); ctx.moveTo(rx + 12, ly); ctx.lineTo(rx + rw - 12, ly); ctx.stroke();
+      ly += 20;
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 11.5px -apple-system, sans-serif';
+      ctx.fillText(`🪩 悬停格 (${hp.x}, ${hp.y}) 的 C₄ 轨道`, rx + 12, ly); ly += 20;
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '10.5px SF Mono, monospace';
+      ctx.fillText(`所属区域: ${g.cls[p0]}`, rx + 12, ly); ly += 16;
+      ctx.fillText(`规范轨道 ID: #${g.orbit[p0]}`, rx + 12, ly); ly += 18;
+
+      orb.forEach((op, idx) => {
+        ctx.fillStyle = idx === 0 ? '#ffffff' : '#93aac9';
+        ctx.fillText(`${idx * 90}° → (${op % s}, ${Math.floor(op / s)})`, rx + 12, ly);
+        ly += 15;
+      });
+      ly += 8;
+      ctx.fillStyle = '#93aac9';
+      ctx.font = '10.5px -apple-system, sans-serif';
+      const tip = g.cls[p0] === 'Disk'
+        ? '在 Disk 上，这 4 个坐标对应 4 个旋转角度看到的不同变量，可分担 4 套冲突比特！'
+        : (g.cls[p0] === 'Ring'
+          ? '在 Ring 上，物理格子不动，4 个角度必须读出完全一模一样的颜色！'
+          : '横跨切缝，4 个轨道像素被迫涂成同一颜色。');
+      wrapText(ctx, tip, rx + 12, ly, rw - 24, 15);
+      ctx.restore();
+    }
+
+    function drawMode3GF2(W, H) {
+      const sol = state.sol;
+      if (!sol) return;
+      const diag = state.m3Gf2Diag || { gf2: sol.gf2, spend: sol.spend };
+      const gf2 = diag.gf2;
+      const pad = 14, topY = 54, midY = Math.round(H * 0.56);
+      const leftW = Math.round((W - pad * 3) * 0.55);
+      const rightX = pad * 2 + leftW, rightW = W - rightX - pad;
+
+      ctx.save();
+      // Left Panel: GF(2) Reduced Row-Echelon Matrix Heatmap
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+      ctx.strokeStyle = gf2.ok ? 'rgba(52, 211, 153, 0.45)' : 'rgba(251, 113, 133, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(pad, topY, leftW, midY - topY - 10, 10); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = gf2.ok ? '#34d399' : '#fb7185';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      const statusTxt = gf2.ok
+        ? `✅ GF(2) 高斯消元零矛盾 · Rank ${gf2.rank} / ${gf2.nvars} (自由度 ${gf2.nvars - gf2.rank})`
+        : `❌ 存在 ${gf2.contradictions} 行矛盾 [0..0 | 1] · 须提高 Spend EC!`;
+      ctx.fillText(statusTxt, pad + 12, topY + 21);
+
+      const mx = pad + 12, my = topY + 34, mw = leftW - 40, mh = midY - topY - 64;
+      const tr = gf2.thumbRows, tc = gf2.thumbCols;
+      const cw = mw / tc, ch = mh / tr;
+      for (let r = 0; r < tr; r++) {
+        const isBad = gf2.thumbContradict[r] === 1;
+        for (let c = 0; c < tc; c++) {
+          const bit = gf2.thumb[r * tc + c];
+          if (isBad) ctx.fillStyle = 'rgba(251, 113, 133, 0.35)';
+          else if (bit) ctx.fillStyle = '#38bdf8';
+          else ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+          ctx.fillRect(mx + c * cw, my + r * ch, Math.max(1, cw - 0.3), Math.max(1, ch - 0.3));
+        }
+        // RHS column
+        ctx.fillStyle = isBad ? '#fb7185' : (gf2.thumbRhs[r] ? '#fbbf24' : 'rgba(255,255,255,0.08)');
+        ctx.fillRect(mx + mw + 4, my + r * ch, 10, Math.max(1, ch - 0.3));
+      }
+      ctx.fillStyle = '#93aac9';
+      ctx.font = '9.5px SF Mono, monospace';
+      ctx.fillText(`← ${gf2.nvars} 个自由模块列 (主元梯形)`, mx, my + mh + 15);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillText('RHS', mx + mw + 1, my + mh + 15);
+
+      // Right Panel: The Capacity Law Proof (Ring Cancellation)
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.beginPath(); ctx.roundRect(rightX, topY, rightW, midY - topY - 10, 10); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText('📐 容量定律证明：为何外环再大也无用？', rightX + 12, topY + 21);
+
+      const lines = [
+        { c: '#cbd5e1', t: '把 0°/90°/180°/270° 四套 RS 方程在 GF(2) 相加：' },
+        { c: '#38bdf8', t: 'Ring 变量 rᵢ 在 4 个角出现 4 次：' },
+        { c: '#fb7185', t: '  rᵢ ⊕ rᵢ ⊕ rᵢ ⊕ rᵢ = 4·rᵢ ≡ 0 (mod 2)  ← 彻底抵消!' },
+        { c: '#fb923c', t: 'Disk 轨道 (d₀,d₁,d₂,d₃) 轮换 4 项奇偶总和：' },
+        { c: '#34d399', t: '  每个 4-格旋转轨道只提供 1 bit 总奇偶自由度!' },
+        { c: '#fbbf24', t: '定律：单状态 ECC 位数 ≲ Disk 格数 ÷ 4' },
+      ];
+      let py = topY + 44;
+      ctx.font = '10.8px SF Mono, Menlo, monospace';
+      for (const ln of lines) {
+        ctx.fillStyle = ln.c;
+        ctx.fillText(ln.t, rightX + 12, py);
+        py += 20;
+      }
+      if (state.m3ShowSumProof) {
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.4)';
+        ctx.beginPath(); ctx.roundRect(rightX + 12, py + 4, rightW - 24, 52, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = '10.5px -apple-system, sans-serif';
+        ctx.fillText('💡 想让 QR 变小？切「Plug 方塞」撑大内盘面积，', rightX + 20, py + 23);
+        ctx.fillText('   或拉高 Spend EC 把 Ring 重叠 ECC 字节划掉！', rightX + 20, py + 41);
+      }
+
+      // Bottom Card: Capacity Law Bar Gauge & Circle vs Plug Comparison
+      const botH = H - midY - 12;
+      ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.35)';
+      ctx.beginPath(); ctx.roundRect(pad, midY, W - pad * 2, botH, 10); ctx.fill(); ctx.stroke();
+
+      ctx.fillStyle = '#fb923c';
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      ctx.fillText(`⚖️ 容量定律天平 (${sol.shape === 'plug' ? '方形插塞 Plug' : '圆形转盘 Circle'} · v${sol.ver} ${sol.size}×${sol.size})`, pad + 14, midY + 22);
+
+      const g = sol.geo;
+      let diskCells = 0, ringCells = 0;
+      for (const c of g.cls) { if (c === 'Disk') diskCells++; else if (c === 'Ring') ringCells++; }
+      const diskOrbits = Math.floor(diskCells / 4);
+      const eccTotalBits = sol.layout.eccLen * sol.layout.bdl.length * 8;
+      const spendBits = diag.spend * sol.layout.bdl.length * 8;
+      const activeEccBits = eccTotalBits - spendBits;
+      const maxBar = Math.max(diskOrbits, eccTotalBits, 400);
+
+      const bx = pad + 180, bw = W - pad * 2 - 280;
+      const drawBar = (y, label, val, color, sub) => {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = 'bold 11px -apple-system, sans-serif';
+        ctx.fillText(label, pad + 14, y + 13);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(bx, y, bw, 18);
+        ctx.fillStyle = color;
+        ctx.fillRect(bx, y, Math.max(4, (val / maxBar) * bw), 18);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10.5px SF Mono, monospace';
+        ctx.fillText(`${val} bits (${sub})`, bx + Math.min(bw - 120, Math.max(6, (val / maxBar) * bw + 8)), y + 13);
+      };
+
+      drawBar(midY + 40, '内盘 4-轨道容量 (Disk÷4)', diskOrbits, '#34d399', `${diskCells} 格盘区`);
+      drawBar(midY + 70, '未牺牲 ECC 约束量', activeEccBits, activeEccBits <= diskOrbits * 1.15 ? '#38bdf8' : '#fb7185', `已删 ${diag.spend} B/块`);
+      drawBar(midY + 100, '原始完整 ECC 约束量', eccTotalBits, 'rgba(251, 146, 60, 0.55)', `共 ${sol.layout.eccLen * sol.layout.bdl.length} 字节`);
+
+      ctx.restore();
+    }
+
+    function drawMode4StreamAndCut(W, H) {
+      const sol = state.sol;
+      if (!sol) return;
+      ctx.save();
+      if (state.m4View === 'cut') {
+        // Two-part Laser Engraving Blueprint (ring.svg + disk.svg side by side)
+        const pad = 16, topY = 56, boxH = H - topY - 14;
+        const boxW = Math.round((W - pad * 3) * 0.5);
+        const { ring, disk } = getParts(sol);
+        const g = sol.geo, s = g.size;
+        const diamMm = (2 * g.outer * state.m4Mm).toFixed(1);
+        const innerMm = g.plug != null
+          ? `${(s * state.m4Mm).toFixed(1)}×${(s * state.m4Mm).toFixed(1)} mm 方塞`
+          : `Ø ${(2 * (g.r - g.gap / 2) * state.m4Mm).toFixed(1)} mm 圆盘`;
+
+        const drawBlueprintPart = (bx, title, isRing, subInfo) => {
+          ctx.fillStyle = 'rgba(13, 19, 38, 0.94)';
+          ctx.strokeStyle = isRing ? 'rgba(56, 189, 248, 0.45)' : 'rgba(251, 146, 60, 0.45)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.roundRect(bx, topY, boxW, boxH, 10); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = isRing ? '#38bdf8' : '#fb923c';
+          ctx.font = 'bold 12px -apple-system, sans-serif';
+          ctx.fillText(title, bx + 14, topY + 22);
+          ctx.fillStyle = '#93aac9';
+          ctx.font = '10.5px SF Mono, monospace';
+          ctx.fillText(subInfo, bx + 14, topY + 39);
+
+          const pcx = bx + boxW * 0.5, pcy = topY + boxH * 0.55;
+          const rPx = Math.min(boxW * 0.39, boxH * 0.37);
+          const modPx = rPx / g.outer;
+          const left = pcx - g.c * modPx, top = pcy - g.c * modPx;
+          const cells = isRing ? ring : disk;
+
+          const cutPath = (off = 0) => {
+            ctx.beginPath();
+            if (g.plug != null) {
+              const nn = g.plug, a = nn - off, b = s - nn + off, lo = -off, hi = s + off;
+              [[a, lo], [b, lo], [b, a], [hi, a], [hi, b], [b, b], [b, hi], [a, hi], [a, b], [lo, b], [lo, a], [a, a]].forEach(([px, py], i) => {
+                if (i === 0) ctx.moveTo(left + px * modPx, top + py * modPx);
+                else ctx.lineTo(left + px * modPx, top + py * modPx);
+              });
+              ctx.closePath();
+            } else ctx.arc(pcx, pcy, (g.r + off) * modPx, 0, Math.PI * 2);
+          };
+
+          // White paper/acrylic fill
+          ctx.save();
+          ctx.beginPath();
+          if (isRing) {
+            ctx.arc(pcx, pcy, rPx, 0, Math.PI * 2);
+            if (g.plug != null) {
+              const nn = g.plug, o = g.gap / 2, a = nn - o, b = s - nn + o, lo = -o, hi = s + o;
+              [[a, lo], [b, lo], [b, a], [hi, a], [hi, b], [b, b], [b, hi], [a, hi], [a, b], [lo, b], [lo, a], [a, a]].reverse().forEach(([px, py], i) => {
+                if (i === 0) ctx.moveTo(left + px * modPx, top + py * modPx);
+                else ctx.lineTo(left + px * modPx, top + py * modPx);
+              });
+              ctx.closePath();
+            } else ctx.arc(pcx, pcy, (g.r + g.gap / 2) * modPx, 0, Math.PI * 2, true);
+          } else cutPath(-g.gap / 2);
+          ctx.clip();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(pcx - rPx, pcy - rPx, rPx * 2, rPx * 2);
+
+          ctx.fillStyle = '#090d18';
+          for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+            if (cells[y * s + x]) ctx.fillRect(left + x * modPx - 0.25, top + y * modPx - 0.25, modPx + 0.5, modPx + 0.5);
+          }
+          ctx.restore();
+
+          // Red laser cut hairlines & hollow slot label for Ring
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 1.8;
+          if (isRing) { ctx.beginPath(); ctx.arc(pcx, pcy, rPx, 0, Math.PI * 2); ctx.stroke(); }
+          cutPath(isRing ? g.gap / 2 : -g.gap / 2);
+          ctx.stroke();
+          if (isRing) {
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.72)';
+            ctx.font = 'bold 11px -apple-system, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('已镂空槽位 (内芯装入此处)', pcx, pcy + 4);
+            ctx.textAlign = 'left';
+          }
+        };
+
+        drawBlueprintPart(pad, '零件 A · ring.svg (固定外环)', true, `外径 Ø ${diamMm} mm · 含3个 Finder 与 12点刻度`);
+        drawBlueprintPart(pad * 2 + boxW, '零件 B · disk.svg (旋转内芯)', false, `${innerMm} · 黑块雕刻 + 红线 0.05mm 切割`);
+      } else {
+        // Stream View: Zigzag Path Map (Left) + 4-Track Bitstream Timeline (Right)
+        const pad = 14, topY = 56, boxH = H - topY - 14;
+        const leftW = Math.min(340, Math.round((W - pad * 3) * 0.42));
+        const rightX = pad * 2 + leftW, rightW = W - rightX - pad;
+
+        // Left: Zigzag Snake Route on QR Matrix
+        ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.beginPath(); ctx.roundRect(pad, topY, leftW, boxH, 10); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 11.5px -apple-system, sans-serif';
+        ctx.fillText('🐍 右下角蛇形读取路径 (Zigzag)', pad + 12, topY + 21);
+
+        const g = sol.geo, s = g.size;
+        const mPx = Math.min(leftW - 24, boxH - 64);
+        const gx = pad + (leftW - mPx) * 0.5, gy = topY + 34, cell = mPx / s;
+        for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+          const p = y * s + x;
+          ctx.fillStyle = g.cls[p] === 'Ring' ? 'rgba(56, 189, 248, 0.16)' : (g.cls[p] === 'Disk' ? 'rgba(251, 146, 60, 0.22)' : 'rgba(251, 113, 133, 0.3)');
+          ctx.fillRect(gx + x * cell + 0.3, gy + y * cell + 0.3, cell - 0.6, cell - 0.6);
+        }
+        // Draw zigzag path over data bits
+        ctx.lineWidth = 1.6;
+        for (let t = 1; t < sol.dataCell.length; t++) {
+          const p0 = sol.dataCell[t - 1], p1 = sol.dataCell[t];
+          ctx.strokeStyle = sol.shared[t] ? '#38bdf8' : '#fb923c';
+          ctx.beginPath();
+          ctx.moveTo(gx + (p0 % s + 0.5) * cell, gy + (Math.floor(p0 / s) + 0.5) * cell);
+          ctx.lineTo(gx + (p1 % s + 0.5) * cell, gy + (Math.floor(p1 / s) + 0.5) * cell);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.fillText('蓝线=Ring公共路段(须同色)  橙线=Disk私有路段(可分叉)', pad + 12, topY + boxH - 10);
+
+        // Right: 4-Track Aligned Bitstream Choreography
+        ctx.fillStyle = 'rgba(13, 19, 38, 0.92)';
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.35)';
+        ctx.beginPath(); ctx.roundRect(rightX, topY, rightW, boxH, 10); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 11.5px -apple-system, sans-serif';
+        ctx.fillText(`🧬 四向码流共舞时间轴 (前 ${Math.min(180, sol.dataCell.length)} Data Bits)`, rightX + 12, topY + 21);
+
+        const maxShow = Math.min(sol.dataCell.length, Math.max(120, sol.segTrace.reduce((m, tr) => Math.max(m, tr.reduce((a, b) => Math.max(a, b.start + b.len), 0)), 0) + 12));
+        const tx = rightX + 54, tw = rightW - 68;
+        // Zone ribbon at top
+        const ribbonY = topY + 34;
+        for (let t = 0; t < maxShow; t++) {
+          const x0 = tx + (t / maxShow) * tw, x1 = tx + ((t + 1) / maxShow) * tw;
+          ctx.fillStyle = sol.shared[t] ? 'rgba(56, 189, 248, 0.35)' : 'rgba(251, 146, 60, 0.38)';
+          ctx.fillRect(x0, ribbonY, Math.max(1, x1 - x0), 10);
+        }
+        ctx.fillStyle = '#93aac9';
+        ctx.font = '9.5px SF Mono, monospace';
+        ctx.fillText('区域', rightX + 12, ribbonY + 9);
+
+        const trackTop = ribbonY + 24, trackH = 44, gapY = 18;
+        sol.rots.forEach((k, idx) => {
+          const y = trackTop + idx * (trackH + gapY);
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 10.5px SF Mono, monospace';
+          ctx.fillText(`${k * 90}°`, rightX + 14, y + 25);
+          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          ctx.fillRect(tx, y, tw, trackH);
+
+            for (const sg of sol.segTrace[idx]) {
+            if (sg.start >= maxShow) continue;
+            const x0 = tx + (sg.start / maxShow) * tw;
+            const endT = Math.min(maxShow, sg.start + sg.len);
+            const w = Math.max(3, (endT - sg.start) / maxShow * tw);
+            let bg = 'rgba(56, 189, 248, 0.25)', bd = '#38bdf8';
+            if (sg.kind.startsWith('filler')) { bg = 'rgba(167, 139, 250, 0.35)'; bd = '#a78bfa'; }
+            else if (sg.kind === 'term') { bg = 'rgba(52, 211, 153, 0.35)'; bd = '#34d399'; }
+            else if (sg.zone === 'disk') { bg = 'rgba(251, 146, 60, 0.36)'; bd = '#fb923c'; }
+            ctx.fillStyle = bg;
+            ctx.beginPath(); ctx.roundRect(x0, y + 3, w - 1, trackH - 6, 4); ctx.fill();
+            // Highlight sub-spans inside aligned segments that fall on private Disk cells!
+            if (sg.kind.startsWith('aligned:')) {
+              for (let t = sg.start; t < endT; t++) {
+                if (!sol.shared[t]) {
+                  const sx = tx + (t / maxShow) * tw;
+                  const sw = Math.max(1, tw / maxShow);
+                  ctx.fillStyle = 'rgba(251, 146, 60, 0.34)';
+                  ctx.fillRect(sx, y + 4, sw, trackH - 8);
+                }
+              }
+            }
+            ctx.strokeStyle = bd; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.roundRect(x0, y + 3, w - 1, trackH - 6, 4); ctx.stroke();
+
+            if (w > 22) {
+              ctx.fillStyle = '#ffffff';
+              ctx.font = 'bold 9.5px SF Mono, monospace';
+              let shortLbl = sg.kind.replace('aligned:', '').replace('filler:', '0-Pad ').replace('term', 'END');
+              if (sg.kind.startsWith('aligned:') && w > 80) shortLbl = `${shortLbl} · ${sol.msgs[idx]}`;
+              ctx.fillText(shortLbl, x0 + 6, y + 25, w - 12);
+            }
+          }
+        });
+
+        ctx.fillStyle = '#93aac9';
+        ctx.font = '10px -apple-system, sans-serif';
+        ctx.fillText(`0-Length Filler 总耗时垫片: ${sol.fillerBits} bits  ·  若前缀相同则 Ring 路段零成本同步`, rightX + 12, topY + boxH - 12);
+      }
+      ctx.restore();
+    }
+
+    function wrapText(c, text, x, y, maxW, lh) {
+      let line = '';
+      for (const ch of text) {
+        if (c.measureText(line + ch).width > maxW) { c.fillText(line, x, y); line = ch; y += lh; }
+        else line += ch;
+      }
+      if (line) c.fillText(line, x, y);
+    }
+
+    function render() {
+      const { w: W, h: H, dpr } = resizeCanvas();
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#070b16';
+      ctx.fillRect(0, 0, W, H);
+      if (state.mode === 1) drawPhysicalQR(W, H);
+      else if (state.mode === 2) drawMode2Xray(W, H);
+      else if (state.mode === 3) drawMode3GF2(W, H);
+      else drawMode4StreamAndCut(W, H);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 5. UI Updates, Lamps & Formula Box
+    // =========================================================================
+    function setLamp(id, level, badge) {
+      const el = document.getElementById(id);
+      el.className = 'guard-lamp ' + level;
+      el.querySelector('.guard-badge').textContent = badge;
+    }
+
+    function updateUI() {
+      const sol = state.sol;
+      if (!sol) return;
+      const dec = state.lastDec || { ok: false, reason: '...', timingErrors: 0, finderErrors: 0 };
+      const g = sol.geo;
+      const maxS = sol.layout.eccLen >> 1;
+      const margin = maxS - sol.spend;
+
+      // Top HUD
+      const hudStatus = document.getElementById('hudStatus');
+      const hudMetric = document.getElementById('hudMetric');
+      if (state.mode === 3 && state.m3Gf2Diag && !state.m3Gf2Diag.gf2.ok) {
+        hudStatus.className = 'hud-chip err';
+        hudStatus.textContent = `GF(2) 无解 · ${state.m3Gf2Diag.gf2.contradictions} 行矛盾`;
+      } else if (dec.ok) {
+        hudStatus.className = 'hud-chip ok';
+        hudStatus.textContent = `${((state.angleDeg % 360) + 360) % 360 | 0}° · 实扫: ${dec.text}`;
+      } else {
+        hudStatus.className = 'hud-chip err';
+        hudStatus.textContent = `解码失败: ${dec.reason}`;
+      }
+      hudMetric.textContent = `v${sol.ver} (${sol.size}×${sol.size}) · ${sol.shape === 'plug' ? 'Plug' : 'Circle'} · Mask ${sol.mask}`;
+
+      // Bottom Card 1: Sampler & RS Decoder
+      const normDeg = (((state.angleDeg % 360) + 360) % 360);
+      const nearest90 = Math.round(state.angleDeg / 90) * 90;
+      const diff = state.angleDeg - nearest90;
+      document.getElementById('regAngle').textContent = `${normDeg.toFixed(1)}° (${Math.abs(diff) < 0.05 ? '已卡位' : `偏离 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)}°`})`;
+      document.getElementById('regFormat').textContent = `ECL-L · Mask ${sol.mask} · v${sol.ver} (${sol.size}×${sol.size})`;
+
+      const rsEl = document.getElementById('regRS');
+      if (dec.ok) {
+        rsEl.className = 'reg-v ' + (margin >= 3 ? 'ok' : 'warn');
+        rsEl.textContent = `${dec.totalFixed} / ${maxS * sol.layout.bdl.length} B (余 ${margin} B/块)`;
+      } else {
+        rsEl.className = 'reg-v err';
+        rsEl.textContent = dec.reason || '溢出';
+      }
+      const decEl = document.getElementById('regDecoded');
+      decEl.className = 'reg-v ' + (dec.ok ? 'ok' : 'err');
+      decEl.textContent = dec.ok ? dec.text : `❌ ${dec.reason}`;
+
+      // Bottom Card 2: Lamps
+      setLamp('lampSym', 'ok', 'C4对称');
+      setLamp('lampTiming', dec.timingErrors === 0 ? 'ok' : 'err', dec.timingErrors === 0 ? 'OK' : `错${dec.timingErrors}`);
+      setLamp('lampPrefix', 'ok', `${sol.fillerBits}b垫片`);
+      const gf2Ok = !(state.m3Gf2Diag && !state.m3Gf2Diag.gf2.ok);
+      setLamp('lampGF2', gf2Ok ? 'ok' : 'err', gf2Ok ? 'Rank ' + sol.gf2.rank : `${state.m3Gf2Diag.gf2.contradictions}矛盾`);
+      setLamp('lampMargin', margin >= 4 ? 'ok' : (margin >= 1 ? 'warn' : 'err'), `+${margin} B`);
+      setLamp('lampAll4', dec.ok ? 'ok' : 'warn', dec.ok ? '4/4 PASS' : '当前失步');
+
+      // Bottom Card 3: Insight Copy
+      const note = document.getElementById('insightCopy');
+      const codeBox = document.getElementById('codeBox');
+      if (state.mode === 1) {
+        note.innerHTML = dec.ok
+          ? `转盘当前落在 <strong>${normDeg.toFixed(1)}°</strong>，Reed-Solomon 真实纠回了 <em>${dec.totalFixed} 字节</em>（含故意牺牲的 Spend EC），准确吐出 <strong>${dec.text}</strong>。试着用滑块歪到 ±2° 看看何时失步！`
+          : `转偏 <strong>${diff.toFixed(1)}°</strong> 后，外缘模块越过格线或划伤 Timing/RS 上限，真实解码器当场报错「<em>${dec.reason}</em>」——正是物理磁吸卡位的必要性！`;
+      } else if (state.mode === 2) {
+        note.innerHTML = `在 <strong>C₄ 旋转群</strong> 下，中心 <em>Disk (${g.cls.filter(x => x === 'Disk').length} 格)</em> 才是各角度独立可写的容量本钱。若半径越界切进右下角对齐框或 Format，守卫灯立刻告警！`;
+      } else if (state.mode === 3) {
+        note.innerHTML = gf2Ok
+          ? `将 4 套 RS 校验矩阵在 <strong>GF(2)</strong> 上消元，Spending <em>${sol.spend} B/块</em> 后矛盾行彻底归零！由于 4·Ring≡0，增加外环面积完全救不了多义冲突。`
+          : `Spend EC 仅 <em>${state.m3Gf2Diag.spend} B</em> 时方程过约束，矩阵底部亮出 <strong>${state.m3Gf2Diag.gf2.contradictions} 行矛盾 [0..0|1]</strong>！往右拖 Spend EC 把 Ring 比重大的纠错字节划掉即可解锁。`;
+      } else {
+        note.innerHTML = state.m4View === 'stream'
+          ? `QR 数据从右下角出发蛇形向上：在 <strong>蓝色 Ring 路段</strong> 4 套密文必须比特完全一致；一滑进 <strong>橙色 Disk 窗口</strong>，各路立刻用 DP 分道扬镳！`
+          : `已按 <strong>${state.m4Mm.toFixed(2)} mm/模</strong> 排好激光切割矢量：外环 Ø ${(2 * g.outer * state.m4Mm).toFixed(1)} mm、红线 0.05 mm 切缝，下载两条 SVG 即可上激光机雕刻！`;
+      }
+
+      // Sidebar Metrics & CodeBox
+      const diskCnt = g.cls.filter(x => x === 'Disk').length;
+      const ringCnt = g.cls.filter(x => x === 'Ring').length;
+      document.getElementById('m1ShapeTag').textContent = sol.shape === 'plug' ? '方塞 Plug' : '圆盘 Circle';
+      document.getElementById('m2CellTag').textContent = `Disk ${Math.round(diskCnt * 100 / (sol.size * sol.size))}%`;
+      document.getElementById('m3RankTag').textContent = `Rank ${gf2Ok ? sol.gf2.rank : state.m3Gf2Diag.gf2.rank}/${sol.gf2.nvars}`;
+      document.getElementById('m4SizeTag').textContent = `Ø ${(2 * g.outer * state.m4Mm).toFixed(1)} mm`;
+
+      codeBox.innerHTML =
+        `<span class="cm">// Capacity Law: ∑ RS_k ⇒ 4·Ring ≡ 0 (mod 2)</span>\n` +
+        `<span class="kw">ver</span>=v${sol.ver} (${sol.size}×${sol.size})  <span class="kw">Ring</span>=${ringCnt}  <span class="kw">Disk</span>=${diskCnt}\n` +
+        `<span class="kw">eqs</span>=${sol.gf2.nrows}  <span class="kw">rank</span>=${gf2Ok ? sol.gf2.rank : state.m3Gf2Diag.gf2.rank}  <span class="kw">null</span>=${sol.gf2.nvars - (gf2Ok ? sol.gf2.rank : state.m3Gf2Diag.gf2.rank)}\n` +
+        `<span class="fn">EC_left</span> = ${margin}/${maxS} B/blk  <span class="num">Δθ_safe</span> ≈ ±1.5°`;
+    }
+
+    // =========================================================================
+    // 6. Pointer Dial Dragging, Animation & Event Wiring
+    // =========================================================================
+    let animRaf = null;
+    function animateToAngle(target) {
+      const startAngle = state.angleDeg;
+      const startTime = performance.now();
+      const durationMs = 220;
+      state.targetDeg = target;
+      if (animRaf) cancelAnimationFrame(animRaf);
+      const stepAnim = (now) => {
+        const u = Math.min(1, (now - startTime) / durationMs);
+        const eased = 1 - Math.pow(1 - u, 3);
+        state.angleDeg = startAngle + (target - startAngle) * eased;
+        if (u >= 1) {
+          state.angleDeg = target;
+          state.fineDeg = 0;
+          document.getElementById('m1FineSlider').value = '0';
+          document.getElementById('m1FineVal').textContent = '0.0°';
+          updateAngleDecode();
+          updateUI();
+          render();
+          playClick(state.shape === 'plug');
+          animRaf = null;
+          return;
+        }
+        updateAngleDecode();
+        updateUI();
+        render();
+        animRaf = requestAnimationFrame(stepAnim);
+      };
+      animRaf = requestAnimationFrame(stepAnim);
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', Number(b.dataset.mode) === m));
+      document.getElementById('ctrlM1').classList.toggle('hidden', m !== 1);
+      document.getElementById('ctrlM1Msgs').classList.toggle('hidden', m !== 1);
+      document.getElementById('ctrlM2').classList.toggle('hidden', m !== 2);
+      document.getElementById('ctrlM3').classList.toggle('hidden', m !== 3);
+      document.getElementById('ctrlM4').classList.toggle('hidden', m !== 4);
+      canvas.className = m === 2 ? 'inspect' : '';
+      updateUI();
+      render();
+    }
+
+    document.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.addEventListener('click', () => setMode(Number(btn.dataset.mode)));
+    });
+
+    // Presets
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      state.preset = key;
+      state.msgs = [...p.msgs];
+      state.shape = p.shape;
+      state.explicitMask = null;
+      state.finderOnly = false;
+      ['inpM0', 'inpM1', 'inpM2', 'inpM3'].forEach((id, i) => { document.getElementById(id).value = p.msgs[i]; });
+      document.getElementById('btnShapePlug').classList.toggle('active', p.shape === 'plug');
+      document.getElementById('btnShapeCircle').classList.toggle('active', p.shape === 'circle');
+      document.querySelectorAll('#preCatPlug, #preHttpsCircle, #preCompass, #preHttpsPlug').forEach(b => b.classList.remove('active', 'mint'));
+      const mapId = { catPlug: 'preCatPlug', httpsCircle: 'preHttpsCircle', compass: 'preCompass', httpsPlug: 'preHttpsPlug' }[key];
+      document.getElementById(mapId).classList.add('active', 'mint');
+      state.angleDeg = 0; state.fineDeg = 0;
+      runSolve({ minVer: p.minVer, minMargin: p.minMargin });
+    }
+    document.getElementById('preCatPlug').addEventListener('click', () => applyPreset('catPlug'));
+    document.getElementById('preHttpsCircle').addEventListener('click', () => applyPreset('httpsCircle'));
+    document.getElementById('preCompass').addEventListener('click', () => applyPreset('compass'));
+    document.getElementById('preHttpsPlug').addEventListener('click', () => applyPreset('httpsPlug'));
+
+    // M1 Controls
+    const snapToQuarter = (q) => {
+      const curBase = Math.round(state.angleDeg / 360) * 360;
+      let target = curBase + q * 90;
+      while (target - state.angleDeg > 180) target -= 360;
+      while (target - state.angleDeg < -180) target += 360;
+      document.querySelectorAll('#btnDeg0,#btnDeg90,#btnDeg180,#btnDeg270').forEach((b, i) => b.classList.toggle('active', i === q));
+      animateToAngle(target);
+    };
+    document.getElementById('btnDeg0').addEventListener('click', () => snapToQuarter(0));
+    document.getElementById('btnDeg90').addEventListener('click', () => snapToQuarter(1));
+    document.getElementById('btnDeg180').addEventListener('click', () => snapToQuarter(2));
+    document.getElementById('btnDeg270').addEventListener('click', () => snapToQuarter(3));
+    document.getElementById('btnCW').addEventListener('click', () => animateToAngle(Math.round(state.angleDeg / 90) * 90 + 90));
+    document.getElementById('btnCCW').addEventListener('click', () => animateToAngle(Math.round(state.angleDeg / 90) * 90 - 90));
+
+    document.getElementById('m1FineSlider').addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      state.fineDeg = v;
+      const base = Math.round(state.angleDeg / 90) * 90;
+      state.angleDeg = base + v;
+      document.getElementById('m1FineVal').textContent = `${v >= 0 ? '+' : ''}${v.toFixed(1)}°`;
+      updateAngleDecode();
+      updateUI();
+      render();
+    });
+
+    document.getElementById('btnShapePlug').addEventListener('click', () => {
+      if (state.shape === 'plug') return;
+      state.shape = 'plug';
+      document.getElementById('btnShapePlug').classList.add('active');
+      document.getElementById('btnShapeCircle').classList.remove('active');
+      runSolve();
+    });
+    document.getElementById('btnShapeCircle').addEventListener('click', () => {
+      if (state.shape === 'circle') return;
+      state.shape = 'circle';
+      document.getElementById('btnShapeCircle').classList.add('active');
+      document.getElementById('btnShapePlug').classList.remove('active');
+      runSolve({ minVer: 8, minMargin: 2 });
+    });
+    document.getElementById('m1ShowErrDots').addEventListener('change', (e) => { state.showErrDots = e.target.checked; render(); });
+
+    document.getElementById('btnReSolve').addEventListener('click', () => {
+      state.msgs = ['inpM0', 'inpM1', 'inpM2', 'inpM3'].map(id => (document.getElementById(id).value || '').trim()).filter(Boolean);
+      if (state.msgs.length === 0) state.msgs = ['CAT'];
+      while (state.msgs.length < 4) state.msgs.push(state.msgs[0]);
+      runSolve({ minVer: 3, minMargin: 1 });
+    });
+
+    // M2 Controls
+    document.getElementById('m2ModeXray').addEventListener('click', () => {
+      state.m2Overlay = 'xray';
+      document.getElementById('m2ModeXray').classList.add('active');
+      document.getElementById('m2ModeOrbit').classList.remove('active');
+      render();
+    });
+    document.getElementById('m2ModeOrbit').addEventListener('click', () => {
+      state.m2Overlay = 'orbit';
+      document.getElementById('m2ModeOrbit').classList.add('active');
+      document.getElementById('m2ModeXray').classList.remove('active');
+      render();
+    });
+    document.getElementById('m2RadSafe').addEventListener('click', () => {
+      state.finderOnly = false;
+      document.getElementById('m2RadSafe').classList.add('active');
+      document.getElementById('m2RadRisky').classList.remove('active');
+      if (state.shape === 'circle') runSolve({ minVer: 8, minMargin: 2 });
+      else render();
+    });
+    document.getElementById('m2RadRisky').addEventListener('click', () => {
+      state.finderOnly = true;
+      document.getElementById('m2RadRisky').classList.add('active');
+      document.getElementById('m2RadSafe').classList.remove('active');
+      if (state.shape === 'circle') runSolve({ minVer: 8, minMargin: 2 });
+      else render();
+    });
+    ['Dark', 'Light', 'Free'].forEach(mode => {
+      document.getElementById('m2Seam' + mode).addEventListener('click', () => {
+        state.seam = mode.toLowerCase();
+        ['Dark', 'Light', 'Free'].forEach(m2 => document.getElementById('m2Seam' + m2).classList.toggle('active', m2 === mode));
+        runSolve();
+      });
+    });
+    document.getElementById('m2ShowFunc').addEventListener('change', (e) => { state.m2ShowFunc = e.target.checked; render(); });
+
+    // M3 Controls
+    document.getElementById('m3SpendSlider').addEventListener('input', (e) => applySpendEC(parseInt(e.target.value, 10)));
+    document.getElementById('m3BtnZero').addEventListener('click', () => {
+      document.getElementById('m3SpendSlider').value = '0';
+      applySpendEC(0);
+    });
+    document.getElementById('m3BtnOpt').addEventListener('click', () => {
+      if (!state.sol) return;
+      document.getElementById('m3SpendSlider').value = String(state.sol.minSpend);
+      applySpendEC(state.sol.minSpend);
+    });
+    document.querySelectorAll('#m3MaskGroup .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.explicitMask = Number(btn.dataset.mask);
+        runSolve({ explicitVersion: state.sol?.ver });
+      });
+    });
+    document.getElementById('m3ShowSumProof').addEventListener('change', (e) => { state.m3ShowSumProof = e.target.checked; render(); });
+
+    // M4 Controls
+    document.getElementById('m4ViewStream').addEventListener('click', () => {
+      state.m4View = 'stream';
+      document.getElementById('m4ViewStream').classList.add('active');
+      document.getElementById('m4ViewCut').classList.remove('active');
+      updateUI(); render();
+    });
+    document.getElementById('m4ViewCut').addEventListener('click', () => {
+      state.m4View = 'cut';
+      document.getElementById('m4ViewCut').classList.add('active');
+      document.getElementById('m4ViewStream').classList.remove('active');
+      updateUI(); render();
+    });
+    document.getElementById('m4MmSlider').addEventListener('input', (e) => {
+      state.m4Mm = parseFloat(e.target.value);
+      document.getElementById('m4MmVal').textContent = `${state.m4Mm.toFixed(2)} mm`;
+      updateUI(); render();
+    });
+
+    function dlSvg(isRing, name) {
+      if (!state.sol) return;
+      const svg = generateEngraveSVG(state.sol, isRing, state.m4Mm);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    }
+    document.getElementById('btnDlRingSvg').addEventListener('click', () => dlSvg(true, 'qrdial_ring.svg'));
+    document.getElementById('btnDlDiskSvg').addEventListener('click', () => dlSvg(false, 'qrdial_disk.svg'));
+
+    // Sound toggle
+    document.getElementById('btnSound').addEventListener('click', () => {
+      state.sound = !state.sound;
+      const b = document.getElementById('btnSound');
+      b.textContent = state.sound ? '🔊 棘轮音' : '🔇 棘轮音';
+      b.classList.toggle('sound-on', state.sound);
+      if (state.sound) playClick(true);
+    });
+
+    // Canvas Pointer Events (M1 Drag Rotation & M2 Orbit Inspection)
+    function canvasPos(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+    }
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 1 || !state.sol) return;
+      if (animRaf) { cancelAnimationFrame(animRaf); animRaf = null; }
+      const { x, y, w, h } = canvasPos(e);
+      const { cx, cy } = qrGeometryRect(w, h);
+      state.dragging = true;
+      state.dragLastAngle = Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+      state.dragRawAngle = state.angleDeg;
+      state.lastDetent = Math.round(state.angleDeg / 90) * 90;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('grabbing');
+      if (state.shape === 'plug') playClick(false);
+      render();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const { x, y, w, h } = canvasPos(e);
+      if (state.mode === 2 && state.sol) {
+        const s = state.sol.size, topPad = 56, botPad = 24;
+        const gridPx = Math.min(h - topPad - botPad - 20, w - 260, 480);
+        const gx = (w - 210 - gridPx) * 0.5 + 14;
+        const gy = topPad + (h - topPad - botPad - gridPx) * 0.5;
+        const modPx = gridPx / s;
+        const mx = Math.floor((x - gx) / modPx), my = Math.floor((y - gy) / modPx);
+        if (mx >= 0 && mx < s && my >= 0 && my < s) {
+          if (!state.hoverCell || state.hoverCell.x !== mx || state.hoverCell.y !== my) {
+            state.hoverCell = { x: mx, y: my };
+            render();
+          }
+        }
+        return;
+      }
+      if (!state.dragging || state.mode !== 1) return;
+      const { cx, cy } = qrGeometryRect(w, h);
+      const d = Math.hypot(x - cx, y - cy);
+      const a = Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+      if (d < 12) { state.dragLastAngle = a; return; }
+      let delta = a - state.dragLastAngle;
+      if (delta > 180) delta -= 360; else if (delta < -180) delta += 360;
+      state.dragLastAngle = a;
+      state.dragRawAngle += delta;
+      // Magnetic detent pull for circle disk
+      if (state.shape === 'circle') {
+        const near = Math.round(state.dragRawAngle / 90) * 90;
+        const diff = state.dragRawAngle - near;
+        state.angleDeg = Math.abs(diff) < 12 ? near + Math.sign(diff) * 12 * Math.pow(Math.abs(diff) / 12, 2.2) : state.dragRawAngle;
+        if (Math.abs(state.dragRawAngle - near) < 3 && near !== state.lastDetent) {
+          state.lastDetent = near; playClick(false);
+        }
+      } else {
+        state.angleDeg = state.dragRawAngle;
+      }
+      updateAngleDecode();
+      updateUI();
+      render();
+    });
+    function finishDrag(e) {
+      if (!state.dragging) return;
+      state.dragging = false;
+      canvas.classList.remove('grabbing');
+      const target = Math.round(state.dragRawAngle / 90) * 90;
+      const q = ((Math.round(target / 90) % 4) + 4) % 4;
+      document.querySelectorAll('#btnDeg0,#btnDeg90,#btnDeg180,#btnDeg270').forEach((b, i) => b.classList.toggle('active', i === q));
+      animateToAngle(target);
+    }
+    canvas.addEventListener('pointerup', finishDrag);
+    canvas.addEventListener('pointercancel', finishDrag);
+    window.addEventListener('resize', render);
+
+    // Boot!
+    applyPreset('catPlug');
+  </script>
+</body>
+</html>

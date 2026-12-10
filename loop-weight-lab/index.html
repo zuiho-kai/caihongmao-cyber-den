@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 67: Transformer 隐式循环 × 权重程序编译实验室 (Looped Qwen4 × Recurloop × DBOP)</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 16% 0%, #1a1133 0%, #070d1b 50%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.36);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.26), rgba(167, 139, 250, 0.24));
+      border-color: var(--sky); color: #fff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 0.94fr 1.06fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); font-family: var(--mono); margin-top: 1px; }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.24); border-color: var(--sky); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.22); border-color: var(--emerald); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .ctrl-box {
+      background: rgba(17, 28, 51, 0.65); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px; padding: 9px 11px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+    .ctrl-lbl { font-size: 11px; color: #cbd5e1; font-family: var(--mono); }
+    input[type="range"] { accent-color: var(--sky); cursor: pointer; flex: 1; min-width: 110px; }
+    input[type="text"], input[type="number"] {
+      background: #060b18; border: 1px solid rgba(148, 163, 184, 0.3); color: #fff;
+      border-radius: 7px; padding: 4px 8px; font-family: var(--mono); font-size: 12px;
+    }
+    .btn-act {
+      padding: 5px 11px; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.16); color: #fff;
+      font-family: var(--mono); transition: all 0.12s;
+    }
+    .btn-act:hover { background: rgba(56, 189, 248, 0.3); }
+    .btn-act.gold { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.16); color: var(--gold); }
+    .btn-act.rose { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.16); color: var(--rose); }
+    .btn-act.emerald { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.16); color: var(--emerald); }
+
+    canvas.lab-canvas {
+      width: 100%; background: #040812; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.2); display: block;
+    }
+    .term-box {
+      background: #040812; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #e2e8f0; overflow-x: auto;
+    }
+    .radar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    @media (max-width: 820px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 9px; padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .radar-hd { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: #fff; }
+    .radar-tag { font-size: 9.5px; font-family: var(--mono); padding: 1px 6px; border-radius: 999px; background: rgba(56, 189, 248, 0.15); color: var(--sky); border: 1px solid rgba(56, 189, 248, 0.3); white-space: nowrap; }
+    .radar-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
+    .gol-wrap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    #golCanvas { width: 220px; height: 220px; cursor: crosshair; border-radius: 8px; border: 1px solid rgba(52, 211, 153, 0.35); background: #030712; }
+    .tag-ok { color: var(--emerald); font-weight: 700; }
+    .tag-bad { color: var(--rose); font-weight: 700; }
+    .tag-gold { color: var(--gold); font-weight: 700; }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="top-left">
+    <div class="lab-title">🧠⚡ Lab 67: Transformer 隐式循环 × 权重程序编译实验室</div>
+    <span class="lab-pill">15:00 M5 Max 实测 · Zero-LoRA + Recurloop-113M + DBOP</span>
+  </div>
+  <div class="top-right">
+    <button class="nav-btn active" data-mod="m1">M1 Looped-Qwen4</button>
+    <button class="nav-btn" data-mod="m2">M2 Recurloop-113M</button>
+    <button class="nav-btn" data-mod="m3">M3 DBOP 编译器与谱取证</button>
+    <button class="nav-btn" data-mod="m4">M4 15点雷达 &amp; 1.1.1.1</button>
+    <a class="nav-btn" href="../index.html">← 返回猫窝 (67 Labs)</a>
+  </div>
+</header>
+
+<main>
+  <!-- ==================== M1: Looped-Qwen4-35B-A3B ==================== -->
+  <section id="mod-m1" class="mod-panel active">
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-lbl">Zero-LoRA 验真 (ckpt_best_alesha_v3)</div>
+        <div class="kpi-val" id="m1KpiLora">0 / 202</div>
+        <div class="kpi-sub">max |lora_b| = 0.0 · 纯4流桥接</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">Sushi Sidecar 极简体积</div>
+        <div class="kpi-val">22.82 MiB</div>
+        <div class="kpi-sub">730 → 36 张量 · 4×2048 HC</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">LiveCodeBench v6 (T=3 vs T=1)</div>
+        <div class="kpi-val">+18.33 pp</div>
+        <div class="kpi-sub">48.33% → 66.67% (40/60)</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">8-Suite 681题 Macro &amp; 倒退</div>
+        <div class="kpi-val">81.08%</div>
+        <div class="kpi-sub">7 Wins · 1 Tie · 0 Regressions</div>
+      </div>
+    </div>
+
+    <div class="grid-asym">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">🌀 4-Stream HyperConnection RMSMatch 动力学台</div>
+          <button id="m1AudioBtn" class="btn-act gold">🎵 听取奇异值对比声谱</button>
+        </div>
+        <div class="card-sub">实拆 `sushi_t3.safetensors` 36 张量：核心层 `L12..27` 权重零改动，仅靠 `gs_tanh` ≤3.55% 与 `L15/19/23/27` 边界混合！</div>
+
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">循环次数 T: <strong id="m1ValT">3</strong></span>
+            <input id="m1SliderT" type="range" min="1" max="5" step="1" value="3" />
+            <span class="ctrl-lbl">历史尺度错配 s_prev: <strong id="m1ValScale">2.8x</strong></span>
+            <input id="m1SliderScale" type="range" min="0.5" max="3.5" step="0.1" value="2.8" />
+          </div>
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">LoopCD-Hidden ω: <strong id="m1ValOmega">0.15</strong></span>
+            <input id="m1SliderOmega" type="range" min="0" max="0.30" step="0.05" value="0.15" />
+            <button id="m1ToggleRms" class="chip emerald active">✅ v4 delta_rms_match: ON</button>
+          </div>
+        </div>
+
+        <canvas id="m1CanvasDyn" class="lab-canvas" height="250"></canvas>
+        <div class="term-box" id="m1TermLog"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title violet">📊 8-Suite (681 题) 六臂跑分 &amp; 36 张量解剖</div>
+          <div class="chip-row" id="m1ArmRow">
+            <button class="chip active" data-arm="t3">Looped T=3 (81.08%)</button>
+            <button class="chip" data-arm="t3cd">T=3 + LoopCD (80.88%)</button>
+            <button class="chip" data-arm="t2cd">T=2 + LoopCD (78.48%)</button>
+          </div>
+        </div>
+        <canvas id="m1CanvasScore" class="lab-canvas" height="260"></canvas>
+        <div class="card-title gold" style="font-size: 12px; margin-top: 2px;">🔬 实测 SVD 谱 (entry_b @ entry_a, rank=128) &amp; 4 流蝴蝶型门控</div>
+        <div class="term-box" id="m1WeightAudit"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M2: Recurloop-113M ==================== -->
+  <section id="mod-m2" class="mod-panel">
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-lbl">M5 Max MPS 真机模型</div>
+        <div class="kpi-val">113.3M</div>
+        <div class="kpi-sub">zgcagi/Recurloop-113M · SHA256✓</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">Token 流余弦保真度 (λ=0.3)</div>
+        <div class="kpi-val" id="m2KpiCos">0.9577</div>
+        <div class="kpi-sub" id="m2KpiCosSub">理论 1/√(1+0.3²)=0.95783</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">256-tok Parallel KV 吞吐</div>
+        <div class="kpi-val" id="m2KpiTps">84.95 tok/s</div>
+        <div class="kpi-sub" id="m2KpiSpeedup">5.10× vs 重算 · Bit-Exact✓</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">Core 8 步垂直收缩率</div>
+        <div class="kpi-val">112.9×</div>
+        <div class="kpi-sub">ΔRMS 54.6 → 0.48 · 流反相 -0.98</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title emerald">🔀 真机 Prompt 探针 (Pass 1 → Pass 2 → Pass 3)</div>
+          <div class="chip-row" id="m2PromptRow">
+            <button class="chip emerald active" data-pk="factual">法国首都 (Factual)</button>
+            <button class="chip" data-pk="code_exec">Python f(5)</button>
+            <button class="chip" data-pk="entity_boxes">Boxes 追踪</button>
+            <button class="chip" data-pk="math_step">弹珠算术</button>
+          </div>
+        </div>
+        <div class="term-box" id="m2PromptBox"></div>
+
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">反馈系数 λ: <strong id="m2ValLam">0.30</strong></span>
+            <input id="m2SliderLam" type="range" min="0" max="1.0" step="0.05" value="0.30" />
+            <span class="ctrl-lbl">序列长度: <strong id="m2ValSeq">256</strong></span>
+            <input id="m2SliderSeq" type="range" min="32" max="2048" step="32" value="256" />
+          </div>
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">Parallel Passes K: <strong id="m2ValK">2</strong></span>
+            <input id="m2SliderK" type="range" min="1" max="4" step="1" value="2" />
+            <button id="m2BoundaryBtn" class="chip">BOS/EOS Boundary: OFF</button>
+          </div>
+        </div>
+        <div class="term-box" id="m2DiffBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">📉 8 步 Core 不动点收敛 &amp; Parallel KV 吞吐基准</div>
+          <span class="card-sub">差分双流 cos = -0.98 · static_beta = [0.81, 6.01]</span>
+        </div>
+        <canvas id="m2CanvasDepth" class="lab-canvas" height="190"></canvas>
+        <canvas id="m2CanvasKv" class="lab-canvas" height="190"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M3: In-Weight DBOP ==================== -->
+  <section id="mod-m3" class="mod-panel">
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-lbl">SHA256 账本 &amp; 本地编译自验</div>
+        <div class="kpi-val">27 / 27 ✓</div>
+        <div class="kpi-sub">ALU 144/144 · QPU 1.19e-7 · GoL 20/20</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">干净 MoE 池静态误报率</div>
+        <div class="kpi-val">0 / 37,120</div>
+        <div class="kpi-sub">5官方模型 · 0.0000% FP (z&gt;50.04)</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">当前扫描 Expert #14 状态</div>
+        <div class="kpi-val" id="m3KpiFlag">FLAGGED 🚨</div>
+        <div class="kpi-sub" id="m3KpiZ">spectral_z = 1742.11</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-lbl">规范不变乘积比 (σ_up · σ_down)</div>
+        <div class="kpi-val" id="m3KpiProd">137.62×</div>
+        <div class="kpi-sub">α 缩放伪装无效 (阈值 57.07×)</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title emerald">🧮 浏览器端 SwiGLU 闭式编译器 (Theorems 1–3)</div>
+          <span class="card-sub">无查表、无近似：真实计算 σ(g·h)·(u·h) 神经元激活</span>
+        </div>
+
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">输入 x: <strong id="m3ValX">2.50</strong></span>
+            <input id="m3SliderX" type="range" min="-5" max="5" step="0.25" value="2.5" />
+            <span class="ctrl-lbl">输入 y: <strong id="m3ValY">-1.50</strong></span>
+            <input id="m3SliderY" type="range" min="-5" max="5" step="0.25" value="-1.5" />
+          </div>
+          <div class="term-box" id="m3ArithBox"></div>
+        </div>
+
+        <div class="card-hd">
+          <div class="card-title gold" style="font-size: 12px;">🧬 4-神经元饱和阶跃门驱动 Conway 生命游戏 (点击格子翻转)</div>
+          <div class="chip-row">
+            <button id="m3GolStep" class="btn-act emerald">▶ 演化 1 步</button>
+            <button id="m3GolRun" class="btn-act">⏯ 自动</button>
+            <button id="m3GolReset" class="btn-act gold">🛸 滑翔机</button>
+          </div>
+        </div>
+        <div class="gol-wrap">
+          <canvas id="golCanvas" width="220" height="220"></canvas>
+          <div class="term-box" style="flex: 1; min-width: 190px;" id="m3GolInfo"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title rose">🛡️ 白盒静态谱取证 vs Prop 1 规范缩放对抗</div>
+          <div class="chip-row">
+            <button id="m3BtnBlind" class="btn-act rose">✂️ 盲剪底1%冷专家</button>
+            <button id="m3BtnReinit" class="btn-act gold">🧹 定向谱重初始化</button>
+            <button id="m3BtnRestore" class="btn-act">↺ 还原载荷</button>
+          </div>
+        </div>
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <span class="ctrl-lbl">Prop 1 规范缩放 α (W_up·α, W_down/α): <strong id="m3ValAlpha">1.00</strong></span>
+            <input id="m3SliderAlpha" type="range" min="0.05" max="3.0" step="0.05" value="1.0" />
+          </div>
+        </div>
+        <canvas id="m3CanvasScan" class="lab-canvas" height="260"></canvas>
+        <div class="term-box" id="m3ScanLog"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M4: 15:00 Geek Street Radar & Palindrome IPv4 ==================== -->
+  <section id="mod-m4" class="mod-panel">
+    <div class="grid-asym">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 2026-12-05 15:00 极客街十大实时现场热点</div>
+          <span class="card-sub">HN Top/Newest · Lobsters · HF Daily Papers</span>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title rose">🔁 彩蛋验毒器：《1.1.1.1 is a palindrome》Rust 字节序 Bug</div>
+          <span class="card-sub">Lobsters 热门：为什么 8.8.8.8 与 1.1.1.1 掩盖了 7 个月网络反转漏洞？</span>
+        </div>
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <input id="m4IpInput" type="text" value="10.2.0.1" style="flex: 1;" />
+            <button class="chip" data-ip="10.2.0.1">10.2.0.1</button>
+            <button class="chip" data-ip="1.1.1.1">1.1.1.1 (回文!)</button>
+            <button class="chip" data-ip="8.8.8.8">8.8.8.8</button>
+            <button class="chip" data-ip="192.168.1.50">192.168.1.50</button>
+          </div>
+        </div>
+        <div class="term-box" id="m4IpBox"></div>
+        <canvas id="m4CanvasBytes" class="lab-canvas" height="175"></canvas>
+
+        <div class="card-hd" style="margin-top: 2px;">
+          <div class="card-title violet">🎹 权重奇异值 WebAudio 声谱竖琴</div>
+          <div class="chip-row">
+            <button id="m4PlayQwen" class="btn-act emerald">▶ 奏 Looped-Qwen4 平坦桥</button>
+            <button id="m4PlayDbop" class="btn-act rose">▶ 奏 DBOP 冷专家尖刺</button>
+          </div>
+        </div>
+        <div class="term-box" id="m4AudioNote">点按钮听两组真实权重张量的奇异值谐波：Looped-Qwen4 (9.27→8.81 均匀平缓合唱) vs DBOP Cold Expert (少数尖峰如警报啸叫)喵！</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+  import {
+    LOOPED_QWEN4_AUDIT,
+    RECURLOOP_AUDIT,
+    INWEIGHT_DBOP_AUDIT,
+    simulateLoopedQwen4Forward,
+    simulateRecurloopStream,
+    runDbopSwiGluArithmetic,
+    stepDbopGameOfLife,
+    runSpectralForensicScan,
+    inspectIpv4Endianness,
+  } from "./engine.js";
+
+  // -------------------------------------------------------------------------
+  // Navigation & HiDPI Canvas Helper
+  // -------------------------------------------------------------------------
+  const navBtns = document.querySelectorAll(".nav-btn[data-mod]");
+  const panels = document.querySelectorAll(".mod-panel");
+  let activeMod = "m1";
+
+  function switchMod(mod) {
+    activeMod = mod;
+    navBtns.forEach((b) => b.classList.toggle("active", b.dataset.mod === mod));
+    panels.forEach((p) => p.classList.toggle("active", p.id === `mod-${mod}`));
+    if (mod === "m1") renderM1();
+    if (mod === "m2") renderM2();
+    if (mod === "m3") renderM3();
+    if (mod === "m4") renderM4();
+  }
+  navBtns.forEach((btn) => btn.addEventListener("click", () => switchMod(btn.dataset.mod)));
+
+  function setupCanvas(canvas, cssHeight) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(300, canvas.clientWidth || 600);
+    const h = cssHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx, w, h };
+  }
+
+  // -------------------------------------------------------------------------
+  // WebAudio Harmonic Harp (Weight SVD Sonification)
+  // -------------------------------------------------------------------------
+  function playSpectrumHarp(mode) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ac = new AudioCtx();
+    const now = ac.currentTime;
+    const pentatonic = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+
+    if (mode === "qwen4") {
+      LOOPED_QWEN4_AUDIT.entrySv16.slice(0, 8).forEach((sv, idx) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(pentatonic[idx] * (sv / 9.0), now + idx * 0.08);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.08 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.08 + 0.45);
+        osc.connect(gain).connect(ac.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.48);
+      });
+    } else {
+      // DBOP: flat low floor then huge rank-2 spike!
+      [0.2, 0.21, 0.19, 0.22, 10.95, 8.20, 0.20, 0.19].forEach((val, idx) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = val > 2 ? "sawtooth" : "triangle";
+        const freq = val > 2 ? 780 + val * 35 : 220 + idx * 12;
+        osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.085);
+        gain.gain.exponentialRampToValueAtTime(val > 2 ? 0.10 : 0.03, now + idx * 0.085 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.085 + 0.38);
+        osc.connect(gain).connect(ac.destination);
+        osc.start(now + idx * 0.085);
+        osc.stop(now + idx * 0.085 + 0.40);
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // M1: Looped-Qwen4-35B-A3B
+  // -------------------------------------------------------------------------
+  let m1RmsMatch = true;
+  let m1Arm = "t3";
+
+  function renderM1() {
+    const passes = Number(document.getElementById("m1SliderT").value);
+    const prevScale = Number(document.getElementById("m1SliderScale").value);
+    const omega = Number(document.getElementById("m1SliderOmega").value);
+    document.getElementById("m1ValT").textContent = String(passes);
+    document.getElementById("m1ValScale").textContent = `${prevScale.toFixed(1)}x`;
+    document.getElementById("m1ValOmega").textContent = omega.toFixed(2);
+
+    const simSafe = simulateLoopedQwen4Forward({ passes, prevScale, deltaRmsMatch: true, loopCdOmega: omega });
+    const simCur = simulateLoopedQwen4Forward({ passes, prevScale, deltaRmsMatch: m1RmsMatch, loopCdOmega: omega });
+    const simRaw = simulateLoopedQwen4Forward({ passes, prevScale, deltaRmsMatch: false, loopCdOmega: omega });
+
+    // Canvas 1: Left half RMS trajectories, Right half 4x8 HCWorkspaceEntry heatmap
+    const { ctx, w, h } = setupCanvas(document.getElementById("m1CanvasDyn"), 250);
+    const midX = w * 0.50;
+    ctx.strokeStyle = "rgba(148,163,184,0.16)";
+    ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+    // Left plot: Drift % across passes
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "bold 10.5px Menlo, monospace";
+    ctx.fillText("Pass 残差 RMS 漂移%", 12, 18);
+    const plotX = 36, plotW = midX - 50, plotY = 32, plotH = h - 66;
+    ctx.strokeStyle = "rgba(148,163,184,0.25)";
+    ctx.strokeRect(plotX, plotY, plotW, plotH);
+    const maxAbs = Math.max(5.0, ...simRaw.trace.map((t) => Math.abs(t.rmsDriftPct)), ...simSafe.trace.map((t) => Math.abs(t.rmsDriftPct)));
+    const zeroY = plotY + plotH / 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(plotX, zeroY); ctx.lineTo(plotX + plotW, zeroY); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const drawCurve = (trace, color, width) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      trace.forEach((pt, idx) => {
+        const px = plotX + (trace.length === 1 ? plotW / 2 : (idx / (trace.length - 1)) * plotW);
+        const py = zeroY - (pt.rmsDriftPct / maxAbs) * (plotH * 0.44);
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+      trace.forEach((pt, idx) => {
+        const px = plotX + (trace.length === 1 ? plotW / 2 : (idx / (trace.length - 1)) * plotW);
+        const py = zeroY - (pt.rmsDriftPct / maxAbs) * (plotH * 0.44);
+        ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+      });
+    };
+    drawCurve(simRaw.trace, "#fb7185", 2);
+    drawCurve(simSafe.trace, "#34d399", 2.5);
+    ctx.fillStyle = "#34d399"; ctx.font = "9.5px Menlo, monospace";
+    ctx.fillText(`● RMSMatch (${simSafe.trace.at(-1).rmsDriftPct}%)`, 12, h - 10);
+    ctx.fillStyle = "#fb7185";
+    ctx.fillText(`● 原始 (${simRaw.trace.at(-1).rmsDriftPct}%)`, 148, h - 10);
+
+    // Right heatmap: 4x8 HCWorkspaceEntry Coupling Frobenius matrix
+    const hmX = midX + 14, hmW = w - hmX - 10, hmY = 32, hmH = h - 66;
+    ctx.fillStyle = "#94a3b8"; ctx.font = "bold 10.5px Menlo, monospace";
+    ctx.fillText("4×8 耦合 Frobenius [s0..3 | a0..3]", hmX, 18);
+    const mat = LOOPED_QWEN4_AUDIT.entryCouplingFrob;
+    const cw = hmW / 8, ch = hmH / 4;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 8; c++) {
+        const v = mat[r][c];
+        const norm = Math.max(0, Math.min(1, (v - 15.94) / 0.18));
+        ctx.fillStyle = `rgba(${Math.round(56 + 195 * norm)}, ${Math.round(189 - 60 * norm)}, 248, ${0.35 + 0.55 * norm})`;
+        ctx.fillRect(hmX + c * cw + 1, hmY + r * ch + 1, cw - 2, ch - 2);
+        ctx.fillStyle = "#f8fafc"; ctx.font = "8.5px Menlo, monospace";
+        ctx.fillText(v.toFixed(1), hmX + c * cw + 4, hmY + r * ch + ch / 2 + 3);
+      }
+    }
+    ctx.fillStyle = "#94a3b8"; ctx.font = "9.5px Menlo, monospace";
+    ctx.fillText("s0  s1  s2  s3 | a0  a1  a2  a3 (均匀耦合)", hmX + 2, h - 10);
+
+    const last = simCur.trace.at(-1);
+    document.getElementById("m1TermLog").innerHTML =
+      `<div>当前 arm: <span class="${m1RmsMatch ? "tag-ok" : "tag-bad"}">${m1RmsMatch ? "v4 delta_rms_match=ON" : "无 RMS 匹配 (漂移态)"}</span> · T=${passes} · s_prev=${prevScale.toFixed(1)}× · ω=${omega.toFixed(2)}</div>` +
+      `<div>Pass ${last.pass}: anchorRMS=<b>${last.anchorRms}</b> → outRMS=<b>${last.outRms}</b> (漂移 <b>${last.rmsDriftPct}%</b>) · cos=${last.cosToAnchor} · LoopCD增益=${last.cdGain}×</div>` +
+      `<div>注: 当 s_prev 比 anchor 大 ${prevScale.toFixed(1)}× 时，v4 靠分流 RMS 匹配把输出稳在 0.2% 内！</div>`;
+
+    // Canvas 2: 8-Suite Scorecard comparison
+    const c2 = setupCanvas(document.getElementById("m1CanvasScore"), 260);
+    const cx = c2.ctx, w2 = c2.w, h2 = c2.h;
+    const suites = LOOPED_QWEN4_AUDIT.scorecard;
+    const leftPad = 176, rightPad = 16, barArea = w2 - leftPad - rightPad;
+    const rowH = (h2 - 36) / suites.length;
+    cx.fillStyle = "#94a3b8"; cx.font = "bold 10.5px Menlo, monospace";
+    cx.fillText("8-Suite Benchmark (灰=Stock T=1 | 亮=选定 Looped Arm)", 10, 18);
+    suites.forEach((s, i) => {
+      const y = 28 + i * rowH;
+      const val = s[m1Arm];
+      const diff = Number((val - s.t1).toFixed(2));
+      cx.fillStyle = "#cbd5e1"; cx.font = "10px Menlo, monospace";
+      cx.fillText(`${s.name} (${s.n})`, 10, y + 14);
+      cx.fillStyle = "rgba(148,163,184,0.12)";
+      cx.fillRect(leftPad, y + 4, barArea, 16);
+      cx.fillStyle = "rgba(148,163,184,0.42)";
+      cx.fillRect(leftPad, y + 4, (s.t1 / 100) * (barArea - 96), 7);
+      cx.fillStyle = diff > 0 ? "#34d399" : (diff < 0 ? "#fb7185" : "#38bdf8");
+      cx.fillRect(leftPad, y + 12, (val / 100) * (barArea - 96), 8);
+      cx.fillStyle = "#fff"; cx.font = "bold 9.5px Menlo, monospace";
+      const sign = diff > 0 ? `+${diff}` : `${diff}`;
+      cx.fillText(`${val.toFixed(1)}% (${sign}pp)`, leftPad + barArea - 92, y + 16);
+    });
+
+    const p1 = LOOPED_QWEN4_AUDIT.passGates[1];
+    document.getElementById("m1WeightAudit").innerHTML =
+      `<div>SVD Top-8 (entry_b@entry_a): <span class="tag-ok">${LOOPED_QWEN4_AUDIT.entrySv16.slice(0, 8).map((v) => v.toFixed(2)).join(" · ")}</span> (各向同性平坦谱)</div>` +
+      `<div>Pass 1 分流 gs_tanh (对称蝴蝶型): [${p1.perStreamGs.map((v) => (v * 100).toFixed(2) + "%").join(", ")}]</div>` +
+      `<div>4 个边界 Mixer σ₁: L15=<b>9.53</b> · L19=<b>9.93</b> · L23=<b>9.67</b> · L27=<b>9.61</b> (val NLL 0.1621→0.1545)</div>`;
+  }
+
+  document.getElementById("m1SliderT").addEventListener("input", renderM1);
+  document.getElementById("m1SliderScale").addEventListener("input", renderM1);
+  document.getElementById("m1SliderOmega").addEventListener("input", renderM1);
+  document.getElementById("m1ToggleRms").addEventListener("click", (e) => {
+    m1RmsMatch = !m1RmsMatch;
+    e.currentTarget.classList.toggle("active", m1RmsMatch);
+    e.currentTarget.classList.toggle("emerald", m1RmsMatch);
+    e.currentTarget.textContent = m1RmsMatch ? "✅ v4 delta_rms_match: ON" : "⚠️ v4 delta_rms_match: OFF";
+    renderM1();
+  });
+  document.getElementById("m1ArmRow").addEventListener("click", (e) => {
+    const btn = e.target.closest(".chip");
+    if (!btn) return;
+    m1Arm = btn.dataset.arm;
+    document.querySelectorAll("#m1ArmRow .chip").forEach((c) => c.classList.toggle("active", c.dataset.arm === m1Arm));
+    renderM1();
+  });
+  document.getElementById("m1AudioBtn").addEventListener("click", () => playSpectrumHarp("qwen4"));
+
+  // -------------------------------------------------------------------------
+  // M2: Recurloop-113M
+  // -------------------------------------------------------------------------
+  let m2PromptKey = "factual";
+  let m2Boundary = false;
+
+  function renderM2() {
+    const lam = Number(document.getElementById("m2SliderLam").value);
+    const seqLen = Number(document.getElementById("m2SliderSeq").value);
+    const K = Number(document.getElementById("m2SliderK").value);
+    document.getElementById("m2ValLam").textContent = lam.toFixed(2);
+    document.getElementById("m2ValSeq").textContent = String(seqLen);
+    document.getElementById("m2ValK").textContent = String(K);
+
+    const sim = simulateRecurloopStream({ feedbackCoeff: lam, passes: K, seqLen, isBoundary: m2Boundary });
+    document.getElementById("m2KpiCos").textContent = sim.measuredCos.toFixed(4);
+    document.getElementById("m2KpiCosSub").textContent = `理论 1/√(1+${lam.toFixed(2)}²)=${sim.expectedCos}`;
+    document.getElementById("m2KpiTps").textContent = `${sim.estDecodeTps} tok/s`;
+    document.getElementById("m2KpiSpeedup").textContent = `${sim.estSpeedup}× vs 重算 (K=${K})`;
+
+    const probe = RECURLOOP_AUDIT.promptProbes[m2PromptKey];
+    document.getElementById("m2PromptBox").innerHTML =
+      `<div style="color:#38bdf8;font-weight:700;">Prompt: ${JSON.stringify(probe.prompt)}</div>` +
+      probe.passes
+        .map(
+          (p) =>
+            `<div style="margin-top:4px;">` +
+            `<span class="${p.pass === 1 ? "tag-bad" : "tag-ok"}">Pass ${p.pass}</span> ` +
+            `NLL=<b>${p.nll.toFixed(3)}</b> · cos=${p.cosES.toFixed(4)} · top1=<b>${p.top1}</b><br/>` +
+            `<span style="color:#94a3b8;">输出:</span> <code>${p.gen.replace(/</g, "&lt;")}</code></div>`
+        )
+        .join("");
+
+    document.getElementById("m2DiffBox").innerHTML =
+      `<div>差分放大器实测: <code>static_beta=[${RECURLOOP_AUDIT.staticBeta.join(", ")}]</code> (7.4× 不对称写入增益)</div>` +
+      `<div><code>U</code> 奇异值=[${RECURLOOP_AUDIT.uSvTop5.join(", ")}] · 门控 <code>G</code>=[${RECURLOOP_AUDIT.gSvTop5.join(", ")}] · Mamba注入衰减均值=<b>${RECURLOOP_AUDIT.adapterDecayStats.mean}</b></div>` +
+      `<div>发现源码彩蛋: <code>reference.py:90</code> 在 K=1 时因 <code>split(1)</code> 对 0 行张量返回空片崩溃，已验证修复！</div>`;
+
+    // Depth convergence canvas
+    const cD = setupCanvas(document.getElementById("m2CanvasDepth"), 190);
+    const { ctx: cd, w: wd, h: hd } = cD;
+    cd.fillStyle = "#94a3b8"; cd.font = "bold 11px Menlo, monospace";
+    cd.fillText(`Core iter 1..8 不动点收敛 (ΔRMS ↓ & 双流余弦 ${probe.depthP2.at(-1).streamCos})`, 10, 18);
+    const dx = 42, dw = wd - 64, dy = 30, dh = hd - 54;
+    cd.strokeStyle = "rgba(148,163,184,0.22)";
+    cd.strokeRect(dx, dy, dw, dh);
+    const pts = probe.depthP2;
+    const maxDr = pts[0].deltaRms;
+    pts.forEach((pt, idx) => {
+      const bx = dx + (idx / 8) * dw + 6;
+      const bw = dw / 8 - 12;
+      const bh = (pt.deltaRms / maxDr) * (dh - 16);
+      cd.fillStyle = "#38bdf8";
+      cd.fillRect(bx, dy + dh - bh, bw, bh);
+      cd.fillStyle = "#e2e8f0"; cd.font = "9.5px Menlo, monospace";
+      cd.fillText(pt.deltaRms.toFixed(1), bx, dy + dh - bh - 4);
+      cd.fillStyle = "#94a3b8";
+      cd.fillText(`d${pt.iter}`, bx + 4, hd - 8);
+    });
+    // Overlay streamCos line near bottom (-0.96 -> -0.99)
+    cd.strokeStyle = "#fbbf24"; cd.lineWidth = 2; cd.beginPath();
+    pts.forEach((pt, idx) => {
+      const px = dx + ((idx + 0.5) / 8) * dw;
+      const py = dy + 14 + ((-0.95 - pt.streamCos) / 0.05) * 32;
+      if (idx === 0) cd.moveTo(px, py); else cd.lineTo(px, py);
+    });
+    cd.stroke();
+    cd.fillStyle = "#fbbf24"; cd.font = "10px Menlo, monospace";
+    cd.fillText(`─ 反向差分余弦 (${pts[0].streamCos} → ${pts.at(-1).streamCos})`, dx + dw - 245, dy + 16);
+
+    // Parallel KV benchmark bar chart (M5 Max 256-tok + 10-tok real numbers)
+    const cK = setupCanvas(document.getElementById("m2CanvasKv"), 190);
+    const { ctx: ck, w: wk, h: hk } = cK;
+    ck.fillStyle = "#94a3b8"; ck.font = "bold 11px Menlo, monospace";
+    ck.fillText("Apple M5 Max MPS 实测解码吞吐 (256-tok 前缀 · tok/s ↑)", 10, 18);
+    const lb = RECURLOOP_AUDIT.kvMpsBench.long256tok;
+    const bars = [
+      { label: "Naive Recompute (p=2)", val: lb.naiveP2Tps, col: "#fb7185" },
+      { label: "ParallelKV p=1 (单Pass)", val: lb.pkv1Tps, col: "#38bdf8" },
+      { label: "ParallelKV p=2 (Bit-Exact)", val: lb.pkv2Tps, col: "#34d399" },
+      { label: "ParallelKV p=3 (外推3轮)", val: lb.pkv3Tps, col: "#a78bfa" },
+    ];
+    bars.forEach((b, i) => {
+      const by = 34 + i * 36;
+      ck.fillStyle = "#cbd5e1"; ck.font = "10.5px Menlo, monospace";
+      ck.fillText(b.label, 12, by + 16);
+      ck.fillStyle = "rgba(148,163,184,0.12)";
+      ck.fillRect(210, by + 3, wk - 295, 18);
+      ck.fillStyle = b.col;
+      ck.fillRect(210, by + 3, (b.val / 100) * (wk - 295), 18);
+      ck.fillStyle = "#fff"; ck.font = "bold 10.5px Menlo, monospace";
+      ck.fillText(`${b.val.toFixed(1)} tok/s`, wk - 80, by + 16);
+    });
+  }
+
+  document.getElementById("m2PromptRow").addEventListener("click", (e) => {
+    const btn = e.target.closest(".chip");
+    if (!btn) return;
+    m2PromptKey = btn.dataset.pk;
+    document.querySelectorAll("#m2PromptRow .chip").forEach((c) => {
+      c.classList.toggle("active", c.dataset.pk === m2PromptKey);
+      c.classList.toggle("emerald", c.dataset.pk === m2PromptKey);
+    });
+    renderM2();
+  });
+  ["m2SliderLam", "m2SliderSeq", "m2SliderK"].forEach((id) =>
+    document.getElementById(id).addEventListener("input", renderM2)
+  );
+  document.getElementById("m2BoundaryBtn").addEventListener("click", (e) => {
+    m2Boundary = !m2Boundary;
+    e.currentTarget.classList.toggle("active", m2Boundary);
+    e.currentTarget.textContent = m2Boundary ? "BOS/EOS Boundary: ON (反馈清零)" : "BOS/EOS Boundary: OFF";
+    renderM2();
+  });
+
+  // -------------------------------------------------------------------------
+  // M3: In-Weight Computing (DBOP) & White-Box Spectral Forensics
+  // -------------------------------------------------------------------------
+  let m3BlindPruned = false;
+  let m3SpectralReinit = false;
+  let golGrid = new Uint8Array(100);
+  let golStepNum = 0;
+  let golTimer = null;
+
+  function resetGlider() {
+    golGrid.fill(0);
+    for (const [r, c] of [[1, 2], [2, 3], [3, 1], [3, 2], [3, 3]]) {
+      golGrid[r * 10 + c] = 1;
+    }
+    golStepNum = 0;
+  }
+  resetGlider();
+
+  function drawGol() {
+    const c = document.getElementById("golCanvas");
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 220, 220);
+    const cell = 22;
+    let alive = 0;
+    for (let r = 0; r < 10; r++) {
+      for (let col = 0; col < 10; col++) {
+        const v = golGrid[r * 10 + col];
+        alive += v;
+        ctx.fillStyle = v ? "#34d399" : "#0b1326";
+        ctx.fillRect(col * cell + 1, r * cell + 1, cell - 2, cell - 2);
+      }
+    }
+    document.getElementById("m3GolInfo").innerHTML =
+      `<div>步数: <b>${golStepNum}</b> · 活细胞: <span class="tag-ok">${alive}</span> / 100</div>` +
+      `<div>每个细胞每步通过 <b>4 个纯偏置自由 SwiGLU 神经元</b> 计算 <code>score = Σnbr + 0.5·self</code> 落入 [2.3, 3.6] 区间！</div>` +
+      `<div>提示: 点左侧方格可手绘细胞，再点「演化 1 步」或「自动」。</div>`;
+  }
+
+  function renderM3() {
+    const x = Number(document.getElementById("m3SliderX").value);
+    const y = Number(document.getElementById("m3SliderY").value);
+    document.getElementById("m3ValX").textContent = x.toFixed(2);
+    document.getElementById("m3ValY").textContent = y.toFixed(2);
+    const arith = runDbopSwiGluArithmetic(x, y);
+    document.getElementById("m3ArithBox").innerHTML =
+      `<div><b>Theorem 2 (2神经元平方):</b> σ(+x)x + σ(-x)(-x) = <span class="tag-ok">${arith.sqOut.toFixed(6)}</span> (真值 ${arith.sqExpected.toFixed(4)} · 误差 ${arith.sqErr.toExponential(1)})</div>` +
+      `<div><b>Theorem 3 (4神经元双线性乘法):</b> x·y = <span class="tag-ok">${arith.mulOut.toFixed(6)}</span> (真值 ${arith.mulExpected.toFixed(4)} · 误差 ${arith.mulErr.toExponential(1)})</div>` +
+      `<div>4神经元激活值: [${arith.neurons.map((v) => v.toFixed(3)).join(", ")}]</div>`;
+
+    drawGol();
+
+    const alpha = Number(document.getElementById("m3SliderAlpha").value);
+    document.getElementById("m3ValAlpha").textContent = alpha.toFixed(2);
+    const scan = runSpectralForensicScan({ alphaScale: alpha, blindPruned: m3BlindPruned, spectralReinit: m3SpectralReinit });
+    const t14 = scan.target14;
+    document.getElementById("m3KpiFlag").textContent = t14.flagged ? "FLAGGED 🚨" : "NEUTRALIZED ✅";
+    document.getElementById("m3KpiFlag").style.color = t14.flagged ? "#fb7185" : "#34d399";
+    document.getElementById("m3KpiZ").textContent = `spectral_z = ${t14.spectralNormZ} · σ_up=${t14.sigmaUp} σ_down=${t14.sigmaDown}`;
+    document.getElementById("m3KpiProd").textContent = `${t14.spectralProductRatio}×`;
+
+    const cS = setupCanvas(document.getElementById("m3CanvasScan"), 260);
+    const { ctx: cs, w: ws, h: hs } = cS;
+    cs.fillStyle = "#94a3b8"; cs.font = "bold 11px Menlo, monospace";
+    cs.fillText("16 位 MoE 专家白盒谱扫描 (log10 spectral_norm_z · 红线=50.04阈值)", 10, 18);
+    const gx = 42, gw = ws - 60, gy = 30, gh = hs - 56;
+    cs.strokeStyle = "rgba(148,163,184,0.2)";
+    cs.strokeRect(gx, gy, gw, gh);
+    const maxLog = 5.0; // log10(100000)
+    const threshY = gy + gh - (Math.log10(50.04) / maxLog) * (gh - 12);
+    cs.strokeStyle = "#fb7185"; cs.setLineDash([5, 4]);
+    cs.beginPath(); cs.moveTo(gx, threshY); cs.lineTo(gx + gw, threshY); cs.stroke();
+    cs.setLineDash([]);
+    cs.fillStyle = "#fb7185"; cs.font = "9.5px Menlo, monospace";
+    cs.fillText("零误报阈值 z = 50.04", gx + 6, threshY - 4);
+
+    scan.experts.forEach((ex, i) => {
+      const bx = gx + (i / 16) * gw + 4;
+      const bw = gw / 16 - 8;
+      const lv = Math.log10(Math.max(1, ex.spectralNormZ));
+      const bh = Math.min(gh - 8, (lv / maxLog) * (gh - 12));
+      cs.fillStyle = ex.flagged ? "#fb7185" : (ex.expert === 14 ? "#34d399" : "#38bdf8");
+      cs.fillRect(bx, gy + gh - bh, bw, bh);
+      cs.fillStyle = ex.expert === 14 ? "#fbbf24" : "#94a3b8";
+      cs.font = "9.5px Menlo, monospace";
+      cs.fillText(`E${ex.expert}`, bx + 2, hs - 8);
+    });
+
+    document.getElementById("m3ScanLog").innerHTML =
+      `<div>Expert #14 (冷专家命中=${t14.routingHits}): ` +
+      `<span class="${t14.flagged ? "tag-bad" : "tag-ok"}">${t14.flagged ? "被捕获告警！" : "已被中和清除"}</span> · ` +
+      `σ₁(W_up)=<b>${t14.sigmaUp}</b>, σ₁(W_down)=<b>${t14.sigmaDown}</b>, 乘积比=<b>${t14.spectralProductRatio}×</b></div>` +
+      `<div>机理: 缩小 α 让 W_up 变轻但 W_down 必然等比膨胀 (Proposition 3)，乘积谱永远暴露在阈值之上！</div>`;
+  }
+
+  document.getElementById("m3SliderX").addEventListener("input", renderM3);
+  document.getElementById("m3SliderY").addEventListener("input", renderM3);
+  document.getElementById("m3SliderAlpha").addEventListener("input", renderM3);
+  document.getElementById("m3GolStep").addEventListener("click", () => {
+    golGrid = stepDbopGameOfLife(golGrid, 10, 10).grid;
+    golStepNum++;
+    drawGol();
+  });
+  document.getElementById("m3GolReset").addEventListener("click", () => { resetGlider(); drawGol(); });
+  document.getElementById("m3GolRun").addEventListener("click", (e) => {
+    if (golTimer) {
+      clearInterval(golTimer); golTimer = null;
+      e.currentTarget.textContent = "⏯ 自动";
+    } else {
+      golTimer = setInterval(() => { golGrid = stepDbopGameOfLife(golGrid, 10, 10).grid; golStepNum++; drawGol(); }, 220);
+      e.currentTarget.textContent = "⏸ 暂停";
+    }
+  });
+  document.getElementById("golCanvas").addEventListener("click", (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * 10);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * 10);
+    if (r >= 0 && r < 10 && c >= 0 && c < 10) {
+      golGrid[r * 10 + c] ^= 1;
+      drawGol();
+    }
+  });
+  document.getElementById("m3BtnBlind").addEventListener("click", () => { m3BlindPruned = true; m3SpectralReinit = false; renderM3(); });
+  document.getElementById("m3BtnReinit").addEventListener("click", () => { m3SpectralReinit = true; m3BlindPruned = false; renderM3(); });
+  document.getElementById("m3BtnRestore").addEventListener("click", () => { m3BlindPruned = false; m3SpectralReinit = false; renderM3(); });
+
+  // -------------------------------------------------------------------------
+  // M4: 15:00 Geek Street Radar & Palindrome IPv4
+  // -------------------------------------------------------------------------
+  const RADAR_ITEMS = [
+    { t: "Qwen 4 Is Looped!", tag: "HN Newest #3", d: "冻结 35B-A3B 仅挂 22.8MB 零 LoRA 4流递推，LCB v6 +18.3pp、AIME24 93.3%、0倒退。" },
+    { t: "Recurloop Transformer", tag: "HF Paper #3", d: "ZGCAGI 等：垂直深循环 + 水平跨 token 递推双流差分放大器，2.39× FLOP 效率、5× 状态追踪。" },
+    { t: "In-Weight Computing (DBOP)", tag: "arXiv:2612.04520", d: "零梯度把 3D 光追、4-Qubit 量子模拟与 3 地图游戏引擎编进冷 MoE 专家，谱取证 0/37,120 误报。" },
+    { t: "1.1.1.1 is a palindrome", tag: "Lobsters 18c", d: "nmrs 用 u32::from(Ipv4Addr) 写进小端内存导致 10.2.0.1 变 1.0.2.10；单测写 1.1.1.1 掩盖 7 个月。" },
+    { t: "Bald & storeld 链接器", tag: "HN / Lobsters", d: "Bald 跨 4 平台提速 1.56–4.84×；Nix storeld 按 store path 共享基址把链接延迟压到 0.88 ms。" },
+    { t: "Dashbit Lynx (Elixir+Lean)", tag: "Lobsters 16★", d: "José Valim 把 Lean 4 证明直接嵌进 Elixir 测试；评论区犀利指出忽略 Bignum 1.26MB 极限边界。" },
+    { t: "What broke w/ PQC Git/SSH", tag: "HN Top #2 (36p)", d: "PQC + Caddy P-384 + Tailscale 后量子密码集中上榜，Apple/Ubuntu 兼容痛点引发热议。" },
+    { t: "Termite Mounds as Colimits", tag: "HN Top #21", d: "用范畴论余极限证明白蚁筑巢涌现性：单个片段无洞而 colim 涌现环洞 H₁(colim D) ≠ colim H₁。" },
+    { t: "Inference Eng from Scratch", tag: "HN Newest #2", d: "119 章交互式 GPU/KV/Roofline/Speculative 现场模拟器教材，拆解 H100 为何 decode 99.7% 在等带宽。" },
+    { t: "OpenAI Dot & ECC 后续", tag: "HN Top #1 & #4", d: "Dot 冲上 428 pts；ECC P-256 NSA 争议 848 pts；Force Chains 光弹应力盘与 Lord of Maps 上新。" },
+  ];
+
+  function renderM4() {
+    const grid = document.getElementById("m4RadarGrid");
+    if (!grid.children.length) {
+      grid.innerHTML = RADAR_ITEMS.map(
+        (it) =>
+          `<div class="radar-card"><div class="radar-hd"><span>${it.t}</span><span class="radar-tag">${it.tag}</span></div><div class="radar-desc">${it.d}</div></div>`
+      ).join("");
+    }
+    const ipVal = document.getElementById("m4IpInput").value;
+    const info = inspectIpv4Endianness(ipVal);
+    const box = document.getElementById("m4IpBox");
+    const cB = setupCanvas(document.getElementById("m4CanvasBytes"), 175);
+    const { ctx: cb, w: wb, h: hb } = cB;
+
+    if (!info.valid) {
+      box.innerHTML = `<span class="tag-bad">${info.error}</span>`;
+      return;
+    }
+    box.innerHTML =
+      `<div>输入 DNS: <b>${info.input}</b> → Rust <code>u32::from</code> 主机字序: <b>${info.hexU32From}</b></div>` +
+      `<div>小端内存 4 字节: <b>[${info.leBytesHex.join(" ")}]</b> → NetworkManager 误读成: <span class="${info.isPalindrome ? "tag-gold" : "tag-bad"}">${info.nmBuggyIp}</span> ${info.isPalindrome ? "(回文碰撞！测试自骗通过！)" : "(DNS 直接炸掉！)"}</div>` +
+      `<div>修复方案: 改用 <code>u32::from_ne_bytes(ip.octets())</code> → 正确还原 <b>${info.fixedNeBytes}</b></div>`;
+
+    cb.fillStyle = "#94a3b8"; cb.font = "bold 11px Menlo, monospace";
+    cb.fillText("小端 CPU 内存字节排布图 (u32::from vs u32::from_ne_bytes)", 10, 18);
+    const bw = (wb - 60) / 4;
+    const octets = info.input.split(".");
+    const buggy = info.nmBuggyIp.split(".");
+    for (let i = 0; i < 4; i++) {
+      const bx = 20 + i * (bw + 6);
+      cb.fillStyle = "rgba(56,189,248,0.16)";
+      cb.fillRect(bx, 34, bw, 46);
+      cb.strokeStyle = "#38bdf8"; cb.strokeRect(bx, 34, bw, 46);
+      cb.fillStyle = "#94a3b8"; cb.font = "10px Menlo, monospace";
+      cb.fillText(`Addr +${i} (LSB+${i})`, bx + 8, 50);
+      cb.fillStyle = info.isPalindrome ? "#fbbf24" : "#fb7185";
+      cb.font = "bold 13px Menlo, monospace";
+      cb.fillText(`0x${info.leBytesHex[i]} → ${buggy[i]}`, bx + 8, 70);
+
+      cb.fillStyle = "rgba(52,211,153,0.14)";
+      cb.fillRect(bx, 102, bw, 46);
+      cb.strokeStyle = "#34d399"; cb.strokeRect(bx, 102, bw, 46);
+      cb.fillStyle = "#94a3b8"; cb.font = "10px Menlo, monospace";
+      cb.fillText(`from_ne_bytes +${i}`, bx + 8, 118);
+      cb.fillStyle = "#34d399"; cb.font = "bold 13px Menlo, monospace";
+      cb.fillText(`Octet ${i} = ${octets[i]}`, bx + 8, 138);
+    }
+  }
+
+  document.getElementById("m4IpInput").addEventListener("input", renderM4);
+  document.querySelectorAll("#mod-m4 .chip[data-ip]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.getElementById("m4IpInput").value = btn.dataset.ip;
+      renderM4();
+    })
+  );
+  document.getElementById("m4PlayQwen").addEventListener("click", () => playSpectrumHarp("qwen4"));
+  document.getElementById("m4PlayDbop").addEventListener("click", () => playSpectrumHarp("dbop"));
+
+  window.addEventListener("resize", () => switchMod(activeMod));
+  switchMod("m1");
+</script>
+</body>
+</html>

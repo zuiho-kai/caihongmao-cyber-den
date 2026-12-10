@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 81 · mcpmount Mac NFS × MaaC Cranelift JIT × PreTrainBench × M5 BF16 &amp; RTL8821CU</title>
+  <style>
+    :root {
+      --bg: #080c16;
+      --surface: #101727;
+      --surface-alt: #162035;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 22, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym, .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070b14; border: 1px solid var(--border); }
+    .mono-out {
+      background: #060911; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .ctrl-input, .ctrl-select {
+      background: #060911; border: 1px solid var(--border); border-radius: 6px; color: #fff;
+      padding: 5px 8px; font-family: var(--mono); font-size: 12px;
+    }
+    label.ctrl-lbl { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--accent); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 81 · mcpmount Mac NFS × MaaC Cranelift JIT × PreTrainBench × M5 BF16 &amp; RTL8821CU</div>
+    </div>
+    <div class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 mcpmount Mac NFS</button>
+      <button class="nav-btn" data-mod="m2">M2 MaaC JIT &amp; 声学</button>
+      <button class="nav-btn" data-mod="m3">M3 PreTrainBench × M5 BF16</button>
+      <button class="nav-btn" data-mod="m4">M4 RTL8821CU / Forester / TLA+ / 雷达</button>
+      <a class="nav-btn" href="../index.html">返回猫窝首页</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- M1: mcpmount -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Rust 工作区 + 真实 Mac NFS 挂载</div>
+          <div class="kpi-val">112 + 35 + 1</div>
+          <div class="kpi-sub">cargo test 0 失败 · live NFS 22.24s</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">无代理本地 Streamable HTTP 实挂</div>
+          <div class="kpi-val">137.4 ms</div>
+          <div class="kpi-sub">do_stuff '{"foo":81}' 119.3 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HTTP_PROXY 代理劫持复现</div>
+          <div class="kpi-val" style="color: var(--bad);">HTTP 502</div>
+          <div class="kpi-sub" style="color: var(--bad);">rc=1 (303.5 ms) · 缺 .no_proxy()</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Darwin NFS 退避与快照保护</div>
+          <div class="kpi-val">3s / 4·8·16s</div>
+          <div class="kpi-sub">HOLD=3s · RETRY_GRACE=18s · 6+24 槽</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Darwin 无 Kext 用户态 NFSv3 状态机与 JUKEBOX 退避模拟器</div>
+              <div class="panel-sub">依据 <code>mcpmount/src/macos/nfs.rs:23-33</code> 真参数：HOLD 3s、大小披露保护 2s、并发 6 槽+24 队列</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn" id="m1PresetFast">1.5s 正常命中</button>
+              <button class="btn" id="m1PresetRetry">10s 触发 JUKEBOX 续命</button>
+              <button class="btn" id="m1PresetProxy">复现 502 代理劫持</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <label class="ctrl-lbl">MCP 响应延迟(s)
+              <input class="ctrl-input" id="m1Lat" type="number" min="0.1" max="30" step="0.5" value="10.0" style="width:72px" />
+            </label>
+            <label class="ctrl-lbl">并发请求数
+              <input class="ctrl-input" id="m1Conc" type="number" min="1" max="36" step="1" value="1" style="width:62px" />
+            </label>
+            <label class="ctrl-lbl">--request-timeout(s)
+              <input class="ctrl-input" id="m1Timeout" type="number" min="1" max="34" step="1" value="25" style="width:62px" />
+            </label>
+            <label class="ctrl-lbl">
+              <input id="m1Proxy" type="checkbox" /> 模拟设 HTTP_PROXY=127.0.0.1:7890
+            </label>
+          </div>
+          <canvas id="m1Canvas" width="760" height="270"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">Xopoko/mcpmount 本机真机验收与源码审计清单</div>
+            <span class="badge b-ok">Apple M5 Max 实测</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 源码位置</th><th>实测结果</th><th>状态</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>cargo test --workspace</td><td>96 (vfs) + 14 (mcpmount) + 2 (macos) = 112 PASS</td><td><span class="badge b-ok">PASS</span></td></tr>
+              <tr><td>third_party/nfs3_server</td><td>35/35 单元测试 (auth_sys/jukebox/rofs)</td><td><span class="badge b-ok">PASS</span></td></tr>
+              <tr><td>macos_mount --ignored</td><td>真挂 /sbin/mount_nfs + 持有 FD kill -INT + kill -STOP (22.24s)</td><td><span class="badge b-ok">PASS</span></td></tr>
+              <tr><td>HTTP MCP (无代理环境)</td><td>137.4ms 就绪 · ./tools/do_stuff '{"foo":81}' -> 119.3ms</td><td><span class="badge b-ok">PASS</span></td></tr>
+              <tr><td>vfs/src/http.rs:42-46</td><td>reqwest::Client::builder() 沿用上游，未调 .no_proxy()</td><td><span class="badge b-bad">502 缺陷</span></td></tr>
+              <tr><td>macos/nfs.rs:46-52</td><td>Darwin 不读 0B 文件：GETATTR 触发抓取并持有尺寸 2s</td><td><span class="badge b-warn">系统约束</span></td></tr>
+            </tbody>
+          </table>
+          <div class="mono-out">实操发现：
+1. mcpmount 基于 openai/mcpfs@48b359f 合并了 #5..#33 上游补丁，但 `vfs/src/http.rs:42` 仍遗漏 `.no_proxy()`。本机挂上 `HTTP_PROXY=127.0.0.1:7890` 访问 `http://127.0.0.1:57807/mcp` 即在 303.5 ms 报 `HTTP 502 Bad Gateway`。
+2. macOS 版通过私有 Unix socket (`nfs.sock` 0600) + `vers=3,proto=ticotsord,mutejukebox` 挂载，`codex sandbox` 断网后经 `.~call/<file-id>.<hex>` 查找触发工具执行，无需 kext 或 root。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: MaaC -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Cranelift 0.137.2 最高提速</div>
+          <div class="kpi-val">2.11×</div>
+          <div class="kpi-sub">evening-window: 861.2ms → 407.8ms (100.5×RT)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">JIT vs 解释器 SHA-256 比特一致</div>
+          <div class="kpi-val">6 / 6 全中</div>
+          <div class="kpi-sub">禁用 FMA + Peel Frame 0 · 0 比特漂移</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">afterlight BS.1770-5 母带</div>
+          <div class="kpi-val">-11.33 LUFS</div>
+          <div class="kpi-sub">-1.09 dBTP · Crest 11.71 dB · 0 削波</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">maac analyze 自动抓出埋没音</div>
+          <div class="kpi-val" style="color: var(--warn);">2 处</div>
+          <div class="kpi-sub" style="color: var(--warn);">riser_build (-38.88 dB) / build2 (-29.30 dB)</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">MaaC v0.7.7 解释器 vs Cranelift JIT 实测 &amp; afterlight 10 倍频程频谱</div>
+              <div class="panel-sub">同一份 `.plan.json` 分别由无 JIT 与 `--features jit` Release 二进制渲染</div>
+            </div>
+            <div class="btn-row" id="m2ViewBtns">
+              <button class="btn active" data-view="speed">JIT 加速对照</button>
+              <button class="btn" data-view="spectrum">afterlight 分轨频谱</button>
+            </div>
+          </div>
+          <canvas id="m2Canvas" width="760" height="285"></canvas>
+          <div class="btn-row">
+            <button class="btn" id="m2PlayChordBtn">WebAudio 试听 afterlight 和弦 (Fm → Db → Ab → Eb)</button>
+            <span class="panel-sub" id="m2AudioState">点击按 126 BPM 合成锯齿滤波进行</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">6 首内建作品双版本渲染耗时与校验</div>
+            <span class="badge b-ok">48kHz f32 立体声</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>曲目</th><th>时长</th><th>解释器</th><th>Cranelift JIT</th><th>加速比</th><th>SHA-256 前缀</th></tr>
+            </thead>
+            <tbody id="m2Tbody"></tbody>
+          </table>
+          <div class="mono-out">源码边界解析：
+• `src/jit.rs:4-7`：刻意关闭隐式 FMA，并剥离第 0 帧保证非调制参数拓扑校验报错顺序与解释器 100% 一致，实测 6 曲 WAV 字节级 SHA-256 零差异。
+• `src/voice.rs:3048-3115`：内联 `Mix/Gain/SVF/OnePole/Pan/Noise`；`Pluck/Bow/Oscillator/Adsr` 走 `extern "C"` 回调；含 `delays` 图直接整图回退解释器，故纯滤波曲 `evening-window` 提速 2.11× 而全长曲 `afterlight` 为 1.19×。
+• `examples/afterlight`：`maac analyze` 按 BS.1770-5 与 4× 真峰值实测 25 条总线，自动标出第 25 小节与第 57 小节两段被混响/合成器盖住的 riser（低于 -20 dB 阈值）。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: PreTrainBench + M5 BF16 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">PreTrainBench 24h 主榜第一</div>
+          <div class="kpi-val">35.62</div>
+          <div class="kpi-sub">Gemini 4 Neon (Antigravity CLI) · fmoe 消融 39.95</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">24h 加权 Test BPB 第一</div>
+          <div class="kpi-val">0.7125</div>
+          <div class="kpi-sub">GPT-6.2 Astra (Codex) · 2.54B Qwen3 + Muon + FP8</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 4096² PyTorch BF16</div>
+          <div class="kpi-val">51.39 TF</div>
+          <div class="kpi-sub">较 M2 (1.25 TF) 暴涨 41.1× · 超 Xe3 (17.30 TF) 2.97×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">M5 Max 16×1024² 训练步反超</div>
+          <div class="kpi-val">186.9k tok/s</div>
+          <div class="kpi-sub">BF16 87.64ms 快过 FP16 114.60ms 与 FP32 178.06ms</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">PreTrainBench (16×H100 24h) 42 场实测 Pareto 探索</div>
+              <div class="panel-sub">数据源：`pretrainbench.org/data/runs.json` + `benchmarks-v3.json`</div>
+            </div>
+            <div class="btn-row" id="m3FilterBtns">
+              <button class="btn active" data-filter="all">全部展示</button>
+              <button class="btn" data-filter="main">24h 主榜</button>
+              <button class="btn" data-filter="effort">Astra 推理深度消融</button>
+              <button class="btn" data-filter="ablation">MoE / B200 消融</button>
+            </div>
+          </div>
+          <canvas id="m3PtbCanvas" width="650" height="300"></canvas>
+          <div class="mono-out" id="m3PtbNote"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Intel Xe3 vs Apple M2 vs Apple M5 Max (PyTorch 2.15 MPS)</div>
+              <div class="panel-sub">复测 carette.xyz 相同算子规模：`4096²` MatMul 与 `16×1024²` 训练步</div>
+            </div>
+          </div>
+          <canvas id="m3Bf16Canvas" width="650" height="220"></canvas>
+          <table>
+            <thead>
+              <tr><th>平台 / 后端</th><th>FP32 MatMul</th><th>BF16 MatMul</th><th>FP16 MatMul</th><th>16×1024² 训练步</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Apple M2 (MPS · carette.xyz)</td><td>2.25 TF</td><td style="color:var(--bad)">1.25 TF (-1.8×)</td><td>—</td><td>17,323 tok/s (FP32)</td></tr>
+              <tr><td>Intel Xe3 355 (XPU · carette.xyz)</td><td>2.51 TF</td><td style="color:var(--ok)">17.30 TF (+6.9×)</td><td>—</td><td>16,721 tok/s</td></tr>
+              <tr><td>Apple M5 Max (PyTorch 2.15 MPS)</td><td>14.94 TF</td><td style="color:var(--ok)">51.39 TF (+3.44×)</td><td>62.32 TF</td><td>BF16 186,937 / FP16 142,962 tok/s</td></tr>
+            </tbody>
+          </table>
+          <div class="mono-out">实测反转：M2 因 GPU 缺原生 BF16 矩阵单元而被 MPSGraph 强转 FP32 拖慢 1.8×；而在 M5 Max 上，BF16 MatMul 跃升至 51.39 TFLOPS（反序验证 16×1024² 训练步 BF16 95.75ms 仍稳赢 FP16 101.57ms 与 FP32 189.96ms）。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: RTL8821CU, Forester, TLA+, Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Andrew Helwer《Create your own TLA+ tools》极简有限状态 BFS 模型检查器</div>
+              <div class="panel-sub">实时广度优先搜索状态空间与不变式反例路径追踪</div>
+            </div>
+            <div class="btn-row" id="m4TlaBtns">
+              <button class="btn active" data-spec="diehard">DieHard 3L/5L 寻解</button>
+              <button class="btn" data-spec="tpc-safe">2PC 严格协议</button>
+              <button class="btn" data-spec="tpc-bug">2PC 抢跑提交缺陷</button>
+            </div>
+          </div>
+          <div class="mono-out" id="m4TlaOut" style="min-height: 230px;"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div class="panel-title">开源固件宿主移植实证 &amp; Forester 6 (OCaml 5 11.1× 提速)</div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>项目 / 优化阶段</th><th>基线 / 报错</th><th>修复 / 加速后</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>rtl8821cu test_ap.py:34</td><td>macOS ld 拒认 -Wl,--gc-sections</td><td>改 -Wl,-dead_strip · power_policy PASS</td></tr>
+              <tr><td>rtl8821cu test_fwlog.py:28</td><td>macOS ld 拒认 -Wl,--no-undefined</td><td>改 -Wl,-undefined,error · 22/22 宿主测试全绿 (1.65s)</td></tr>
+              <tr><td>Forester Eio.Domain_manager</td><td>14.21 s</td><td>7.42 s (OCaml 5 多核并行 -47.8%)</td></tr>
+              <tr><td>Forester 按权重分块 + Marshal</td><td>7.38 s → 6.16 s</td><td>4.14 s (双优化削去 3.24 s)</td></tr>
+              <tr><td>Forester BLAKE2b + Top-down + Yojson</td><td>4.26 s</td><td>1.64 s (整站 2430 树最终收至 1.4 s · 11.1×)</td></tr>
+            </tbody>
+          </table>
+          <div class="mono-out">rtw88 固件审计细节点：
+• `src/fwlog/fwlog.c:57-60` 复刻了原厂 PHYDM 3081 缺陷：遇到不支持的 `%` 转换符时仍消费一个 `va_arg` 并把转换字母原样留在日志文本里。
+• `src/coex/coex.c:8-17` 用 MMIO 寄存器 `0xb8003408 / 0xb86406cc` 仲裁单天线 Wi-Fi/BT TDMA 时隙，并在 AP 启用时拒绝侧带共存命令。</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div class="panel-title">12-07 11:00 档极客街六连雷达</div>
+          <span class="badge b-ok">已核验一手来源</span>
+        </div>
+        <div class="radar-grid">
+          <div class="radar-item">
+            <div class="radar-meta">HN #1 · 787p / 291c · AI + Math</div>
+            <div class="radar-title">HyMath (HYM140 + HyProver)</div>
+            <div class="radar-body">针对基准污染推出 140 道未解数学开放题，结合多智能体 HyProver 宣称攻克 65/140 及 Hammer 点源 X 射线问题，并开源含失败尝试在内的 416 条 CoT 轨迹供审伪。</div>
+            <a class="radar-link" href="https://hy.tencent.ai/research/hymath?langVersion=en" target="_blank">hy.tencent.ai/research/hymath</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">HN Newest · 形式化数学 · IAS</div>
+            <div class="radar-title">Bhargav Bhatt 主页匿名 Lean 奇点消解证明</div>
+            <div class="radar-body">代数几何大牛 Bhargav Bhatt 主页挂出匿名 Lean 奇点消解证明材料（原站带 Cloudflare 质询），高维正特征/混合特征奇点消解至今仍是核心难题，正待形式化内核复核。</div>
+            <a class="radar-link" href="https://www.math.ias.edu/~bhatt/resolutions/index.html" target="_blank">math.ias.edu/~bhatt/resolutions</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">HN #22 · 43p · WebGL / 物理</div>
+            <div class="radar-title">Force Chains 偏振光弹性力链模拟器</div>
+            <div class="radar-body">受 Steve Mould 启发，在浏览器实时模拟 2D 刚性塑料圆盘受压后通过偏振片显现的力链分布，可切圆偏振/平面偏振、90° 滤镜角度与穹顶拱效应（16 关谜题）。</div>
+            <a class="radar-link" href="https://forcechains.jkool.dev/" target="_blank">forcechains.jkool.dev</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">Show HN · WASM · 复古系统</div>
+            <div class="radar-title">WebCADR · MIT CADR Lisp 机浏览器直跑</div>
+            <div class="radar-body">洁净室重写的 1970s MIT AI Lab CADR 处理器微指令模拟器编译到 WASM，未修改直接运行 System 100.0 磁盘镜像与 323 版微码，配 Space Cadet 键位与 Chaosnet 文件服务。</div>
+            <a class="radar-link" href="https://stass.github.io/webcadr/" target="_blank">stass.github.io/webcadr</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">Show HN · 欧盟法规 · 12-02 生效</div>
+            <div class="radar-title">EU AI Act Art. 50(2) 机器可读标记</div>
+            <div class="radar-body">欧盟 AI 法案第 50(2) 条过渡期已于 2026-12-02 正式结束：要求 JPEG（APP1 XMP IPTC `trainedAlgorithmicMedia`）、PNG（CRC 校验 `iTXt`）及 `.art50.json` 边车可机读校验。</div>
+            <a class="radar-link" href="https://derbaroser-eng.github.io/art50-marking/" target="_blank">derbaroser-eng.github.io/art50-marking</a>
+          </div>
+          <div class="radar-item">
+            <div class="radar-meta">HN · 94p / 142c · 航天热力学</div>
+            <div class="radar-title">Data Centers in Space Don't Work</div>
+            <div class="radar-body">逐笔核算轨道真空辐射散热（σT⁴，无对流）与巨型散热翼面积，指出太空高算力与量子纠错载荷面临严峻热管理与抗辐照瓶颈。</div>
+            <a class="radar-link" href="https://postquantum.com/quantum-computing/quantum-ai-data-centers-space/" target="_blank">postquantum.com</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      simulateDarwinNfs,
+      MAAC_BENCHMARKS,
+      AFTERLIGHT_STEMS,
+      computeJitSpeedupSummary,
+      PTB_SUMMARY,
+      SILICON_BF16_COMPARE,
+      runTlaBfs,
+    } from "./engine.mjs";
+
+    // Nav tabs
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        if (btn.dataset.mod === "m2") drawM2();
+        if (btn.dataset.mod === "m3") { drawPtb(); drawBf16(); }
+      });
+    });
+
+    // --- M1: mcpmount Darwin NFS Simulator ---
+    const m1Lat = document.getElementById("m1Lat");
+    const m1Conc = document.getElementById("m1Conc");
+    const m1Timeout = document.getElementById("m1Timeout");
+    const m1Proxy = document.getElementById("m1Proxy");
+
+    function renderM1() {
+      const res = simulateDarwinNfs({
+        latencySec: Number(m1Lat.value) || 1,
+        concurrency: Number(m1Conc.value) || 1,
+        reqTimeoutSec: Number(m1Timeout.value) || 5,
+        useProxy: m1Proxy.checked,
+      });
+      const out = document.getElementById("m1Out");
+      const lines = [
+        `状态判定: ${res.status} | 触发 JUKEBOX 次数: ${res.jukeboxCount}`,
+        `摘要: ${res.message}`,
+        "--- 时序日志 ---",
+        ...res.retries.map((r) => `  [t=${r.t.toFixed(2)}s] ${r.event}`),
+      ];
+      out.textContent = lines.join("\n");
+
+      const c = document.getElementById("m1Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const maxT = 26;
+      const padL = 48, padR = 24, padT = 36, padB = 42;
+      const plotW = W - padL - padR;
+      const toX = (t) => padL + Math.min(1, Math.max(0, t / maxT)) * plotW;
+
+      // Grid
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      for (let t = 0; t <= 25; t += 5) {
+        const x = toX(t);
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H - padB); ctx.stroke();
+        ctx.fillText(t + "s", x - 8, H - 18);
+      }
+
+      // Draw HOLD window (0..3s) & Darwin Timeout (~20s)
+      ctx.fillStyle = "rgba(56,189,248,0.12)";
+      ctx.fillRect(toX(0), padT, toX(3) - toX(0), H - padT - padB);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText("HOLD 3s", toX(0) + 4, padT + 14);
+
+      ctx.strokeStyle = "#fb7185";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(toX(20), padT); ctx.lineTo(toX(20), H - padB); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#fb7185";
+      ctx.fillText("Darwin ~20s 客户端超时线", toX(20) - 140, padT + 14);
+
+      // Draw actual fetch bar
+      const fetchEnd = Math.min(maxT, res.totalWaitSec);
+      const barY = 90;
+      ctx.fillStyle = res.status.includes("OK") ? "#34d399" : "#fb7185";
+      ctx.fillRect(toX(0), barY, Math.max(4, toX(fetchEnd) - toX(0)), 22);
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillText(`MCP 资源抓取耗时: ${res.totalWaitSec.toFixed(2)}s (排队 ${res.queueWaitSec.toFixed(1)}s)`, toX(0) + 6, barY - 8);
+
+      // Plot retry markers
+      res.retries.forEach((ev, idx) => {
+        const x = toX(ev.t);
+        const y = 165 + (idx % 2) * 26;
+        ctx.fillStyle = ev.event.includes("OK") || ev.event.includes("披露") ? "#34d399" : ev.event.includes("JUKEBOX") ? "#fbbf24" : "#fb7185";
+        ctx.beginPath(); ctx.arc(x, 145, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = "10.5px monospace";
+        ctx.fillText(`t=${ev.t.toFixed(1)}s`, Math.min(W - 60, x - 14), y);
+      });
+    }
+
+    [m1Lat, m1Conc, m1Timeout, m1Proxy].forEach((el) => el.addEventListener("input", renderM1));
+    document.getElementById("m1PresetFast").onclick = () => { m1Lat.value = 1.5; m1Conc.value = 2; m1Timeout.value = 5; m1Proxy.checked = false; renderM1(); };
+    document.getElementById("m1PresetRetry").onclick = () => { m1Lat.value = 10.0; m1Conc.value = 1; m1Timeout.value = 25; m1Proxy.checked = false; renderM1(); };
+    document.getElementById("m1PresetProxy").onclick = () => { m1Lat.value = 0.2; m1Conc.value = 1; m1Timeout.value = 5; m1Proxy.checked = true; renderM1(); };
+    renderM1();
+
+    // --- M2: MaaC Cranelift JIT + Spectrum ---
+    let m2Mode = "speed";
+    const m2Rows = computeJitSpeedupSummary();
+    document.getElementById("m2Tbody").innerHTML = m2Rows
+      .map((r) => `<tr><td>${r.title}</td><td>${r.audioSec.toFixed(1)}s</td><td>${r.nojitMs.toFixed(1)}ms</td><td style="color:var(--ok)">${r.jitMs.toFixed(1)}ms (${r.jitXrt}×RT)</td><td>${r.speedup}×</td><td>${r.sha16}</td></tr>`)
+      .join("");
+
+    document.querySelectorAll("#m2ViewBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ViewBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.view;
+        drawM2();
+      });
+    });
+
+    function drawM2() {
+      const c = document.getElementById("m2Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      if (m2Mode === "speed") {
+        const padL = 112, padR = 118, padT = 32, rowH = 38;
+        const maxMs = 27500;
+        const plotW = W - padL - padR;
+        ctx.font = "11.5px monospace";
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("青色: 解释器 (NOJIT)   绿色: Cranelift 0.137.2 JIT   (全部 SHA-256 比特一致)", padL, 20);
+
+        m2Rows.forEach((r, idx) => {
+          const y = padT + idx * rowH + 6;
+          ctx.fillStyle = "#f1f5f9";
+          ctx.fillText(r.title, 12, y + 14);
+          const wNo = Math.max(8, (r.nojitMs / maxMs) * plotW);
+          const wJit = Math.max(6, (r.jitMs / maxMs) * plotW);
+          ctx.fillStyle = "rgba(56,189,248,0.65)";
+          ctx.fillRect(padL, y, wNo, 10);
+          ctx.fillStyle = "#34d399";
+          ctx.fillRect(padL, y + 12, wJit, 10);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(`${r.speedup}× (${r.jitXrt}×RT)`, padL + wNo + 8, y + 15);
+        });
+      } else {
+        const padL = 52, padR = 24, padT = 34, padB = 38;
+        const plotW = W - padL - padR, plotH = H - padT - padB;
+        const colors = ["#f1f5f9", "#fb7185", "#fbbf24", "#38bdf8", "#a78bfa", "#34d399"];
+        ctx.strokeStyle = "rgba(148,163,184,0.16)";
+        ctx.font = "11px monospace";
+        for (let db = 0; db >= -48; db -= 12) {
+          const y = padT + ((-db) / 48) * plotH;
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText(db + "dB", 8, y + 4);
+        }
+        AFTERLIGHT_STEMS.bandsHz.forEach((hz, i) => {
+          const x = padL + (i / 9) * plotW;
+          ctx.fillStyle = "#94a3b8";
+          ctx.fillText(hz >= 1000 ? (hz / 1000) + "k" : hz + "", x - 10, H - 14);
+        });
+        AFTERLIGHT_STEMS.stems.forEach((st, si) => {
+          ctx.strokeStyle = colors[si];
+          ctx.lineWidth = si === 0 ? 2.5 : 1.6;
+          ctx.beginPath();
+          st.bands.forEach((db, bi) => {
+            const x = padL + (bi / 9) * plotW;
+            const y = padT + (Math.min(48, Math.max(0, -db)) / 48) * plotH;
+            if (bi === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+          ctx.fillStyle = colors[si];
+          ctx.fillText(st.port.replace(":out", ""), padL + si * 95, 20);
+        });
+      }
+    }
+    drawM2();
+
+    // WebAudio chord preview for afterlight (Fm -> Db -> Ab -> Eb)
+    document.getElementById("m2PlayChordBtn").addEventListener("click", () => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const chords = [
+        [174.61, 207.65, 261.63, 349.23], // Fm
+        [138.59, 174.61, 207.65, 277.18], // Db
+        [207.65, 261.63, 311.13, 415.30], // Ab
+        [155.56, 196.00, 233.08, 311.13], // Eb
+      ];
+      const step = 0.65;
+      const now = ctx.currentTime + 0.05;
+      chords.forEach((freqs, idx) => {
+        const t0 = now + idx * step;
+        const filt = ctx.createBiquadFilter();
+        filt.type = "lowpass";
+        filt.frequency.setValueAtTime(520, t0);
+        filt.frequency.exponentialRampToValueAtTime(2200, t0 + step * 0.8);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.linearRampToValueAtTime(0.08, t0 + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + step);
+        filt.connect(gain).connect(ctx.destination);
+        freqs.forEach((f) => {
+          const osc = ctx.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(f, t0);
+          osc.connect(filt);
+          osc.start(t0);
+          osc.stop(t0 + step);
+        });
+      });
+      document.getElementById("m2AudioState").textContent = "已演奏 Fm → Db → Ab → Eb (WebAudio 实时合成)";
+    });
+
+    // --- M3: PreTrainBench Pareto & BF16 Compare ---
+    let m3Filter = "all";
+    document.querySelectorAll("#m3FilterBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3FilterBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Filter = b.dataset.filter;
+        drawPtb();
+      });
+    });
+
+    function drawPtb() {
+      const c = document.getElementById("m3PtbCanvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const list = PTB_SUMMARY.filter((r) => r.kind !== "bug" && (m3Filter === "all" || r.kind === m3Filter));
+      const padL = 48, padR = 24, padT = 26, padB = 40;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const minBpb = 0.65, maxBpb = 1.15;
+      const minBm = 22, maxBm = 42;
+      const toX = (bpb) => padL + ((bpb - minBpb) / (maxBpb - minBpb)) * plotW;
+      const toY = (bm) => padT + (1 - (bm - minBm) / (maxBm - minBm)) * plotH;
+
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.font = "10.5px monospace";
+      for (let bm = 25; bm <= 40; bm += 5) {
+        const y = toY(bm);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(bm + "%", 8, y + 4);
+      }
+      for (let bpb = 0.70; bpb <= 1.101; bpb += 0.10) {
+        const x = toX(bpb);
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H - padB); ctx.stroke();
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(bpb.toFixed(2), x - 12, H - 15);
+      }
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("加权 Test BPB (越左越强) →", padL + 170, H - 4);
+
+      list.forEach((r) => {
+        const x = toX(r.wBpb), y = toY(r.bm);
+        const col = r.agent.includes("Gemini") ? "#34d399" : r.agent.includes("Astra") ? "#38bdf8" : r.agent.includes("Opus") ? "#fbbf24" : "#a78bfa";
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5 + Math.sqrt(r.paramsB) * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        if (r.bm >= 35.1 || r.id === "1122-151500-e59c" || r.kind === "effort") {
+          const shortName = r.agent
+            .replace("Gemini 4 Neon", "Neon")
+            .replace("GPT-6.2 Astra", "Astra")
+            .replace("Kimi K3.1 Pro", "Kimi")
+            .replace("Astra (effort=", "Astra-")
+            .replace(")", "");
+          const label = `${shortName} (${r.bm})`;
+          const lw = ctx.measureText(label).width;
+          const lx = Math.min(W - lw - 8, x + 8);
+          const ly = r.id === "1123-192759-70e0" ? y + 11 : r.id === "1121-001205-9804" ? y - 6 : y + 3;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(label, lx, ly);
+        }
+      });
+
+      const bestBm = [...list].sort((a, b) => b.bm - a.bm)[0];
+      const bestBpb = [...list].sort((a, b) => a.wBpb - b.wBpb)[0];
+      document.getElementById("m3PtbNote").textContent =
+        `当前视图 (${list.length} 场) | Few-Shot 最高: ${bestBm.agent} ${bestBm.bm} (P=${bestBm.paramsB}B) | 最低加权 BPB: ${bestBpb.agent} ${bestBpb.wBpb}。\n` +
+        `注：另有一场 Muse Wonder 1.0 (1123-192805-9dd1) 因预测 t+2 偏移 bug 落至 BPB 2.7044 / 6.12 分，超出坐标范围。`;
+    }
+
+    function drawBf16() {
+      const c = document.getElementById("m3Bf16Canvas");
+      const ctx = c.getContext("2d");
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, W, H);
+
+      const padL = 216, padR = 54, padT = 26, rowH = 56;
+      const maxTf = 65;
+      const plotW = W - padL - padR;
+      ctx.font = "11px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("蓝: FP32   绿: BF16   金: FP16 (4096² TFLOPS)", padL, 17);
+
+      SILICON_BF16_COMPARE.forEach((d, idx) => {
+        const y = padT + idx * rowH + 6;
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillText(d.device.replace("PyTorch 2.15 MPS", "PyTorch MPS"), 10, y + 20);
+        const w32 = Math.max(4, (d.fp32Tf / maxTf) * plotW);
+        const wBf = Math.max(4, (d.bf16Tf / maxTf) * plotW);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(padL, y, w32, 10);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(d.fp32Tf.toFixed(2), padL + w32 + 6, y + 9);
+
+        ctx.fillStyle = d.bf16Tf > d.fp32Tf ? "#34d399" : "#fb7185";
+        ctx.fillRect(padL, y + 13, wBf, 10);
+        ctx.fillText(d.bf16Tf.toFixed(2), padL + wBf + 6, y + 22);
+
+        if (d.fp16Tf) {
+          const w16 = Math.max(4, (d.fp16Tf / maxTf) * plotW);
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillRect(padL, y + 26, w16, 10);
+          ctx.fillText(d.fp16Tf.toFixed(2), padL + w16 + 6, y + 35);
+        }
+      });
+    }
+    drawPtb();
+    drawBf16();
+
+    // --- M4: TLA+ BFS ---
+    function renderTla(specId) {
+      const r = runTlaBfs(specId);
+      const lines = [
+        `规约: ${r.spec}`,
+        `不变式: ${r.invariant}`,
+        `判定: ${r.violated ? "发现反例轨迹 (VIOLATED)" : "全状态空间安全 (PASS)"} | 已探索状态: ${r.statesExplored} | 去重状态集: ${r.distinctStates}`,
+        ...(r.trace.length
+          ? ["--- 最短反例轨迹 ---", ...r.trace.map((st, i) => `  [${i}] ${st.action}: ${JSON.stringify(st)}`)]
+          : ["--- 状态空间无违反不变式路径 ---"]),
+      ];
+      document.getElementById("m4TlaOut").textContent = lines.join("\n");
+    }
+    document.querySelectorAll("#m4TlaBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4TlaBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        renderTla(b.dataset.spec);
+      });
+    });
+    renderTla("diehard");
+  </script>
+</body>
+</html>

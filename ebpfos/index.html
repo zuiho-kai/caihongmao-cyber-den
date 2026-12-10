@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 53: ⚙️⚡ eBPFOS · Linux 全核 eBPF 组件化与按作用域热替换实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --panel-bg: rgba(11, 16, 30, 0.96);
+      --card-bg: rgba(17, 24, 44, 0.88);
+      --border: rgba(56, 189, 248, 0.24);
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #eef4ff;
+      --muted: #93a7c8;
+      --mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    body {
+      background: radial-gradient(circle at 50% 15%, #12213d 0%, #070b17 65%, #04060d 100%);
+      color: var(--text);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      gap: 8px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+      background: rgba(7, 11, 22, 0.96);
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .top-left { flex: 1; overflow: hidden; }
+    .top-right { flex-shrink: 0; }
+    .badge-title {
+      font-size: 13px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge-sub {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--mint);
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(15, 22, 42, 0.94);
+      color: var(--text);
+      transition: all 0.14s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .pill-btn:hover { border-color: var(--cyan); color: var(--cyan); transform: translateY(-1px); }
+    .pill-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.25));
+      border-color: var(--mint);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.25);
+    }
+
+    .mod-pane { display: none; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+    .mod-pane.active { display: flex; }
+
+    .hud-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 14, 27, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .hud-kpis { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: flex; align-items: baseline; gap: 5px; }
+    .kpi-lbl { color: var(--muted); font-size: 10.5px; }
+    .kpi-val { font-family: var(--mono); font-weight: 800; font-size: 12px; color: var(--cyan); }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.amber { color: var(--amber); }
+    .kpi-val.rose { color: var(--rose); }
+    .kpi-val.violet { color: var(--violet); }
+
+    .grid-2 {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 455px 1fr;
+      gap: 10px;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+    .col { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+    .card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+    }
+    .card-scroll { overflow-y: auto; }
+    .card-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .card-title small { color: var(--muted); font-weight: 500; font-size: 10px; font-family: var(--mono); }
+
+    .btn-row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .act-btn {
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(17, 26, 48, 0.92);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .act-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .act-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+    .act-btn.mint { border-color: rgba(52, 211, 153, 0.45); color: var(--mint); }
+    .act-btn.mint:hover, .act-btn.mint.active { background: rgba(52, 211, 153, 0.22); color: #fff; border-color: var(--mint); }
+    .act-btn.amber { border-color: rgba(251, 191, 36, 0.45); color: var(--amber); }
+    .act-btn.amber:hover, .act-btn.amber.active { background: rgba(251, 191, 36, 0.22); color: #fff; border-color: var(--amber); }
+    .act-btn.rose { border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    .act-btn.rose:hover, .act-btn.rose.active { background: rgba(251, 113, 133, 0.22); color: #fff; border-color: var(--rose); }
+
+    .toggle-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .chk-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(20, 30, 56, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .chk-item input { accent-color: var(--mint); cursor: pointer; }
+
+    .code-box {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.4;
+      background: rgba(4, 7, 15, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      border-radius: 7px;
+      padding: 7px 9px;
+      color: #cfe6ff;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .stage-list { display: flex; flex-direction: column; gap: 4px; }
+    .stage-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(15, 24, 45, 0.72);
+      font-size: 10.5px;
+      border-left: 3px solid var(--mint);
+    }
+    .stage-row.fail { border-left-color: var(--rose); background: rgba(55, 16, 30, 0.45); }
+    .stage-row b { font-family: var(--mono); font-size: 10.5px; }
+    .stage-row span { color: var(--muted); font-family: var(--mono); font-size: 10px; }
+
+    .tier-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .tier-verified { background: rgba(52, 211, 153, 0.18); color: var(--mint); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .tier-trusted { background: rgba(251, 191, 36, 0.18); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .tier-native { background: rgba(251, 113, 133, 0.18); color: var(--rose); border: 1px solid rgba(251, 113, 133, 0.4); }
+
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 8px;
+      background: rgba(4, 7, 16, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+
+    .tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+    .tbl th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 600;
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 10px;
+    }
+    .tbl td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-family: var(--mono);
+      font-size: 10.5px;
+    }
+
+    .workload-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(16, 25, 48, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 10.5px;
+    }
+    .workload-row select {
+      background: #0a1224;
+      color: var(--text);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 5px;
+      padding: 3px 6px;
+      font-size: 10.5px;
+      max-width: 195px;
+    }
+
+    .log-box {
+      font-family: var(--mono);
+      font-size: 10px;
+      line-height: 1.42;
+      background: rgba(3, 6, 14, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 7px;
+      padding: 6px 8px;
+      color: #a9c4eb;
+      overflow-y: auto;
+      flex: 1;
+      min-height: 75px;
+    }
+    .log-box div { border-bottom: 1px dashed rgba(255, 255, 255, 0.04); padding: 1px 0; }
+
+    .note-box {
+      font-size: 10.5px;
+      line-height: 1.45;
+      color: #c2d4f0;
+      background: rgba(20, 32, 60, 0.55);
+      border-left: 3px solid var(--cyan);
+      padding: 6px 9px;
+      border-radius: 0 7px 7px 0;
+    }
+    .note-box.warn { border-left-color: var(--amber); background: rgba(56, 40, 14, 0.45); color: #fde68a; }
+    .note-box.err { border-left-color: var(--rose); background: rgba(58, 16, 28, 0.55); color: #fecdd3; }
+    .note-box.ok { border-left-color: var(--mint); background: rgba(14, 48, 36, 0.48); color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-left">
+      <div class="badge-title">⚙️⚡ eBPFOS · Linux 全核 eBPF 组件化与按作用域热替换实验室</div>
+      <div class="badge-sub">Linux 7.1.8 · 31,692 defs · 91.8% live · Lean 4 (1,704 thms)</div>
+    </div>
+    <div class="top-right">
+      <button class="pill-btn active" data-mod="m1">M1 全核三层编译</button>
+      <button class="pill-btn" data-mod="m2">M2 多视图晚绑定</button>
+      <button class="pill-btn" data-mod="m3">M3 Epoch/账本回滚</button>
+      <button class="pill-btn" data-mod="m4">M4 IR审计与实测榜</button>
+      <a class="pill-btn" href="../index.html">← 返回工坊主页</a>
+    </div>
+  </header>
+
+  <!-- ==================== MODULE 1 ==================== -->
+  <section id="pane-m1" class="mod-pane active">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">配置梯级</span><span class="kpi-val" id="m1RungName">04 · isolation</span></div>
+        <div class="kpi"><span class="kpi-lbl">全核 C 函数</span><span class="kpi-val" id="m1TotalDefs">31,692</span></div>
+        <div class="kpi"><span class="kpi-lbl">eBPF 运行占比</span><span class="kpi-val mint" id="m1EbpfRun">31,691 (99.997%)</span></div>
+        <div class="kpi"><span class="kpi-lbl">已过核内验证器</span><span class="kpi-val violet" id="m1VerifiedCnt">20,980 (66.2%)</span></div>
+        <div class="kpi"><span class="kpi-lbl">在线可热替换</span><span class="kpi-val amber" id="m1LiveCnt">29,094 (91.8%)</span></div>
+        <div class="kpi"><span class="kpi-lbl">当前单元判定</span><span id="m1UnitTierBadge" class="tier-pill tier-verified">Verified eBPF</span></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="col">
+        <div class="card">
+          <div class="card-title">1. 选择 Linux 7.1.8 编译阶梯 <small>4 档实测普查</small></div>
+          <div class="btn-row" id="m1RungBtns"></div>
+          <div class="note-box" id="m1RungNote"></div>
+        </div>
+        <div class="card card-scroll" style="flex:1;">
+          <div class="card-title">2. 解剖典型内核组件 & 准入开关 <small>Componentizer + Verifier</small></div>
+          <div class="btn-row" id="m1UnitBtns"></div>
+          <div class="toggle-list">
+            <label class="chk-item"><input type="checkbox" id="optA" checked><span>Opt-A · 故障安全 BTF 读</span></label>
+            <label class="chk-item"><input type="checkbox" id="optE" checked><span>Opt-E · 循环进展契约</span></label>
+            <label class="chk-item"><input type="checkbox" id="optF" checked><span>Opt-F · 属主标量混访</span></label>
+            <label class="chk-item"><input type="checkbox" id="optK" checked><span>KOp · 内联汇编语义证明</span></label>
+          </div>
+          <div class="code-box" id="m1UnitCode"></div>
+          <div class="stage-list" id="m1Stages"></div>
+          <div class="note-box" id="m1UnitReason"></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card" style="flex:1;">
+          <div class="card-title">全核编译三层金字塔 (Verified / Trusted / Native=1) & 组件拓扑 <small id="m1CompMeta">BTF Hash</small></div>
+          <canvas id="m1Canvas" height="310"></canvas>
+          <div class="card-title" style="margin-top:2px;">为什么不把内核对象拷进 BPF Map？<small>docs/design/shared-data.md</small></div>
+          <table class="tbl">
+            <thead><tr><th>路线比较</th><th>别名与锁语义</th><th>每步开销</th><th>eBPFOS 抉择</th></tr></thead>
+            <tbody>
+              <tr><td>Map 拷贝进出</td><td style="color:var(--rose)">失去别名；spinlock/list 损坏</td><td>每边界复制开销</td><td style="color:var(--rose)">已废弃</td></tr>
+              <tr><td>逐字段 Getter/Setter</td><td>保持单内存真值</td><td style="color:var(--amber)">每次访问多一次函数调用</td><td style="color:var(--amber)">违反 P6 性能</td></tr>
+              <tr><td style="color:var(--mint)">原位访问 + BTF/Opt-F</td><td style="color:var(--mint)">零拷贝 · RCU/锁原语直连</td><td style="color:var(--mint)">0 额外检查</td><td style="color:var(--mint)">唯一正道</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 2 ==================== -->
+  <section id="pane-m2" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">策略 Epoch</span><span class="kpi-val" id="m2Epoch">1</span></div>
+        <div class="kpi"><span class="kpi-lbl">规则求值次数 (evals)</span><span class="kpi-val mint" id="m2Evals">0</span></div>
+        <div class="kpi"><span class="kpi-lbl">已释放旧决策</span><span class="kpi-val amber" id="m2Frees">0</span></div>
+        <div class="kpi"><span class="kpi-lbl">共享内存实值</span><span class="kpi-val violet" id="m2Mem">40</span></div>
+        <div class="kpi"><span class="kpi-lbl">共存内核视图</span><span class="kpi-val">5 业务 · 共享 1 份内核内存</span></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="col">
+        <div class="card">
+          <div class="card-title">1. 同机按作用域混跑不同内核 <small>Per-Cgroup / PID / Request</small></div>
+          <div style="display:flex;flex-direction:column;gap:5px;" id="m2WorkloadList"></div>
+          <div class="note-box warn" id="m2ConflictNote">同开新版 ext4 时：HTTP +1.3%，PostgreSQL -5.8%，Redis -3.7%——没有全站最优单内核！</div>
+        </div>
+        <div class="card" style="flex:1;">
+          <div class="card-title">2. `late_rules.c` 晚绑定 & 队列继承实机步进 <small>Apple M5 Max 已实跑验证</small></div>
+          <div class="btn-row">
+            <button class="act-btn active" id="m2CallA">Call Outer A</button>
+            <button class="act-btn" id="m2CallB">Call Outer B</button>
+            <button class="act-btn mint" id="m2QueueA">Queue Work(A)</button>
+            <button class="act-btn amber" id="m2AdvEpoch">更新规则 Epoch++</button>
+            <button class="act-btn" id="m2Quiesce">Quiescent(A,B)</button>
+            <button class="act-btn" id="m2SetMem91">Mem = 91</button>
+            <button class="act-btn rose" id="m2ResetLB">重置</button>
+          </div>
+          <div id="m2WorkBtns" class="btn-row"></div>
+          <div class="log-box" id="m2Log"></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card" style="flex:1;">
+          <div class="card-title">多视图并存收益对比 & 晚绑定缓存/异步回调继承图 <small>1 次外入口求值 · 0 次内层检查</small></div>
+          <canvas id="m2Canvas" height="330"></canvas>
+          <table class="tbl">
+            <thead><tr><th>组件/对象</th><th>Scope A 槽位</th><th>Scope B 槽位</th><th>入队 Work 继承</th></tr></thead>
+            <tbody id="m2SlotTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 3 ==================== -->
+  <section id="pane-m3" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">全局 Epoch</span><span class="kpi-val" id="m3Epoch">1</span></div>
+        <div class="kpi"><span class="kpi-lbl">进行中调用</span><span class="kpi-val amber" id="m3InFlightCnt">2</span></div>
+        <div class="kpi"><span class="kpi-lbl">驻留代码版本</span><span class="kpi-val mint" id="m3RetainedCnt">4</span></div>
+        <div class="kpi"><span class="kpi-lbl">共享状态值</span><span class="kpi-val violet" id="m3SharedVal">91</span></div>
+        <div class="kpi"><span class="kpi-lbl">活跃账本数</span><span class="kpi-val" id="m3LedgerCnt">0</span></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="col">
+        <div class="card">
+          <div class="card-title">1. Cordis 效应账本 & Lean 4 Claim 4 原子回滚控制台 <small>零数据倒流</small></div>
+          <div class="btn-row">
+            <button class="act-btn active" id="m3StepBtn">⏱ Step 推进调用栈</button>
+            <button class="act-btn mint" id="m3PubOwn">🚀 发布 own (Apache Fastpath)</button>
+            <button class="act-btn" id="m3PubForeign">🧩 插入独立补丁 foreign (PG)</button>
+            <button class="act-btn amber" id="m3RollbackOwn">↩️ 原子回滚 own (保留 foreign & Mem=91)</button>
+            <button class="act-btn rose" id="m3NeighborFail">💥 演练 Neighbor-Only 错解拒收</button>
+            <button class="act-btn rose" id="m3UnretainedFail">🔒 演练未留存旧版回滚失败</button>
+            <button class="act-btn" id="m3Reset">重置</button>
+          </div>
+          <div class="note-box" id="m3StatusBox"></div>
+        </div>
+        <div class="card card-scroll" style="flex:1;">
+          <div class="card-title">2. 共享布局演进 3+1 级阶梯 <small>docs/design/shared-data.md</small></div>
+          <div class="btn-row" id="m3LayoutBtns">
+            <button class="act-btn active" data-lay="reorder">1·仅重排偏移</button>
+            <button class="act-btn" data-lay="add_field">2·新增字段</button>
+            <button class="act-btn" data-lay="change_repr">3·改宽位/语义</button>
+            <button class="act-btn rose" data-lay="unsafe">4·不兼容别名</button>
+          </div>
+          <div class="note-box" id="m3LayoutDetail"></div>
+          <div class="card-title" style="margin-top:4px;">效应账本 (Effect Ledger & Inverse Patches) <small>可逆操作记录</small></div>
+          <table class="tbl">
+            <thead><tr><th>Episode</th><th>状态</th><th>变更绑定</th><th>预存逆操作 Inverse</th></tr></thead>
+            <tbody id="m3LedgerTbl"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card" style="flex:1;">
+          <div class="card-title">全调用一致性时间轴 (Whole-Call Epoch & Stack Drain) <small>旧帧未排空前绝不回收旧版</small></div>
+          <canvas id="m3Canvas" height="310"></canvas>
+          <table class="tbl">
+            <thead><tr><th>入口绑定点 (Key)</th><th>当前活跃版本</th><th>常驻代码池 (Retained)</th></tr></thead>
+            <tbody id="m3BindingsTbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MODULE 4 ==================== -->
+  <section id="pane-m4" class="mod-pane">
+    <div class="hud-strip">
+      <div class="hud-kpis">
+        <div class="kpi"><span class="kpi-lbl">原始语料定义</span><span class="kpi-val">103,162</span></div>
+        <div class="kpi"><span class="kpi-lbl">变更对函数</span><span class="kpi-val mint">5,669 (67 组)</span></div>
+        <div class="kpi"><span class="kpi-lbl">Lean 4 形式化</span><span class="kpi-val violet">164 文件 · 1,704 定理 · 0 sorry</span></div>
+        <div class="kpi"><span class="kpi-lbl">本机 M5 Max 复现</span><span class="kpi-val amber">13/13 C11 模型全绿</span></div>
+        <div class="kpi"><span class="kpi-lbl">当前契约判决</span><span id="m4VerdictBadge" class="tier-pill tier-verified">DISCHARGED</span></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="col">
+        <div class="card">
+          <div class="card-title">1. `verifier/` 5 大静态 IR 契约审计靶场 <small>独立离线分析器</small></div>
+          <div class="btn-row" id="m4ScenarioBtns"></div>
+          <div class="code-box" id="m4Code"></div>
+          <div class="stage-list" id="m4Checks"></div>
+          <div class="note-box" id="m4LeanMap"></div>
+        </div>
+        <div class="card card-scroll" style="flex:1;">
+          <div class="card-title">2. `verifier/results.csv` 实测开放违规分布 <small>1,196 units + 67 changed pairs</small></div>
+          <table class="tbl">
+            <thead><tr><th>审计项</th><th>全语料 (103,162)</th><th>变更对 (5,669)</th><th>典型未解根因</th></tr></thead>
+            <tbody>
+              <tr><td>typed_pointer_stores</td><td>39,728 cond · <b style="color:var(--rose)">2,242 viol</b></td><td>22 cond · <b style="color:var(--rose)">12 viol</b></td><td>非指针槽写指针 / 类型不符</td></tr>
+              <tr><td>write_authority</td><td>837 cond · 24,451 unres</td><td>697 cond · <b style="color:var(--rose)">4 viol</b></td><td>动态别名 / 越界写共享区</td></tr>
+              <tr><td>global_contracts</td><td>29,159 cond · <b style="color:var(--rose)">6,591 viol</b></td><td>627 cond · <b style="color:var(--rose)">982 viol</b></td><td>签名/pointee/导出符号删改</td></tr>
+              <tr><td>relative_effects</td><td>103,162 baseline</td><td>1,861 ok · <b style="color:var(--amber)">216 diff</b></td><td>删锁/改同步/接口变化</td></tr>
+              <tr><td>data_koperations</td><td>14,731 unres</td><td>2,181 unres</td><td>atomic/bulk-copy MC 语义桥</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card" style="flex:1;">
+          <div class="card-title">eBPFOS 官方 4-vCPU KVM 实测全景 & Apple M5 Max 13/13 同构 C 模型实跑 <small>paper-numbers.md</small></div>
+          <canvas id="m4Canvas" height="335"></canvas>
+          <div class="note-box ok" id="m4M5Note">
+            本机 Apple M5 Max (`clang 21 -O2 -std=c11 -Werror`) 实跑 <code>formal/Instances/Examples</code> 全部 13/13 非 x86-only C 模型一次绿过：
+            <code>plugin-host</code> · <code>rolling</code> · <code>object-host</code> · <code>retained-fields</code> · <code>control-progress</code> · <code>queued-messages</code> (复现 <code>expected=11 decoded=12</code>) · <code>byte-fields</code> · <code>epoch-words</code> · <code>finite-records (33,153)</code> · <code>inplace-records</code> · <code>native-graph (8,128 objs)</code> · <code>late-rules</code> · <code>late-graph</code>。
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module">
+    import {
+      KERNEL_RUNGS,
+      SAMPLE_KERNEL_UNITS,
+      evaluateCompilationUnit,
+      WORKLOAD_PROFILES,
+      LateBindingEngine,
+      EffectLedgerSimulator,
+      evaluateLayoutMigration,
+      IR_AUDIT_SCENARIOS,
+      auditIrScenario,
+      REAL_BENCHMARKS,
+    } from './ebpf_engine.mjs';
+
+    // Tab switching
+    const panes = {
+      m1: document.getElementById('pane-m1'),
+      m2: document.getElementById('pane-m2'),
+      m3: document.getElementById('pane-m3'),
+      m4: document.getElementById('pane-m4'),
+    };
+    let activeMod = 'm1';
+    document.querySelectorAll('[data-mod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeMod = btn.dataset.mod;
+        document.querySelectorAll('[data-mod]').forEach((b) => b.classList.toggle('active', b === btn));
+        Object.entries(panes).forEach(([k, el]) => el.classList.toggle('active', k === activeMod));
+        renderActive();
+      });
+    });
+
+    function setupCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(300, Math.floor(rect.width || canvas.parentElement.clientWidth - 24));
+      const h = parseInt(canvas.getAttribute('height'), 10) || 300;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.height = h + 'px';
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    // ======================== M1 STATE & RENDER ========================
+    let m1RungIdx = 3; // 04-isolation
+    let m1UnitIdx = 1; // inet_accept
+
+    const rungBtnsEl = document.getElementById('m1RungBtns');
+    KERNEL_RUNGS.forEach((r, idx) => {
+      const b = document.createElement('button');
+      b.className = 'act-btn' + (idx === m1RungIdx ? ' active' : '');
+      b.textContent = r.label;
+      b.onclick = () => { m1RungIdx = idx; renderM1(); };
+      rungBtnsEl.appendChild(b);
+    });
+
+    const unitBtnsEl = document.getElementById('m1UnitBtns');
+    SAMPLE_KERNEL_UNITS.forEach((u, idx) => {
+      const b = document.createElement('button');
+      b.className = 'act-btn' + (idx === m1UnitIdx ? ' active' : '');
+      b.textContent = u.id;
+      b.onclick = () => { m1UnitIdx = idx; renderM1(); };
+      unitBtnsEl.appendChild(b);
+    });
+
+    ['optA', 'optE', 'optF', 'optK'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => renderM1());
+    });
+
+    function renderM1() {
+      const rung = KERNEL_RUNGS[m1RungIdx];
+      const unit = SAMPLE_KERNEL_UNITS[m1UnitIdx];
+      const opts = {
+        optionA: document.getElementById('optA').checked,
+        optionE: document.getElementById('optE').checked,
+        optionF: document.getElementById('optF').checked,
+        enableKOpProof: document.getElementById('optK').checked,
+      };
+      const evalRes = evaluateCompilationUnit(unit, opts);
+
+      [...rungBtnsEl.children].forEach((b, i) => b.classList.toggle('active', i === m1RungIdx));
+      [...unitBtnsEl.children].forEach((b, i) => b.classList.toggle('active', i === m1UnitIdx));
+
+      document.getElementById('m1RungName').textContent = rung.label;
+      document.getElementById('m1TotalDefs').textContent = rung.defs.toLocaleString();
+      document.getElementById('m1EbpfRun').textContent = `${rung.runningEbpf.toLocaleString()} (${((rung.runningEbpf / rung.defs) * 100).toFixed(3)}%)`;
+      document.getElementById('m1VerifiedCnt').textContent = `${rung.verified.toLocaleString()} (${rung.verifiedPct}%)`;
+      document.getElementById('m1LiveCnt').textContent = `${rung.liveReplaceable.toLocaleString()} (${rung.livePct}%)`;
+      document.getElementById('m1RungNote').textContent = `${rung.note} — 仅保留 ${rung.nativeException} 个硬件/不可发射原生体。`;
+
+      const badge = document.getElementById('m1UnitTierBadge');
+      badge.textContent = evalRes.tierLabel;
+      badge.className = `tier-pill tier-${evalRes.tier}`;
+      document.getElementById('m1CompMeta').textContent = `${unit.fn} · BTF ${unit.btfHash}`;
+      document.getElementById('m1UnitCode').textContent = unit.sourcePreview;
+      document.getElementById('m1UnitReason').textContent = `${evalRes.reasons[0]} (${unit.note})`;
+
+      const stagesEl = document.getElementById('m1Stages');
+      stagesEl.innerHTML = evalRes.stages
+        .map(
+          (st) =>
+            `<div class="stage-row ${st.ok ? '' : 'fail'}"><b>${st.ok ? '✓' : '✕'} ${st.name}</b><span>${st.detail}</span></div>`
+        )
+        .join('');
+
+      drawM1Canvas(rung, unit, evalRes);
+    }
+
+    function drawM1Canvas(rung, unit, evalRes) {
+      const { ctx, w, h } = setupCanvas(document.getElementById('m1Canvas'));
+      ctx.clearRect(0, 0, w, h);
+
+      // Left: 4 rungs stacked horizontal bars
+      const padL = 14, barX = 120;
+      const boxW = 266;
+      const boxX = w - boxW - 12;
+      const barW = Math.max(140, boxX - barX - 115);
+
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '700 11px -apple-system, sans-serif';
+      ctx.fillText('Linux 7.1.8 四档内核覆盖 (eBPFOS Census)', padL, 20);
+
+      KERNEL_RUNGS.forEach((r, idx) => {
+        const y = 36 + idx * 42;
+        const active = idx === m1RungIdx;
+        ctx.fillStyle = active ? '#fff' : '#8da2c5';
+        ctx.font = active ? '700 10.5px monospace' : '10.5px monospace';
+        ctx.fillText(r.label, padL, y + 14);
+
+        const maxDefs = 31692;
+        const totW = (r.defs / maxDefs) * barW;
+        const verW = (r.verified / maxDefs) * barW;
+        const truW = (r.trusted / maxDefs) * barW;
+
+        ctx.fillStyle = active ? 'rgba(56,189,248,0.16)' : 'rgba(255,255,255,0.04)';
+        ctx.fillRect(barX - 2, y - 2, barW + 4, 24);
+
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(barX, y + 2, verW, 16);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(barX + verW, y + 2, truW, 16);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(barX + verW + truW, y + 2, Math.max(2, totW - verW - truW), 16);
+
+        ctx.fillStyle = '#d5e4fa';
+        ctx.font = '9.5px monospace';
+        ctx.fillText(`${r.verifiedPct}% / ${r.livePct}%L`, barX + totW + 6, y + 14);
+      });
+
+      // Legend
+      const legY = 212;
+      [
+        ['#34d399', 'Verified (核内证明)'],
+        ['#fbbf24', 'Trusted (暂跳证明)'],
+        ['#fb7185', 'Native = 1'],
+      ].forEach(([c, t], i) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(padL + i * 145, legY, 10, 10);
+        ctx.fillStyle = '#a8bddc';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(t, padL + i * 145 + 14, legY + 9);
+      });
+
+      // Right: Component Capsule Diagram for selected unit
+      ctx.strokeStyle = evalRes.tier === 'verified' ? '#34d399' : evalRes.tier === 'trusted' ? '#fbbf24' : '#fb7185';
+      ctx.lineWidth = 1.6;
+      ctx.fillStyle = 'rgba(13, 21, 42, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(boxX, 20, boxW, h - 34, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#eef4ff';
+      ctx.font = '700 11px monospace';
+      ctx.fillText(`组件胶囊: ${unit.id}`, boxX + 12, 42);
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '10px monospace';
+      const entryShort = unit.opsTable.length > 29 ? unit.opsTable.slice(0, 29) + '…' : unit.opsTable;
+      ctx.fillText(`Entry: ${entryShort}`, boxX + 12, 62);
+      ctx.fillText(`Private Inlines: ${unit.hasPrivateInlines} (独立副本)`, boxX + 12, 80);
+      ctx.fillText(`KOperations: ${unit.koperationCount} (单指令原语)`, boxX + 12, 98);
+      ctx.fillText(`Owned Scalar: ${unit.writesOwnedScalar ? 'Yes (Opt-F)' : 'No'}`, boxX + 12, 116);
+
+      const tierCol = evalRes.tier === 'verified' ? '#34d399' : evalRes.tier === 'trusted' ? '#fbbf24' : '#fb7185';
+      ctx.fillStyle = tierCol;
+      ctx.fillRect(boxX + 12, 132, boxW - 24, 28);
+      ctx.fillStyle = '#050912';
+      ctx.font = '800 11px monospace';
+      ctx.fillText(`TIER: ${evalRes.tierLabel.toUpperCase()}`, boxX + 20, 150);
+
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(boxX + 12, 172, boxW - 24, 68);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '10px monospace';
+      ctx.fillText('原位读写共享内存 (零 Map 拷贝)', boxX + 20, 192);
+      ctx.fillStyle = '#cbdcf7';
+      ctx.fillText(`BTF Type Hash: ${unit.btfHash}`, boxX + 20, 210);
+      ctx.fillText(`Live: ${evalRes.liveReplaceable ? 'BPF_LINK_UPDATE ✓' : 'AOT Fixed ✕'}`, boxX + 20, 228);
+
+      ctx.fillStyle = '#6f87aa';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`${rung.id}: ${rung.defs.toLocaleString()} 函数仅 ${rung.nativeException} 原生`, padL, h - 16);
+    }
+
+    // ======================== M2 STATE & RENDER ========================
+    const lbEngine = new LateBindingEngine();
+    const workloadSelections = {
+      apache: 'fastpath_verified',
+      nginx: 'native',
+      postgres: 'wakeup_verified',
+      redis: 'fastpath_compat',
+      agent_build: 'agent_self_bpf',
+    };
+
+    const wlListEl = document.getElementById('m2WorkloadList');
+    function buildWorkloadSelectors() {
+      wlListEl.innerHTML = '';
+      Object.values(WORKLOAD_PROFILES).forEach((wp) => {
+        const row = document.createElement('div');
+        row.className = 'workload-row';
+        const lbl = document.createElement('span');
+        lbl.textContent = wp.label;
+        const sel = document.createElement('select');
+        Object.entries(wp.variants).forEach(([vk, vv]) => {
+          const opt = document.createElement('option');
+          opt.value = vk;
+          opt.textContent = `${vv.label} (${vv.deltaPct >= 0 ? '+' : ''}${vv.deltaPct}%)`;
+          if (workloadSelections[wp.id] === vk) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.onchange = () => {
+          workloadSelections[wp.id] = sel.value;
+          renderM2();
+        };
+        row.appendChild(lbl);
+        row.appendChild(sel);
+        wlListEl.appendChild(row);
+      });
+    }
+    buildWorkloadSelectors();
+
+    document.getElementById('m2CallA').onclick = () => { lbEngine.invokeOuter('A'); renderM2(); };
+    document.getElementById('m2CallB').onclick = () => { lbEngine.invokeOuter('B'); renderM2(); };
+    document.getElementById('m2QueueA').onclick = () => { lbEngine.queueWork('A'); renderM2(); };
+    document.getElementById('m2AdvEpoch').onclick = () => { lbEngine.advanceEpoch(); renderM2(); };
+    document.getElementById('m2Quiesce').onclick = () => { lbEngine.quiescent('A'); lbEngine.quiescent('B'); renderM2(); };
+    document.getElementById('m2SetMem91').onclick = () => { lbEngine.mutateSharedMemory(lbEngine.sharedMemoryValue === 91 ? 40 : 91); renderM2(); };
+    document.getElementById('m2ResetLB').onclick = () => { lbEngine.reset(); renderM2(); };
+
+    function renderM2() {
+      document.getElementById('m2Epoch').textContent = lbEngine.policyEpoch;
+      document.getElementById('m2Evals').textContent = lbEngine.evaluations;
+      document.getElementById('m2Frees').textContent = lbEngine.frees;
+      document.getElementById('m2Mem').textContent = lbEngine.sharedMemoryValue;
+
+      const workBtns = document.getElementById('m2WorkBtns');
+      const queued = lbEngine.workQueue.filter((w) => w.status === 'queued');
+      workBtns.innerHTML = queued.length
+        ? queued.map((w) => `<button class="act-btn mint" data-runw="${w.wid}">▶ 执行 Work#${w.wid} (锁死 ${w.version}@e${w.epoch})</button>`).join('')
+        : '<span style="font-size:10px;color:var(--muted);">当前无排队异步回调（点 Queue Work(A) 可验证跨 Epoch 版本继承）</span>';
+      workBtns.querySelectorAll('[data-runw]').forEach((b) => {
+        b.onclick = () => { lbEngine.runWorkItem(Number(b.dataset.runw)); renderM2(); };
+      });
+
+      const logEl = document.getElementById('m2Log');
+      logEl.innerHTML = lbEngine.log.slice(-8).map((l) => `<div>${l}</div>`).join('');
+      logEl.scrollTop = logEl.scrollHeight;
+
+      const tbl = document.getElementById('m2SlotTable');
+      const a = lbEngine.scopes.A, b = lbEngine.scopes.B;
+      const qStr = lbEngine.workQueue.slice(-3).map((w) => `#${w.wid}:${w.version}@e${w.epoch}${w.status==='done'?'→'+w.result:''}`).join(' | ') || '空';
+      tbl.innerHTML = `<tr><td>Scope 缓存槽</td><td>${a.slotVersion ? a.slotVersion+'@e'+a.cacheEpoch : '未解析'}</td><td>${b.slotVersion ? b.slotVersion+'@e'+b.cacheEpoch : '未解析'}</td><td>${qStr}</td></tr>`;
+
+      drawM2Canvas();
+    }
+
+    function drawM2Canvas() {
+      const { ctx, w, h } = setupCanvas(document.getElementById('m2Canvas'));
+      ctx.clearRect(0, 0, w, h);
+
+      // Top section: Co-running multi-view delta bars
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('同机 5 业务按作用域选用不同内核版本的实测表现 (相对 Native 基准变化)', 14, 20);
+
+      const keys = Object.keys(WORKLOAD_PROFILES);
+      const midX = w * 0.42;
+      keys.forEach((k, i) => {
+        const wp = WORKLOAD_PROFILES[k];
+        const v = wp.variants[workloadSelections[k]];
+        const y = 38 + i * 30;
+        ctx.fillStyle = '#cbdcf7';
+        ctx.font = '10.5px monospace';
+        ctx.fillText(wp.id.toUpperCase(), 14, y + 13);
+        ctx.fillStyle = '#8fa4c8';
+        ctx.fillText(v.label.slice(0, 22), 95, y + 13);
+
+        // Zero axis
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.moveTo(midX, y - 2);
+        ctx.lineTo(midX, y + 20);
+        ctx.stroke();
+
+        // Bar (log-compressed for +1245% vs -5.8%)
+        const val = v.deltaPct;
+        const maxPosW = Math.max(120, w - midX - 185);
+        const mag = val === 0 ? 0 : Math.sign(val) * Math.min(maxPosW, (Math.log10(1 + Math.abs(val)) / 3.15) * maxPosW);
+        ctx.fillStyle = val > 0 || (k === 'agent_build' && val < 0) ? '#34d399' : val === 0 ? '#64748b' : '#fb7185';
+        if (mag >= 0) ctx.fillRect(midX, y + 2, Math.max(2, mag), 14);
+        else ctx.fillRect(midX + mag, y + 2, -mag, 14);
+
+        ctx.fillStyle = '#fff';
+        ctx.font = '700 10px monospace';
+        const txt = `${val > 0 ? '+' : ''}${val}% (${v.metric} ${v.unit})`;
+        ctx.fillText(txt, midX + (mag >= 0 ? mag + 6 : 6), y + 13);
+      });
+
+      // Bottom section: Late Binding Decision & Shared Memory Diagram
+      const dy = 205;
+      ctx.strokeStyle = 'rgba(56,189,248,0.25)';
+      ctx.beginPath();
+      ctx.moveTo(14, dy - 8);
+      ctx.lineTo(w - 14, dy - 8);
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText(`晚绑定 (Late Binding) 实时状态 · Policy Epoch=${lbEngine.policyEpoch} · Evals=${lbEngine.evaluations}`, 14, dy + 8);
+
+      // Draw Scope A box, Scope B box, Shared Memory box
+      const boxW = (w - 56) / 3;
+      const boxes = [
+        { title: 'Scope A (/apache)', sc: lbEngine.scopes.A, color: '#38bdf8' },
+        { title: 'Scope B (/postgres)', sc: lbEngine.scopes.B, color: '#a78bfa' },
+      ];
+      boxes.forEach((b, idx) => {
+        const bx = 14 + idx * (boxW + 14);
+        ctx.fillStyle = 'rgba(14, 24, 48, 0.9)';
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(bx, dy + 18, boxW, 92, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = b.color;
+        ctx.font = '700 11px monospace';
+        ctx.fillText(b.title, bx + 10, dy + 36);
+        ctx.fillStyle = '#e2eeff';
+        ctx.font = '10px monospace';
+        ctx.fillText(`slot: ${b.sc.slotVersion || 'NULL (cold)'}`, bx + 10, dy + 56);
+        ctx.fillText(`cacheEpoch: ${b.sc.cacheEpoch}`, bx + 10, dy + 72);
+        ctx.fillText(`refs: ${b.sc.decision ? b.sc.decision.refs : 0}`, bx + 10, dy + 88);
+      });
+
+      // Shared Memory box
+      const mx = 14 + 2 * (boxW + 14);
+      ctx.fillStyle = 'rgba(20, 40, 38, 0.85)';
+      ctx.strokeStyle = '#34d399';
+      ctx.beginPath();
+      ctx.roundRect(mx, dy + 18, boxW, 92, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#34d399';
+      ctx.font = '700 11px monospace';
+      ctx.fillText('唯一共享内存 (In-Place)', mx + 10, dy + 36);
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 18px monospace';
+      ctx.fillText(`mem = ${lbEngine.sharedMemoryValue}`, mx + 10, dy + 65);
+      ctx.fillStyle = '#a7f3d0';
+      ctx.font = '10px monospace';
+      ctx.fillText(`活跃决策数: ${lbEngine.decisions.size}`, mx + 10, dy + 88);
+    }
+
+    // ======================== M3 STATE & RENDER ========================
+    const ledgerSim = new EffectLedgerSimulator();
+    let m3LayoutMode = 'reorder';
+
+    document.getElementById('m3StepBtn').onclick = () => { ledgerSim.stepThreads(); renderM3(); };
+    document.getElementById('m3PubOwn').onclick = () => {
+      ledgerSim.publishPatch('own_apache_fastpath', [
+        { key: 'cg:/apache:inet_accept', newVal: 'v2 (fastpath_verified)' },
+        { key: 'cg:/apache:tcp_close', newVal: 'v2 (fastpath_close)' },
+      ]);
+      renderM3();
+    };
+    document.getElementById('m3PubForeign').onclick = () => {
+      ledgerSim.publishPatch('foreign_pg_wake', [
+        { key: 'cg:/pg:ttwu_queue', newVal: 'v2 (direct_wake)' },
+      ]);
+      renderM3();
+    };
+    document.getElementById('m3RollbackOwn').onclick = () => {
+      ledgerSim.rollbackEpisode('own_apache_fastpath');
+      renderM3();
+    };
+    document.getElementById('m3NeighborFail').onclick = () => {
+      ledgerSim.publishPatch(
+        'bad_tcp_reader_v3',
+        [{ key: 'cg:/redis:sk_data_ready', newVal: 'v3 (break_stopped_v1)' }],
+        { overlapConflict: true }
+      );
+      renderM3();
+    };
+    document.getElementById('m3UnretainedFail').onclick = () => {
+      ledgerSim.publishPatch(
+        'ephemeral_patch',
+        [{ key: 'cg:/redis:sk_data_ready', newVal: 'v2 (fast_rx)' }],
+        { dropRetainedInverse: true }
+      );
+      ledgerSim.rollbackEpisode('ephemeral_patch');
+      renderM3();
+    };
+    document.getElementById('m3Reset').onclick = () => { ledgerSim.reset(); renderM3(); };
+
+    document.querySelectorAll('[data-lay]').forEach((b) => {
+      b.onclick = () => {
+        m3LayoutMode = b.dataset.lay;
+        document.querySelectorAll('[data-lay]').forEach((x) => x.classList.toggle('active', x === b));
+        renderM3();
+      };
+    });
+
+    function renderM3() {
+      const st = ledgerSim.getState();
+      document.getElementById('m3Epoch').textContent = st.epoch;
+      document.getElementById('m3InFlightCnt').textContent = st.inFlight.length;
+      document.getElementById('m3RetainedCnt').textContent = st.retainedProviders.length;
+      document.getElementById('m3SharedVal').textContent = st.sharedDataValue;
+      document.getElementById('m3LedgerCnt').textContent = st.ledger.filter((e) => e.status === 'active').length;
+
+      const sbox = document.getElementById('m3StatusBox');
+      sbox.textContent = st.status;
+      sbox.className = 'note-box ' + (st.status.includes('REFUSED') || st.status.includes('IMPOSSIBLE') || st.status.includes('BLOCKED') ? 'err' : st.status.includes('Rollback OK') ? 'ok' : '');
+
+      const lay = evaluateLayoutMigration(m3LayoutMode);
+      document.getElementById('m3LayoutDetail').innerHTML = `<b>${lay.option}</b> → <code>${lay.mechanism}</code><br>运行时开销：${lay.runtimeOverhead} · ${lay.detail}`;
+
+      const ledTbl = document.getElementById('m3LedgerTbl');
+      ledTbl.innerHTML = st.ledger.length
+        ? st.ledger
+            .map(
+              (ep) =>
+                `<tr><td>${ep.patchId} (e${ep.epoch})</td><td style="color:${ep.status === 'active' ? '#34d399' : '#93a7c8'}">${ep.status}</td><td>${ep.edits.map((e) => e.key.split(':')[1] + '→' + e.newVal.split(' ')[0]).join(', ')}</td><td>${ep.inverse.map((i) => i.restoreAction).join('; ')}</td></tr>`
+            )
+            .join('')
+        : '<tr><td colspan="4" style="color:var(--muted);">尚无切换账本条目；点击上方「发布 own」开始演练</td></tr>';
+
+      const bTbl = document.getElementById('m3BindingsTbl');
+      bTbl.innerHTML = Object.entries(st.bindings)
+        .map(
+          ([k, v]) =>
+            `<tr><td>${k}</td><td style="color:${v.startsWith('v2') ? '#34d399' : '#7dd3fc'}">${v}</td><td>${st.retainedProviders.includes(v) ? '✓ 驻留' : '✕'}</td></tr>`
+        )
+        .join('');
+
+      drawM3Canvas(st);
+    }
+
+    function drawM3Canvas(st) {
+      const { ctx, w, h } = setupCanvas(document.getElementById('m3Canvas'));
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('Quiescent Epoch 切换轨道 & 在途线程栈帧 (Whole-Call Consistency)', 14, 20);
+
+      // Draw Epoch bar
+      ctx.fillStyle = 'rgba(56,189,248,0.12)';
+      ctx.fillRect(14, 34, w - 28, 36);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 11px monospace';
+      ctx.fillText(`CURRENT EPOCH: ${st.epoch}   |   Shared State: val=${st.sharedDataValue} (永不倒流)`, 24, 56);
+
+      // In-flight thread bars
+      ctx.fillStyle = '#cbdcf7';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('在途调用线程 (进入即锁定当时版本，离开栈帧前锁住旧版不可回收)：', 14, 92);
+
+      st.inFlight.forEach((t, i) => {
+        const y = 104 + i * 38;
+        ctx.fillStyle = 'rgba(17, 26, 48, 0.9)';
+        ctx.fillRect(14, y, w - 28, 30);
+        ctx.fillStyle = t.version.startsWith('v2') ? '#34d399' : '#38bdf8';
+        const maxTrack = Math.max(90, w - 410);
+        const progW = ((t.pc + 0.5) / (t.maxPc + 1)) * maxTrack;
+        ctx.fillRect(185, y + 6, Math.max(12, progW), 18);
+
+        ctx.fillStyle = '#eef4ff';
+        ctx.font = '700 10.5px monospace';
+        ctx.fillText(`${t.tid} [${t.scope}]`, 22, y + 19);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillText(`${t.version} · step ${t.pc}/${t.maxPc}`, 195 + progW + 10, y + 19);
+      });
+
+      // Retained vs Retired pool
+      const py = 205;
+      ctx.fillStyle = '#34d399';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('Retained Providers (常驻版本池 · Claim 4 必备前提)：', 14, py);
+
+      let rx = 14, ry = py + 12;
+      st.retainedProviders.forEach((rv) => {
+        const tw = Math.min(180, rv.length * 6.8 + 18);
+        if (rx + tw > w - 14) { rx = 14; ry += 26; }
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, tw, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = '10px monospace';
+        ctx.fillText(rv, rx + 7, ry + 13);
+        rx += tw + 8;
+      });
+
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '10px monospace';
+      ctx.fillText(`已安全退休版本 (Retired after stack check): ${st.retiredVersions.join(', ') || '无'}`, 14, h - 14);
+    }
+
+    // ======================== M4 STATE & RENDER ========================
+    let m4ScenIdx = 0;
+    const m4BtnsEl = document.getElementById('m4ScenarioBtns');
+    IR_AUDIT_SCENARIOS.forEach((sc, idx) => {
+      const b = document.createElement('button');
+      b.className = 'act-btn' + (idx === m4ScenIdx ? ' active' : '');
+      b.textContent = sc.title.split(' ')[0] + ' ' + sc.id;
+      b.onclick = () => { m4ScenIdx = idx; renderM4(); };
+      m4BtnsEl.appendChild(b);
+    });
+
+    function renderM4() {
+      const sc = IR_AUDIT_SCENARIOS[m4ScenIdx];
+      const res = auditIrScenario(sc);
+      [...m4BtnsEl.children].forEach((b, i) => b.classList.toggle('active', i === m4ScenIdx));
+
+      const vb = document.getElementById('m4VerdictBadge');
+      vb.textContent = res.verdict;
+      vb.className = 'tier-pill ' + (res.admitted ? (sc.hasAtomicKOp ? 'tier-trusted' : 'tier-verified') : 'tier-native');
+
+      document.getElementById('m4Code').textContent = sc.code;
+      document.getElementById('m4LeanMap').innerHTML = `<b>Lean 4 模型映射：</b><code>${sc.leanBridge}</code>`;
+
+      const chEl = document.getElementById('m4Checks');
+      chEl.innerHTML = Object.entries(res.results)
+        .map(([k, v]) => {
+          const isBad = v.includes('violated') || v.includes('differs');
+          const isWarn = v.includes('unresolved');
+          return `<div class="stage-row ${isBad ? 'fail' : ''}" style="${isWarn ? 'border-left-color:var(--amber);' : ''}"><b>${k}</b><span style="color:${isBad ? 'var(--rose)' : isWarn ? 'var(--amber)' : 'var(--mint)'}">${v}</span></div>`;
+        })
+        .join('');
+
+      drawM4Canvas();
+    }
+
+    function drawM4Canvas() {
+      const { ctx, w, h } = setupCanvas(document.getElementById('m4Canvas'));
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.fillStyle = '#93a7c8';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('eBPFOS 官方 4-vCPU KVM 实测加速比与全核 AOT 代价 (paper-numbers.md)', 14, 20);
+
+      const labelW = 195;
+      const maxBarW = Math.max(120, w - labelW - 210);
+      REAL_BENCHMARKS.forEach((bm, i) => {
+        const y = 34 + i * 29;
+        ctx.fillStyle = '#dbeafe';
+        ctx.font = '10.5px sans-serif';
+        ctx.fillText(bm.name, 14, y + 13);
+
+        const bw = (bm.bar / 100) * maxBarW;
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        ctx.fillRect(labelW, y + 3, maxBarW, 13);
+        ctx.fillStyle = bm.color;
+        ctx.fillRect(labelW, y + 3, Math.max(4, bw), 13);
+
+        ctx.fillStyle = '#fff';
+        ctx.font = '800 10.5px monospace';
+        ctx.fillText(bm.metric, labelW + maxBarW + 8, y + 13);
+        ctx.fillStyle = '#8fa4c8';
+        ctx.font = '9.5px monospace';
+        ctx.fillText(bm.tier, w - 95, y + 13);
+      });
+    }
+
+    function renderActive() {
+      if (activeMod === 'm1') renderM1();
+      if (activeMod === 'm2') renderM2();
+      if (activeMod === 'm3') renderM3();
+      if (activeMod === 'm4') renderM4();
+    }
+
+    window.addEventListener('resize', () => renderActive());
+    renderM1();
+  </script>
+</body>
+</html>

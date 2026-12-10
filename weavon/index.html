@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 62: 📄⚡ Weavon · 8.89 MiB Rust Pandoc &amp; 无 TeX 嵌入式 PDF 1.7 / AST 引擎实验室</title>
+  <style>
+    :root {
+      --bg: #050a0e;
+      --panel: #0b141b;
+      --card: #101d27;
+      --border: rgba(45, 212, 191, 0.24);
+      --teal: #2dd4bf;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --sky: #38bdf8;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #0d2426 0%, #050a0e 52%, #030608 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 10, 14, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #2dd4bf, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--teal);
+      background: rgba(45, 212, 191, 0.14); border: 1px solid rgba(45, 212, 191, 0.36);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(16, 29, 39, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--teal); color: var(--teal); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(45, 212, 191, 0.28), rgba(251, 191, 36, 0.18));
+      border-color: var(--teal); color: #fff; box-shadow: 0 0 12px rgba(45, 212, 191, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.02fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--teal); display: flex; align-items: center; gap: 6px; }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.sky { color: var(--sky); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--teal); color: var(--teal); }
+    .chip.active { background: rgba(45, 212, 191, 0.22); border-color: var(--teal); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .btn-primary {
+      padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #041014;
+      background: linear-gradient(90deg, var(--teal), var(--emerald));
+      box-shadow: 0 4px 12px rgba(45, 212, 191, 0.24);
+    }
+    .btn-primary.gold { background: linear-gradient(90deg, var(--gold), #fb923c); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-ghost {
+      padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.3);
+      background: var(--card); color: var(--text); font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .btn-ghost:hover { border-color: var(--teal); color: var(--teal); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .kpi-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.teal { color: var(--teal); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+    .kpi-val.sky { color: var(--sky); }
+
+    textarea.code-ed {
+      width: 100%; background: #04080c; color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 9px;
+      padding: 10px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+      resize: vertical; min-height: 280px;
+    }
+    textarea.code-ed:focus { outline: none; border-color: var(--teal); }
+
+    pre.code-out {
+      background: #04080c; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 9px;
+      padding: 10px; font-family: var(--mono); font-size: 11px; line-height: 1.48;
+      color: #cbd5e1; overflow: auto; white-space: pre-wrap; word-break: break-word;
+      max-height: 360px; flex: 1;
+    }
+
+    .diag-banner {
+      border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+    }
+    .diag-banner.ok {
+      background: rgba(52, 211, 153, 0.12); border: 1px solid rgba(52, 211, 153, 0.35); color: #a7f3d0;
+    }
+    .diag-banner.warn {
+      background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.42); color: #fde68a;
+    }
+
+    .pdf-stage {
+      background: #060b10; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px; display: flex; justify-content: center; align-items: center;
+    }
+    canvas.pdf-page {
+      background: #ffffff; border-radius: 4px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+      max-width: 100%; height: auto;
+    }
+
+    .obj-list {
+      display: flex; flex-wrap: wrap; gap: 5px;
+    }
+    .obj-pill {
+      font-family: var(--mono); font-size: 10.5px; padding: 3px 8px; border-radius: 6px;
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.24); color: var(--text);
+      cursor: pointer;
+    }
+    .obj-pill.active { border-color: var(--gold); color: var(--gold); background: rgba(251, 191, 36, 0.14); }
+
+    .chunk-list { display: flex; flex-direction: column; gap: 8px; max-height: 440px; overflow: auto; }
+    .chunk-item {
+      background: var(--card); border: 1px solid rgba(45, 212, 191, 0.22); border-radius: 9px;
+      padding: 8px 10px; font-size: 11.5px;
+    }
+    .chunk-meta { font-family: var(--mono); font-size: 10px; color: var(--teal); margin-bottom: 4px; }
+    .chunk-body { font-family: var(--mono); font-size: 11px; color: #cbd5e1; white-space: pre-wrap; }
+
+    .diff-box {
+      background: #04080c; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 9px;
+      padding: 10px; font-family: var(--mono); font-size: 11px; line-height: 1.55;
+      white-space: pre-wrap; max-height: 220px; overflow: auto;
+    }
+    .cm-add { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; border-radius: 3px; padding: 0 2px; }
+    .cm-del { background: rgba(251, 113, 133, 0.22); color: #fda4af; border-radius: 3px; padding: 0 2px; }
+    .cm-sub { background: rgba(251, 191, 36, 0.2); color: #fde68a; border-radius: 3px; padding: 0 2px; }
+
+    .bench-row {
+      display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
+      background: var(--card); border-radius: 9px; border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    .bench-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11.5px; }
+    .bench-name { font-weight: 700; color: var(--text); }
+    .bench-num { font-family: var(--mono); color: var(--teal); font-weight: 800; font-size: 11.5px; }
+    .bar-bg { height: 7px; border-radius: 999px; background: rgba(148, 163, 184, 0.14); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--teal), var(--emerald)); }
+    .bench-note { font-size: 10.5px; color: var(--muted); }
+
+    .audit-item {
+      background: var(--card); border-radius: 9px; padding: 9px 11px;
+      border-left: 3px solid var(--gold); display: flex; flex-direction: column; gap: 4px;
+    }
+    .audit-item.WARN { border-left-color: var(--gold); }
+    .audit-item.AUDIT { border-left-color: var(--rose); }
+    .audit-item.GUARD { border-left-color: var(--teal); }
+    .audit-item.INFO { border-left-color: var(--sky); }
+    .audit-hd { font-size: 12px; font-weight: 800; color: var(--text); display: flex; justify-content: space-between; gap: 8px; }
+    .audit-tag { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.08); }
+    .audit-desc { font-size: 11px; color: var(--muted); line-height: 1.48; }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 10px; }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .radar-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; font-family: var(--mono); }
+    .radar-tag { color: var(--teal); font-weight: 700; }
+    .radar-badge { color: var(--gold); background: rgba(251, 191, 36, 0.12); padding: 1px 6px; border-radius: 999px; }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: var(--text); }
+    .radar-desc { font-size: 11px; color: var(--muted); line-height: 1.48; }
+    .radar-link { font-size: 10.5px; font-family: var(--mono); color: var(--sky); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+    .ctrl-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+    input[type="range"] { accent-color: var(--teal); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 62: 📄⚡ Weavon · 8.89 MiB Rust Pandoc &amp; 无 TeX 嵌入式 PDF 1.7 实验室</div>
+      <span class="lab-pill">v0.2.0 · 9,321,696 B · 54→83 格式</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 AST与滤镜</button>
+      <button class="nav-btn" data-mod="m2">M2 嵌入式PDF1.7</button>
+      <button class="nav-btn" data-mod="m3">M3 Chunk·Diff·脱敏</button>
+      <button class="nav-btn" data-mod="m4">M4 M5实测与早报</button>
+      <a class="nav-btn" href="../index.html">← 回猫窝</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1: AST Compiler, Multi-Format Writer & Filter Sandbox -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">Pandoc AST API</div>
+          <div class="kpi-val teal" id="m1KpiApi">[1, 23, 1, 2]</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Block 节点数</div>
+          <div class="kpi-val" id="m1KpiBlocks">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Filter 改动节点</div>
+          <div class="kpi-val gold" id="m1KpiTouched">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">纯 JS 编译耗时</div>
+          <div class="kpi-val sky" id="m1KpiMs">0.00 ms</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📝 Markdown 输入 &amp; Lua/WASM 滤镜沙盒</div>
+            <div class="chip-row" id="m1Presets">
+              <button class="chip active" data-preset="v1">技术文档 v1</button>
+              <button class="chip" data-preset="cjk">CJK+公式探针</button>
+              <button class="chip" data-preset="v2">更新版 v2</button>
+            </div>
+          </div>
+          <textarea id="m1Input" class="code-ed" spellcheck="false"></textarea>
+          <div class="card-hd">
+            <span class="card-sub">Step 2 AST Walk 滤镜（模拟 `--lua-filter` / `--filter .wasm`）</span>
+            <div class="chip-row" id="m1Filters">
+              <button class="chip gold active" data-flt="none">无滤镜</button>
+              <button class="chip gold" data-flt="upper_weavon">Weavon→WEAVON-RUST</button>
+              <button class="chip gold" data-flt="shift_headings">标题降一级 (+1)</button>
+              <button class="chip gold" data-flt="drop_quotes">剥离引用块</button>
+              <button class="chip gold" data-flt="redact_pii">AST 内联脱敏</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🌳 Pandoc 3.13 AST / 多目标输出 (Step 3 Writer)</div>
+            <div class="chip-row" id="m1Targets">
+              <button class="chip active" data-fmt="json">JSON AST</button>
+              <button class="chip" data-fmt="html">HTML5</button>
+              <button class="chip" data-fmt="latex">LaTeX</button>
+              <button class="chip" data-fmt="typst">Typst</button>
+              <button class="chip" data-fmt="gfm">GFM</button>
+            </div>
+          </div>
+          <pre id="m1Output" class="code-out"></pre>
+          <div class="card-sub">
+            实机对照：M5 Max 上原生 `weavon 0.2.0` 编译 1.00 MiB Markdown → JSON AST 仅需 <strong>38.02 ms</strong>，输出头精确匹配 <code>[1, 23, 1, 2]</code>（65,891 / 65,937 = 99.93%）。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2: Pure-JS Tagged Binary %PDF-1.7 Builder & Stream Inspector -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">PDF 协议标准</div>
+          <div class="kpi-val teal" id="m2KpiStd">%PDF-1.7 + UA-1</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">二进制总字节</div>
+          <div class="kpi-val" id="m2KpiBytes">0 B</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">对象数 / MCID</div>
+          <div class="kpi-val sky" id="m2KpiObjs">0 / 0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">字形诊断码</div>
+          <div class="kpi-val gold" id="m2KpiDiag">0 WARN</div>
+        </div>
+      </div>
+
+      <div id="m2DiagBanner" class="diag-banner ok"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">📄 嵌入式 PDF 页面预览（纯 JS 同步布局）</div>
+            <div class="chip-row">
+              <button class="chip active" id="m2BtnUa1">--pdf-standard=ua-1</button>
+              <button class="chip" id="m2BtnCjkPack">字体包: 内置 Arimo</button>
+              <button class="chip active" id="m2BtnTagOverlay">显示 /MCID 标签</button>
+              <button class="btn-primary" id="m2BtnDownload">⬇ 下载真实 .pdf</button>
+            </div>
+          </div>
+          <div class="pdf-stage">
+            <canvas id="m2Canvas" class="pdf-page" width="460" height="595"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">🔬 二进制对象表 (1..9 obj) &amp; XRef 字节偏移</div>
+            <button class="btn-ghost" id="m2BtnShowStream">查看 Content Stream</button>
+          </div>
+          <div class="obj-list" id="m2ObjList"></div>
+          <pre id="m2PdfDump" class="code-out"></pre>
+          <div class="card-sub">
+            实机还原：Weavon `weavon-pdf` 不调外部 TeX，直接在流里写 <code>/H1 &lt;&lt;/MCID 0&gt;&gt; BDC</code> 标签树与斜切变换 <code>1 0 0.21 1 Tm</code> 公式斜体；遇缺字形默认返回 <code>rc=0</code> 并填 <code>?</code>，需 <code>--diagnostics=json</code> 才暴露 <code>W_PDF_GLYPH_MISSING</code>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3: RAG Chunker, CriticMarkup Diff & Redactor -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🧩 `weavon chunk` · 标题路径感知 RAG 切片器</div>
+            <div class="ctrl-inline">
+              <label>max-tokens: <strong id="m3MaxTokVal">40</strong></label>
+              <input type="range" id="m3MaxTok" min="20" max="120" value="40" />
+              <label><input type="checkbox" id="m3Overlap" /> overlap 1 block</label>
+            </div>
+          </div>
+          <div id="m3ChunkList" class="chunk-list"></div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title gold">⚖️ `weavon diff` · CriticMarkup 语义差异</div>
+              <div class="chip-row">
+                <span class="lab-pill" id="m3DiffStats">0 add / 0 del / 0 mod</span>
+                <button class="btn-ghost" id="m3BtnResetDiff">重置 v1 vs v2</button>
+              </div>
+            </div>
+            <div class="grid-eq">
+              <textarea id="m3DiffA" class="code-ed" style="min-height:110px;"></textarea>
+              <textarea id="m3DiffB" class="code-ed" style="min-height:110px;"></textarea>
+            </div>
+            <div id="m3DiffOut" class="diff-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <div class="card-title rose">🛡️ `weavon redact` · 7 类 PII 与密钥确定性脱敏</div>
+              <span class="lab-pill" id="m3RedactCount">0 hits</span>
+            </div>
+            <textarea id="m3RedactIn" class="code-ed" style="min-height:85px;"></textarea>
+            <pre id="m3RedactOut" class="code-out" style="max-height:110px;"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4: M5 Max Benchmarks, Red-Team Audit & 10:00 Geek Street Radar -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">⚡ Apple M5 Max 实测吞吐与峰值内存 (v0.2.0)</div>
+            <span class="lab-pill">仅链接 libSystem.B.dylib · 38.77 MiB Peak RSS</span>
+          </div>
+          <div id="m4BenchList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">🔍 红队边界审计（本机 CLI 实锤清单）</div>
+            <span class="lab-pill">诚实写明局限与安全护栏</span>
+          </div>
+          <div id="m4AuditList" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 2026-12-05 10:00 JST 极客街早报雷达（周六第二趟现场收编）</div>
+          <span class="card-sub">AoCVE Day 05 200/200 ⭐⭐ 通关 · HN &amp; Lobste.rs 今日精选</span>
+        </div>
+        <div id="m4RadarGrid" class="radar-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const W = window.WeavonLab;
+      const state = {
+        preset: "v1",
+        filter: "none",
+        target: "json",
+        ua1: true,
+        cjkPack: false,
+        tagOverlay: true,
+        pdfObjIdx: 0, // 0 = full content stream, 1..9 = obj N
+        lastPdf: null,
+        lastAst: null,
+      };
+
+      // Nav switching
+      document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mod = btn.dataset.mod;
+          document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.toggle("active", b === btn));
+          document.querySelectorAll(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `mod-${mod}`));
+          if (mod === "m2") renderM2();
+          if (mod === "m3") renderM3();
+        });
+      });
+
+      const m1Input = document.getElementById("m1Input");
+      m1Input.value = W.SAMPLE_DOC_V1;
+
+      function getPresetText(key) {
+        if (key === "cjk") return W.SAMPLE_CJK_DOC;
+        if (key === "v2") return W.SAMPLE_DOC_V2;
+        return W.SAMPLE_DOC_V1;
+      }
+
+      document.querySelectorAll("#m1Presets .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          state.preset = ch.dataset.preset;
+          document.querySelectorAll("#m1Presets .chip").forEach((c) => c.classList.toggle("active", c === ch));
+          m1Input.value = getPresetText(state.preset);
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("#m1Filters .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          state.filter = ch.dataset.flt;
+          document.querySelectorAll("#m1Filters .chip").forEach((c) => c.classList.toggle("active", c === ch));
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("#m1Targets .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          state.target = ch.dataset.fmt;
+          document.querySelectorAll("#m1Targets .chip").forEach((c) => c.classList.toggle("active", c === ch));
+          renderM1();
+        });
+      });
+
+      m1Input.addEventListener("input", () => renderAll());
+
+      function renderM1() {
+        const t0 = performance.now();
+        const rawAst = W.parseMarkdownToAst(m1Input.value);
+        const filtered = W.applyAstFilter(rawAst, state.filter);
+        const outText = W.renderAst(filtered.ast, state.target);
+        const dt = performance.now() - t0;
+
+        state.lastAst = filtered.ast;
+        document.getElementById("m1KpiApi").textContent = JSON.stringify(filtered.ast["pandoc-api-version"]);
+        document.getElementById("m1KpiBlocks").textContent = String(filtered.ast.blocks.length);
+        document.getElementById("m1KpiTouched").textContent = String(filtered.touched);
+        document.getElementById("m1KpiMs").textContent = `${dt.toFixed(2)} ms`;
+        document.getElementById("m1Output").textContent = outText;
+      }
+
+      // M2: PDF Builder + Canvas Preview + Binary Inspector
+      function drawPdfPreview(pdfRes) {
+        const canvas = document.getElementById("m2Canvas");
+        const ctx = canvas.getContext("2d");
+        const scale = canvas.width / 612;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Subtle PDF page margins (wider left visual gutter when tag overlay is on)
+        const contentOffsetX = state.tagOverlay ? 32 : 0;
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(64 * scale + contentOffsetX, 52 * scale, (612 - 128) * scale - contentOffsetX, (792 - 104) * scale);
+        ctx.setLineDash([]);
+
+        let y = 52;
+        for (const node of pdfRes.structNodes) {
+          const isH = node.tag.startsWith("H");
+          const isCode = node.tag === "Code" || node.tag === "TD";
+          const isFormula = node.tag === "Formula";
+          const sz = node.tag === "H1" ? 16 : node.tag === "H2" ? 12.5 : isCode ? 8.8 : 10;
+          const x = (node.tag === "Code" ? 76 : node.tag === "LI" ? 74 : 64) * scale + contentOffsetX;
+          const shortTag = node.tag === "BlockQuote" ? "BQ" : node.tag === "Formula" ? "Math" : node.tag;
+
+          ctx.save();
+          if (state.tagOverlay) {
+            ctx.fillStyle = isFormula
+              ? "rgba(167, 139, 250, 0.14)"
+              : isH
+              ? "rgba(45, 212, 191, 0.14)"
+              : "rgba(56, 189, 248, 0.08)";
+            ctx.fillRect(x - 3, (y - sz) * scale, canvas.width - x - 18, sz * 1.32 * scale);
+            ctx.fillStyle = isFormula ? "#6d28d9" : isH ? "#0f766e" : "#0369a1";
+            ctx.font = "bold 8px monospace";
+            ctx.fillText(`/${shortTag}#${node.id}`, 8, y * scale);
+          }
+
+          ctx.fillStyle = isFormula ? "#4c1d95" : isCode ? "#0f172a" : "#1e293b";
+          ctx.font = `${isH ? "bold " : isFormula ? "italic " : ""}${(sz * scale).toFixed(1)}px ${
+            isCode ? "monospace" : "sans-serif"
+          }`;
+          ctx.fillText(node.preview.slice(0, 68), x, y * scale);
+          ctx.restore();
+          y += sz * 1.65;
+          if (y > 750) break;
+        }
+
+        // Footer artifact
+        ctx.fillStyle = "#64748b";
+        ctx.font = "9px sans-serif";
+        ctx.fillText("1  |  PDF-1.7" + (state.ua1 ? " · PDF/UA-1 Tagged" : ""), 245 * scale, 765 * scale);
+      }
+
+      function renderM2() {
+        const ast = state.lastAst || W.parseMarkdownToAst(m1Input.value);
+        const pdfRes = W.buildEmbeddedPdf(ast, { ua1: state.ua1, allowCjkPack: state.cjkPack });
+        state.lastPdf = pdfRes;
+
+        document.getElementById("m2KpiStd").textContent = state.ua1 ? "%PDF-1.7 + UA-1" : "%PDF-1.7 (Basic)";
+        document.getElementById("m2KpiBytes").textContent = `${pdfRes.byteLength.toLocaleString()} B`;
+        document.getElementById("m2KpiObjs").textContent = `${pdfRes.objectCount} / ${pdfRes.structNodes.length}`;
+        document.getElementById("m2KpiDiag").textContent =
+          pdfRes.diagnostics.length === 0 ? "0 WARN (PASS)" : `${pdfRes.diagnostics.length} WARN`;
+
+        const banner = document.getElementById("m2DiagBanner");
+        if (pdfRes.diagnostics.length === 0) {
+          banner.className = "diag-banner ok";
+          banner.textContent = `--diagnostics=json → [] · 全部 ${pdfRes.structNodes.length} 个 /MCID 标签节点已嵌入，XRef 起始偏移 ${pdfRes.xrefStart} B。`;
+        } else {
+          banner.className = "diag-banner warn";
+          banner.textContent = `--diagnostics=json → ${JSON.stringify(pdfRes.diagnostics[0])}`;
+        }
+
+        drawPdfPreview(pdfRes);
+
+        const objList = document.getElementById("m2ObjList");
+        const buttons = [{ id: 0, label: "Stream + XRef" }].concat(
+          pdfRes.objOffsets.map((o) => ({ id: o.id, label: `obj ${o.id} (@${o.offset})` }))
+        );
+        objList.innerHTML = buttons
+          .map(
+            (b) =>
+              `<button class="obj-pill ${state.pdfObjIdx === b.id ? "active" : ""}" data-oid="${b.id}">${b.label}</button>`
+          )
+          .join("");
+        objList.querySelectorAll(".obj-pill").forEach((el) => {
+          el.addEventListener("click", () => {
+            state.pdfObjIdx = Number(el.dataset.oid);
+            renderM2Dump();
+          });
+        });
+        renderM2Dump();
+      }
+
+      function renderM2Dump() {
+        const pdfRes = state.lastPdf;
+        if (!pdfRes) return;
+        document.querySelectorAll("#m2ObjList .obj-pill").forEach((el) => {
+          el.classList.toggle("active", Number(el.dataset.oid) === state.pdfObjIdx);
+        });
+        const dump = document.getElementById("m2PdfDump");
+        if (state.pdfObjIdx === 0) {
+          const tail = pdfRes.pdfText.slice(pdfRes.xrefStart);
+          dump.textContent = `=== Page Content Stream (Obj 5) ===\n${pdfRes.contentStream}\n\n=== XRef & Trailer ===\n${tail}`;
+        } else {
+          const obj = pdfRes.objOffsets.find((o) => o.id === state.pdfObjIdx);
+          dump.textContent = obj ? obj.body : "";
+        }
+      }
+
+      document.getElementById("m2BtnUa1").addEventListener("click", (e) => {
+        state.ua1 = !state.ua1;
+        e.currentTarget.classList.toggle("active", state.ua1);
+        renderM2();
+      });
+      document.getElementById("m2BtnCjkPack").addEventListener("click", (e) => {
+        state.cjkPack = !state.cjkPack;
+        e.currentTarget.classList.toggle("active", state.cjkPack);
+        e.currentTarget.textContent = state.cjkPack ? "字体包: 已装 CJK Pack" : "字体包: 内置 Arimo";
+        renderM2();
+      });
+      document.getElementById("m2BtnTagOverlay").addEventListener("click", (e) => {
+        state.tagOverlay = !state.tagOverlay;
+        e.currentTarget.classList.toggle("active", state.tagOverlay);
+        renderM2();
+      });
+      document.getElementById("m2BtnShowStream").addEventListener("click", () => {
+        state.pdfObjIdx = 0;
+        renderM2Dump();
+      });
+      document.getElementById("m2BtnDownload").addEventListener("click", () => {
+        if (!state.lastPdf) renderM2();
+        const txt = state.lastPdf.pdfText;
+        const bytes = new Uint8Array(txt.length);
+        for (let i = 0; i < txt.length; i++) bytes[i] = txt.charCodeAt(i) & 0xff;
+        const blob = new Blob([bytes], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "weavon_lab62.pdf";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      // M3: Chunker, Semantic Diff, Redactor
+      const m3MaxTok = document.getElementById("m3MaxTok");
+      const m3Overlap = document.getElementById("m3Overlap");
+      const m3DiffA = document.getElementById("m3DiffA");
+      const m3DiffB = document.getElementById("m3DiffB");
+      const m3RedactIn = document.getElementById("m3RedactIn");
+
+      const DIFF_V1_BODY = W.SAMPLE_DOC_V1.replace(/^---[\s\S]*?---\s*/, "").trim();
+      const DIFF_V2_BODY = W.SAMPLE_DOC_V2.replace(/^---[\s\S]*?---\s*/, "").trim();
+      m3DiffA.value = DIFF_V1_BODY;
+      m3DiffB.value = DIFF_V2_BODY;
+      m3RedactIn.value = [
+        "Email: alice@example.com",
+        "IPv4: 192.168.1.42 and 10.2.0.1",
+        "Phone: +1-555-234-5678",
+        "SSN: 123-45-6789",
+        "AWS: AKIAIOSFODNN7EXAMPLE",
+        "GitHub: ghp\u005fDEMO_REDACTED_PLACEHOLDER_00000000",
+        "JWT: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+      ].join("\n");
+
+      function formatCriticHtml(txt) {
+        const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        return esc(txt)
+          .replace(/\{\+\+([\s\S]*?)\+\+\}/g, '<span class="cm-add">{++$1++}</span>')
+          .replace(/\{--([\s\S]*?)--\}/g, '<span class="cm-del">{--$1--}</span>')
+          .replace(/\{~~([\s\S]*?)~~\}/g, '<span class="cm-sub">{~~$1~~}</span>');
+      }
+
+      function renderM3() {
+        const maxTok = Number(m3MaxTok.value);
+        document.getElementById("m3MaxTokVal").textContent = String(maxTok);
+        const ast = state.lastAst || W.parseMarkdownToAst(m1Input.value);
+        const chunks = W.chunkAst(ast, maxTok, m3Overlap.checked ? 1 : 0);
+        document.getElementById("m3ChunkList").innerHTML = chunks
+          .map(
+            (c) =>
+              `<div class="chunk-item"><div class="chunk-meta">#${c.index} · path=[${c.heading_path.join(
+                " / "
+              )}] · tokens≈${c.token_estimate} · blocks ${c.block_start}..${c.block_end}</div><div class="chunk-body">${c.markdown
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")}</div></div>`
+          )
+          .join("");
+
+        const diff = W.semanticDiffDocs(m3DiffA.value, m3DiffB.value);
+        document.getElementById("m3DiffStats").textContent = `+${diff.stats.added} / -${diff.stats.removed} / ~${diff.stats.modified}`;
+        document.getElementById("m3DiffOut").innerHTML = formatCriticHtml(diff.criticMarkup);
+
+        const red = W.redactText(m3RedactIn.value);
+        const tags = Object.entries(red.counts)
+          .map(([k, v]) => `${k}:${v}`)
+          .join(" · ");
+        document.getElementById("m3RedactCount").textContent = `${red.total} hits (${tags || "clean"})`;
+        document.getElementById("m3RedactOut").textContent = red.text;
+      }
+
+      m3MaxTok.addEventListener("input", renderM3);
+      m3Overlap.addEventListener("change", renderM3);
+      m3DiffA.addEventListener("input", renderM3);
+      m3DiffB.addEventListener("input", renderM3);
+      m3RedactIn.addEventListener("input", renderM3);
+      document.getElementById("m3BtnResetDiff").addEventListener("click", () => {
+        m3DiffA.value = DIFF_V1_BODY;
+        m3DiffB.value = DIFF_V2_BODY;
+        renderM3();
+      });
+
+      // M4: Benchmarks, Red-Team & Geek Street Radar
+      function renderM4() {
+        const maxMs = Math.max(...W.BENCHMARKS.map((b) => b.m5MedianMs));
+        document.getElementById("m4BenchList").innerHTML = W.BENCHMARKS.map((b) => {
+          const pct = Math.max(8, (b.m5MedianMs / maxMs) * 100).toFixed(1);
+          const pandocPart = b.upstreamPandocMs ? ` · 上游 Pandoc 参考 ${b.upstreamPandocMs} ms` : "";
+          const rssPart = b.m5MaxRssMiB ? ` · RSS ${b.m5MaxRssMiB} MiB` : "";
+          return `<div class="bench-row">
+            <div class="bench-top"><span class="bench-name">${b.label}</span><span class="bench-num">${b.m5MedianMs.toFixed(2)} ms${rssPart}</span></div>
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+            <div class="bench-note">${b.note}${pandocPart}</div>
+          </div>`;
+        }).join("");
+
+        document.getElementById("m4AuditList").innerHTML = W.REDTEAM_FINDINGS.map(
+          (r) => `<div class="audit-item ${r.severity}">
+            <div class="audit-hd"><span>${r.title}</span><span class="audit-tag">${r.severity}</span></div>
+            <div class="audit-desc">${r.evidence}</div>
+          </div>`
+        ).join("");
+
+        document.getElementById("m4RadarGrid").innerHTML = W.GEEK_STREET_1000.map(
+          (g) => `<div class="radar-card">
+            <div class="radar-top"><span class="radar-tag">${g.tag}</span><span class="radar-badge">${g.badge}</span></div>
+            <div class="radar-title">${g.title}</div>
+            <div class="radar-desc">${g.summary}</div>
+            <a class="radar-link" href="${g.url}" target="_blank" rel="noopener">${g.url} ↗</a>
+          </div>`
+        ).join("");
+      }
+
+      function renderAll() {
+        renderM1();
+        renderM2();
+        renderM3();
+      }
+
+      renderM4();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

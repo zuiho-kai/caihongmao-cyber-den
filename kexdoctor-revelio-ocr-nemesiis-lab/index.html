@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 98 · kexdoctor &amp; Ed448 × Revelio &amp; OPD MPS × OpenCodeReview 审计 × NemesIIS RCE &amp; pit-lag + 18:00雷达</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-alt: #1a2130;
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #fb7185;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: rgba(11, 14, 20, 0.96); position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .lab-title { font-size: 14px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: var(--text); }
+    .nav-btn.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--ok); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #070a10; border: 1px solid var(--border); }
+    .mono-out {
+      background: #070a10; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .range-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-family: var(--mono); flex-wrap: wrap; }
+    .range-row input { flex: 1; min-width: 120px; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--bad); }
+    .b-info { background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--accent); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--purple); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="lab-title">Lab 98 · kexdoctor &amp; Ed448 × Revelio &amp; OPD MPS × OpenCodeReview 审计 × NemesIIS RCE &amp; pit-lag + 18:00雷达</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · kexdoctor &amp; Ed448</button>
+      <button class="nav-btn" data-mod="m2">M2 · Revelio &amp; OPD MPS</button>
+      <button class="nav-btn" data-mod="m3">M3 · OpenCodeReview 审计</button>
+      <button class="nav-btn" data-mod="m4">M4 · NemesIIS &amp; pit-lag</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================= M1: kexdoctor + Ed448 Goldilocks ================= -->
+    <section id="m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">denys-zarubin/kexdoctor 全仓单测</div>
+          <div class="kpi-val">6,479 PASS (28 包)</div>
+          <div class="kpi-sub">含 FuzzKeyFromSPKI &amp; FuzzPrintable · 0 fail</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">macOS 27.0 真实密码学割裂</div>
+          <div class="kpi-val">SSH PQ vs LibreSSL</div>
+          <div class="kpi-sub">OpenSSH 10.3p1 默认 ML-KEM · /usr/bin/curl 无 PQ</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">隔离 $HOME 实测抓出真缺陷</div>
+          <div class="kpi-val">ssh -G 漏传 -F 误判</div>
+          <div class="kpi-sub">clientconfig.go:316 读 pw_dir 把 pq-modern 判红</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Ed448 黄金比例素数实算</div>
+          <div class="kpi-val">φ²-φ-1 ≡ 0 (mod p)</div>
+          <div class="kpi-sub">448-bit (n/3≈149.3) 仍被 Shor 攻破，须迁 ML-KEM</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">kexdoctor 4 档后量子策略扫描对比 × Ed448/ML-KEM 安全位阶梯</div>
+              <div class="panel-sub">切换策略档位查看 M5 Max 隔离测试仓的严重性分布与 code 扫描器放行边界</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m1PolicyBtns"></div>
+          <canvas id="m1Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">实测发现明细 &amp; 椭圆曲线 / 后量子密钥对照表</div>
+              <div class="panel-sub">Go 1.27.2 原生实跑 · Ed448 p=2⁴⁴⁸-2²²⁴-1 验证</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>曲线 / 套件</th><th>经典 n/2 · 传闻 n/3</th><th>现实地位与实测依据</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M2: HF Daily Papers Top 1-4 PyTorch MPS ================= -->
+    <section id="m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Revelio (2612.11698) MPS 5% 编辑</div>
+          <div class="kpi-val">4.26× 加速 · 0.0 漂移</div>
+          <div class="kpi-sub">4096→196 token · 22.78→5.34 ms · 零非编辑区漂移</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Philox4x32-10 跨卡网格分裂</div>
+          <div class="kpi-val">仅 42.19% 元素对齐</div>
+          <div class="kpi-sub">A100 vs RTX PRO 6000 cos=0.4228 · MPS 误差 9.5e-7</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Not-All-Teachers (2612.11322) MPS</div>
+          <div class="kpi-val">流形内 0.0 vs 外 0.355</div>
+          <div class="kpi-sub">egeo λ=1.2 留流形 · probmix 弯离 KL=0.0196</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">GroundTeX (2612.07483) + 打包漏洞</div>
+          <div class="kpi-val">5/6 幂等 · overlap_core 坑</div>
+          <div class="kpi-sub">缺 transformers 时 overlap_core 把 torch 误置 None</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Revelio 稀疏编辑 MPS 实测 × OPD 统计流形可达性实验</div>
+              <div class="panel-sub">拖动编辑稀疏比例或切换 OPD/GroundTeX 视图对比 Apple M5 Max PyTorch 2.15.0 实跑结果</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="revelio">Revelio 稀疏加速</button>
+              <button class="btn" data-mode="opd">OPD 流形可达性</button>
+              <button class="btn" data-mode="groundtex">GroundTeX 规范化</button>
+            </div>
+          </div>
+          <div class="range-row">
+            <span>Revelio 活跃编辑比例: <strong id="m2PctLabel">15%</strong></span>
+            <input type="range" id="m2PctSlider" min="0" max="4" step="1" value="3" />
+          </div>
+          <canvas id="m2Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">HF Top 1–4 实测全表 (PyTorch 2.15.0 MPS)</div>
+              <div class="panel-sub">Revelio × Not-All-Teachers × GroundTeX 现场验证</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>论文 / 实验组</th><th>实测关键值</th><th>核心机理与踩坑记录</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M3: Alibaba OpenCodeReview + Show HN Slop ================= -->
+    <section id="m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">alibaba/open-code-review Go 测试</div>
+          <div class="kpi-val">39 / 39 包 PASS</div>
+          <div class="kpi-sub">Root 28 包 + ACP 11 包 · 6 核心包 1,848 用例全绿</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">确定性规则路由 &amp; .m 嗅探实测</div>
+          <div class="kpi-val">76 规则 · 抓 1 处漏判</div>
+          <div class="kpi-sub">ViewObjC 命中 objc.md · EdgeObjC(typedef) 误走 matlab</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ocr viewer 实启 HTTP 安全探针</div>
+          <div class="kpi-val">DNS 重绑定 403 拦下</div>
+          <div class="kpi-sub">strict CSP + DENY · 阻断 evil.rebind 与 localhost.</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Show HN 竞品与热榜源码审伪</div>
+          <div class="kpi-val">vllm-cookbook 假基准</div>
+          <div class="kpi-sub">写死 78/0 引流 Telegram · skyportal 缺服 51 错</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">OpenCodeReview 实机安全/路由探针 × Show HN 审伪对照</div>
+              <div class="panel-sub">切换不同实测探针，查看 ocr viewer 原生 HTTP 响应与 sniffer.go 嗅探漏判</div>
+            </div>
+          </div>
+          <div class="btn-row" id="m3ScenarioBtns"></div>
+          <canvas id="m3Canvas" width="840" height="255"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">ocr delegate &amp; rules check 多语言路由实测明细</div>
+              <div class="panel-sub">10 个多语言测试文件经 HEAD~1..HEAD 实测输出 (64,198 字符包)</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>文件路径</th><th>匹配模式 / 规则</th><th>实测表现</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= M4: NemesIIS CVE-2026-142748 + pit-lag + 18:00 Radar ================= -->
+    <section id="m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">NemesIIS (CVE-2026-142748) 链复现</div>
+          <div class="kpi-val">3-Gadget 单包 RCE</div>
+          <div class="kpi-sub">savedQuery 滞后 + ...折叠 + VB ” U+2028 .cctor</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">5 组防御消融实测</div>
+          <div class="kpi-val">1 击破 / 4 阻断</div>
+          <div class="kpi-sub">12-08 补丁在 ValidateInput 拦截 · 4.8 404 失效</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">pawit121/pit-lag 官方测试</div>
+          <div class="kpi-val">28 / 28 PASS (双模式)</div>
+          <div class="kpi-sub">356,323 份 US+KR 财报 · 无 holidays 漏光复节</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">韩国 45 天固定滞后幻觉 Alpha</div>
+          <div class="kpi-val">19.7× 虚高 (+27.14%)</div>
+          <div class="kpi-sub">57.65% 提前偷看未来 · 真实纯净多空仅 +1.38%</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">NemesIIS CVE-2026-142748 状态机消融 × pit-lag 未来函数泄露审计</div>
+              <div class="panel-sub">切换 IIS/ASP.NET 防御条件验证 3-Gadget 断裂点，或切换至 pit-lag 356k 财报泄露率图</div>
+            </div>
+            <div class="btn-row" id="m4ModeBtns">
+              <button class="btn active" data-mode="nemesiis">NemesIIS RCE 链</button>
+              <button class="btn" data-mode="pitlag">pit-lag 未来泄露</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m4ScenarioBtns"></div>
+          <canvas id="m4Canvas" width="840" height="245"></canvas>
+          <div class="mono-out" id="m4Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">pit-lag 356,323 份财报泄露实证表 (US + KR)</div>
+              <div class="panel-sub">KR 季报 72.98% 卡第45天压哨申报 (KOSPI 80.84%) · 收盘后占 61.6–80.0%</div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>规则口径</th><th>泄露率</th><th>提前中位天数 / 未用率</th></tr>
+            </thead>
+            <tbody id="m4Table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">18:00 极客街六连雷达 · 已抓取正文与开源出处</div>
+            <div class="panel-sub">所有结论与 URL 均经 2026-12-09 18:00 本轮抓取核对</div>
+          </div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      KEXDOCTOR_DATA,
+      evalKexdoctorPolicy,
+      HF_MPS_DATA,
+      evalRevelioSparsity,
+      OCR_AUDIT_DATA,
+      evalOcrProbe,
+      NEMESIIS_PITLAG_DATA,
+      evalNemesiisChain,
+      evalPitLagPanel,
+      GEEK_RADAR_1800,
+    } from "./engine.mjs";
+
+    const navBtns = document.querySelectorAll(".top-right .nav-btn");
+    const panels = document.querySelectorAll(".mod-panel");
+    navBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        navBtns.forEach((x) => x.classList.remove("active"));
+        panels.forEach((p) => p.classList.remove("active"));
+        b.classList.add("active");
+        document.getElementById(b.dataset.mod).classList.add("active");
+        renderAll();
+      });
+    });
+
+    // -------- M1: kexdoctor + Ed448 --------
+    let m1Policy = "baseline";
+    const m1PolicyBox = document.getElementById("m1PolicyBtns");
+    KEXDOCTOR_DATA.policies.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.pol = p.id;
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => {
+        m1PolicyBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m1Policy = p.id;
+        renderM1();
+      });
+      m1PolicyBox.appendChild(btn);
+    });
+
+    const m1Tbody = document.getElementById("m1Table");
+    KEXDOCTOR_DATA.curvesTable.forEach((c) => {
+      const tr = document.createElement("tr");
+      const cls = c.pqSafe ? "b-ok" : "b-warn";
+      tr.innerHTML = `<td>${c.name}<br><span class="badge ${cls}">${c.pqSafe ? "PQ-Safe" : "Shor Vulnerable"}</span></td><td>${c.n2} / ${c.n3} bit</td><td>${c.note}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function renderM1() {
+      const pol = evalKexdoctorPolicy({ policyId: m1Policy });
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`kexdoctor 策略 [${pol.id}] 严重性分布 (assets=${pol.assets}, findings=${pol.findings}, code=${pol.codeFindings})`, 16, 20);
+
+      const sevs = [
+        { k: "critical", label: "CRITICAL (curve448 不兼容)", col: "#fb7185" },
+        { k: "high", label: "HIGH (Kex 无 PQ / 误判)", col: "#f97316" },
+        { k: "medium", label: "MEDIUM (WG PSK / curl LibreSSL)", col: "#fbbf24" },
+        { k: "low", label: "LOW (SSH/TLS 签名密钥)", col: "#38bdf8" },
+        { k: "info", label: "INFO (清点提示)", col: "#a78bfa" },
+      ];
+      sevs.forEach((s, i) => {
+        const val = pol.bySeverity[s.k] || 0;
+        const y = 40 + i * 36;
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(s.label, 16, y + 14);
+        ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(265, y + 1, 240, 15);
+        ctx.fillStyle = s.col; ctx.fillRect(265, y + 1, Math.max(val > 0 ? 8 : 0, (val / 8) * 240), 15);
+        ctx.fillStyle = "#fff"; ctx.fillText(`${val} 条`, 518, y + 14);
+      });
+
+      ctx.fillStyle = "#34d399";
+      ctx.fillText(`Ed448 校验: φ²-φ-1 mod (2^448-2^224-1) = ${pol.goldilocksIdentity} | 单测: ${pol.testsPass}/6479 PASS`, 16, 236);
+
+      document.getElementById("m1Out").textContent =
+        `[策略 ${pol.id}] assets=${pol.assets}, findings=${pol.findings} (critical=${pol.bySeverity.critical}, high=${pol.bySeverity.high}, medium=${pol.bySeverity.medium}), code_findings=${pol.codeFindings}\n` +
+        `[code 差异] ${pol.codeNote}\n` +
+        `[实测 Bug] clientconfig.go:316 运行 ssh -G 未传 -F $HOME/.ssh/config，隔离 HOME 下误读 pw_dir 把 pq-modern 报红；/usr/bin/curl 仍用 LibreSSL 3.3.6`;
+    }
+
+    // -------- M2: Revelio + Not-All-Teachers + GroundTeX --------
+    let m2Mode = "revelio", m2Idx = 3;
+    const m2Slider = document.getElementById("m2PctSlider");
+    const m2Pcts = [100, 50, 30, 15, 5];
+
+    const m2Tbody = document.getElementById("m2Table");
+    [
+      ["Revelio 5% 编辑 (MPS)", "5.342 ms (4.26×)", "活跃 196/4096 tok · mix_ref 1,284 tok · 非编辑区漂移 0.0"],
+      ["Revelio Philox 跨卡漂移", "42.19% 对齐", "524,288 潜变量中仅前 221,184 与 RTX PRO 6000 相同 (cos=0.4228)"],
+      ["Not-All-Teachers 流形对比", "0.0 vs 0.3550 KL", "Same-RL & egeo λ=1.2 均达 ov@16=1.000；Off-Manifold 卡 0.4023"],
+      ["ProbMix vs GeoMix/MOPD", "0.0196 KL 弯离", "算术混合 probmix 弯离指数族；分域 MOPD 对齐专家 KL=0.1144 最优"],
+      ["overlap_core.py 依赖耦合", "torch 变 None", "第 31-39 行与 transformers 共 try，缺包时连带置空 torch"],
+      ["GroundTeX 公式规范化", "5 / 6 幂等 PASS", "eqnarray→aligned · multline→gathered；无花括号 \\label 精准报错"],
+    ].forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function renderM2() {
+      const pct = m2Pcts[m2Idx];
+      document.getElementById("m2PctLabel").textContent = `${pct}%`;
+      const row = evalRevelioSparsity({ targetPct: pct });
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m2Mode === "revelio") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`Revelio (2612.11698) Apple M5 Max MPS (4096 tok · 4-step) 稀疏耗时对比`, 16, 20);
+        HF_MPS_DATA.revelio.sparsityBench.forEach((b, i) => {
+          const y = 42 + i * 38;
+          const activeSel = b.targetPct === pct;
+          ctx.fillStyle = activeSel ? "#38bdf8" : "#e2e8f0";
+          ctx.fillText(`${String(b.targetPct).padStart(3)}% (${b.activeTokens} tok)`, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(160, y + 1, 280, 15);
+          ctx.fillStyle = activeSel ? "#34d399" : (b.targetPct === 100 ? "#fb7185" : "#64748b");
+          ctx.fillRect(160, y + 1, (b.mpsMs / 23) * 280, 15);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${b.mpsMs.toFixed(3)} ms (${b.speedup}×) · mix_ref ${b.mixRefTokens}`, 455, y + 14);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`pool_tokens 方差=${HF_MPS_DATA.revelio.poolTokensVar} · predictor.py:67 autocast('cuda') 在 MPS 静默空转`, 16, 240);
+      } else if (m2Mode === "opd") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Not All Teachers Are Reachable (2612.11322) M5 Max MPS 统计流形实测 (ov@16 / KL)", 16, 20);
+        HF_MPS_DATA.notAllTeachers.regimes.forEach((r, i) => {
+          const y = 42 + i * 38;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(r.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(245, y + 1, 240, 15);
+          ctx.fillStyle = r.klPq === 0 ? "#34d399" : (r.klPq > 0.1 ? "#fb7185" : "#fbbf24");
+          ctx.fillRect(245, y + 1, r.ov16 * 240, 15);
+          ctx.fillStyle = "#fff"; ctx.fillText(`ov@16=${r.ov16.toFixed(4)} | KL=${r.klPq.toFixed(4)}`, 498, y + 14);
+        });
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText("专家对齐: MOPD KL=0.1144 (ov@16=0.5521) 优于 GeoMix 0.1654 与 ProbMix 0.1671", 16, 240);
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("GroundTeX (2612.07483) tex_formulas.py 公式幂等转换 & 边界检查实测", 16, 20);
+        HF_MPS_DATA.groundtex.cases.forEach((c, i) => {
+          const y = 42 + i * 32;
+          ctx.fillStyle = c.ok ? "#34d399" : "#fb7185";
+          ctx.fillText(`${c.ok ? "PASS" : "ERR "} ${c.name}`, 16, y + 13);
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(c.out.slice(0, 68), 235, y + 13);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText("全部合法公式满足 canonical(canonical(s)) === canonical(s) 幂等不动点", 16, 240);
+      }
+
+      document.getElementById("m2Out").textContent =
+        `[Revelio ${row.targetPct}% 编辑] active=${row.activeTokens}/4096 (${row.activePct}%), mix_ref=${row.mixRefTokens} (${row.mixRefPct}%), mps=${row.mpsMs}ms (${row.speedup}×), drift=${row.drift}\n` +
+        `[OPD 流形] Same-RL KL=0.0000 / egeo(1.2) KL=0.0000 vs Off-Manifold KL=0.3550 (ov@16=0.4023) vs ProbMix 弯离 KL=0.0196 (ov@16=0.7708)\n` +
+        `[代码抓虫] overlap_core.py:31-39 缺 transformers 置空 torch；predictor.py:67 硬编码 autocast('cuda')；Philox 1MP 仅 221,184/524,288 同值`;
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        renderM2();
+      });
+    });
+    m2Slider.addEventListener("input", (e) => { m2Idx = Number(e.target.value); renderM2(); });
+
+    // -------- M3: OpenCodeReview + Show HN Slop --------
+    let m3Scenario = "sniffer_edge_objc";
+    const m3ScBox = document.getElementById("m3ScenarioBtns");
+    OCR_AUDIT_DATA.scenarios.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.sc = s.id;
+      btn.textContent = s.label;
+      btn.addEventListener("click", () => {
+        m3ScBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m3Scenario = s.id;
+        renderM3();
+      });
+      m3ScBox.appendChild(btn);
+    });
+
+    const m3Tbody = document.getElementById("m3Table");
+    OCR_AUDIT_DATA.ruleRoutes.forEach((r) => {
+      const tr = document.createElement("tr");
+      const bad = r.rule.includes("误判");
+      tr.innerHTML = `<td>${r.path}</td><td><span class="badge ${bad ? "b-bad" : "b-ok"}">${r.rule}</span><br>${r.pattern}</td><td>${r.note}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function renderM3() {
+      const ev = evalOcrProbe({ scenarioId: m3Scenario });
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("OpenCodeReview (39/39 Go包) 实机安全探针 & Show HN 竞品审伪", 16, 20);
+
+      OCR_AUDIT_DATA.scenarios.forEach((s, i) => {
+        const y = 42 + i * 38;
+        const cur = s.id === m3Scenario;
+        ctx.fillStyle = cur ? "#38bdf8" : "#e2e8f0";
+        ctx.fillText(s.kind, 16, y + 14);
+        ctx.fillStyle = s.ok ? "rgba(52,211,153,0.18)" : "rgba(251,113,133,0.22)";
+        ctx.fillRect(255, y + 1, 250, 17);
+        ctx.fillStyle = s.ok ? "#34d399" : "#fb7185";
+        ctx.fillText(s.status, 263, y + 14);
+        ctx.fillStyle = cur ? "#fff" : "#94a3b8";
+        ctx.fillText(cur ? "◀ 当前选中" : "", 520, y + 14);
+      });
+
+      ctx.fillStyle = ev.ok ? "#34d399" : "#fb7185";
+      ctx.fillText(`[探针判定] ${ev.kind} -> ${ev.status}`, 16, 238);
+
+      document.getElementById("m3Out").textContent =
+        `[场景] ${ev.label} (${ev.kind})\n` +
+        `[结果] ${ev.status}\n` +
+        `[实测详情] ${ev.detail}`;
+    }
+
+    // -------- M4: NemesIIS + pit-lag + 18:00 Radar --------
+    let m4Mode = "nemesiis", m4Scenario = "1_stock_iis10_cve_2026_142748";
+    const m4ScBox = document.getElementById("m4ScenarioBtns");
+    NEMESIIS_PITLAG_DATA.nemesiisScenarios.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "btn" + (idx === 0 ? " active" : "");
+      btn.dataset.sc = s.id;
+      btn.textContent = s.label;
+      btn.addEventListener("click", () => {
+        m4ScBox.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        btn.classList.add("active");
+        m4Scenario = s.id;
+        m4Mode = "nemesiis";
+        document.querySelectorAll("#m4ModeBtns .btn").forEach((x) => x.classList.toggle("active", x.dataset.mode === "nemesiis"));
+        renderM4();
+      });
+      m4ScBox.appendChild(btn);
+    });
+
+    document.querySelectorAll("#m4ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4Mode = b.dataset.mode;
+        renderM4();
+      });
+    });
+
+    const m4Tbody = document.getElementById("m4Table");
+    NEMESIIS_PITLAG_DATA.pitLag.conventions.forEach((c) => {
+      const tr = document.createElement("tr");
+      const cls = c.leakedPct === 0 ? "b-ok" : (c.leakedPct > 50 ? "b-bad" : "b-warn");
+      tr.innerHTML = `<td>${c.label}</td><td><span class="badge ${cls}">${c.leakedPct}%</span></td><td>提前 ${c.medianEarlyDays}d · 未用 ${c.unusedPct}%</td>`;
+      m4Tbody.appendChild(tr);
+    });
+
+    const m4Radar = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_1800.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML = `
+        <div class="radar-meta">${r.source}</div>
+        <div class="radar-title">${r.title}</div>
+        <div class="radar-body">${r.detail}</div>
+        <a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原始出处 →</a>
+      `;
+      m4Radar.appendChild(div);
+    });
+
+    function renderM4() {
+      const ev = evalNemesiisChain({ scenarioId: m4Scenario });
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m4Mode === "nemesiis") {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`NemesIIS (CVE-2026-142748) 5 关状态机实测 [${ev.label}]`, 16, 20);
+        const stages = [
+          { name: "1. HTTP.sys 路径解析", failAt: "HTTP.sys" },
+          { name: "2. aspnet_filter savedQuery", failAt: "ValidateInput" },
+          { name: "3. IsSuspiciousPhysicalPath", failAt: "IsSuspiciousPhysicalPath" },
+          { name: "4. LegacyNormalizePath ...", failAt: "FileResolution" },
+          { name: "5. VBCodeGenerator .cctor", failAt: "PageCompiler" },
+        ];
+        let blocked = false;
+        stages.forEach((st, i) => {
+          const hitBlock = ev.blockedAt.includes(st.failAt);
+          const y = 42 + i * 36;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(st.name, 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(245, y + 1, 250, 16);
+          let col = "#34d399", tag = "PASS (继续穿透)";
+          if (blocked) {
+            col = "#475569"; tag = "未到达";
+          } else if (hitBlock) {
+            col = "#38bdf8"; tag = `BLOCKED: ${ev.blockedAt}`; blocked = true;
+          } else if (i === 4 && ev.rce) {
+            col = "#fb7185"; tag = "RCE! X-Marker: hackedhacked";
+          }
+          ctx.fillStyle = col; ctx.fillRect(245, y + 1, blocked && !hitBlock ? 40 : 250, 16);
+          ctx.fillStyle = "#fff"; ctx.fillText(tag, 510, y + 14);
+        });
+        ctx.fillStyle = ev.rce ? "#fb7185" : "#34d399";
+        ctx.fillText(`规范化 Path=${ev.normPath} · 偷渡冒号=${ev.smuggledColon} · RCE=${ev.rce}`, 16, 234);
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("pawit121/pit-lag (356,323 份 US+KR 财报) 各固定滞后口径泄露率对比", 16, 20);
+        NEMESIIS_PITLAG_DATA.pitLag.conventions.forEach((c, i) => {
+          const y = 40 + i * 31;
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(c.label.slice(0, 28), 16, y + 13);
+          ctx.fillStyle = "rgba(148,163,184,0.14)"; ctx.fillRect(255, y + 1, 280, 14);
+          ctx.fillStyle = c.leakedPct === 0 ? "#34d399" : (c.leakedPct > 50 ? "#fb7185" : "#fbbf24");
+          ctx.fillRect(255, y + 1, Math.max(c.leakedPct > 0 ? 4 : 0, (c.leakedPct / 100) * 280), 14);
+          ctx.fillStyle = "#fff"; ctx.fillText(`${c.leakedPct}% 提前泄露 (中位 ${c.medianEarlyDays}d)`, 548, y + 13);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`4,800 场模拟韩国因子: 45天假多空 +27.14%/年 vs 纯净 +1.38%/年 (虚高 19.7×)`, 16, 234);
+      }
+
+      document.getElementById("m4Out").textContent =
+        `[NemesIIS 消融] 场景=${ev.label} | 阻断点=${ev.blockedAt} | RCE=${ev.rce}\n` +
+        `[链条路径] Path=${ev.normPath} | 磁盘落点=${ev.resolvedDisk}\n` +
+        `[机理 & pit-lag] ${ev.detail}\n` +
+        `[pit-lag 实测] 28/28 PASS (有/无 holidays 双通) | 4800 行模拟 57.65% 偷看未来致 Alpha 虚高 19.7× (27.14% vs 1.38%)`;
+    }
+
+    function renderAll() {
+      renderM1();
+      renderM2();
+      renderM3();
+      renderM4();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

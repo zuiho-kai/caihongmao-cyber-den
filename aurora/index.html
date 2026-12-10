@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 11: 🌌⚡ Aurora Borealis & Dipole Field | 极光磁层与地磁偶极子粒子模拟实验室</title>
+  <style>
+    :root {
+      --bg-dark: #060810;
+      --card-bg: rgba(13, 17, 30, 0.82);
+      --card-border: rgba(0, 242, 254, 0.35);
+      --accent-cyan: #00f2fe;
+      --accent-green: #00ff87;
+      --accent-magenta: #ff007f;
+      --accent-purple: #9d4edd;
+      --accent-yellow: #ffd166;
+      --text-main: #f0f4fc;
+      --text-muted: #8b9bb4;
+      --font-code: "SF Mono", Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* 主仿真画布 */
+    .viewport {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: radial-gradient(circle at 45% 50%, #0c1226 0%, #05070f 70%, #020306 100%);
+      cursor: grab;
+    }
+    .viewport:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 顶部返回与状态栏 */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: rgba(13, 17, 30, 0.75);
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      color: var(--accent-cyan);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      transition: all 0.25s ease;
+    }
+    .back-btn:hover {
+      background: rgba(0, 242, 254, 0.15);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 20px rgba(0, 242, 254, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .lab-tag {
+      padding: 6px 12px;
+      background: rgba(0, 255, 135, 0.12);
+      border: 1px solid rgba(0, 255, 135, 0.35);
+      border-radius: 8px;
+      color: var(--accent-green);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      backdrop-filter: blur(8px);
+    }
+
+    /* 遥测 HUD 数据条 */
+    .telemetry-hud {
+      display: flex;
+      gap: 16px;
+      padding: 8px 16px;
+      background: rgba(13, 17, 30, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      backdrop-filter: blur(12px);
+      pointer-events: auto;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .hud-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .hud-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .hud-val {
+      font-size: 13px;
+      font-family: var(--font-code);
+      font-weight: 700;
+      color: var(--text-main);
+    }
+    .hud-val.alert {
+      color: #ff3366;
+      animation: pulse 1s infinite alternate;
+    }
+    @keyframes pulse {
+      from { opacity: 0.7; }
+      to { opacity: 1; text-shadow: 0 0 8px #ff3366; }
+    }
+
+    /* 右侧悬浮控制面板 */
+    .control-panel {
+      position: absolute;
+      top: 80px;
+      right: 16px;
+      width: 320px;
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .control-panel::-webkit-scrollbar {
+      width: 4px;
+    }
+    .control-panel::-webkit-scrollbar-thumb {
+      background: rgba(0, 242, 254, 0.3);
+      border-radius: 2px;
+    }
+
+    .panel-header {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 10px;
+    }
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-subtitle {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent-cyan);
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* 模式切换网格 */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .preset-btn small {
+      font-size: 9px;
+      color: var(--text-muted);
+      font-weight: normal;
+    }
+    .preset-btn:hover {
+      background: rgba(0, 242, 254, 0.1);
+      border-color: rgba(0, 242, 254, 0.4);
+    }
+    .preset-btn.active {
+      background: linear-gradient(135deg, rgba(0, 242, 254, 0.2), rgba(0, 255, 135, 0.15));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(0, 242, 254, 0.25);
+    }
+
+    /* 控制滑块 */
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .control-label-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .control-val {
+      font-family: var(--font-code);
+      color: var(--accent-green);
+      font-weight: 600;
+    }
+
+    input[type=range] {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      outline: none;
+      -webkit-appearance: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid #fff;
+      box-shadow: 0 0 8px var(--accent-cyan);
+      transition: transform 0.1s;
+    }
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+
+    /* 开关切换 */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 0;
+      font-size: 12px;
+      color: var(--text-main);
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      transition: .3s;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      border-radius: 50%;
+      transition: .3s;
+    }
+    input:checked + .slider {
+      background-color: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(0, 242, 254, 0.4);
+    }
+    input:checked + .slider:before {
+      transform: translateX(16px);
+    }
+
+    /* 快捷视角按钮 */
+    .view-btn-group {
+      display: flex;
+      gap: 6px;
+    }
+    .view-btn {
+      flex: 1;
+      padding: 6px 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      color: var(--text-main);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .view-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .view-btn.active {
+      border-color: var(--accent-green);
+      background: rgba(0, 255, 135, 0.12);
+      color: var(--accent-green);
+    }
+
+    /* 物理原理科普气泡 */
+    .physics-note {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      background: rgba(0, 0, 0, 0.35);
+      border-left: 2px solid var(--accent-cyan);
+      padding: 8px 10px;
+      border-radius: 0 8px 8px 0;
+    }
+    .physics-note strong {
+      color: #fff;
+    }
+
+    /* 音频按钮 */
+    .audio-toggle-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px;
+      background: rgba(0, 242, 254, 0.12);
+      border: 1px solid rgba(0, 242, 254, 0.3);
+      border-radius: 8px;
+      color: var(--accent-cyan);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s;
+    }
+    .audio-toggle-btn:hover {
+      background: rgba(0, 242, 254, 0.25);
+      box-shadow: 0 0 15px rgba(0, 242, 254, 0.3);
+    }
+    .audio-toggle-btn.active {
+      background: linear-gradient(90deg, #00f2fe, #00ff87);
+      color: #060810;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    /* 底部提示 */
+    .bottom-hint {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.4);
+      background: rgba(0, 0, 0, 0.5);
+      padding: 6px 14px;
+      border-radius: 20px;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      letter-spacing: 0.5px;
+    }
+
+    @media (max-width: 900px) {
+      .control-panel {
+        width: 280px;
+        top: auto;
+        bottom: 16px;
+        max-height: 50vh;
+      }
+      .telemetry-hud {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主三维视口 -->
+  <div class="viewport" id="viewport">
+    <canvas id="simCanvas"></canvas>
+
+    <!-- 顶部状态栏 -->
+    <div class="top-bar">
+      <div class="top-left">
+        <a href="../index.html" class="back-btn">🐾 赛博猫窝</a>
+        <div class="lab-tag">Lab 11 · 自研工坊</div>
+      </div>
+
+      <!-- 实时物理遥测 HUD -->
+      <div class="telemetry-hud">
+        <div class="hud-item">
+          <div class="hud-label">太阳风速 (V_sw)</div>
+          <div class="hud-val" id="hudSpeed">450 km/s</div>
+        </div>
+        <div class="hud-item">
+          <div class="hud-label">行星际磁场 (IMF Bz)</div>
+          <div class="hud-val" id="hudBz">-4.2 nT</div>
+        </div>
+        <div class="hud-item">
+          <div class="hud-label">极光辐射总功率</div>
+          <div class="hud-val" id="hudPower">48 GW</div>
+        </div>
+        <div class="hud-item">
+          <div class="hud-label">地磁指数 (Kp)</div>
+          <div class="hud-val" id="hudKp">Kp 4 (Active)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右侧控制台 -->
+    <div class="control-panel">
+      <div class="panel-header">
+        <div class="panel-title">🌌 极光磁层粒子模拟台</div>
+        <div class="panel-subtitle">Earth Dipole & Auroral Oval Synthesis</div>
+      </div>
+
+      <!-- 空间天气场景预设 -->
+      <div>
+        <div class="section-title">
+          <span>空间天气态势预设</span>
+        </div>
+        <div class="preset-grid">
+          <button class="preset-btn" onclick="setWeatherMode('quiet')">
+            <span>🟢 宁静期 (Quiet)</span>
+            <small>Kp 1-2 · 窄极光带</small>
+          </button>
+          <button class="preset-btn active" onclick="setWeatherMode('moderate')">
+            <span>🟡 活跃磁暴 (Active)</span>
+            <small>Kp 4-5 · 翠绿舞动</small>
+          </button>
+          <button class="preset-btn" onclick="setWeatherMode('storm')">
+            <span>🔴 强地磁暴 (Storm)</span>
+            <small>Kp 7-8 · 深红氧层</small>
+          </button>
+          <button class="preset-btn" onclick="setWeatherMode('carrington')">
+            <span>⚡ 卡灵顿事件 (1859)</span>
+            <small>Kp 9+ · 全球辉光</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- 摄像机预设视角 -->
+      <div>
+        <div class="section-title">
+          <span>观测视角切换</span>
+        </div>
+        <div class="view-btn-group">
+          <button class="view-btn active" id="btnViewEquator" onclick="setViewMode('equatorial')">赤道全貌</button>
+          <button class="view-btn" id="btnViewPolar" onclick="setViewMode('polar')">北极极光卵</button>
+          <button class="view-btn" id="btnViewTail" onclick="setViewMode('tail')">磁尾重联区</button>
+        </div>
+      </div>
+
+      <!-- 物理参数调节 -->
+      <div>
+        <div class="section-title">
+          <span>磁层物理参数</span>
+        </div>
+        
+        <div class="control-row" style="margin-bottom: 10px;">
+          <div class="control-label-bar">
+            <span>太阳风等离子体流速</span>
+            <span class="control-val" id="valSpeed">450 km/s</span>
+          </div>
+          <input type="range" id="sliderSpeed" min="300" max="1200" step="10" value="450" oninput="onSpeedChange(this.value)">
+        </div>
+
+        <div class="control-row" style="margin-bottom: 10px;">
+          <div class="control-label-bar">
+            <span>地磁偶极倾角 (Dipole Tilt)</span>
+            <span class="control-val" id="valTilt">11.5°</span>
+          </div>
+          <input type="range" id="sliderTilt" min="-30" max="30" step="0.5" value="11.5" oninput="onTiltChange(this.value)">
+        </div>
+
+        <div class="control-row">
+          <div class="control-label-bar">
+            <span>磁层粒子流密度</span>
+            <span class="control-val" id="valDensity">1200 pts</span>
+          </div>
+          <input type="range" id="sliderDensity" min="300" max="2500" step="50" value="1200" oninput="onDensityChange(this.value)">
+        </div>
+      </div>
+
+      <!-- 渲染图层开关 -->
+      <div>
+        <div class="section-title">
+          <span>图层与特效</span>
+        </div>
+
+        <div class="switch-row">
+          <span>三维磁力线 (B-Field Lines)</span>
+          <label class="switch">
+            <input type="checkbox" id="chkFieldLines" checked onchange="state.showFieldLines = this.checked">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <span>极光幕帘织锦 (Aurora Curtains)</span>
+          <label class="switch">
+            <input type="checkbox" id="chkCurtain" checked onchange="state.showCurtains = this.checked">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <span>带电粒子螺旋轨迹 (Particle Trails)</span>
+          <label class="switch">
+            <input type="checkbox" id="chkTrails" checked onchange="state.showTrails = this.checked">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <span>地球大陆自转 (Earth Rotation)</span>
+          <label class="switch">
+            <input type="checkbox" id="chkEarthRot" checked onchange="state.earthRotate = this.checked">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 空间物理小贴士 -->
+      <div class="physics-note">
+        <strong>⚛️ 极光发光量子跃迁：</strong><br>
+        • <strong>557.7 nm 翠绿</strong>：高空 100~200km 激发态单原子氧 O(¹S → ¹D)，禁戒跃迁寿命 0.74s。<br>
+        • <strong>630.0 nm 深红</strong>：200km 以上极高空 O(¹D → ³P)，跃迁寿命长达 110s。<br>
+        • <strong>391.4 nm 蓝紫</strong>：强磁暴穿透 100km 以下轰击电离氮分子 N₂⁺！
+      </div>
+
+      <!-- 声效合成开关 -->
+      <div>
+        <button class="audio-toggle-btn" id="audioBtn" onclick="toggleAudio()">
+          <span id="audioIcon">🎵</span> <span id="audioText">开启磁层共振与极光空灵音频</span>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- 底部操作提示 -->
+    <div class="bottom-hint">
+      🖱️ 鼠标按住左键拖拽 360° 旋转视角 · 滚轮缩放 · 悬浮粒子实时解算洛伦兹磁瓶汇聚
+    </div>
+  </div>
+
+  <script>
+    // --- 仿真状态与常量 ---
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let width = 0;
+    let height = 0;
+
+    const state = {
+      // 摄像机
+      rotX: 0.28,     // 仰角 (rad)
+      rotY: -0.65,    // 方位角 (rad)
+      targetRotX: 0.28,
+      targetRotY: -0.65,
+      dist: 340,      // 摄像机距离
+      targetDist: 340,
+      isDragging: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+
+      // 物理与空间天气
+      solarWindSpeed: 450, // km/s
+      imfBz: -4.2,         // nT
+      kp: 4,
+      auroralPower: 48,    // GW
+      dipoleTilt: 11.5,    // degrees
+      particleCount: 1200,
+
+      // 图层显示
+      showFieldLines: true,
+      showCurtains: true,
+      showTrails: true,
+      earthRotate: true,
+
+      // 地球自转相位
+      earthAngle: 0,
+      earthRadius: 75,     // 像素基准半径
+      time: 0
+    };
+
+    // --- 3D 投影引擎 ---
+    function project3D(x, y, z) {
+      // 绕 Y 轴旋转
+      const cosY = Math.cos(state.rotY);
+      const sinY = Math.sin(state.rotY);
+      const x1 = x * cosY - z * sinY;
+      const z1 = x * sinY + z * cosY;
+
+      // 绕 X 轴旋转
+      const cosX = Math.cos(state.rotX);
+      const sinX = Math.sin(state.rotX);
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = y * sinX + z1 * cosX;
+
+      // 透视投影
+      const focalLength = 480;
+      const cameraZ = z2 + state.dist;
+      if (cameraZ < 10) return null; // 裁剪相机后方
+
+      const scale = focalLength / cameraZ;
+      const px = width / 2 + x1 * scale;
+      const py = height / 2 - y2 * scale;
+
+      return { x: px, y: py, z: z2, scale: scale };
+    }
+
+    // --- 地球大陆几何骨架 ---
+    // 用简化的多边形顶点近似各大洲轮廓（经纬度 deg）
+    const continents = [
+      // 欧亚大陆 + 非洲
+      [[-10, 35], [30, 30], [50, 15], [80, 10], [100, 20], [120, 30], [140, 50], [160, 65], [170, 70], [100, 75], [50, 70], [20, 60], [-5, 55], [-10, 35]],
+      // 非洲
+      [[-17, 15], [50, 12], [40, -10], [30, -34], [18, -34], [10, -5], [-5, 5], [-17, 15]],
+      // 北美洲
+      [[-165, 65], [-140, 70], [-80, 72], [-60, 50], [-75, 30], [-95, 20], [-105, 25], [-125, 45], [-165, 60], [-165, 65]],
+      // 南美洲
+      [[-80, 8], [-35, -5], [-40, -22], [-65, -55], [-75, -45], [-80, -5], [-80, 8]],
+      // 澳大利亚
+      [[115, -22], [150, -15], [150, -35], [130, -38], [115, -30], [115, -22]],
+      // 格陵兰岛
+      [[-50, 60], [-20, 70], [-25, 82], [-55, 82], [-50, 60]]
+    ];
+
+    function latLonToXYZ(latDeg, lonDeg, radius) {
+      const lat = (latDeg * Math.PI) / 180;
+      const lon = ((lonDeg + state.earthAngle) * Math.PI) / 180;
+      const x = radius * Math.cos(lat) * Math.cos(lon);
+      const y = radius * Math.sin(lat);
+      const z = radius * Math.cos(lat) * Math.sin(lon);
+      return { x, y, z };
+    }
+
+    // --- 偶极子磁力线生成 ---
+    // 地磁偶极子参数方程: r = L * sin^2(theta)
+    const fieldLines = [];
+    function initFieldLines() {
+      fieldLines.length = 0;
+      const L_values = [1.7, 2.4, 3.4, 4.8, 6.6, 9.0];
+      const phi_steps = 12;
+
+      for (let L of L_values) {
+        for (let p = 0; p < phi_steps; p++) {
+          const phi = (p / phi_steps) * Math.PI * 2;
+          const points = [];
+          const numSamples = 36;
+          // theta 从 theta_min 到 pi - theta_min
+          const thetaMin = Math.asin(Math.min(0.99, Math.sqrt(1 / L)));
+          const thetaMax = Math.PI - thetaMin;
+
+          for (let i = 0; i <= numSamples; i++) {
+            const theta = thetaMin + (i / numSamples) * (thetaMax - thetaMin);
+            const rNorm = L * Math.sin(theta) * Math.sin(theta);
+            const r = rNorm * state.earthRadius;
+
+            // 偶极局部坐标 (zDir 沿地磁轴)
+            const localX = r * Math.sin(theta) * Math.cos(phi);
+            const localY = r * Math.cos(theta); // 沿地磁轴
+            const localZ = r * Math.sin(theta) * Math.sin(phi);
+
+            // 太阳风压缩效应: 迎日面 (X < 0) 压缩, 磁尾 (X > 0) 拉伸
+            let modX = localX;
+            let modY = localY;
+            let modZ = localZ;
+
+            // 太阳来自 -X 方向
+            if (modX < 0) {
+              modX *= 0.65; // 日侧压缩
+            } else {
+              modX *= 1.35; // 夜侧磁尾拉伸
+            }
+
+            // 考虑地磁偶极倾角 (绕 Z 轴微倾)
+            const tiltRad = (state.dipoleTilt * Math.PI) / 180;
+            const finalX = modX * Math.cos(tiltRad) + modY * Math.sin(tiltRad);
+            const finalY = -modX * Math.sin(tiltRad) + modY * Math.cos(tiltRad);
+            const finalZ = modZ;
+
+            points.push({ x: finalX, y: finalY, z: finalZ, rNorm });
+          }
+          fieldLines.push(points);
+        }
+      }
+    }
+
+    // --- 太阳风带电粒子系统 ---
+    class MagnetoParticle {
+      constructor() {
+        this.reset(true);
+      }
+
+      reset(initial = false) {
+        // 从迎阳侧太阳风源区生成 (X < -250)
+        this.x = -320 - Math.random() * 80;
+        this.y = (Math.random() - 0.5) * 220;
+        this.z = (Math.random() - 0.5) * 220;
+
+        // 太阳风基础流速 (+X 方向撞击地球)
+        const speedScale = state.solarWindSpeed / 450;
+        this.vx = (2.2 + Math.random() * 1.5) * speedScale;
+        this.vy = (Math.random() - 0.5) * 0.4;
+        this.vz = (Math.random() - 0.5) * 0.4;
+
+        this.charge = Math.random() > 0.3 ? -1 : 1; // 电子偏多 (极光主激发源)
+        this.history = [];
+        this.maxHistory = 8;
+        this.trapped = false;
+        this.lShell = 0;
+        this.gyrationPhase = Math.random() * Math.PI * 2;
+        this.gyrationRadius = 2 + Math.random() * 5;
+        this.active = true;
+        this.brightness = 0.4 + Math.random() * 0.6;
+        this.colorType = Math.random() > 0.25 ? 'green' : (Math.random() > 0.5 ? 'red' : 'purple');
+
+        if (initial) {
+          // 初始随机分布在空间
+          this.x += Math.random() * 250;
+        }
+      }
+
+      update() {
+        if (!this.active) return;
+
+        // 保存历史轨迹点
+        if (state.showTrails) {
+          this.history.push({ x: this.x, y: this.y, z: this.z });
+          if (this.history.length > this.maxHistory) {
+            this.history.shift();
+          }
+        }
+
+        const r = Math.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
+        const R_E = state.earthRadius;
+
+        // 碰击地球大气层 (1.05 ~ 1.25 R_E): 激发极光发光并湮灭重新发射
+        if (r <= R_E * 1.25) {
+          // 极区碰撞
+          const lat = Math.abs(Math.asin(this.y / r));
+          if (lat > 1.0) { // 极光卵高纬区
+            triggerAuroraIonImpact(this.x, this.y, this.z, this.colorType);
+          }
+          this.reset();
+          return;
+        }
+
+        // 磁层外: 自由向 +X 冲撞
+        const magnetopauseDist = R_E * 2.8 * (450 / state.solarWindSpeed);
+        if (this.x < 0 && r > magnetopauseDist) {
+          this.x += this.vx;
+          this.y += this.vy;
+          this.z += this.vz;
+        } else {
+          // 磁层内部: 洛伦兹力引导沿磁力线螺旋向两极汇聚 (磁镜效应)
+          const tiltRad = (state.dipoleTilt * Math.PI) / 180;
+          // 转换至偶极对准坐标
+          const dx = this.x * Math.cos(-tiltRad) + this.y * Math.sin(-tiltRad);
+          const dy = -this.x * Math.sin(-tiltRad) + this.y * Math.cos(-tiltRad);
+          const dz = this.z;
+
+          // 估算磁力线引力中心
+          const rho = Math.sqrt(dx * dx + dz * dz);
+          const targetYDir = dy > 0 ? 1 : -1; // 导向北极或南极
+
+          // 洛伦兹回旋运动
+          this.gyrationPhase += 0.35 * (R_E / Math.max(r, 20));
+          this.gyrationRadius = Math.max(1.0, this.gyrationRadius * 0.985);
+
+          // 向极光卵漏斗下潜
+          const pullSpeed = (2.5 + (state.solarWindSpeed / 300)) * (R_E / Math.max(r, 30));
+          this.x += (Math.cos(this.gyrationPhase) * this.gyrationRadius - this.x * 0.05);
+          this.y += targetYDir * pullSpeed;
+          this.z += (Math.sin(this.gyrationPhase) * this.gyrationRadius - this.z * 0.05);
+        }
+
+        // 跑出世界边界重置
+        if (this.x > 350 || Math.abs(this.y) > 260 || Math.abs(this.z) > 260) {
+          this.reset();
+        }
+      }
+    }
+
+    const particles = [];
+    function initParticles() {
+      particles.length = 0;
+      for (let i = 0; i < state.particleCount; i++) {
+        particles.push(new MagnetoParticle());
+      }
+    }
+
+    // --- 极光发光爆鸣事件 ---
+    const ionImpacts = [];
+    function triggerAuroraIonImpact(x, y, z, colorType) {
+      if (ionImpacts.length > 60) ionImpacts.shift();
+      ionImpacts.push({
+        x, y, z,
+        colorType,
+        life: 1.0,
+        decay: 0.04 + Math.random() * 0.03,
+        radius: 4 + Math.random() * 6
+      });
+
+      // 触发声音晶体共振
+      if (audioEnabled && Math.random() < 0.15) {
+        playAuroraChime(colorType);
+      }
+    }
+
+    // --- 渲染地球与极光幕帘 ---
+    function renderEarth() {
+      const R_E = state.earthRadius;
+      const centerProj = project3D(0, 0, 0);
+      if (!centerProj) return;
+
+      // 1. 地球大气层辉光外晕 (Limb Glow)
+      const grad = ctx.createRadialGradient(
+        centerProj.x, centerProj.y, R_E * centerProj.scale * 0.85,
+        centerProj.x, centerProj.y, R_E * centerProj.scale * 1.3
+      );
+      grad.addColorStop(0, "rgba(0, 180, 255, 0.45)");
+      grad.addColorStop(0.4, "rgba(0, 242, 254, 0.2)");
+      grad.addColorStop(0.8, "rgba(0, 255, 135, 0.08)");
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(centerProj.x, centerProj.y, R_E * centerProj.scale * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. 地球实体深蓝球体
+      const earthGrad = ctx.createRadialGradient(
+        centerProj.x - R_E * centerProj.scale * 0.35,
+        centerProj.y - R_E * centerProj.scale * 0.2,
+        R_E * centerProj.scale * 0.1,
+        centerProj.x, centerProj.y, R_E * centerProj.scale
+      );
+      earthGrad.addColorStop(0, "#1b3b6f");
+      earthGrad.addColorStop(0.6, "#0d1b2a");
+      earthGrad.addColorStop(1, "#03071e");
+
+      ctx.fillStyle = earthGrad;
+      ctx.beginPath();
+      ctx.arc(centerProj.x, centerProj.y, R_E * centerProj.scale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. 经纬度网格线
+      ctx.strokeStyle = "rgba(0, 210, 255, 0.15)";
+      ctx.lineWidth = 1;
+
+      // 纬线圈
+      for (let lat = -60; lat <= 60; lat += 30) {
+        ctx.beginPath();
+        let started = false;
+        for (let lon = 0; lon <= 360; lon += 10) {
+          const pt = latLonToXYZ(lat, lon, R_E);
+          const p = project3D(pt.x, pt.y, pt.z);
+          if (p && p.z < 0) { // 仅前半球面
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          } else {
+            started = false;
+          }
+        }
+        ctx.stroke();
+      }
+
+      // 4. 大陆轮廓绘制
+      ctx.strokeStyle = "rgba(0, 255, 135, 0.45)";
+      ctx.lineWidth = 1.2;
+      for (const poly of continents) {
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < poly.length; i++) {
+          const pt = latLonToXYZ(poly[i][1], poly[i][0], R_E + 0.5);
+          const p = project3D(pt.x, pt.y, pt.z);
+          if (p && p.z < 0) {
+            if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+            else ctx.lineTo(p.x, p.y);
+          } else {
+            started = false;
+          }
+        }
+        ctx.stroke();
+      }
+
+      // 5. 地轴与地磁轴指示线
+      const tiltRad = (state.dipoleTilt * Math.PI) / 180;
+      const magNPt = { x: -Math.sin(tiltRad) * R_E * 1.35, y: Math.cos(tiltRad) * R_E * 1.35, z: 0 };
+      const magSPt = { x: Math.sin(tiltRad) * R_E * 1.35, y: -Math.cos(tiltRad) * R_E * 1.35, z: 0 };
+      const pMagN = project3D(magNPt.x, magNPt.y, magNPt.z);
+      const pMagS = project3D(magSPt.x, magSPt.y, magSPt.z);
+
+      if (pMagN && pMagS) {
+        ctx.strokeStyle = "rgba(255, 0, 127, 0.6)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pMagN.x, pMagN.y);
+        ctx.lineTo(pMagS.x, pMagS.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 地磁极标记
+        ctx.fillStyle = "#ff007f";
+        ctx.beginPath();
+        ctx.arc(pMagN.x, pMagN.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // --- 极光卵与动态幕帘织锦渲染 (Auroral Oval Curtains) ---
+    function renderAuroraCurtains() {
+      if (!state.showCurtains) return;
+
+      const R_E = state.earthRadius;
+      const tiltRad = (state.dipoleTilt * Math.PI) / 180;
+      const t = state.time;
+
+      // 极光幕帘层数 (高空氧绿层、高空氧红层、低空氮蓝紫层)
+      const poles = [1, -1]; // 北极 (1) 与 南极 (-1)
+      const numRays = 48;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      for (let pole of poles) {
+        // 极光卵中心磁纬约 68 deg，暴时向赤道扩展
+        const ovalLat = (68 - state.kp * 1.8) * (Math.PI / 180);
+        const ovalRadius = R_E * Math.cos(ovalLat);
+        const baseHeight = pole * R_E * Math.sin(ovalLat);
+
+        const bottomPts = [];
+        const topPts = [];
+
+        for (let i = 0; i <= numRays; i++) {
+          const phi = (i / numRays) * Math.PI * 2;
+          
+          // 动态波形调制 (行波折皱与幕帘褶皱)
+          const wave1 = Math.sin(phi * 4 + t * 2.2) * 4;
+          const wave2 = Math.sin(phi * 7 - t * 3.5) * 2.5;
+          const wave3 = Math.cos(phi * 11 + t * 4.0) * 1.5;
+          const rOffset = wave1 + wave2 + wave3;
+
+          // 帘幕高度根据地磁活动剧烈扩展
+          const curtainH = (18 + state.kp * 4.5 + Math.sin(phi * 5 + t * 2.0) * 5) * pole;
+
+          // 局部坐标
+          const lx = (ovalRadius + rOffset) * Math.cos(phi);
+          const lz = (ovalRadius + rOffset) * Math.sin(phi);
+          const lyBase = baseHeight;
+          const lyTop = baseHeight + curtainH;
+
+          // 结合地磁倾角转换
+          const bx = lx * Math.cos(tiltRad) + lyBase * Math.sin(tiltRad);
+          const by = -lx * Math.sin(tiltRad) + lyBase * Math.cos(tiltRad);
+          const bz = lz;
+
+          const tx = lx * Math.cos(tiltRad) + lyTop * Math.sin(tiltRad);
+          const ty = -lx * Math.sin(tiltRad) + lyTop * Math.cos(tiltRad);
+          const tz = lz;
+
+          const pBottom = project3D(bx, by, bz);
+          const pTop = project3D(tx, ty, tz);
+
+          bottomPts.push(pBottom);
+          topPts.push(pTop);
+        }
+
+        // 绘制垂直光束幕帘网格
+        for (let i = 0; i < numRays; i++) {
+          const b1 = bottomPts[i];
+          const b2 = bottomPts[i + 1];
+          const t1 = topPts[i];
+          const t2 = topPts[i + 1];
+
+          if (!b1 || !b2 || !t1 || !t2) continue;
+
+          // 依据 Kp 指数动态选择极光光谱
+          const curtainGrad = ctx.createLinearGradient(b1.x, b1.y, t1.x, t1.y);
+          if (state.kp >= 7) {
+            // 超级磁暴: 底部紫蓝 (391.4nm) -> 中部翠绿 (557.7nm) -> 顶端深红 (630nm)
+            curtainGrad.addColorStop(0, "rgba(157, 78, 221, 0.55)");
+            curtainGrad.addColorStop(0.3, "rgba(0, 255, 135, 0.75)");
+            curtainGrad.addColorStop(0.8, "rgba(255, 0, 100, 0.65)");
+            curtainGrad.addColorStop(1, "rgba(255, 0, 50, 0)");
+          } else if (state.kp >= 4) {
+            // 活跃磁暴: 纯净 557.7nm 氧绿为主，顶端微红
+            curtainGrad.addColorStop(0, "rgba(0, 242, 254, 0.3)");
+            curtainGrad.addColorStop(0.35, "rgba(0, 255, 135, 0.85)");
+            curtainGrad.addColorStop(0.85, "rgba(255, 0, 127, 0.35)");
+            curtainGrad.addColorStop(1, "rgba(0, 255, 135, 0)");
+          } else {
+            // 宁静期: 朦胧翠绿薄纱
+            curtainGrad.addColorStop(0, "rgba(0, 255, 135, 0.15)");
+            curtainGrad.addColorStop(0.5, "rgba(0, 255, 135, 0.45)");
+            curtainGrad.addColorStop(1, "rgba(0, 255, 135, 0)");
+          }
+
+          ctx.fillStyle = curtainGrad;
+          ctx.beginPath();
+          ctx.moveTo(b1.x, b1.y);
+          ctx.lineTo(b2.x, b2.y);
+          ctx.lineTo(t2.x, t2.y);
+          ctx.lineTo(t1.x, t1.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // 顶部亮边
+          ctx.strokeStyle = "rgba(0, 255, 135, 0.6)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(b1.x, b1.y);
+          ctx.lineTo(b2.x, b2.y);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // --- 磁力线渲染 ---
+    function renderFieldLines() {
+      if (!state.showFieldLines) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+
+      for (const line of fieldLines) {
+        ctx.beginPath();
+        let started = false;
+
+        for (let i = 0; i < line.length; i++) {
+          const pt = line[i];
+          const p = project3D(pt.x, pt.y, pt.z);
+          if (!p) { started = false; continue; }
+
+          if (!started) {
+            ctx.moveTo(p.x, p.y);
+            started = true;
+          } else {
+            ctx.lineTo(p.x, p.y);
+          }
+        }
+
+        // 根据是否朝向太阳赋予微弱青蓝/紫红辉光
+        const fluxPulse = Math.sin(state.time * 3 + line[0].rNorm * 2) * 0.15;
+        const alpha = Math.max(0.08, 0.22 - line[0].rNorm * 0.015 + fluxPulse);
+        ctx.strokeStyle = `rgba(0, 242, 254, ${alpha})`;
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // --- 粒子系统与碰撞事件渲染 ---
+    function renderParticles() {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      // 1. 粒子历史拖尾
+      if (state.showTrails) {
+        for (const p of particles) {
+          if (!p.active || p.history.length < 2) continue;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < p.history.length; i++) {
+            const h = p.history[i];
+            const pr = project3D(h.x, h.y, h.z);
+            if (!pr) { started = false; continue; }
+            if (!started) { ctx.moveTo(pr.x, pr.y); started = true; }
+            else ctx.lineTo(pr.x, pr.y);
+          }
+
+          let colorStr = "rgba(0, 255, 135, 0.3)";
+          if (p.colorType === 'red') colorStr = "rgba(255, 50, 100, 0.35)";
+          else if (p.colorType === 'purple') colorStr = "rgba(157, 78, 221, 0.4)";
+
+          ctx.strokeStyle = colorStr;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+
+      // 2. 粒子本体发光圆点
+      for (const p of particles) {
+        if (!p.active) continue;
+        const pr = project3D(p.x, p.y, p.z);
+        if (!pr) continue;
+
+        const size = Math.max(1.2, 2.8 * pr.scale);
+        let fill = "rgba(0, 255, 135, 0.85)";
+        if (p.colorType === 'red') fill = "rgba(255, 80, 120, 0.85)";
+        else if (p.colorType === 'purple') fill = "rgba(180, 100, 255, 0.85)";
+
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. 极区高层大气撞击辉光
+      for (let i = ionImpacts.length - 1; i >= 0; i--) {
+        const imp = ionImpacts[i];
+        imp.life -= imp.decay;
+        if (imp.life <= 0) {
+          ionImpacts.splice(i, 1);
+          continue;
+        }
+
+        const pr = project3D(imp.x, imp.y, imp.z);
+        if (!pr) continue;
+
+        const r = imp.radius * pr.scale * (1 + (1 - imp.life));
+        const alpha = imp.life * 0.9;
+
+        let col = `rgba(0, 255, 135, ${alpha})`;
+        if (imp.colorType === 'red') col = `rgba(255, 0, 80, ${alpha})`;
+        else if (imp.colorType === 'purple') col = `rgba(157, 78, 221, ${alpha})`;
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // --- 背景深空繁星 ---
+    const stars = [];
+    function initStars() {
+      stars.length = 0;
+      for (let i = 0; i < 220; i++) {
+        stars.push({
+          x: (Math.random() - 0.5) * 1400,
+          y: (Math.random() - 0.5) * 1400,
+          z: (Math.random() - 0.5) * 1400,
+          size: Math.random() * 1.5 + 0.5,
+          alpha: Math.random() * 0.7 + 0.3
+        });
+      }
+    }
+
+    function renderStars() {
+      ctx.fillStyle = "#fff";
+      for (const s of stars) {
+        const pr = project3D(s.x, s.y, s.z);
+        if (!pr) continue;
+        ctx.globalAlpha = s.alpha * Math.min(1.0, pr.scale * 1.5);
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, s.size * pr.scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    // --- 主动画更新主循环 ---
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // 时间步进
+      state.time += 0.016;
+      if (state.earthRotate) {
+        state.earthAngle += 0.15; // 地球自转
+      }
+
+      // 摄像机平滑插值缓动
+      state.rotX += (state.targetRotX - state.rotX) * 0.08;
+      state.rotY += (state.targetRotY - state.rotY) * 0.08;
+      state.dist += (state.targetDist - state.dist) * 0.08;
+
+      // 更新粒子
+      for (const p of particles) {
+        p.update();
+      }
+
+      // 清屏
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. 渲染深空恒星
+      renderStars();
+
+      // 2. 渲染三维磁力线
+      renderFieldLines();
+
+      // 3. 渲染地球球体
+      renderEarth();
+
+      // 4. 渲染极光光幕织锦
+      renderAuroraCurtains();
+
+      // 5. 渲染磁层带电粒子
+      renderParticles();
+    }
+
+    // --- 窗口重置自适应 ---
+    function resize() {
+      width = canvas.parentElement.clientWidth;
+      height = canvas.parentElement.clientHeight;
+      canvas.width = width * window.devicePixelRatio;
+      canvas.height = height * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener("resize", resize);
+
+    // --- 鼠标交互控制 (轨道控制器) ---
+    const viewport = document.getElementById("viewport");
+    viewport.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".control-panel") || e.target.closest(".top-bar")) return;
+      state.isDragging = true;
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!state.isDragging) return;
+      const dx = e.clientX - state.lastMouseX;
+      const dy = e.clientY - state.lastMouseY;
+
+      state.targetRotY += dx * 0.006;
+      state.targetRotX += dy * 0.006;
+      state.targetRotX = Math.max(-1.5, Math.min(1.5, state.targetRotX));
+
+      state.lastMouseX = e.clientX;
+      state.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener("mouseup", () => {
+      state.isDragging = false;
+    });
+
+    viewport.addEventListener("wheel", (e) => {
+      if (e.target.closest(".control-panel")) return;
+      e.preventDefault();
+      state.targetDist += e.deltaY * 0.35;
+      state.targetDist = Math.max(140, Math.min(750, state.targetDist));
+    }, { passive: false });
+
+    // --- 控制面板交互函数 ---
+    function setWeatherMode(mode) {
+      document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+      event.currentTarget.classList.add("active");
+
+      if (mode === 'quiet') {
+        state.solarWindSpeed = 350;
+        state.imfBz = 2.1;
+        state.kp = 1;
+        state.auroralPower = 12;
+      } else if (mode === 'moderate') {
+        state.solarWindSpeed = 480;
+        state.imfBz = -4.5;
+        state.kp = 4;
+        state.auroralPower = 52;
+      } else if (mode === 'storm') {
+        state.solarWindSpeed = 750;
+        state.imfBz = -12.4;
+        state.kp = 7;
+        state.auroralPower = 185;
+      } else if (mode === 'carrington') {
+        state.solarWindSpeed = 1200;
+        state.imfBz = -24.8;
+        state.kp = 9;
+        state.auroralPower = 640;
+      }
+
+      // 同步 UI 滑块与 HUD
+      document.getElementById("sliderSpeed").value = state.solarWindSpeed;
+      document.getElementById("valSpeed").textContent = state.solarWindSpeed + " km/s";
+      updateTelemetryHUD();
+      initFieldLines();
+    }
+
+    function setViewMode(v) {
+      document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("active"));
+      if (v === 'equatorial') {
+        document.getElementById("btnViewEquator").classList.add("active");
+        state.targetRotX = 0.25;
+        state.targetRotY = -0.65;
+        state.targetDist = 340;
+      } else if (v === 'polar') {
+        document.getElementById("btnViewPolar").classList.add("active");
+        state.targetRotX = 1.35; // 垂直俯视北极
+        state.targetRotY = 0;
+        state.targetDist = 260;
+      } else if (v === 'tail') {
+        document.getElementById("btnViewTail").classList.add("active");
+        state.targetRotX = 0.15;
+        state.targetRotY = Math.PI * 0.95; // 望向夜侧磁尾
+        state.targetDist = 420;
+      }
+    }
+
+    function onSpeedChange(val) {
+      state.solarWindSpeed = parseInt(val);
+      document.getElementById("valSpeed").textContent = val + " km/s";
+      state.kp = Math.min(9, Math.max(1, Math.round((state.solarWindSpeed - 200) / 110)));
+      state.imfBz = +(2 - (state.solarWindSpeed / 1200) * 18).toFixed(1);
+      state.auroralPower = Math.round(10 + Math.pow(state.kp, 2.6) * 2.8);
+      updateTelemetryHUD();
+      initFieldLines();
+    }
+
+    function onTiltChange(val) {
+      state.dipoleTilt = parseFloat(val);
+      document.getElementById("valTilt").textContent = val + "°";
+      initFieldLines();
+    }
+
+    function onDensityChange(val) {
+      state.particleCount = parseInt(val);
+      document.getElementById("valDensity").textContent = val + " pts";
+      initParticles();
+    }
+
+    function updateTelemetryHUD() {
+      document.getElementById("hudSpeed").textContent = state.solarWindSpeed + " km/s";
+      document.getElementById("hudBz").textContent = state.imfBz + " nT";
+      document.getElementById("hudPower").textContent = state.auroralPower + " GW";
+      const hudKp = document.getElementById("hudKp");
+      hudKp.textContent = `Kp ${state.kp} (${state.kp >= 7 ? 'SEVERE STORM' : (state.kp >= 5 ? 'Storm' : 'Active')})`;
+      hudKp.classList.toggle("alert", state.kp >= 7);
+    }
+
+    // --- Web Audio 极光声学引擎 ---
+    let audioCtx = null;
+    let audioEnabled = false;
+    let droneOsc1 = null;
+    let droneOsc2 = null;
+    let droneGain = null;
+
+    function toggleAudio() {
+      if (!audioEnabled) {
+        initAudio();
+        audioEnabled = true;
+        document.getElementById("audioBtn").classList.add("active");
+        document.getElementById("audioIcon").textContent = "🔊";
+        document.getElementById("audioText").textContent = "声学运行中 · 点击静音";
+      } else {
+        if (audioCtx) audioCtx.suspend();
+        audioEnabled = false;
+        document.getElementById("audioBtn").classList.remove("active");
+        document.getElementById("audioIcon").textContent = "🎵";
+        document.getElementById("audioText").textContent = "开启磁层共振与极光空灵音频";
+      }
+    }
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      // 舒曼共振微波与磁层低频氛围无休止和鸣
+      droneOsc1 = audioCtx.createOscillator();
+      droneOsc2 = audioCtx.createOscillator();
+      droneGain = audioCtx.createGain();
+
+      droneOsc1.type = "sine";
+      droneOsc1.frequency.setValueAtTime(55.0, audioCtx.currentTime); // A1 基频
+
+      droneOsc2.type = "triangle";
+      droneOsc2.frequency.setValueAtTime(110.5, audioCtx.currentTime); // A2 微失谐带来宇宙脉动
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(280, audioCtx.currentTime);
+
+      droneGain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+
+      droneOsc1.connect(filter);
+      droneOsc2.connect(filter);
+      filter.connect(droneGain);
+      droneGain.connect(audioCtx.destination);
+
+      droneOsc1.start();
+      droneOsc2.start();
+    }
+
+    // 五度相生律空灵晶体水滴音效
+    const pentatonicFreqs = [220, 261.63, 293.66, 329.63, 392.00, 440, 523.25, 587.33, 659.25];
+    function playAuroraChime(type) {
+      if (!audioCtx || !audioEnabled) return;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      let baseFreq = pentatonicFreqs[Math.floor(Math.random() * pentatonicFreqs.length)];
+      if (type === 'red') baseFreq *= 0.5; // 深红氧光音调低沉
+      else if (type === 'purple') baseFreq *= 1.5; // 氮蓝紫光空灵清亮
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+
+      gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.6);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 1.6);
+    }
+
+    // --- 启动初始化 ---
+    resize();
+    initStars();
+    initFieldLines();
+    initParticles();
+    updateTelemetryHUD();
+    animate();
+  </script>
+</body>
+</html>

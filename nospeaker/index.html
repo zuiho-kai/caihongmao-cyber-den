@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 59: 🎛️🔊 NO SPEAKER · MacBook 触控板无喇叭声道合成与 LPC 共振峰实验室</title>
+  <style>
+    :root {
+      --bg: #07090e;
+      --panel: #0d1118;
+      --card: #131924;
+      --card-hi: #1a2231;
+      --border: rgba(245, 158, 11, 0.24);
+      --amber: #f59e0b;
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #1c160b 0%, #07090e 52%, #040508 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(7, 9, 14, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fbbf24, #38bdf8, #fb7185);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--gold);
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.34);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(19, 25, 36, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(56, 189, 248, 0.2));
+      border-color: var(--gold); color: #fff; box-shadow: 0 0 12px rgba(245, 158, 11, 0.22);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.06fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan); color: #fff; }
+    .chip.amber.active { background: rgba(245, 158, 11, 0.24); border-color: var(--gold); color: #fff; }
+    .chip.mint.active { background: rgba(52, 211, 153, 0.22); border-color: var(--mint); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .btn-primary {
+      padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #090b10;
+      background: linear-gradient(90deg, var(--gold), var(--cyan));
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.24);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-stop {
+      padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.14); color: var(--rose); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-label { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 14px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.cyan { color: var(--cyan); }
+    .kpi-val.mint { color: var(--mint); }
+    .kpi-val.rose { color: var(--rose); }
+
+    pre.code-pre {
+      width: 100%; background: #05070b; color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 9px;
+      padding: 10px; font-family: var(--mono); font-size: 11px; line-height: 1.48;
+      overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    }
+
+    .canvas-box {
+      background: #05070b; border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px; overflow: hidden; position: relative;
+    }
+    canvas { display: block; width: 100%; }
+
+    .sym-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    @media (max-width: 780px) { .sym-grid { grid-template-columns: repeat(2, 1fr); } }
+    .sym-badge {
+      font-family: var(--mono); font-size: 10px; padding: 4px 6px; border-radius: 6px;
+      background: rgba(52, 211, 153, 0.1); border: 1px solid rgba(52, 211, 153, 0.3);
+      color: #d1fae5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .slider-row {
+      display: grid; grid-template-columns: 110px 1fr 64px; gap: 8px; align-items: center;
+      font-size: 11px; color: var(--muted); font-family: var(--mono);
+    }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--gold); }
+    .slider-val { color: var(--gold); font-weight: 800; text-align: right; }
+
+    .seq-grid {
+      display: grid; grid-template-columns: 82px repeat(16, 1fr); gap: 3px; align-items: center;
+    }
+    .seq-label { font-family: var(--mono); font-size: 10.5px; font-weight: 700; color: var(--muted); }
+    .seq-cell {
+      height: 24px; border-radius: 5px; border: 1px solid rgba(148, 163, 184, 0.22);
+      background: var(--card); cursor: pointer; display: flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 10px; color: #64748b; user-select: none;
+    }
+    .seq-cell.on-kick { background: rgba(251, 113, 133, 0.35); border-color: var(--rose); color: #fff; font-weight: 800; }
+    .seq-cell.on-snare { background: rgba(245, 158, 11, 0.35); border-color: var(--gold); color: #fff; font-weight: 800; }
+    .seq-cell.on-hat { background: rgba(56, 189, 248, 0.32); border-color: var(--cyan); color: #fff; font-weight: 800; }
+    .seq-cell.on-bass { background: rgba(52, 211, 153, 0.32); border-color: var(--mint); color: #fff; font-weight: 800; }
+    .seq-cell.cur { box-shadow: 0 0 0 2px #fff; }
+
+    .note-box {
+      padding: 8px 10px; border-radius: 8px; font-size: 11.5px; line-height: 1.5;
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.26); color: #e0f2fe;
+    }
+    .note-box.amber {
+      background: rgba(245, 158, 11, 0.09); border-color: rgba(245, 158, 11, 0.28); color: #fef3c7;
+    }
+
+    .tone-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
+      font-family: var(--mono); font-size: 10.5px; background: var(--card); border: 1px solid rgba(148, 163, 184, 0.26);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <span class="lab-title">Lab 59: 🎛️🔊 NO SPEAKER · MacBook 触控板无喇叭声道合成与 LPC 共振峰实验室</span>
+      <span class="lab-pill">MultitouchSupport · LPC-18 · 100Hz–4kHz</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1: 马达私有API与扫频</button>
+      <button class="nav-btn" data-mod="m2">M2: 18阶LPC与复平面极点</button>
+      <button class="nav-btn" data-mod="m3">M3: 基音同步双正弦发声</button>
+      <button class="nav-btn" data-mod="m4">M4: 92BPM混音 &amp; 触控琴垫</button>
+      <button class="btn-stop" id="globalStopAudio" title="停止所有 WebAudio 发声">⏹ 静音</button>
+      <a class="nav-btn" href="../index.html">🏠 返回主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ==================== MODULE 1 ==================== -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="kpi-label">本机 macOS 私有符号验真 (dlsym)</div>
+          <div class="kpi-val mint" id="m1KpiSyms">12 / 12 PASS</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Taptic Engine 声学有效频带</div>
+          <div class="kpi-val gold" id="m1KpiBand">100 Hz → 4,000 Hz</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">MTActuation 波形核</div>
+          <div class="kpi-val cyan" id="m1KpiCarrier">Gaussian(0) + Sine[]</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">物理扬声器占用</div>
+          <div class="kpi-val rose">0 SPEAKERS USED</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🧲 玻璃下的线性谐振马达 &amp; 100Hz–4kHz 对数扫频台</div>
+              <div class="card-sub">实复 `nospeaker.swift` 第 531 行 `sweep()`：`f = 100 * 40^(t/T)`，`seg = round(0.02*f)/f`</div>
+            </div>
+            <div class="chip-row">
+              <button class="btn-primary" id="m1PlaySweep">▶ 播放 100Hz–4kHz 扫频</button>
+            </div>
+          </div>
+
+          <div class="canvas-box">
+            <canvas id="m1SweepCanvas" width="680" height="220"></canvas>
+          </div>
+
+          <div class="note-box amber">
+            <strong>为什么压电/线性马达能开口说话？</strong>MacBook Force Touch 触控板玻璃下有一颗音圈线性谐振致动器（LRA）。在 <strong>100 Hz – 4,000 Hz</strong> 区间，把 <code>BaseWaveform.Amplitude</code> 设为 <code>0.0</code>（抹掉“咔哒”点击脉冲）再塞入多路 <code>Tones[].Type = "Sine"</code>，玻璃板就像平板振膜一样辐射出人耳共振峰覆盖区的全语音能量。
+          </div>
+
+          <div class="card-title" style="font-size:12px; margin-top:2px;">🔍 本机 macOS 27.0 (26A425) `MultitouchSupport.framework` 实测符号</div>
+          <div class="sym-grid" id="m1SymGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">📦 `MTActuationCreateFromDictionary` 负载解剖台</div>
+              <div class="card-sub">归一化 `sum` 防超载卡死，96 字节触控回调结构体偏移定位</div>
+            </div>
+          </div>
+
+          <div class="chip-row" id="m1DictPresets">
+            <button class="chip amber active" data-p="voice_i">元音 /i/ 双共振峰</button>
+            <button class="chip" data-p="heartbeat">心跳 Thump (120+780e^-t)</button>
+            <button class="chip" data-p="hat_3951">金属 Hi-Hat (3951 Hz)</button>
+            <button class="chip" data-p="overload">未归一化超限演示</button>
+          </div>
+
+          <div class="slider-row">
+            <span>Tone1 F1 (Hz)</span>
+            <input type="range" id="m1F1" min="150" max="1500" step="10" value="320" />
+            <span class="slider-val" id="m1F1Val">320 Hz</span>
+          </div>
+          <div class="slider-row">
+            <span>Tone2 F2 (Hz)</span>
+            <input type="range" id="m1F2" min="600" max="4000" step="10" value="2240" />
+            <span class="slider-val" id="m1F2Val">2240 Hz</span>
+          </div>
+          <div class="slider-row">
+            <span>Duration (ms)</span>
+            <input type="range" id="m1Dur" min="3.5" max="45" step="0.5" value="8.5" />
+            <span class="slider-val" id="m1DurVal">8.5 ms</span>
+          </div>
+          <div class="slider-row">
+            <span>Gain Level</span>
+            <input type="range" id="m1Lvl" min="0.1" max="1.4" step="0.05" value="0.9" />
+            <span class="slider-val" id="m1LvlVal">0.90</span>
+          </div>
+
+          <pre class="code-pre" id="m1DictJson"></pre>
+
+          <div class="note-box">
+            <strong>96 字节触摸帧秘钥：</strong><code>MTRegisterContactFrameCallback</code> 每个手指占 96 字节——偏移 <code>+20</code> 是状态（<code>3..5</code> 表示按下）、<code>+32</code> 是 X、<code>+36</code> 是 Y、<code>+48</code> 是指腹面积 <code>size</code>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 2 ==================== -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🎙️ macOS `/usr/bin/say` 真声采样 × 18 阶 Levinson-Durbin LPC 共振峰轨迹</div>
+            <div class="card-sub">在 16 kHz / 25 ms 汉明窗 / 10 ms 步长下实提取的真实语谱：点击或拖动任意时刻剖开该帧极点</div>
+          </div>
+          <div class="chip-row" id="m2PhraseBtns"></div>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi">
+            <div class="kpi-label">帧位置 / 总激发次数</div>
+            <div class="kpi-val gold" id="m2KpiFrame">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">基频 f0 &amp; 清浊判别</div>
+            <div class="kpi-val rose" id="m2KpiF0">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">共振峰 (F1 / F2 / F3)</div>
+            <div class="kpi-val cyan" id="m2KpiFormants">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">JS vs Swift 原生误差</div>
+            <div class="kpi-val mint" id="m2KpiSync">-</div>
+          </div>
+        </div>
+
+        <div class="canvas-box">
+          <canvas id="m2TrajCanvas" width="1360" height="230"></canvas>
+        </div>
+        <div class="slider-row" style="grid-template-columns: 120px 1fr 90px;">
+          <span>帧游标 (10ms)</span>
+          <input type="range" id="m2Scrub" min="0" max="394" step="1" value="42" />
+          <span class="slider-val" id="m2ScrubVal">42 / 395</span>
+        </div>
+      </div>
+
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🌀 单位圆 z 平面与 Durand-Kerner 18 阶复根</div>
+              <div class="card-sub">带宽 `bw = -ln(|z|)*16000/π &lt; 500 Hz` 且 `150 &lt; f &lt; 4200` 才入选共振峰候选</div>
+            </div>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m2PoleCanvas" width="640" height="300"></canvas>
+          </div>
+          <pre class="code-pre" id="m2PoleTable" style="max-height:110px; overflow-y:auto;"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">📈 声道全极点包络 `1/|A(e^-jω)|` vs 预加重短时频谱</div>
+              <div class="card-sub">预加重 `y[n] = x[n] - 0.97·x[n-1]` 抬高高频清辅音与 F2/F3 峰值显影度</div>
+            </div>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m2SpecCanvas" width="640" height="300"></canvas>
+          </div>
+          <div class="note-box">
+            <strong>为什么加 <code>r[0] *= 1.0001</code>？</strong>极小的对角白噪声正则化（Lag-0 jitter）能防止静音或纯正弦输入时 Toeplitz 自相关矩阵奇异，保证全 18 个极点稳稳留在单位圆内部。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 3 ==================== -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="kpi-label">当前发声合成模式</div>
+          <div class="kpi-val gold" id="m3KpiMode">2-Formant Pitch-Sync</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">全句马达脉冲数</div>
+          <div class="kpi-val cyan" id="m3KpiActs">730 次</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">缺基频 f0 处边带增益</div>
+          <div class="kpi-val mint" id="m3KpiF0Gain">-</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">F2 高频补偿乘子</div>
+          <div class="kpi-val rose">1.8× Amp[1]</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🔊 WebAudio 真实耳测：对比 `nospeaker` 声道合成机制</div>
+              <div class="card-sub">直接用本机 `say` 真实帧渲染音频：切换“不重置相位”立刻能听出基频消失的差异！</div>
+            </div>
+          </div>
+
+          <div class="chip-row" id="m3PhraseRow"></div>
+
+          <div class="chip-row" id="m3ModeBtns">
+            <button class="chip amber active" data-mode="2formant">2 共振峰 + 基音同步重置 (原版)</button>
+            <button class="chip" data-mode="3formant">3 共振峰 + 基音同步</button>
+            <button class="chip rose" data-mode="continuous">连续相位 (不重置 · 丢失 f0)</button>
+          </div>
+
+          <div class="chip-row">
+            <label style="font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="m3GlassChk" checked /> 叠加 Force Touch 触控板玻璃机械共振带通 (100–4kHz)
+            </label>
+          </div>
+
+          <div class="chip-row">
+            <button class="btn-primary" id="m3PlaySentence">▶ 播放当前句触控板合成音</button>
+            <button class="chip" id="m3PlayVowel">▶ 播放下方手调元音 (1.2s)</button>
+          </div>
+
+          <div class="card-title" style="font-size:12px; margin-top:4px;">🧪 缺基频与双峰权衡调音台 (Missing Fundamental)</div>
+          <div class="chip-row" id="m3VowelPresets">
+            <button class="chip mint active" data-v="a">元音 /a/ (750/1220)</button>
+            <button class="chip" data-v="i">元音 /i/ (310/2280)</button>
+            <button class="chip" data-v="u">元音 /u/ (330/870)</button>
+            <button class="chip" data-v="e">元音 /e/ (500/1860)</button>
+          </div>
+          <div class="slider-row">
+            <span>基频 F0 (Hz)</span>
+            <input type="range" id="m3F0" min="80" max="240" step="1" value="125" />
+            <span class="slider-val" id="m3F0Val">125 Hz</span>
+          </div>
+          <div class="slider-row">
+            <span>第一峰 F1 (Hz)</span>
+            <input type="range" id="m3F1" min="220" max="950" step="10" value="750" />
+            <span class="slider-val" id="m3F1Val">750 Hz</span>
+          </div>
+          <div class="slider-row">
+            <span>第二峰 F2 (Hz)</span>
+            <input type="range" id="m3F2" min="680" max="2650" step="10" value="1220" />
+            <span class="slider-val" id="m3F2Val">1220 Hz</span>
+          </div>
+          <div class="note-box amber">
+            <strong>为什么只用 F1 + F2 而不用 F3？</strong>源码第 456 行注释写道：盲测里双峰比三峰更响更清晰，因为线性马达总振幅上限固定为 <code>1.0</code>，拆给 F3 会摊薄 F1/F2 声压；而每过 <code>1 / f0</code> 秒就把正弦相位归零重启，会在频谱里凿出间距为 <code>f0</code> 的梳状边带，让大脑听出低沉人声！
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">⚡ 时域声门周期截断波 vs FFT 缺基频边带梳</div>
+              <div class="card-sub">上方看 `1 / f0` 相位重启跳变；下方看连续波 vs 截断波在 `f0` 处激发的谐波能量差</div>
+            </div>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m3WaveCanvas" width="660" height="200"></canvas>
+          </div>
+          <div class="canvas-box">
+            <canvas id="m3FftCanvas" width="660" height="230"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 4 ==================== -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="kpi-label">Sequencer 节拍 / 结构</div>
+          <div class="kpi-val gold" id="m4KpiBpm">92 BPM · 4 Bars</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">第 3–4 小节载波交接</div>
+          <div class="kpi-val rose" id="m4KpiCarrier">Bass 110Hz → Voice f0</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">马达单包通道封顶</div>
+          <div class="kpi-val cyan">tones.prefix(6)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Force Touch 实时音高</div>
+          <div class="kpi-val mint" id="m4KpiTouch">等待触碰</div>
+        </div>
+      </div>
+
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🥁 92 BPM 单马达 Beat + Rap 16 步序列器 (`groove()`)</div>
+              <div class="card-sub">点击格子开关鼓点：第 3 小节起载波切给人声 `f0`，Kick×0.4、Snare×0.25、Hat×0 闪避让道</div>
+            </div>
+            <div class="chip-row">
+              <button class="btn-primary" id="m4PlayGroove">▶ 播放 4 小节 Beat+Rap</button>
+            </div>
+          </div>
+
+          <div class="seq-grid" id="m4SeqGrid"></div>
+
+          <div class="card-title" style="font-size:12px;">🎛️ 实时单马达 6 音轨调度栈（Bass 谐波吸附 + Rap 闪避）</div>
+          <div id="m4ActiveTones" class="chip-row" style="min-height:34px;"></div>
+
+          <div class="note-box">
+            <strong>Bass 为什么也能响？</strong>110 Hz 以下触控马达太轻，源码第 667 行把目标放在 <code>880 Hz</code> 和 <code>1320 Hz</code> 并对齐到基音整数倍 <code>round(target/bass)*bass</code>，再按 <code>1/bass</code> 周期重启相位，用泛音拼出低音错觉！
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div>
+              <div class="card-title">🎹 Force Touch 触控玻璃 XY 乐器垫 (`touchToPlay()`)</div>
+              <div class="card-sub">在垫上按住拖动：左右滑变音阶（`G5..C7`，0.3 滑音），上下移调 `6 Hz` 颤音深浅</div>
+            </div>
+          </div>
+
+          <div class="canvas-box" style="cursor: crosshair;">
+            <canvas id="m4TouchCanvas" width="640" height="300"></canvas>
+          </div>
+
+          <div class="slider-row">
+            <span>模拟指腹面积 size</span>
+            <input type="range" id="m4TouchSize" min="0.1" max="1.0" step="0.05" value="0.65" />
+            <span class="slider-val" id="m4TouchSizeVal">0.65</span>
+          </div>
+          <div class="note-box amber" id="m4TouchStatus">
+            按住上方触控板模拟区滑动体验 <code>G5–C7</code> 十音阶滑音（<code>current *= (target/current)^0.3</code>）与 <code>6 Hz</code> 颤音调制喵！
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="presets.js"></script>
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const E = window.NOSPEAKER_ENGINE;
+      const P = window.NOSPEAKER_PRESETS;
+
+      // ---- Shared WebAudio manager ----
+      let audioCtx = null;
+      let activeSource = null;
+      let animTimers = [];
+      let touchOsc = null;
+      let touchLfo = null;
+      let touchLfoGain = null;
+      let touchMaster = null;
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        return audioCtx;
+      }
+
+      function stopAllAudio() {
+        if (activeSource) {
+          try { activeSource.stop(); } catch (_) {}
+          activeSource = null;
+        }
+        animTimers.forEach((id) => clearInterval(id));
+        animTimers = [];
+        stopTouchOsc();
+      }
+
+      function playPCM(pcm, sr, onTick, onEnd) {
+        stopAllAudio();
+        const ctx = ensureAudio();
+        const buf = ctx.createBuffer(1, pcm.length, sr);
+        buf.getChannelData(0).set(pcm);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const gain = ctx.createGain();
+        gain.gain.value = 0.72;
+        src.connect(gain).connect(ctx.destination);
+        const startTime = ctx.currentTime;
+        const dur = pcm.length / sr;
+        activeSource = src;
+        if (onTick) {
+          const timer = setInterval(() => {
+            const elapsed = ctx.currentTime - startTime;
+            if (elapsed >= dur) {
+              clearInterval(timer);
+              if (onEnd) onEnd();
+            } else {
+              onTick(elapsed, dur);
+            }
+          }, 30);
+          animTimers.push(timer);
+        }
+        src.onended = () => {
+          if (activeSource === src) activeSource = null;
+          if (onEnd) onEnd();
+        };
+        src.start();
+      }
+
+      document.getElementById("globalStopAudio").addEventListener("click", stopAllAudio);
+
+      // ---- Module switching ----
+      const navBtns = document.querySelectorAll(".nav-btn[data-mod]");
+      const panels = document.querySelectorAll(".mod-panel");
+      function switchMod(id) {
+        navBtns.forEach((b) => b.classList.toggle("active", b.dataset.mod === id));
+        panels.forEach((p) => p.classList.toggle("active", p.id === `mod-${id}`));
+        if (id === "m2") drawM2All();
+        if (id === "m3") drawM3All();
+        if (id === "m4") drawTouchPad();
+      }
+      navBtns.forEach((b) => b.addEventListener("click", () => switchMod(b.dataset.mod)));
+
+      // ==================== M1: API & Sweep ====================
+      const symGrid = document.getElementById("m1SymGrid");
+      for (const [name, ok] of Object.entries(P.symbols)) {
+        const div = document.createElement("div");
+        div.className = "sym-badge";
+        div.textContent = (ok ? "✓ " : "✗ ") + name;
+        div.title = name;
+        symGrid.appendChild(div);
+      }
+
+      const m1SweepCanvas = document.getElementById("m1SweepCanvas");
+      let m1SweepPhase = 0; // 0..1 when playing, else static preview
+
+      function drawSweepCanvas(progress = null, liveHz = null) {
+        const ctx = m1SweepCanvas.getContext("2d");
+        const W = m1SweepCanvas.width;
+        const H = m1SweepCanvas.height;
+        ctx.fillStyle = "#05070b";
+        ctx.fillRect(0, 0, W, H);
+
+        // Log ruler 100 Hz -> 4000 Hz
+        const marks = [[100, "100 Hz"], [250, "250"], [500, "500"], [1000, "1 kHz"], [2000, "2 kHz"], [4000, "4 kHz"]];
+        const xOf = (hz) => 34 + (Math.log(hz / 100) / Math.log(40)) * (W - 68);
+        ctx.strokeStyle = "rgba(148,163,184,0.16)";
+        ctx.lineWidth = 1;
+        for (const [hz, label] of marks) {
+          const x = xOf(hz);
+          ctx.beginPath();
+          ctx.moveTo(x, 18);
+          ctx.lineTo(x, H - 28);
+          ctx.stroke();
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "11px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(label, x, H - 10);
+        }
+
+        // Waveform across log sweep
+        ctx.beginPath();
+        ctx.strokeStyle = progress !== null ? "#fbbf24" : "#38bdf8";
+        ctx.lineWidth = 2;
+        const midY = H * 0.56;
+        for (let px = 34; px <= W - 34; px++) {
+          const u = (px - 34) / (W - 68);
+          const f = 100 * Math.pow(40, u);
+          const cycles = 1 + 26 * u;
+          const phaseShift = progress !== null ? progress * 24 : 0;
+          const amp = (u > 0.03 && u < 0.96 ? 1 : 0.65) * 44;
+          const y = midY + Math.sin(2 * Math.PI * cycles * u - phaseShift) * amp;
+          if (px === 34) ctx.moveTo(px, y);
+          else ctx.lineTo(px, y);
+        }
+        ctx.stroke();
+
+        // Active sweep playhead
+        const showHz = liveHz || 440;
+        if (progress !== null) {
+          const hx = xOf(showHz);
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(hx, 22);
+          ctx.lineTo(hx, H - 28);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 15px monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(progress !== null ? `SWEEPING: ${Math.round(showHz)} Hz` : "LOG SWEEP 100 Hz → 4 kHz (6.0 s)", 36, 30);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("seg = max(1, round(0.02·f)) / f", W - 34, 30);
+      }
+
+      drawSweepCanvas(null, null);
+
+      document.getElementById("m1PlaySweep").addEventListener("click", () => {
+        const sw = E.synthesizeSweepPCM(5.0, 24000);
+        playPCM(
+          sw.pcm,
+          sw.sampleRate,
+          (el, dur) => {
+            const hz = E.sweepFreqAt(el, dur);
+            drawSweepCanvas(el / dur, hz);
+          },
+          () => drawSweepCanvas(null, null)
+        );
+      });
+
+      const m1F1 = document.getElementById("m1F1");
+      const m1F2 = document.getElementById("m1F2");
+      const m1Dur = document.getElementById("m1Dur");
+      const m1Lvl = document.getElementById("m1Lvl");
+      let m1Preset = "voice_i";
+
+      function updateM1Dict() {
+        const f1 = Number(m1F1.value);
+        const f2 = Number(m1F2.value);
+        const ms = Number(m1Dur.value);
+        const lvl = Number(m1Lvl.value);
+        document.getElementById("m1F1Val").textContent = `${f1} Hz`;
+        document.getElementById("m1F2Val").textContent = `${f2} Hz`;
+        document.getElementById("m1DurVal").textContent = `${ms.toFixed(1)} ms`;
+        document.getElementById("m1LvlVal").textContent = lvl.toFixed(2);
+
+        let tones = [{ hz: f1, amp: 0.42 }, { hz: f2, amp: 0.76 }];
+        if (m1Preset === "heartbeat") tones = [{ hz: 900, amp: 1.0 }];
+        else if (m1Preset === "hat_3951") tones = [{ hz: 3951, amp: 0.495 }];
+        else if (m1Preset === "overload") tones = [{ hz: f1, amp: 0.9 }, { hz: f2, amp: 0.9 }, { hz: 3200, amp: 0.6 }];
+
+        const payload = E.buildMTActuationDict(tones, ms, lvl);
+        document.getElementById("m1DictJson").textContent = JSON.stringify(payload, null, 2);
+      }
+
+      document.getElementById("m1DictPresets").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-p]");
+        if (!btn) return;
+        m1Preset = btn.dataset.p;
+        document.querySelectorAll("#m1DictPresets .chip").forEach((c) => c.classList.toggle("active", c === btn));
+        if (m1Preset === "voice_i") { m1F1.value = 320; m1F2.value = 2240; m1Dur.value = 8.5; m1Lvl.value = 0.9; }
+        else if (m1Preset === "heartbeat") { m1F1.value = 900; m1F2.value = 120; m1Dur.value = 1.5; m1Lvl.value = 1.0; }
+        else if (m1Preset === "hat_3951") { m1F1.value = 3951; m1F2.value = 3951; m1Dur.value = 4.0; m1Lvl.value = 0.5; }
+        else if (m1Preset === "overload") { m1F1.value = 600; m1F2.value = 1800; m1Dur.value = 10.0; m1Lvl.value = 1.3; }
+        updateM1Dict();
+      });
+      [m1F1, m1F2, m1Dur, m1Lvl].forEach((el) => el.addEventListener("input", updateM1Dict));
+      updateM1Dict();
+
+      // ==================== M2: 18-order LPC & Z-plane ====================
+      let m2PhraseIdx = 0;
+      let m2FrameIdx = 42;
+      const m2PhraseBtns = document.getElementById("m2PhraseBtns");
+      const m2Scrub = document.getElementById("m2Scrub");
+
+      P.phrases.forEach((ph, idx) => {
+        const b = document.createElement("button");
+        b.className = "chip" + (idx === 0 ? " amber active" : "");
+        b.dataset.idx = idx;
+        b.textContent = idx === 0 ? "开场白 (395帧)" : idx === 1 ? "Rap 段 (396帧)" : "别按我 (335帧)";
+        m2PhraseBtns.appendChild(b);
+      });
+
+      m2PhraseBtns.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button[data-idx]");
+        if (!b) return;
+        m2PhraseIdx = Number(b.dataset.idx);
+        document.querySelectorAll("#m2PhraseBtns .chip").forEach((c) => c.classList.toggle("active", c === b));
+        const frames = P.phrases[m2PhraseIdx].frames;
+        m2Scrub.max = frames.length - 1;
+        m2FrameIdx = Math.min(m2FrameIdx, frames.length - 1);
+        m2Scrub.value = m2FrameIdx;
+        drawM2All();
+      });
+
+      m2Scrub.addEventListener("input", () => {
+        m2FrameIdx = Number(m2Scrub.value);
+        drawM2Trajectory();
+        updateM2Kpis();
+      });
+
+      document.getElementById("m2TrajCanvas").addEventListener("click", (ev) => {
+        const rect = ev.target.getBoundingClientRect();
+        const u = Math.max(0, Math.min(1, (ev.clientX - rect.left - 44) / (rect.width - 68)));
+        const frames = P.phrases[m2PhraseIdx].frames;
+        m2FrameIdx = Math.round(u * (frames.length - 1));
+        m2Scrub.value = m2FrameIdx;
+        drawM2Trajectory();
+        updateM2Kpis();
+      });
+
+      function updateM2Kpis() {
+        const ph = P.phrases[m2PhraseIdx];
+        const f = E.unpackFrame(ph.frames[m2FrameIdx]);
+        document.getElementById("m2KpiFrame").textContent = `${m2FrameIdx} / ${ph.frames.length} (${ph.actuations} 激发)`;
+        document.getElementById("m2KpiF0").textContent = f.level === 0 ? "SILENCE" : f.voiced ? `${f.f0.toFixed(1)} Hz (浊音)` : "清辅音 2.7–4.3kHz";
+        document.getElementById("m2KpiFormants").textContent = `${Math.round(f.formants[0])} / ${Math.round(f.formants[1])} / ${Math.round(f.formants[2])} Hz`;
+        document.getElementById("m2ScrubVal").textContent = `${m2FrameIdx} / ${ph.frames.length}`;
+      }
+
+      function drawM2Trajectory() {
+        const cv = document.getElementById("m2TrajCanvas");
+        const ctx = cv.getContext("2d");
+        const W = cv.width;
+        const H = cv.height;
+        const ph = P.phrases[m2PhraseIdx];
+        const frames = ph.frames.map(E.unpackFrame);
+
+        ctx.fillStyle = "#05070b";
+        ctx.fillRect(0, 0, W, H);
+
+        const padL = 52, padR = 20, padT = 22, padB = 26;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const yOf = (hz) => padT + plotH * (1 - Math.min(4200, Math.max(0, hz)) / 4200);
+
+        for (const hz of [500, 1000, 2000, 3000, 4000]) {
+          const y = yOf(hz);
+          ctx.strokeStyle = "rgba(148,163,184,0.14)";
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(W - padR, y);
+          ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.font = "10px monospace";
+          ctx.textAlign = "right";
+          ctx.fillText(hz + "", padL - 6, y + 3);
+        }
+
+        // Unvoiced fricative bands
+        for (let i = 0; i < frames.length; i++) {
+          const f = frames[i];
+          const x = padL + (i / Math.max(1, frames.length - 1)) * plotW;
+          const w = plotW / frames.length + 1;
+          if (f.level > 0 && !f.voiced) {
+            ctx.fillStyle = "rgba(251, 113, 133, 0.14)";
+            ctx.fillRect(x, padT, w, plotH * 0.35);
+          }
+        }
+
+        const series = [
+          { key: (f) => f.formants[2], color: "rgba(167, 139, 250, 0.7)", label: "F3" },
+          { key: (f) => f.formants[1], color: "#fbbf24", label: "F2" },
+          { key: (f) => f.formants[0], color: "#38bdf8", label: "F1" },
+          { key: (f) => (f.voiced ? f.f0 : null), color: "#fb7185", label: "f0" },
+        ];
+        for (const s of series) {
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < frames.length; i++) {
+            const f = frames[i];
+            const val = f.level > 0 ? s.key(f) : null;
+            if (val === null) { started = false; continue; }
+            const x = padL + (i / Math.max(1, frames.length - 1)) * plotW;
+            const y = yOf(val);
+            if (!started) { ctx.moveTo(x, y); started = true; }
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+
+        // Scrub cursor
+        const cx = padL + (m2FrameIdx / Math.max(1, frames.length - 1)) * plotW;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, padT);
+        ctx.lineTo(cx, H - padB);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.font = "bold 11.5px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(`“${ph.text}”`, padL, 15);
+        ctx.fillStyle = "#38bdf8"; ctx.fillText("━ F1", W - 260, 15);
+        ctx.fillStyle = "#fbbf24"; ctx.fillText("━ F2", W - 205, 15);
+        ctx.fillStyle = "#a78bfa"; ctx.fillText("━ F3", W - 150, 15);
+        ctx.fillStyle = "#fb7185"; ctx.fillText("━ f0 / 清音区", W - 95, 15);
+      }
+
+      function drawM2PoleAndSpec() {
+        const ph = P.phrases[m2PhraseIdx];
+        const res = E.analyseSegment(ph.peakSeg, [500, 1500, 2500], 16000, 18);
+
+        // Compute JS vs Swift accuracy
+        let maxADiff = 0;
+        for (let i = 0; i < 19; i++) maxADiff = Math.max(maxADiff, Math.abs(res.a[i] - ph.peakA[i]));
+        document.getElementById("m2KpiSync").textContent = `Δa=${maxADiff.toExponential(1)}`;
+
+        // 1. Unit Circle Z-plane Plot
+        const pc = document.getElementById("m2PoleCanvas");
+        const pctx = pc.getContext("2d");
+        const PW = pc.width, PH = pc.height;
+        pctx.fillStyle = "#05070b";
+        pctx.fillRect(0, 0, PW, PH);
+
+        const cx = PW / 2, cy = PH / 2, R = Math.min(PW, PH) * 0.4;
+        pctx.strokeStyle = "rgba(148,163,184,0.22)";
+        pctx.lineWidth = 1;
+        pctx.beginPath(); pctx.moveTo(cx - R - 20, cy); pctx.lineTo(cx + R + 20, cy); pctx.stroke();
+        pctx.beginPath(); pctx.moveTo(cx, cy - R - 14); pctx.lineTo(cx, cy + R + 14); pctx.stroke();
+
+        // Unit circle
+        pctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+        pctx.lineWidth = 1.8;
+        pctx.beginPath();
+        pctx.arc(cx, cy, R, 0, Math.PI * 2);
+        pctx.stroke();
+
+        // Draw roots
+        const candRows = [];
+        for (const p of res.poleInfo) {
+          const px = cx + p.re * R;
+          const py = cy - p.im * R;
+          pctx.beginPath();
+          pctx.arc(px, py, p.isFormantCand ? 6 : 4, 0, Math.PI * 2);
+          if (p.isFormantCand) {
+            pctx.fillStyle = "#fbbf24";
+            pctx.fill();
+            pctx.strokeStyle = "#fff";
+            pctx.lineWidth = 1.2;
+            pctx.stroke();
+            pctx.fillStyle = "#fef3c7";
+            pctx.font = "10px monospace";
+            pctx.fillText(`${Math.round(p.hz)}Hz`, px + 8, py + 3);
+            candRows.push(p);
+          } else {
+            pctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+            pctx.fill();
+          }
+        }
+        candRows.sort((a, b) => a.hz - b.hz);
+        document.getElementById("m2PoleTable").textContent =
+          `峰值浊音帧 18 阶 LPC 共振峰候选 (bw < 500 Hz):\n` +
+          candRows.map((p, idx) => `  #${idx + 1}: freq=${p.hz.toFixed(1)} Hz | bw=${p.bw.toFixed(1)} Hz | |z|=${p.mag.toFixed(4)}`).join("\n") +
+          `\n-> 选中 F1=${res.formants[0].toFixed(1)} Hz, F2=${res.formants[1].toFixed(1)} Hz, F3=${res.formants[2].toFixed(1)} Hz`;
+
+        // 2. Spectral Envelope vs DFT
+        const sc = document.getElementById("m2SpecCanvas");
+        const sctx = sc.getContext("2d");
+        const SW = sc.width, SH = sc.height;
+        sctx.fillStyle = "#05070b";
+        sctx.fillRect(0, 0, SW, SH);
+
+        const dft = E.computeDFTLogMag(res.pe, 4500, 180, 16000);
+        const env = E.lpcEnvelope(res.a, 4500, 180, 16000);
+        // Align DC gain visually
+        const dftMax = Math.max(...dft.map((d) => d.db));
+        const envMax = Math.max(...env.map((d) => d.db));
+        const shift = dftMax - envMax;
+
+        const padL = 42, padR = 16, padT = 20, padB = 26;
+        const pW = SW - padL - padR, pH = SH - padT - padB;
+        const minDb = dftMax - 55, maxDb = dftMax + 8;
+        const xHz = (hz) => padL + (hz / 4500) * pW;
+        const yDb = (db) => padT + pH * (1 - Math.max(0, Math.min(1, (db - minDb) / (maxDb - minDb))));
+
+        for (const fz of [1000, 2000, 3000, 4000]) {
+          const x = xHz(fz);
+          sctx.strokeStyle = "rgba(148,163,184,0.14)";
+          sctx.beginPath(); sctx.moveTo(x, padT); sctx.lineTo(x, SH - padB); sctx.stroke();
+          sctx.fillStyle = "#64748b"; sctx.font = "10px monospace"; sctx.textAlign = "center";
+          sctx.fillText(fz + "Hz", x, SH - 8);
+        }
+
+        // Raw DFT
+        sctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        sctx.lineWidth = 1.4;
+        sctx.beginPath();
+        dft.forEach((pt, idx) => {
+          const x = xHz(pt.hz), y = yDb(pt.db);
+          if (idx === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+        });
+        sctx.stroke();
+
+        // LPC envelope
+        sctx.strokeStyle = "#fbbf24";
+        sctx.lineWidth = 2.6;
+        sctx.beginPath();
+        env.forEach((pt, idx) => {
+          const x = xHz(pt.hz), y = yDb(pt.db + shift);
+          if (idx === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+        });
+        sctx.stroke();
+
+        // Picked F1, F2, F3
+        const labels = ["F1", "F2", "F3"];
+        const cols = ["#34d399", "#fbbf24", "#a78bfa"];
+        res.formants.forEach((fhz, idx) => {
+          const x = xHz(fhz);
+          sctx.strokeStyle = cols[idx];
+          sctx.setLineDash([4, 3]);
+          sctx.beginPath(); sctx.moveTo(x, padT); sctx.lineTo(x, SH - padB); sctx.stroke();
+          sctx.setLineDash([]);
+          sctx.fillStyle = cols[idx];
+          sctx.font = "bold 11px monospace";
+          sctx.textAlign = "center";
+          sctx.fillText(`${labels[idx]} ${Math.round(fhz)}`, x, padT + 12 + idx * 14);
+        });
+      }
+
+      function drawM2All() {
+        updateM2Kpis();
+        drawM2Trajectory();
+        drawM2PoleAndSpec();
+      }
+      drawM2All();
+
+      // ==================== M3: Pitch-Sync Synthesis & Missing Fundamental ====================
+      let m3PhraseIdx = 0;
+      let m3Mode = "2formant";
+      const m3PhraseRow = document.getElementById("m3PhraseRow");
+      P.phrases.forEach((ph, idx) => {
+        const b = document.createElement("button");
+        b.className = "chip" + (idx === 0 ? " active" : "");
+        b.dataset.idx = idx;
+        b.textContent = idx === 0 ? "原句1: I'm your trackpad" : idx === 1 ? "原句2: No speaker" : "原句3: Stop clicking me";
+        m3PhraseRow.appendChild(b);
+      });
+
+      m3PhraseRow.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button[data-idx]");
+        if (!b) return;
+        m3PhraseIdx = Number(b.dataset.idx);
+        document.querySelectorAll("#m3PhraseRow .chip").forEach((c) => c.classList.toggle("active", c === b));
+        drawM3All();
+      });
+
+      document.getElementById("m3ModeBtns").addEventListener("click", (ev) => {
+        const b = ev.target.closest("button[data-mode]");
+        if (!b) return;
+        m3Mode = b.dataset.mode;
+        document.querySelectorAll("#m3ModeBtns .chip").forEach((c) => c.classList.toggle("active", c === b));
+        drawM3All();
+      });
+
+      const m3F0 = document.getElementById("m3F0");
+      const m3F1 = document.getElementById("m3F1");
+      const m3F2 = document.getElementById("m3F2");
+      const VOWELS = {
+        a: { f0: 125, f1: 750, f2: 1220 },
+        i: { f0: 138, f1: 310, f2: 2280 },
+        u: { f0: 118, f1: 330, f2: 870 },
+        e: { f0: 130, f1: 500, f2: 1860 },
+      };
+
+      document.getElementById("m3VowelPresets").addEventListener("click", (ev) => {
+        const b = ev.target.closest("button[data-v]");
+        if (!b) return;
+        const v = VOWELS[b.dataset.v];
+        m3F0.value = v.f0; m3F1.value = v.f1; m3F2.value = v.f2;
+        document.querySelectorAll("#m3VowelPresets .chip").forEach((c) => c.classList.toggle("active", c === b));
+        drawM3All();
+      });
+      [m3F0, m3F1, m3F2].forEach((el) => el.addEventListener("input", drawM3All));
+
+      function drawM3All() {
+        const f0 = Number(m3F0.value);
+        const f1 = Number(m3F1.value);
+        const f2 = Number(m3F2.value);
+        document.getElementById("m3F0Val").textContent = `${f0} Hz`;
+        document.getElementById("m3F1Val").textContent = `${f1} Hz`;
+        document.getElementById("m3F2Val").textContent = `${f2} Hz`;
+
+        const ph = P.phrases[m3PhraseIdx];
+        document.getElementById("m3KpiMode").textContent =
+          m3Mode === "2formant" ? "2-Formant Pitch-Sync" : m3Mode === "3formant" ? "3-Formant Pitch-Sync" : "Continuous (无重置)";
+        document.getElementById("m3KpiActs").textContent =
+          m3Mode === "continuous" ? "0 (连续流)" : `${ph.actuations} 次`;
+
+        // Synthesize 4096 samples at 16kHz of vowel to visualize time waveform & FFT missing fundamental
+        const vowelFrames = Array.from({ length: 30 }, () => ({
+          f0,
+          formants: [f1, f2, Math.min(3800, f2 + 750)],
+          amps: [1.0, 0.75, 0.35],
+          level: 0.9,
+          voiced: true,
+        }));
+        const ps = E.synthesizeSpeechPCM(vowelFrames, { mode: m3Mode === "3formant" ? "3formant" : "2formant", sampleRate: 16000 });
+        const cs = E.synthesizeSpeechPCM(vowelFrames, { mode: "continuous", sampleRate: 16000 });
+        const activePcm = m3Mode === "continuous" ? cs.pcm : ps.pcm;
+
+        // Time-domain 35 ms window
+        const wc = document.getElementById("m3WaveCanvas");
+        const wctx = wc.getContext("2d");
+        const WW = wc.width, WH = wc.height;
+        wctx.fillStyle = "#05070b";
+        wctx.fillRect(0, 0, WW, WH);
+
+        const showSamples = 560; // 35 ms at 16 kHz
+        const startS = 160;
+        const periodSamples = 16000 / f0;
+
+        // Draw glottal period restart lines
+        wctx.strokeStyle = "rgba(251, 113, 133, 0.45)";
+        wctx.setLineDash([4, 3]);
+        for (let k = 0; k * periodSamples < showSamples; k++) {
+          const x = (k * periodSamples / showSamples) * WW;
+          wctx.beginPath(); wctx.moveTo(x, 18); wctx.lineTo(x, WH - 16); wctx.stroke();
+        }
+        wctx.setLineDash([]);
+
+        wctx.strokeStyle = m3Mode === "continuous" ? "#fb7185" : "#34d399";
+        wctx.lineWidth = 1.8;
+        wctx.beginPath();
+        for (let i = 0; i < showSamples; i++) {
+          const x = (i / (showSamples - 1)) * WW;
+          const y = WH / 2 - activePcm[startS + i] * (WH * 0.38);
+          if (i === 0) wctx.moveTo(x, y); else wctx.lineTo(x, y);
+        }
+        wctx.stroke();
+        wctx.fillStyle = "#f1f5f9";
+        wctx.font = "bold 11.5px monospace";
+        wctx.fillText(
+          m3Mode === "continuous"
+            ? `Continuous Sine: 无相位重启 → 丢失 ${f0} Hz 基频周期`
+            : `Pitch-Sync Reset: 每 ${(1000 / f0).toFixed(2)} ms (1/f0) 重启双正弦相位`,
+          12, 16
+        );
+
+        // FFT Comparison 0..3200 Hz
+        const fftPS = E.computeRadix2FFT(ps.pcm.slice(256, 256 + 4096));
+        const fftCS = E.computeRadix2FFT(cs.pcm.slice(256, 256 + 4096));
+        const binHz = 16000 / fftPS.N;
+        const f0Bin = Math.round(f0 / binHz);
+        const ratio = fftPS.mags[f0Bin] / Math.max(1e-6, fftCS.mags[f0Bin]);
+        document.getElementById("m3KpiF0Gain").textContent = ratio > 50 ? `> 50× (${fftPS.mags[f0Bin].toFixed(4)})` : `${ratio.toFixed(1)}×`;
+
+        const fc = document.getElementById("m3FftCanvas");
+        const fctx = fc.getContext("2d");
+        const FW = fc.width, FH = fc.height;
+        fctx.fillStyle = "#05070b";
+        fctx.fillRect(0, 0, FW, FH);
+
+        const maxHz = 3200;
+        const maxBin = Math.floor(maxHz / binHz);
+        const padL = 32, padB = 22, padT = 22;
+        const plotW = FW - padL - 12, plotH = FH - padT - padB;
+        const maxMag = Math.max(0.05, ...Array.from(fftPS.mags.slice(0, maxBin)));
+
+        for (let hz = 500; hz <= 3000; hz += 500) {
+          const x = padL + (hz / maxHz) * plotW;
+          fctx.strokeStyle = "rgba(148,163,184,0.14)";
+          fctx.beginPath(); fctx.moveTo(x, padT); fctx.lineTo(x, FH - padB); fctx.stroke();
+          fctx.fillStyle = "#64748b"; fctx.font = "10px monospace"; fctx.textAlign = "center";
+          fctx.fillText(hz + "Hz", x, FH - 6);
+        }
+
+        // Continuous FFT (red)
+        fctx.strokeStyle = "rgba(251, 113, 133, 0.7)";
+        fctx.lineWidth = 1.6;
+        fctx.beginPath();
+        for (let b = 1; b < maxBin; b++) {
+          const x = padL + ((b * binHz) / maxHz) * plotW;
+          const y = padT + plotH * (1 - Math.min(1, fftCS.mags[b] / maxMag));
+          if (b === 1) fctx.moveTo(x, y); else fctx.lineTo(x, y);
+        }
+        fctx.stroke();
+
+        // Pitch-sync FFT (gold/mint)
+        fctx.strokeStyle = "#fbbf24";
+        fctx.lineWidth = 1.9;
+        fctx.beginPath();
+        for (let b = 1; b < maxBin; b++) {
+          const x = padL + ((b * binHz) / maxHz) * plotW;
+          const y = padT + plotH * (1 - Math.min(1, fftPS.mags[b] / maxMag));
+          if (b === 1) fctx.moveTo(x, y); else fctx.lineTo(x, y);
+        }
+        fctx.stroke();
+
+        // Highlight f0 comb tooth
+        const f0x = padL + (f0 / maxHz) * plotW;
+        fctx.strokeStyle = "#34d399";
+        fctx.beginPath(); fctx.moveTo(f0x, padT); fctx.lineTo(f0x, FH - padB); fctx.stroke();
+        fctx.fillStyle = "#34d399";
+        fctx.textAlign = "left";
+        fctx.font = "bold 11px monospace";
+        fctx.fillText(`f0=${f0}Hz 边带梳 (黄) vs 连续正弦 (红)`, padL + 6, 15);
+      }
+
+      document.getElementById("m3PlaySentence").addEventListener("click", () => {
+        const ph = P.phrases[m3PhraseIdx];
+        const glassFilter = document.getElementById("m3GlassChk").checked;
+        const synth = E.synthesizeSpeechPCM(ph.frames, { mode: m3Mode, sampleRate: 24000, glassFilter });
+        playPCM(synth.pcm, synth.sampleRate);
+      });
+
+      document.getElementById("m3PlayVowel").addEventListener("click", () => {
+        const f0 = Number(m3F0.value), f1 = Number(m3F1.value), f2 = Number(m3F2.value);
+        const glassFilter = document.getElementById("m3GlassChk").checked;
+        const frames = Array.from({ length: 120 }, () => ({
+          f0, formants: [f1, f2, 2800], amps: [1.0, 0.75, 0.3], level: 0.9, voiced: true,
+        }));
+        const synth = E.synthesizeSpeechPCM(frames, { mode: m3Mode, sampleRate: 24000, glassFilter });
+        playPCM(synth.pcm, synth.sampleRate);
+      });
+
+      drawM3All();
+
+      // ==================== M4: 92 BPM Groove + Force Touch XY Pad ====================
+      const seqState = {
+        kick: E.DEFAULT_KICK_P.split(""),
+        snare: E.DEFAULT_SNARE_P.split(""),
+        hat: E.DEFAULT_HAT_P.split(""),
+        bass: E.DEFAULT_BASS_R.split(""),
+      };
+      const seqGrid = document.getElementById("m4SeqGrid");
+
+      function renderSequencer(curStep = -1) {
+        seqGrid.innerHTML = "";
+        const tracks = [
+          { key: "kick", label: "KICK", cls: "on-kick" },
+          { key: "snare", label: "SNARE", cls: "on-snare" },
+          { key: "hat", label: "HAT 3.9k", cls: "on-hat" },
+          { key: "bass", label: "BASS", cls: "on-bass" },
+        ];
+        for (const tr of tracks) {
+          const lb = document.createElement("div");
+          lb.className = "seq-label";
+          lb.textContent = tr.label;
+          seqGrid.appendChild(lb);
+          for (let i = 0; i < 16; i++) {
+            const ch = seqState[tr.key][i];
+            const cell = document.createElement("div");
+            cell.className = "seq-cell" + (ch !== "." ? ` ${tr.cls}` : "") + (i === curStep ? " cur" : "");
+            cell.textContent = ch === "." ? "·" : ch;
+            cell.dataset.track = tr.key;
+            cell.dataset.step = i;
+            seqGrid.appendChild(cell);
+          }
+        }
+      }
+      renderSequencer(-1);
+
+      seqGrid.addEventListener("click", (ev) => {
+        const cell = ev.target.closest(".seq-cell");
+        if (!cell) return;
+        const tr = cell.dataset.track;
+        const idx = Number(cell.dataset.step);
+        const cur = seqState[tr][idx];
+        seqState[tr][idx] = cur === "." ? "X" : cur === "X" ? "x" : ".";
+        renderSequencer(-1);
+      });
+
+      function renderActiveTones(act) {
+        const box = document.getElementById("m4ActiveTones");
+        if (!act) {
+          box.innerHTML = `<span class="tone-pill">点击 ▶ 播放以实时观察单马达 6 音轨调度栈</span>`;
+          return;
+        }
+        box.innerHTML = act.tones
+          .map(
+            (t) =>
+              `<span class="tone-pill" style="border-color:${
+                t.src === "voice" || t.src === "unvoiced" ? "#fb7185" : t.src === "bass" ? "#34d399" : "#fbbf24"
+              };">${t.src.toUpperCase()} ${Math.round(t.hz)}Hz (${(t.amp * 100).toFixed(0)}%)</span>`
+          )
+          .join("");
+        document.getElementById("m4KpiCarrier").textContent = act.talking
+          ? `Voice f0=${act.carrier.toFixed(0)}Hz (Bar ${act.bar + 1})`
+          : `Bass ${act.carrier.toFixed(1)}Hz (Bar ${act.bar + 1})`;
+      }
+      renderActiveTones(null);
+
+      document.getElementById("m4PlayGroove").addEventListener("click", () => {
+        const g = E.synthesizeGroovePCM({
+          bpm: 92,
+          bars: 4,
+          rapBar: 2,
+          kickP: seqState.kick.join(""),
+          snareP: seqState.snare.join(""),
+          hatP: seqState.hat.join(""),
+          bassR: seqState.bass.join(""),
+          rapFrames: P.phrases[1].frames,
+          sampleRate: 24000,
+        });
+        let cursor = 0;
+        playPCM(
+          g.pcm,
+          g.sampleRate,
+          (el) => {
+            while (cursor + 1 < g.schedule.length && g.schedule[cursor + 1].t <= el) cursor++;
+            const act = g.schedule[cursor];
+            if (act) {
+              renderSequencer(act.i16 % 16);
+              renderActiveTones(act);
+            }
+          },
+          () => renderSequencer(-1)
+        );
+      });
+
+      // ---- Force Touch XY Pad ----
+      const touchCanvas = document.getElementById("m4TouchCanvas");
+      const touchSizeSlider = document.getElementById("m4TouchSize");
+      let touchDown = false;
+      let touchX = 0.45;
+      let touchY = 0.5;
+      let touchPrevHz = null;
+      let touchDownAt = 0;
+      const touchTrail = [];
+
+      function startTouchOsc(hz, level) {
+        const ctx = ensureAudio();
+        if (!touchOsc) {
+          touchOsc = ctx.createOscillator();
+          touchLfo = ctx.createOscillator();
+          touchLfoGain = ctx.createGain();
+          touchMaster = ctx.createGain();
+          touchOsc.type = "sine";
+          touchLfo.type = "sine";
+          touchLfo.frequency.value = 6.0;
+          touchLfo.connect(touchLfoGain);
+          touchLfoGain.connect(touchOsc.frequency);
+          touchOsc.connect(touchMaster).connect(ctx.destination);
+          touchOsc.start();
+          touchLfo.start();
+        }
+        touchOsc.frequency.setTargetAtTime(hz, ctx.currentTime, 0.012);
+        touchMaster.gain.setTargetAtTime(level * 0.25, ctx.currentTime, 0.015);
+      }
+
+      function stopTouchOsc() {
+        if (touchOsc) {
+          try { touchOsc.stop(); touchLfo.stop(); } catch (_) {}
+          touchOsc = null; touchLfo = null; touchLfoGain = null; touchMaster = null;
+        }
+      }
+
+      function drawTouchPad(info = null) {
+        const ctx = touchCanvas.getContext("2d");
+        const W = touchCanvas.width, H = touchCanvas.height;
+        ctx.fillStyle = "#05070b";
+        ctx.fillRect(0, 0, W, H);
+
+        const colW = W / E.TOUCH_SCALE_NAMES.length;
+        E.TOUCH_SCALE_NAMES.forEach((name, idx) => {
+          const x = idx * colW;
+          ctx.strokeStyle = "rgba(148,163,184,0.14)";
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+          ctx.fillStyle = info && info.idx === idx ? "#fbbf24" : "#64748b";
+          ctx.font = info && info.idx === idx ? "bold 12px monospace" : "11px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(name, x + colW / 2, H - 12);
+        });
+
+        for (let i = 0; i < touchTrail.length; i++) {
+          const pt = touchTrail[i];
+          const alpha = (i + 1) / touchTrail.length;
+          const isLast = i === touchTrail.length - 1;
+          ctx.fillStyle = isLast ? (touchDown ? "#fbbf24" : "#34d399") : `rgba(56, 189, 248, ${alpha * 0.72})`;
+          ctx.beginPath();
+          ctx.arc(pt.x * W, (1 - pt.y) * H, isLast ? 10 : 5, 0, Math.PI * 2);
+          ctx.fill();
+          if (isLast) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("↑ Y轴: 6Hz 颤音深度 (0.05..0.50 半音)", 12, 20);
+        ctx.textAlign = "right";
+        ctx.fillText("X轴: G5–C7 音阶滑音 →", W - 12, 20);
+      }
+
+      function handleTouchMove(ev, isAudio) {
+        const rect = touchCanvas.getBoundingClientRect();
+        touchX = Math.max(0, Math.min(0.999, (ev.clientX - rect.left) / rect.width));
+        touchY = Math.max(0, Math.min(1, 1 - (ev.clientY - rect.top) / rect.height));
+        const size = Number(touchSizeSlider.value);
+        document.getElementById("m4TouchSizeVal").textContent = size.toFixed(2);
+        const age = performance.now() / 1000 - touchDownAt;
+        const info = E.touchCompute(touchX, touchY, size, touchPrevHz, age);
+        lastTouchInfo = info;
+        touchPrevHz = info.baseHz;
+        touchTrail.push({ x: touchX, y: touchY });
+        if (touchTrail.length > 16) touchTrail.shift();
+        drawTouchPad(info);
+
+        document.getElementById("m4KpiTouch").textContent = `${info.noteTarget} (${Math.round(info.hz)} Hz)`;
+        document.getElementById("m4TouchStatus").innerHTML =
+          `触点 (x=${touchX.toFixed(2)}, y=${touchY.toFixed(2)}) → 目标 <strong>${info.noteTarget}</strong> · 实时频率 <strong>${info.hz.toFixed(1)} Hz</strong> · 颤音 ±${info.depthSemitones.toFixed(2)} 半音 · 电平 ${info.level.toFixed(2)}`;
+
+        if (isAudio) {
+          startTouchOsc(info.hz, info.level);
+          if (touchLfoGain) {
+            touchLfoGain.gain.setTargetAtTime(info.baseHz * (Math.pow(2, info.depthSemitones / 12) - 1), audioCtx.currentTime, 0.015);
+          }
+        }
+      }
+
+      touchCanvas.addEventListener("pointerdown", (ev) => {
+        touchDown = true;
+        touchDownAt = performance.now() / 1000;
+        touchPrevHz = null;
+        touchCanvas.setPointerCapture(ev.pointerId);
+        handleTouchMove(ev, true);
+      });
+      touchCanvas.addEventListener("pointermove", (ev) => {
+        if (!touchDown) return;
+        handleTouchMove(ev, true);
+      });
+      let lastTouchInfo = null;
+      function endTouch() {
+        if (!touchDown) return;
+        touchDown = false;
+        stopTouchOsc();
+        drawTouchPad(lastTouchInfo);
+      }
+      touchCanvas.addEventListener("pointerup", endTouch);
+      touchCanvas.addEventListener("pointercancel", endTouch);
+      touchSizeSlider.addEventListener("input", () => {
+        document.getElementById("m4TouchSizeVal").textContent = Number(touchSizeSlider.value).toFixed(2);
+      });
+      drawTouchPad(null);
+    })();
+  </script>
+</body>
+</html>

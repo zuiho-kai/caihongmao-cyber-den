@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 57: 🕯️⚡ Wax · WebAssembly 3.0 双向编译器与 WasmGC 逆向重构实验室</title>
+  <style>
+    :root {
+      --bg: #070911;
+      --panel: #0d1221;
+      --card: #12192d;
+      --card-hi: #18223d;
+      --border: rgba(251, 191, 36, 0.24);
+      --border-cyan: rgba(56, 189, 248, 0.26);
+      --gold: #fbbf24;
+      --cyan: #38bdf8;
+      --mint: #34d399;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f3f5fc;
+      --muted: #98a4c2;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #191529 0%, #070911 58%, #04050a 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(7, 9, 17, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #fbbf24, #38bdf8, #34d399);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--gold);
+      background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.34);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(18, 25, 45, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--gold); color: var(--gold); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(56, 189, 248, 0.2));
+      border-color: var(--gold); color: #fff; box-shadow: 0 0 12px rgba(251, 191, 36, 0.22);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 20px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.08fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 6px; }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--cyan); color: var(--cyan); }
+    .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--cyan); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.mint.active { background: rgba(52, 211, 153, 0.22); border-color: var(--mint); color: #fff; }
+    .chip.warn.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+
+    .btn-primary {
+      padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;
+      font-size: 11.5px; font-weight: 800; color: #070911;
+      background: linear-gradient(90deg, var(--gold), var(--cyan));
+      box-shadow: 0 4px 12px rgba(56, 189, 248, 0.24);
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+
+    .code-area {
+      width: 100%; min-height: 290px; background: #05070e; color: #e2e8f0;
+      border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 10px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+      resize: vertical; outline: none; tab-size: 4;
+    }
+    .code-area:focus { border-color: var(--gold); }
+
+    .code-pre {
+      background: #05070e; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 11px; line-height: 1.5;
+      color: #dbeafe; overflow: auto; max-height: 310px; white-space: pre;
+    }
+    .code-pre.err {
+      border-color: var(--rose); color: #fecdd3; background: rgba(251, 113, 133, 0.08);
+    }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 720px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px; padding: 7px 10px;
+    }
+    .kpi-label { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 14.5px; font-weight: 800; font-family: var(--mono); color: var(--cyan); margin-top: 2px; }
+
+    .sec-bar {
+      display: flex; height: 22px; border-radius: 8px; overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.25); background: #05070e;
+    }
+    .sec-seg {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      font-size: 9.5px; font-weight: 800; font-family: var(--mono); color: #05070e;
+      cursor: pointer; transition: opacity 0.15s; white-space: nowrap; overflow: hidden;
+    }
+    .sec-seg:hover { opacity: 0.86; }
+
+    .run-box {
+      background: rgba(52, 211, 153, 0.08); border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 10px; padding: 9px 12px; font-size: 11.5px; line-height: 1.55;
+    }
+    .run-box.fail {
+      background: rgba(251, 113, 133, 0.09); border-color: rgba(251, 113, 133, 0.45);
+    }
+
+    .stack-col {
+      display: flex; flex-direction: column-reverse; gap: 4px; min-height: 115px;
+      background: #05070e; border: 1px dashed rgba(56, 189, 248, 0.3); border-radius: 8px;
+      padding: 8px;
+    }
+    .stack-slot {
+      padding: 4px 8px; border-radius: 6px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #e0f2fe;
+      text-align: center;
+    }
+    .stack-slot.top {
+      background: rgba(251, 191, 36, 0.2); border-color: var(--gold); color: #fef3c7;
+    }
+    .local-pill {
+      display: inline-block; padding: 3px 7px; border-radius: 6px; font-family: var(--mono); font-size: 10.5px;
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.24); color: #cbd5e1;
+    }
+
+    .mono-table { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    .mono-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 5px 6px; border-bottom: 1px solid rgba(148,163,184,0.2); }
+    .mono-table td { padding: 4px 6px; border-bottom: 1px solid rgba(148,163,184,0.08); vertical-align: middle; }
+    .bar-track { width: 100%; height: 7px; background: #05070e; border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--mint), var(--cyan)); }
+
+    .note-box {
+      background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #e8e2cc; line-height: 1.55;
+    }
+    .tag-pill {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-family: var(--mono); font-weight: 700;
+      background: rgba(56,189,248,0.16); color: var(--cyan); border: 1px solid rgba(56,189,248,0.3);
+    }
+    .tag-pill.mint { background: rgba(52,211,153,0.16); color: var(--mint); border-color: rgba(52,211,153,0.35); }
+    .tag-pill.rose { background: rgba(251,113,133,0.16); color: var(--rose); border-color: rgba(251,113,133,0.35); }
+    .tag-pill.gold { background: rgba(251,191,36,0.16); color: var(--gold); border-color: rgba(251,191,36,0.35); }
+    .bh-row {
+      display: grid; grid-template-columns: 52px 135px 175px 1fr; gap: 6px; align-items: center;
+      padding: 4px 8px; border-radius: 6px; font-family: var(--mono); font-size: 10.5px;
+      border: 1px solid rgba(148,163,184,0.14); background: var(--card);
+    }
+    .bh-row.hit-bug { border-color: var(--rose); background: rgba(251,113,133,0.14); }
+    .bh-row.hit-ok { border-color: var(--mint); background: rgba(52,211,153,0.14); }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="top-left">
+    <span class="lab-title">🕯️⚡ Lab 57 · Wax 双向 WebAssembly 3.0 &amp; WasmGC 逆向重构实验室</span>
+    <span class="lab-pill">Wax 0.3.1 · 9向转换 · V8 真机执行</span>
+  </div>
+  <nav class="top-right">
+    <button class="nav-btn active" data-mod="m1">M1 · 编译与真机</button>
+    <button class="nav-btn" data-mod="m2">M2 · 逆向反编译</button>
+    <button class="nav-btn" data-mod="m3">M3 · 类型格 &amp; Hint</button>
+    <button class="nav-btn" data-mod="m4">M4 · 46仓 &amp; -D特化</button>
+    <a class="nav-btn" href="../index.html">🏠 回猫窝</a>
+  </nav>
+</header>
+
+<main>
+  <!-- ==================== M1 ==================== -->
+  <section id="m1" class="mod-panel active">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <div class="card-title">⚡ M1 · Wax ↔ WAT ↔ .wasm 三向编解码与 V8 WasmGC 真机执行台</div>
+          <div class="card-sub">源自 Tarides <code>ocsigen/wax</code>（为改写 <code>wasm_of_ocaml</code> 近 27,000 行手写 WAT 而生）：实时词法/语法/类型检查 → 发射 Spec 合规二进制 <code>.wasm</code> → 在当前浏览器 V8 WasmGC VM 上直接实例化执行</div>
+        </div>
+        <div class="chip-row">
+          <button class="chip active" id="m1FoldBtn">--fold 折叠 S-expr</button>
+          <button class="btn-primary" id="m1RunBtn">▶ 编译并真机执行 .wasm</button>
+        </div>
+      </div>
+
+      <div class="chip-row" id="m1Presets"></div>
+
+      <div class="kpi-strip">
+        <div class="kpi"><div class="kpi-label">编译与 Spec 校验</div><div class="kpi-val" id="m1KpiValid">—</div></div>
+        <div class="kpi"><div class="kpi-label">.wasm 二进制体积</div><div class="kpi-val" id="m1KpiBytes">—</div></div>
+        <div class="kpi"><div class="kpi-label">Wax vs WAT 行数缩减</div><div class="kpi-val" id="m1KpiLines">—</div></div>
+        <div class="kpi"><div class="kpi-label">V8 WasmGC 实测返回</div><div class="kpi-val" id="m1KpiRun">—</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;">📝 Wax 源码输入（可自由编辑）</span>
+            <span class="card-sub" id="m1PresetDesc"></span>
+          </div>
+          <textarea id="m1Editor" class="code-area" spellcheck="false"></textarea>
+          <div id="m1RunOutput" class="run-box">准备就绪</div>
+        </div>
+
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;">🧩 编译输出：WebAssembly Text (WAT) &amp; .wasm 二进制段</span>
+            <div class="chip-row">
+              <button class="chip active" id="m1TabWat">WAT 汇编</button>
+              <button class="chip" id="m1TabHex">.wasm Hex 段透视</button>
+            </div>
+          </div>
+          <pre id="m1WatOut" class="code-pre"></pre>
+          <div id="m1HexWrap" style="display:none; flex-direction:column; gap:8px;">
+            <div class="sec-bar" id="m1SecBar"></div>
+            <div id="m1SecInfo" class="note-box"></div>
+            <pre id="m1HexOut" class="code-pre" style="max-height:215px; white-space:pre-wrap; word-break:break-all;"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M2 ==================== -->
+  <section id="m2" class="mod-panel">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <div class="card-title">🔄 M2 · 5-Pass 栈机逆向反编译器 &amp; 操作数栈步进 X 光室</div>
+          <div class="card-sub">对照 <code>src/lib-conversion/</code>：<code>from_wasm</code>（折叠操作数栈）→ <code>recover_loops</code>（识别 <code>while</code> 与 <code>: (i += 1)</code>）→ <code>recover_match</code>（折叠 <code>br_on_cast</code> 梯子）→ <code>sink_let</code>（局部下沉与等价简化）</div>
+        </div>
+        <div class="chip-row">
+          <button class="chip warn" id="m2FaithfulBtn">--faithful 忠实往返: OFF</button>
+          <button class="chip mint" id="m2RoundBtn">🔁 验证 Wasm→Wax→Wasm</button>
+        </div>
+      </div>
+
+      <div class="chip-row">
+        <span class="card-sub" style="margin-right:4px;">目标模块：</span>
+        <div class="chip-row" id="m2Targets"></div>
+        <span class="card-sub" style="margin:0 4px 0 10px;">反编译阶段：</span>
+        <div class="chip-row" id="m2PassBtns">
+          <button class="chip" data-pass="0">Pass 0 · Raw 字节码</button>
+          <button class="chip" data-pass="1">Pass 1 · from_wasm</button>
+          <button class="chip" data-pass="2">Pass 2 · recover_loops</button>
+          <button class="chip" data-pass="3">Pass 3 · recover_match</button>
+          <button class="chip active gold" data-pass="4">Pass 4 · sink_let</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;" id="m2PassTitle">Pass 4 · sink_let 完整还原 Wax</span>
+            <span class="tag-pill mint" id="m2RoundBadge">opcode 往返校验</span>
+          </div>
+          <pre id="m2CodeOut" class="code-pre" style="min-height:310px; max-height:360px;"></pre>
+          <div class="note-box" id="m2PassNote"></div>
+        </div>
+
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;">🥞 WasmGC 操作数栈实时步进追踪器</span>
+            <div class="chip-row">
+              <button class="chip" id="m2StepReset">⏮ 重置</button>
+              <button class="chip" id="m2StepPrev">◀ 上一步</button>
+              <button class="chip active" id="m2StepNext">▶ 下一步</button>
+            </div>
+          </div>
+          <div class="card-sub" id="m2TraceInfo"></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <div class="card-sub" style="margin-bottom:4px;">Operand Stack（栈顶在上）</div>
+              <div class="stack-col" id="m2StackCol"></div>
+            </div>
+            <div>
+              <div class="card-sub" style="margin-bottom:4px;">Local Slots（局部变量槽）</div>
+              <div id="m2LocalsBox" style="display:flex; flex-wrap:wrap; gap:5px; align-content:flex-start; background:#05070e; border:1px solid rgba(148,163,184,0.2); border-radius:8px; padding:8px; min-height:115px;"></div>
+            </div>
+          </div>
+          <div class="note-box" id="m2StepNote"></div>
+          <div>
+            <div class="card-sub" style="margin-bottom:4px;">7 项文档化往返差异（点击或切换 <code>--faithful</code> 对比）</div>
+            <div id="m2DivList" style="display:flex; flex-direction:column; gap:4px; max-height:145px; overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M3 ==================== -->
+  <section id="m3" class="mod-panel">
+    <div class="grid-eq">
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🔺 M3A · Wasm 3.0 GC 类型格 (&lt;:) 与空值收窄检验台</div>
+            <div class="card-sub">验证 <code>any / eq / i31 / struct / array / none</code> 与 <code>open</code> 子类继承、非空 <code>&amp;T</code> vs 可空 <code>&amp;?T</code> 协变边界</div>
+          </div>
+        </div>
+        <svg viewBox="0 0 540 230" style="width:100%; height:220px; background:#05070e; border:1px solid rgba(56,189,248,0.24); border-radius:10px;">
+          <defs>
+            <marker id="arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="#475569"/>
+            </marker>
+          </defs>
+          <!-- Top roots -->
+          <g stroke="#475569" stroke-width="1.4" marker-end="url(#arr)">
+            <line x1="160" y1="72" x2="160" y2="42"/>
+            <line x1="80" y1="122" x2="145" y2="96"/>
+            <line x1="160" y1="122" x2="160" y2="96"/>
+            <line x1="250" y1="122" x2="178" y2="96"/>
+            <line x1="130" y1="168" x2="152" y2="148"/>
+            <line x1="205" y1="168" x2="172" y2="148"/>
+            <line x1="160" y1="196" x2="160" y2="148"/>
+            <line x1="160" y1="196" x2="80" y2="148"/>
+            <line x1="160" y1="196" x2="250" y2="148"/>
+            <line x1="370" y1="196" x2="370" y2="42"/>
+            <line x1="470" y1="196" x2="470" y2="42"/>
+          </g>
+          <rect x="125" y="14" width="70" height="26" rx="7" fill="#1e293b" stroke="#fbbf24"/>
+          <text x="160" y="31" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="monospace" font-weight="700">any</text>
+          <rect x="125" y="68" width="70" height="26" rx="7" fill="#1e293b" stroke="#38bdf8"/>
+          <text x="160" y="85" text-anchor="middle" fill="#38bdf8" font-size="11" font-family="monospace" font-weight="700">eq</text>
+          <rect x="45" y="122" width="70" height="24" rx="7" fill="#13233a" stroke="#34d399"/>
+          <text x="80" y="138" text-anchor="middle" fill="#34d399" font-size="11" font-family="monospace" font-weight="700">i31</text>
+          <rect x="125" y="122" width="70" height="24" rx="7" fill="#13233a" stroke="#a78bfa"/>
+          <text x="160" y="138" text-anchor="middle" fill="#a78bfa" font-size="11" font-family="monospace" font-weight="700">struct</text>
+          <rect x="215" y="122" width="75" height="24" rx="7" fill="#13233a" stroke="#fb7185"/>
+          <text x="252" y="138" text-anchor="middle" fill="#fb7185" font-size="11" font-family="monospace" font-weight="700">array</text>
+          <rect x="92" y="162" width="60" height="22" rx="6" fill="#0f172a" stroke="#a78bfa"/>
+          <text x="122" y="177" text-anchor="middle" fill="#e9d5ff" font-size="10" font-family="monospace">expr→lit</text>
+          <rect x="180" y="162" width="60" height="22" rx="6" fill="#0f172a" stroke="#a78bfa"/>
+          <text x="210" y="177" text-anchor="middle" fill="#e9d5ff" font-size="10" font-family="monospace">list</text>
+          <rect x="125" y="196" width="70" height="24" rx="7" fill="#1e1b2e" stroke="#94a3b8"/>
+          <text x="160" y="212" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace" font-weight="700">none (⊥)</text>
+
+          <!-- Isolated func / extern hierarchies -->
+          <rect x="335" y="14" width="70" height="26" rx="7" fill="#1e293b" stroke="#38bdf8"/>
+          <text x="370" y="31" text-anchor="middle" fill="#38bdf8" font-size="11" font-family="monospace" font-weight="700">func</text>
+          <rect x="330" y="196" width="80" height="24" rx="7" fill="#1e1b2e" stroke="#94a3b8"/>
+          <text x="370" y="212" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">nofunc (⊥)</text>
+
+          <rect x="435" y="14" width="70" height="26" rx="7" fill="#1e293b" stroke="#34d399"/>
+          <text x="470" y="31" text-anchor="middle" fill="#34d399" font-size="11" font-family="monospace" font-weight="700">extern</text>
+          <rect x="428" y="196" width="84" height="24" rx="7" fill="#1e1b2e" stroke="#94a3b8"/>
+          <text x="470" y="212" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">noextern(⊥)</text>
+        </svg>
+
+        <div class="grid-eq" style="gap:8px;">
+          <div>
+            <div class="card-sub" style="margin-bottom:4px;">子类型候选 SubType</div>
+            <div class="chip-row" id="m3SubChoices"></div>
+          </div>
+          <div>
+            <div class="card-sub" style="margin-bottom:4px;">目标超类型 SuperType</div>
+            <div class="chip-row" id="m3SupChoices"></div>
+          </div>
+        </div>
+        <div id="m3LatticeVerdict" class="run-box"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div>
+            <div class="card-title">🐛 M3B · Wax 实锤抓出的 <code>wasm-tools 1.254.0</code> 折叠分支注解 Bug</div>
+            <div class="card-sub">源自仓库 <code>UPSTREAM-wasm-tools-branch-hint.md</code>：当 <code>(@metadata.code.branch_hint)</code> 写在折叠 <code>(if (local.get 0) ...)</code> 前时，偏移究竟绑到哪一字节？</div>
+          </div>
+        </div>
+        <div class="chip-row">
+          <button class="chip active" id="m3BhNested">嵌套双 Hint (Nested if)</button>
+          <button class="chip" id="m3BhSingle">单个折叠 Hint</button>
+          <button class="chip warn active" id="m3ToolBug">wasm-tools 1.254.0 (Bug)</button>
+          <button class="chip mint" id="m3ToolWax">wax 0.3.1 / binaryen 130 (修复版)</button>
+        </div>
+        <pre id="m3BhWat" class="code-pre" style="max-height:118px;"></pre>
+        <div id="m3BhBytes" style="display:flex; flex-direction:column; gap:3px; max-height:190px; overflow-y:auto;"></div>
+        <div id="m3BhVerdict" class="run-box fail"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== M4 ==================== -->
+  <section id="m4" class="mod-panel">
+    <div class="card">
+      <div class="card-hd">
+        <div>
+          <div class="card-title">📊 M4 · <code>wasm_of_ocaml</code> 全套 46 个运行时文件实测榜单 &amp; <code>-D</code> 条件编译特化</div>
+          <div class="card-sub">本机 Apple M5 Max 实跑原生 <code>wax 0.3.1~dev</code> 检验全部 46 个 <code>test/wasmoo/</code> 运行库模块：从 25,788 行 WAT 缩减至 20,158 行 Wax，46/46 编译与 <code>--faithful</code> 往返全绿</div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi"><div class="kpi-label">总 WAT → Wax 行数</div><div class="kpi-val" id="m4KpiLines">25,788 → 20,158</div></div>
+        <div class="kpi"><div class="kpi-label">整体代码行数精简</div><div class="kpi-val" id="m4KpiPct">-21.8% (-5,630 行)</div></div>
+        <div class="kpi"><div class="kpi-label">编译 + 往返通过率</div><div class="kpi-val" id="m4KpiPass">46 / 46 (100%)</div></div>
+        <div class="kpi"><div class="kpi-label">产出 .wasm 总大小</div><div class="kpi-val" id="m4KpiBytes">177,380 B</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;">📦 46 个 wasmoo 运行时模块明细（点击表头或筛选）</span>
+            <div class="chip-row" id="m4SortBtns">
+              <button class="chip active" data-sort="pct">按精简 %</button>
+              <button class="chip" data-sort="saved">按省去行数</button>
+              <button class="chip" data-sort="wat">按原 WAT 行数</button>
+              <button class="chip" data-sort="wasm">按 .wasm 字节</button>
+              <button class="chip" data-sort="cond">仅看含 #[if]</button>
+            </div>
+          </div>
+          <div style="max-height:330px; overflow-y:auto;">
+            <table class="mono-table">
+              <thead>
+                <tr><th>模块</th><th>WAT 行</th><th>Wax 行</th><th>精简</th><th>比例条</th><th>.wasm B</th></tr>
+              </thead>
+              <tbody id="m4BenchBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="padding:10px; background:var(--card);">
+          <div class="card-hd">
+            <span class="card-title" style="font-size:12px;">🎛️ <code>-D</code> 条件编译特化器（解决二进制无条件指令限制）</span>
+          </div>
+          <div class="card-sub">二进制 <code>.wasm</code> 无法保留未求值的 <code>#[if(...)]</code>。切换编译宏，实时测试代码特化或触发 Wax 的报错拦截：</div>
+          <div class="chip-row">
+            <button class="chip active mint" id="m4DefResolved">✅ 完整提供 -D 宏</button>
+            <button class="chip warn" id="m4DefUnresolved">❌ 留空 -D (触发编译拦截)</button>
+            <button class="chip" id="m4DefEffects">effects: cps</button>
+            <button class="chip" id="m4DefWasi">wasi: false</button>
+            <button class="chip" id="m4DefOcaml">ocaml: 5.3.0</button>
+          </div>
+          <pre id="m4CondSrc" class="code-pre" style="max-height:150px;"></pre>
+          <div id="m4CondOut" class="run-box"></div>
+          <pre id="m4CondWat" class="code-pre" style="max-height:125px;"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+
+  // ---------- Tab Navigation ----------
+  document.querySelectorAll('.nav-btn[data-mod]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn[data-mod]').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.mod-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      $(btn.dataset.mod).classList.add('active');
+    });
+  });
+
+  // ---------- M1: Compiler & Live WasmGC VM ----------
+  let m1PresetId = 'list_sum';
+  let m1Fold = true;
+  let m1View = 'wat';
+  let m1LastResult = null;
+
+  function renderM1Presets() {
+    const wrap = $('m1Presets');
+    wrap.innerHTML = '';
+    WAX_DATA.presets.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'chip' + (p.id === m1PresetId ? ' active' : '') + (p.id === 'type_error_demo' ? ' warn' : '');
+      btn.dataset.id = p.id;
+      btn.textContent = p.title;
+      btn.onclick = () => {
+        m1PresetId = p.id;
+        $('m1Editor').value = p.wax;
+        $('m1PresetDesc').textContent = p.desc;
+        renderM1Presets();
+        runM1();
+      };
+      wrap.appendChild(btn);
+    });
+  }
+
+  async function runM1() {
+    const src = $('m1Editor').value;
+    const waxLines = src.split('\n').filter(l => l.trim()).length;
+    try {
+      const res = WaxEngine.compileWax(src, { fold: m1Fold });
+      m1LastResult = res;
+      const valid = WebAssembly.validate(res.wasm);
+      const watLines = res.wat.split('\n').filter(l => l.trim()).length;
+      const pct = Math.round((1 - waxLines / watLines) * 100);
+      $('m1KpiValid').textContent = valid ? 'PASS ✅' : 'INVALID ❌';
+      $('m1KpiValid').style.color = valid ? 'var(--mint)' : 'var(--rose)';
+      $('m1KpiBytes').textContent = `${res.wasm.length} B`;
+      $('m1KpiLines').textContent = `${waxLines} vs ${watLines} (${pct >= 0 ? '-' + pct : '+' + (-pct)}%)`;
+
+      $('m1WatOut').classList.remove('err');
+      $('m1WatOut').textContent = res.wat;
+
+      // Render hex section bar
+      const bar = $('m1SecBar');
+      bar.innerHTML = '';
+      res.sections.forEach((sec, idx) => {
+        const el = document.createElement('div');
+        el.className = 'sec-seg';
+        el.style.width = `${Math.max(7, (sec.size / res.wasm.length) * 100)}%`;
+        el.style.background = sec.color;
+        el.textContent = sec.id.split(' ')[0];
+        el.onclick = () => showSectionHex(sec);
+        bar.appendChild(el);
+        if (idx === 0) showSectionHex(sec);
+      });
+      // Default select Code section in hex view
+      const codeSec = res.sections.find(s => s.id.startsWith('Code')) || res.sections[0];
+      if (codeSec) showSectionHex(codeSec);
+
+      // Instantiate & Execute on V8 WasmGC VM
+      const { instance } = await WebAssembly.instantiate(res.wasm);
+      const exp = instance.exports;
+      let runTxt = '';
+      let kpiVal = 'OK';
+      if (exp.make_node && exp.sum) {
+        let head = exp.make_node(42, null);
+        head = exp.make_node(30, head);
+        head = exp.make_node(20, head);
+        head = exp.make_node(10, head);
+        const s1 = exp.sum(head);
+        const s0 = exp.sum(null);
+        kpiVal = `sum=${s1}`;
+        runTxt = `✅ V8 WasmGC 实机执行成功：sum([10, 20, 30, 42]) = ${s1}，sum(null) = ${s0}`;
+      } else if (exp.make_bytes && exp.bytes_equal) {
+        const c1 = exp.make_bytes(99, 97, 116);
+        const c2 = exp.make_bytes(99, 97, 116);
+        const cw = exp.make_bytes(99, 111, 119);
+        const eqSame = exp.bytes_equal(c1, c2);
+        const eqDiff = exp.bytes_equal(c1, cw);
+        kpiVal = `${eqSame} / ${eqDiff}`;
+        runTxt = `✅ V8 WasmGC 实机执行成功：bytes_equal("cat","cat") = ${eqSame}，bytes_equal("cat","cow") = ${eqDiff}`;
+      } else if (exp.make_lit && exp.make_add && exp.eval_expr) {
+        const tree = exp.make_add(exp.make_lit(19), exp.make_add(exp.make_lit(20), exp.make_lit(3)));
+        const v1 = exp.eval_expr(tree);
+        const v0 = exp.eval_expr(null);
+        kpiVal = `eval=${v1}`;
+        runTxt = `✅ V8 WasmGC 实机执行成功：eval_expr(19 + (20 + 3)) = ${v1}，eval_expr(null) = ${v0}`;
+      } else if (exp.fact_tail && exp.tag_i31 && exp.untag_i31) {
+        const f10 = exp.fact_tail(10, 1);
+        const u = exp.untag_i31(exp.tag_i31(-7));
+        kpiVal = `${f10}`;
+        runTxt = `✅ V8 WasmGC 实机执行成功：fact_tail(10, 1) = ${f10}（return_call 零栈增长），untag_i31(tag_i31(-7)) = ${u}`;
+      } else {
+        const firstFn = Object.keys(exp).find(k => typeof exp[k] === 'function');
+        if (firstFn) {
+          const out = exp[firstFn](5, 7, 9);
+          kpiVal = String(out);
+          runTxt = `✅ 已调用导出函数 ${firstFn}(5, 7, 9) → ${out}`;
+        } else {
+          runTxt = '✅ 模块已编译并通过 WebAssembly.validate() 校验。';
+        }
+      }
+      $('m1KpiRun').textContent = kpiVal;
+      $('m1KpiRun').style.color = 'var(--mint)';
+      $('m1RunOutput').className = 'run-box';
+      $('m1RunOutput').textContent = runTxt;
+    } catch (err) {
+      const msg = err.format ? err.format('playground.wax') : String(err.message || err);
+      $('m1KpiValid').textContent = 'TYPE ERR ❌';
+      $('m1KpiValid').style.color = 'var(--rose)';
+      $('m1KpiBytes').textContent = '0 B (已拦截)';
+      $('m1KpiLines').textContent = `${waxLines} 行源码`;
+      $('m1KpiRun').textContent = 'ABORTED';
+      $('m1KpiRun').style.color = 'var(--rose)';
+      $('m1WatOut').classList.add('err');
+      $('m1WatOut').textContent = msg;
+      $('m1RunOutput').className = 'run-box fail';
+      $('m1RunOutput').textContent = '🛑 编译阶段拦截错误，未生成非法 .wasm 字节流：' + (err.message || err);
+    }
+  }
+
+  function showSectionHex(sec) {
+    $('m1SecInfo').innerHTML = `<strong>${sec.id}</strong> · 偏移 <code>0x${sec.offset.toString(16).padStart(2, '0')}</code> · 长度 <code>${sec.size} B</code> — ${sec.desc}`;
+    $('m1HexOut').textContent = sec.hex;
+  }
+
+  $('m1FoldBtn').onclick = () => {
+    m1Fold = !m1Fold;
+    $('m1FoldBtn').classList.toggle('active', m1Fold);
+    $('m1FoldBtn').textContent = m1Fold ? '--fold 折叠 S-expr' : '线性栈指令 (Flat)';
+    runM1();
+  };
+  $('m1RunBtn').onclick = runM1;
+  $('m1TabWat').onclick = () => {
+    m1View = 'wat';
+    $('m1TabWat').classList.add('active');
+    $('m1TabHex').classList.remove('active');
+    $('m1WatOut').style.display = 'block';
+    $('m1HexWrap').style.display = 'none';
+  };
+  $('m1TabHex').onclick = () => {
+    m1View = 'hex';
+    $('m1TabHex').classList.add('active');
+    $('m1TabWat').classList.remove('active');
+    $('m1WatOut').style.display = 'none';
+    $('m1HexWrap').style.display = 'flex';
+  };
+
+  // ---------- M2: 5-Pass Decompiler & Stack Stepper ----------
+  const M2_TARGETS = [
+    { id: 'list_sum', label: 'sum (while l is &list)', fn: 'sum', init: () => [{ _tag: 'node(10→20→42)', fields: [10, { _tag: 'node(20→42)', fields: [20, { _tag: 'node(42→null)', fields: [42, null] }] }] }] },
+    { id: 'caml_string_equal', label: 'bytes_equal (cat vs cow)', fn: 'bytes_equal', init: () => [{ _tag: 'bytes("cat")', items: [99, 97, 116] }, { _tag: 'bytes("cow")', items: [99, 111, 119] }] },
+    { id: 'expr_match', label: 'eval_expr (match 梯子)', fn: 'eval_expr', init: () => [{ _tag: 'lit(42)', fields: [1, 42] }] },
+    { id: 'tail_i31', label: 'fact_tail (become 尾递归)', fn: 'fact_tail', init: () => [4, 1] }
+  ];
+  let m2TargetId = 'caml_string_equal';
+  let m2Pass = 4;
+  let m2Faithful = false;
+  let m2Trace = [];
+  let m2Step = 0;
+
+  const PASS_META = [
+    { title: 'Pass 0 · 原始 .wasm 栈式字节码流', note: '未经折叠的纯栈机指令流：每条 local.get / array.len / i32.add 直接读写隐式操作数栈。' },
+    { title: 'Pass 1 · from_wasm 操作数栈折叠', note: '按栈消费深度把扁平指令还原为嵌套表达式，但所有局部变量仍吊在函数头（let s1; let len;），循环仍为 bare loop。' },
+    { title: 'Pass 2 · recover_loops 循环与步进上提', note: '识别 \'L: loop { if C { B; br \'L } } 折叠为 while C { B }，并把尾部 i = i + 1 上提为 while i <s len : (i += 1)。' },
+    { title: 'Pass 3 · recover_match 梯子折叠', note: '把嵌套的 (block $arm (br_on_cast ...)) 向下转型链或扁平 br_on_cast_fail 还原为结构化 match { null => ... l: &lit => ... }。' },
+    { title: 'Pass 4 · sink_let 局部下沉与等价简化', note: '把函数头声明下沉到首次赋值处成 let x = ...，折叠 !(a == b) → a != b，省略冗余空洞转换，并用 .. 缩写父类字段。' }
+  ];
+
+  function renderM2Targets() {
+    const wrap = $('m2Targets');
+    wrap.innerHTML = '';
+    M2_TARGETS.forEach(t => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (t.id === m2TargetId ? ' active' : '');
+      b.textContent = t.label;
+      b.onclick = () => { m2TargetId = t.id; renderM2Targets(); updateM2(); };
+      wrap.appendChild(b);
+    });
+  }
+
+  function updateM2() {
+    const tgt = M2_TARGETS.find(t => t.id === m2TargetId);
+    const preset = WAX_DATA.presets.find(p => p.id === tgt.id);
+    const compiled = WaxEngine.compileWax(preset.wax, { fold: true });
+    const dec = WaxEngine.decompilePasses(compiled.wasm, { faithful: m2Faithful });
+    const pObj = dec.passes[m2Pass];
+
+    $('m2PassTitle').textContent = PASS_META[m2Pass].title + (m2Faithful ? ' [--faithful]' : '');
+    $('m2PassNote').textContent = PASS_META[m2Pass].note + (m2Faithful ? ' 当前开启 --faithful：保留 !(a == b) 与冗余转换，保证逐指令精确往返。' : '');
+    $('m2CodeOut').textContent = pObj.code;
+
+    // Trace stack machine
+    m2Trace = WaxEngine.traceStackExecution(compiled.wasm, tgt.fn, tgt.init());
+    m2Step = 0;
+    renderM2Step();
+
+    // Divergences list
+    const divWrap = $('m2DivList');
+    divWrap.innerHTML = '';
+    WAX_DATA.roundtrip_divergences.forEach(d => {
+      const row = document.createElement('div');
+      row.className = 'note-box';
+      row.style.padding = '5px 8px';
+      const badge = d.faithful_keeps
+        ? (m2Faithful ? '<span class="tag-pill mint">--faithful 已保留</span>' : '<span class="tag-pill gold">可被 --faithful 保留</span>')
+        : '<span class="tag-pill">语义惰性规整</span>';
+      row.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>#${d.id} ${d.title}</strong>${badge}</div><div style="color:var(--muted);font-size:10.5px;margin-top:2px;">${d.detail}</div>`;
+      divWrap.appendChild(row);
+    });
+  }
+
+  function renderM2Step() {
+    if (!m2Trace.length) return;
+    const f = m2Trace[Math.min(m2Step, m2Trace.length - 1)];
+    $('m2TraceInfo').innerHTML = `步数 <code>${m2Step + 1} / ${m2Trace.length}</code> · PC <code>0x${f.off.toString(16).padStart(2, '0')}</code> · 当前指令 <span class="tag-pill gold">${f.op}</span>`;
+    const sc = $('m2StackCol');
+    sc.innerHTML = '';
+    if (!f.stackAfter.length) {
+      sc.innerHTML = '<div style="color:var(--muted);font-size:11px;text-align:center;margin:auto;">(空栈 Empty)</div>';
+    } else {
+      f.stackAfter.forEach((v, i) => {
+        const s = document.createElement('div');
+        s.className = 'stack-slot' + (i === f.stackAfter.length - 1 ? ' top' : '');
+        s.textContent = v;
+        sc.appendChild(s);
+      });
+    }
+    const lb = $('m2LocalsBox');
+    lb.innerHTML = '';
+    f.locals.forEach(l => {
+      const p = document.createElement('span');
+      p.className = 'local-pill';
+      p.textContent = l;
+      lb.appendChild(p);
+    });
+    $('m2StepNote').textContent = `执行动作：${f.op}` + (f.note ? `  →  ${f.note}` : '') + `（入栈前深度 ${f.stackBefore.length} → 执行后深度 ${f.stackAfter.length}）`;
+  }
+
+  document.querySelectorAll('#m2PassBtns .chip').forEach(btn => {
+    btn.onclick = () => {
+      m2Pass = Number(btn.dataset.pass);
+      document.querySelectorAll('#m2PassBtns .chip').forEach(b => b.classList.remove('active', 'gold'));
+      btn.classList.add('active', 'gold');
+      updateM2();
+    };
+  });
+  $('m2FaithfulBtn').onclick = () => {
+    m2Faithful = !m2Faithful;
+    $('m2FaithfulBtn').classList.toggle('active', m2Faithful);
+    $('m2FaithfulBtn').textContent = m2Faithful ? '--faithful 忠实往返: ON' : '--faithful 忠实往返: OFF';
+    updateM2();
+  };
+  $('m2RoundBtn').onclick = () => {
+    const tgt = M2_TARGETS.find(t => t.id === m2TargetId);
+    const preset = WAX_DATA.presets.find(p => p.id === tgt.id);
+    const c1 = WaxEngine.compileWax(preset.wax, { fold: true });
+    const dec = WaxEngine.decompilePasses(c1.wasm, { faithful: true });
+    const waxOut = dec.passes[4].code;
+    try {
+      const c2 = WaxEngine.compileWax(waxOut, { fold: true });
+      const ok = WebAssembly.validate(c2.wasm);
+      $('m2RoundBadge').textContent = ok ? `✅ 往返重编译通过 (${c1.wasm.length}B → ${c2.wasm.length}B)` : '❌ 校验失败';
+    } catch (e) {
+      $('m2RoundBadge').textContent = '⚠️ ' + e.message;
+    }
+  };
+  $('m2StepReset').onclick = () => { m2Step = 0; renderM2Step(); };
+  $('m2StepPrev').onclick = () => { m2Step = Math.max(0, m2Step - 1); renderM2Step(); };
+  $('m2StepNext').onclick = () => { m2Step = Math.min(m2Trace.length - 1, m2Step + 1); renderM2Step(); };
+
+  // ---------- M3: Subtype Lattice & Branch-Hint Bug ----------
+  const LATTICE_TYPES = [
+    { label: '&lit', t: { kind: 'ref', nullable: false, heap: 'lit' } },
+    { label: '&?lit', t: { kind: 'ref', nullable: true, heap: 'lit' } },
+    { label: '&expr', t: { kind: 'ref', nullable: false, heap: 'expr' } },
+    { label: '&?expr', t: { kind: 'ref', nullable: true, heap: 'expr' } },
+    { label: '&bytes', t: { kind: 'ref', nullable: false, heap: 'bytes' } },
+    { label: '&i31', t: { kind: 'ref', nullable: false, heap: 'i31' } },
+    { label: '&eq', t: { kind: 'ref', nullable: false, heap: 'eq' } },
+    { label: '&?eq', t: { kind: 'ref', nullable: true, heap: 'eq' } },
+    { label: '&any', t: { kind: 'ref', nullable: false, heap: 'any' } },
+    { label: '&none', t: { kind: 'ref', nullable: false, heap: 'none' } },
+    { label: '&func', t: { kind: 'ref', nullable: false, heap: 'func' } }
+  ];
+  const LATTICE_DEFS = {
+    expr: { kind: 'struct', open: true },
+    lit: { kind: 'struct', super: 'expr' },
+    bytes: { kind: 'array' }
+  };
+  let m3SubIdx = 0;
+  let m3SupIdx = 3; // &?expr
+
+  function renderM3Lattice() {
+    const subWrap = $('m3SubChoices');
+    const supWrap = $('m3SupChoices');
+    subWrap.innerHTML = ''; supWrap.innerHTML = '';
+    LATTICE_TYPES.forEach((item, i) => {
+      const b1 = document.createElement('button');
+      b1.className = 'chip' + (i === m3SubIdx ? ' active' : '');
+      b1.textContent = item.label;
+      b1.onclick = () => { m3SubIdx = i; renderM3Lattice(); };
+      subWrap.appendChild(b1);
+
+      const b2 = document.createElement('button');
+      b2.className = 'chip' + (i === m3SupIdx ? ' active gold' : '');
+      b2.textContent = item.label;
+      b2.onclick = () => { m3SupIdx = i; renderM3Lattice(); };
+      supWrap.appendChild(b2);
+    });
+    const sub = LATTICE_TYPES[m3SubIdx];
+    const sup = LATTICE_TYPES[m3SupIdx];
+    const ok = WaxEngine.isSubtype(sub.t, sup.t, LATTICE_DEFS);
+    const box = $('m3LatticeVerdict');
+    box.className = ok ? 'run-box' : 'run-box fail';
+    let why = '';
+    if (ok) {
+      why = `✅ 成立：<code>${sub.label} &lt;: ${sup.label}</code>。` +
+        (sub.t.heap === 'none' ? 'bottom 类型 none 可流入任意 GC 格超类（但不跨入 func/extern）。' :
+         !sub.t.nullable && sup.t.nullable ? '非空引用可安全向上协变为可空引用。' :
+         '沿 WasmGC 类型格单调上升路径可达。');
+    } else {
+      why = `❌ 拒绝：<code>${sub.label} !&lt;: ${sup.label}</code>。` +
+        (sub.t.nullable && !sup.t.nullable ? '可空引用 (&?) 不能直接赋给非空 (&) 目标，须先经 while x is &T 或 br_on_null 收窄！' :
+         '两者处于互不隶属的分支（如 GC eq 格与 func 格完全正交，或试图将超类隐式向下赋值）。');
+    }
+    box.innerHTML = why;
+  }
+
+  let m3Nested = true;
+  let m3Tool = 'wasm-tools';
+  function renderM3BranchHint() {
+    $('m3BhNested').classList.toggle('active', m3Nested);
+    $('m3BhSingle').classList.toggle('active', !m3Nested);
+    $('m3ToolBug').classList.toggle('active', m3Tool === 'wasm-tools');
+    $('m3ToolWax').classList.toggle('active', m3Tool === 'wax');
+
+    $('m3BhWat').textContent = m3Nested ? WAX_DATA.branch_hint_bug.wat_nested : WAX_DATA.branch_hint_bug.wat_single;
+    const sim = WaxEngine.simulateBranchHint(m3Tool, m3Nested);
+    const rows = WAX_DATA.branch_hint_bug.bytes.slice(0, m3Nested ? 13 : 7);
+    const bytesWrap = $('m3BhBytes');
+    bytesWrap.innerHTML = '';
+    rows.forEach(r => {
+      const hitCount = sim.offsets.filter(o => o === r.offset).length;
+      const div = document.createElement('div');
+      div.className = 'bh-row' + (hitCount > 0 ? (sim.valid ? ' hit-ok' : ' hit-bug') : '');
+      const tag = hitCount > 0
+        ? (sim.valid ? `<span class="tag-pill mint">🎯 命中 (${hitCount})</span>` : `<span class="tag-pill rose">💥 错绑 (${hitCount}x)</span>`)
+        : '';
+      div.innerHTML = `<span>off=${r.offset}</span><span style="color:var(--cyan);">${r.hex}</span><span>${r.asm}</span><span>${tag} ${r.note}</span>`;
+      bytesWrap.appendChild(div);
+    });
+    const vBox = $('m3BhVerdict');
+    vBox.className = sim.valid ? 'run-box' : 'run-box fail';
+    vBox.innerHTML = `<strong>${sim.status}</strong> — 绑定偏移：<code>[${sim.offsets.join(', ')}]</code>（${sim.target}）。<br>${sim.detail}`;
+  }
+  $('m3BhNested').onclick = () => { m3Nested = true; renderM3BranchHint(); };
+  $('m3BhSingle').onclick = () => { m3Nested = false; renderM3BranchHint(); };
+  $('m3ToolBug').onclick = () => { m3Tool = 'wasm-tools'; renderM3BranchHint(); };
+  $('m3ToolWax').onclick = () => { m3Tool = 'wax'; renderM3BranchHint(); };
+
+  // ---------- M4: 46 wasmoo Benchmark & -D Specialization ----------
+  let m4Sort = 'pct';
+  function renderM4Bench() {
+    let rows = [...WAX_DATA.wasmoo];
+    if (m4Sort === 'pct') rows.sort((a, b) => b.pct - a.pct);
+    else if (m4Sort === 'saved') rows.sort((a, b) => b.saved_lines - a.saved_lines);
+    else if (m4Sort === 'wat') rows.sort((a, b) => b.wat_lines - a.wat_lines);
+    else if (m4Sort === 'wasm') rows.sort((a, b) => b.wasm_bytes - a.wasm_bytes);
+    else if (m4Sort === 'cond') rows = rows.filter(r => r.has_cond).sort((a, b) => b.wat_lines - a.wat_lines);
+
+    const tbody = $('m4BenchBody');
+    tbody.innerHTML = '';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      const condBadge = r.has_cond ? ' <span class="tag-pill gold" style="font-size:8.5px;">#[if]</span>' : '';
+      tr.innerHTML = `
+        <td><strong>${r.name}</strong>${condBadge}</td>
+        <td>${r.wat_lines}</td>
+        <td style="color:var(--mint);font-weight:700;">${r.wax_lines}</td>
+        <td style="color:${r.pct >= 30 ? 'var(--gold)' : 'var(--cyan)'};">-${r.pct}%</td>
+        <td style="width:90px;"><div class="bar-track"><div class="bar-fill" style="width:${Math.max(4, Math.min(100, r.pct * 1.6))}%"></div></div></td>
+        <td>${r.wasm_bytes.toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+  document.querySelectorAll('#m4SortBtns .chip').forEach(btn => {
+    btn.onclick = () => {
+      m4Sort = btn.dataset.sort;
+      document.querySelectorAll('#m4SortBtns .chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderM4Bench();
+    };
+  });
+
+  const COND_SNIPPET = `#[export = "runtime_mode"]
+fn runtime_mode() -> i32 {
+    #[if(effects = "cps")]
+    return 101;
+    #[if(effects = "jspi")]
+    return 202;
+    #[if(wasi)]
+    return 999;
+    0;
+}`;
+  let m4Resolved = true;
+  let m4Effects = 'cps';
+  let m4Wasi = false;
+  let m4Ocaml = '5.3.0';
+
+  function renderM4Cond() {
+    $('m4CondSrc').textContent = COND_SNIPPET;
+    $('m4DefResolved').classList.toggle('active', m4Resolved);
+    $('m4DefUnresolved').classList.toggle('active', !m4Resolved);
+    $('m4DefEffects').textContent = `effects: ${m4Effects}`;
+    $('m4DefWasi').textContent = `wasi: ${m4Wasi}`;
+    $('m4DefOcaml').textContent = `ocaml: ${m4Ocaml}`;
+
+    const defs = m4Resolved ? { effects: m4Effects, wasi: m4Wasi, ocaml_version: m4Ocaml } : {};
+    try {
+      const res = WaxEngine.compileWax(COND_SNIPPET, { defines: defs, fold: true });
+      $('m4CondOut').className = 'run-box';
+      $('m4CondOut').textContent = `✅ 特化通过：已裁掉未命中的 #[if(...)] 分支，产出 ${res.wasm.length} B 合法 .wasm（WebAssembly.validate = ${WebAssembly.validate(res.wasm)}）`;
+      $('m4CondWat').classList.remove('err');
+      $('m4CondWat').textContent = res.wat;
+    } catch (e) {
+      $('m4CondOut').className = 'run-box fail';
+      $('m4CondOut').textContent = '🛑 二进制阶段报错：' + e.message;
+      $('m4CondWat').classList.add('err');
+      $('m4CondWat').textContent = e.format ? e.format('effect.wax') : e.message;
+    }
+  }
+  $('m4DefResolved').onclick = () => { m4Resolved = true; renderM4Cond(); };
+  $('m4DefUnresolved').onclick = () => { m4Resolved = false; renderM4Cond(); };
+  $('m4DefEffects').onclick = () => { m4Effects = m4Effects === 'cps' ? 'jspi' : 'cps'; m4Resolved = true; renderM4Cond(); };
+  $('m4DefWasi').onclick = () => { m4Wasi = !m4Wasi; m4Resolved = true; renderM4Cond(); };
+  $('m4DefOcaml').onclick = () => { m4Ocaml = m4Ocaml === '5.3.0' ? '5.1.0' : '5.3.0'; m4Resolved = true; renderM4Cond(); };
+
+  // ---------- Init ----------
+  const initial = WAX_DATA.presets.find(p => p.id === m1PresetId);
+  $('m1Editor').value = initial.wax;
+  $('m1PresetDesc').textContent = initial.desc;
+  renderM1Presets();
+  runM1();
+  renderM2Targets();
+  updateM2();
+  renderM3Lattice();
+  renderM3BranchHint();
+  renderM4Bench();
+  renderM4Cond();
+})();
+</script>
+</body>
+</html>

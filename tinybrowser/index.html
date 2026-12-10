@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 63: tinybrowser · 10.44 MiB Rust 无头浏览器引擎与 WPT 2.26M 实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --panel: #0b1220;
+      --card: #111b2e;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 12% 0%, #0d2238 0%, #050912 55%, #03060c 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 9, 18, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--sky);
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.36);
+      padding: 2px 6px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 27, 46, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.20));
+      border-color: var(--sky); color: #fff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1.02fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-eq { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .chip {
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.26); background: var(--card);
+      color: var(--text); cursor: pointer; transition: all 0.12s; font-family: var(--mono);
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: var(--sky); color: #fff; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.22); border-color: var(--gold); color: #fff; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.22); border-color: var(--rose); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.22); border-color: var(--emerald); color: #fff; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 13px; font-weight: 800; font-family: var(--mono); margin-top: 3px; color: var(--text); }
+    .kpi-val.sky { color: var(--sky); }
+    .kpi-val.emerald { color: var(--emerald); }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.rose { color: var(--rose); }
+
+    textarea, input[type="text"], select {
+      width: 100%; background: #070b14; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; line-height: 1.48;
+      resize: vertical; outline: none;
+    }
+    textarea:focus, input[type="text"]:focus, select:focus { border-color: var(--sky); }
+
+    pre.codebox {
+      background: #060a12; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 10px; font-family: var(--mono); font-size: 11px; line-height: 1.45;
+      color: #cbd5e1; overflow: auto; max-height: 280px; white-space: pre-wrap; word-break: break-word;
+    }
+
+    canvas.viewport {
+      width: 100%; border-radius: 8px; border: 1px solid rgba(56, 189, 248, 0.3);
+      background: #070b14; cursor: crosshair; display: block;
+    }
+
+    .dom-tree {
+      background: #060a12; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 8px; font-family: var(--mono); font-size: 11px; max-height: 220px; overflow: auto;
+    }
+    .dom-row {
+      padding: 3px 6px; border-radius: 5px; cursor: pointer; display: flex; align-items: center; gap: 6px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .dom-row:hover { background: rgba(56, 189, 248, 0.12); }
+    .dom-row.selected { background: rgba(251, 191, 36, 0.18); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .dom-tag { color: var(--sky); font-weight: 700; }
+    .dom-attr { color: var(--emerald); }
+    .dom-dim { color: var(--muted); font-size: 10px; margin-left: auto; }
+
+    .warn-banner {
+      background: rgba(251, 113, 133, 0.12); border: 1px solid rgba(251, 113, 133, 0.42);
+      border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: #fecdd3; font-family: var(--mono);
+    }
+    .ok-banner {
+      background: rgba(52, 211, 153, 0.10); border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: #a7f3d0; font-family: var(--mono);
+    }
+
+    .wpt-list { display: flex; flex-direction: column; gap: 6px; max-height: 410px; overflow: auto; padding-right: 4px; }
+    .wpt-row {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 8px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .wpt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; }
+    .wpt-name { font-family: var(--mono); font-weight: 700; color: var(--sky); }
+    .wpt-nums { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .wpt-bar-bg {
+      height: 8px; border-radius: 999px; background: rgba(15, 23, 42, 0.9);
+      overflow: hidden; display: flex; border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .wpt-bar-pass { background: linear-gradient(90deg, var(--emerald), var(--sky)); height: 100%; }
+    .wpt-bar-unrep { background: rgba(251, 191, 36, 0.72); height: 100%; }
+
+    .bench-row {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .bench-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11.5px; }
+    .bench-bars { display: grid; grid-template-columns: 88px 1fr 172px; gap: 8px; align-items: center; font-family: var(--mono); font-size: 10.5px; }
+    .bar-track { height: 7px; border-radius: 999px; background: #070b14; overflow: hidden; }
+    .bar-fill-tb { height: 100%; background: linear-gradient(90deg, var(--sky), var(--emerald)); border-radius: 999px; }
+    .bar-fill-cr { height: 100%; background: linear-gradient(90deg, var(--gold), var(--rose)); border-radius: 999px; }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 900px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .radar-tag { font-size: 10px; font-family: var(--mono); color: var(--gold); font-weight: 700; }
+    .radar-title { font-size: 12.5px; font-weight: 800; color: var(--text); }
+    .radar-detail { font-size: 11px; color: var(--muted); line-height: 1.48; }
+    .radar-link { font-size: 10.5px; font-family: var(--mono); color: var(--sky); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+
+    .stack-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .stack-item { background: var(--card); border: 1px solid rgba(148, 163, 184, 0.16); border-radius: 8px; padding: 7px 9px; font-size: 11px; }
+    .stack-k { font-family: var(--mono); color: var(--sky); font-weight: 700; font-size: 10.5px; }
+    .stack-v { color: var(--muted); margin-top: 2px; font-size: 10.5px; }
+
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11.5px; }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--sky); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">Lab 63: tinybrowser · 10.44 MiB Rust 无头浏览器引擎实验室</div>
+      <span class="lab-pill">v0.0.16 · Blitz+Stylo+Taffy+QuickJS-ng</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 渲染管线</button>
+      <button class="nav-btn" data-mod="m2">M2 协议与WIT</button>
+      <button class="nav-btn" data-mod="m3">M3 WPT显微镜</button>
+      <button class="nav-btn" data-mod="m4">M4 M5实测与雷达</button>
+      <a class="nav-btn" href="../index.html">← 回猫窝</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ==================== MODULE 1 ==================== -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-lbl">HTML5 Tokens / DOM 节点</div><div class="kpi-val sky" id="m1KpiNodes">0 / 0</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">Layout 盒模型 / Paint 指令</div><div class="kpi-val emerald" id="m1KpiBoxes">0 / 0</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">纯 JS 管线耗时</div><div class="kpi-val" id="m1KpiTime">0 ms</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">0.0.16 实测告警</div><div class="kpi-val rose" id="m1KpiWarns">0 条</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">1. HTML5 分词 · CSS 层叠 · Taffy 盒模型源码</div>
+            <div class="chip-row" id="m1Presets">
+              <button class="chip active" data-preset="torture">Torture Grid+SVG</button>
+              <button class="chip" data-preset="cascade">特异性决斗</button>
+              <button class="chip" data-preset="quirks">0.0.16 Bug复现</button>
+              <button class="chip" data-preset="weavon">Lab 62 复刻</button>
+            </div>
+          </div>
+          <textarea id="m1Source" rows="13"></textarea>
+          <div class="card-hd">
+            <div class="card-title emerald">DOM 节点树与点击反查（点击高亮右侧视口盒模型）</div>
+            <span class="card-sub" id="m1SelInfo">点击任意 DOM 行查看特异性</span>
+          </div>
+          <div id="m1DomTree" class="dom-tree"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">2. 光栅化视口 (tiny-skia 模拟) &amp; 实时排查</div>
+            <div class="chip-row">
+              <button class="chip rose" id="m1BtnQuirks">0.0.16 真实行为模拟：关</button>
+            </div>
+          </div>
+          <canvas id="m1Canvas" class="viewport" width="720" height="350"></canvas>
+          <div id="m1Banner" class="ok-banner">正常对照模式：彩色 Emoji 与长串折行正常显示。</div>
+          <div class="card-hd">
+            <div class="card-title">选中节点层叠特异性 &amp; Paint List 摘要</div>
+          </div>
+          <pre id="m1Trace" class="codebox" style="max-height: 145px;"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 2 ==================== -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-lbl">进程模型</div><div class="kpi-val sky">Daemon + fd-0 Renderer</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">单端口双协议</div><div class="kpi-val emerald">CDP 1.3 + WebDriver</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">macOS 隔离沙盒</div><div class="kpi-val gold">Seatbelt (禁 file://)</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">WASM 组件包</div><div class="kpi-val">12.0 MiB (.wasip2)</div></div>
+      </div>
+
+      <div class="grid-eq">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">1. 单端口 CDP + WebDriver 复用终端 &amp; AX 树</div>
+            <span class="card-sub">实测 127.0.0.1:&lt;port&gt; 同时接待 Playwright 与 curl</span>
+          </div>
+          <div class="chip-row" id="m2CmdRow">
+            <button class="chip active" data-cmd="webdriver_new_session">POST /session (5.9ms)</button>
+            <button class="chip" data-cmd="webdriver_navigate_http">POST /url (http://)</button>
+            <button class="chip rose" data-cmd="webdriver_navigate_file">POST /url (file:// 拦截!)</button>
+            <button class="chip" data-cmd="cdp_version">GET /json/version</button>
+            <button class="chip" data-cmd="cdp_eval">CDP Runtime.evaluate</button>
+            <button class="chip emerald" data-cmd="cdp_ax">CDP Accessibility Tree</button>
+          </div>
+          <div class="chip-row">
+            <input type="text" id="m2ExprInput" value="typeof crypto.subtle" style="flex: 1;" />
+            <button class="chip" id="m2RunEval">求值</button>
+          </div>
+          <pre id="m2MuxOut" class="codebox" style="max-height: 330px;"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">2. WIT <code>tinybrowser:browser@0.9.0</code> 跨边界单跳网络沙盒</div>
+            <span class="card-sub">组件内部算好 Cookie / CORS / Sec-Fetch-* 后只交宿主机搬字节</span>
+          </div>
+          <div class="grid-eq" style="gap: 8px;">
+            <div>
+              <div class="kpi-lbl" style="margin-bottom:4px;">当前页面 Origin URL</div>
+              <input type="text" id="m2PageUrl" value="https://app.example.org/dashboard#sec" />
+            </div>
+            <div>
+              <div class="kpi-lbl" style="margin-bottom:4px;">发起 Fetch 目标 URL</div>
+              <input type="text" id="m2ReqUrl" value="https://api.example.org/v1/data#frag" />
+            </div>
+          </div>
+          <div class="grid-eq" style="gap: 8px;">
+            <div>
+              <div class="kpi-lbl" style="margin-bottom:4px;">Method</div>
+              <select id="m2Method"><option>GET</option><option>POST</option></select>
+            </div>
+            <div>
+              <div class="kpi-lbl" style="margin-bottom:4px;">组件内置 Cookie Jar</div>
+              <input type="text" id="m2Cookie" value="tb_sid=9f8a; theme=dark" />
+            </div>
+          </div>
+          <pre id="m2WitOut" class="codebox" style="max-height: 155px;"></pre>
+          <div class="card-title" style="font-size: 12px;">Tinybrowser 0.0.16 六层原生 Rust 引擎栈 (Cargo.toml 实盘)</div>
+          <div id="m2StackGrid" class="stack-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 3 ==================== -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-lbl">当前口径通过率</div><div class="kpi-val sky" id="m3KpiRate">70.43%</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">通过 / 总子测试数</div><div class="kpi-val emerald" id="m3KpiSub">1,591,054 / 2,259,180</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">未上报 (subtest_unreported)</div><div class="kpi-val gold" id="m3KpiUnrep">377,055</div></div>
+        <div class="kpi-box"><div class="kpi-lbl">真实崩溃 (crash)</div><div class="kpi-val" id="m3KpiCrash">0 / 118,532 文件</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">2,259,180 子测试 WPT 显微镜：拆开 <code>encoding</code> 占 51% 后的真实现状</div>
+          <div class="chip-row" id="m3Modes">
+            <button class="chip active" data-mode="all">全部口径 (70.43%)</button>
+            <button class="chip gold" data-mode="no_encoding">剔除 encoding (40.82%)</button>
+            <button class="chip emerald" data-mode="no_encoding_wasm">剔除 encoding+wasm (49.38%)</button>
+            <button class="chip" data-mode="files">按文件统计 (62.53%)</button>
+          </div>
+        </div>
+        <div class="chip-row">
+          <input type="text" id="m3Search" placeholder="筛选 WPT 领域 (如 css / dom / WebCrypto / wasm / editing)..." style="max-width: 340px;" />
+          <div class="chip-row" id="m3Sorts">
+            <button class="chip active" data-sort="subtests">按子测试量</button>
+            <button class="chip" data-sort="passPct">按通过率</button>
+            <button class="chip" data-sort="unreported">按未上报数</button>
+          </div>
+        </div>
+        <div id="m3AuditBanner" class="warn-banner">
+          实盘拆包发现：encoding 一项就贡献 1,139,248 / 1,152,351 (98.9%)，占全 WPT 通过数的 71.6%！此外 wasm (190,750) 与 WebCryptoAPI (60,340) 含大量 unreported，与本机实测 window.isSecureContext=true 却 typeof crypto.subtle==='undefined' 互相印证。
+        </div>
+        <div id="m3List" class="wpt-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== MODULE 4 ==================== -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">Apple M5 Max 实测擂台：Tinybrowser 0.0.16 vs Chromium 1248</div>
+            <span class="card-sub">macOS 27.0 原生实测，0 虚构跑分</span>
+          </div>
+          <div id="m4BenchList" style="display:flex;flex-direction:column;gap:7px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">AI Agent 多并发扩缩模拟：内存红线 vs QuickJS 计算拐点</div>
+            <span class="card-sub">基于 M5 Max 实测 83.2 vs 303.7 MiB / 43.3 vs 304.7 ms</span>
+          </div>
+          <div class="slider-row">
+            <span style="width:125px;">并发 Agent 实例数:</span>
+            <input type="range" id="m4Workers" min="1" max="64" value="16" />
+            <strong id="m4WorkersVal" style="font-family:var(--mono);width:48px;">16</strong>
+          </div>
+          <div class="slider-row">
+            <span style="width:125px;">重度 JS 计算占比:</span>
+            <input type="range" id="m4Heavy" min="0" max="100" value="15" />
+            <strong id="m4HeavyVal" style="font-family:var(--mono);width:48px;">15%</strong>
+          </div>
+          <div class="kpi-grid" style="grid-template-columns: repeat(2, 1fr);">
+            <div class="kpi-box"><div class="kpi-lbl">Tinybrowser 集群内存</div><div class="kpi-val sky" id="m4TbRam">0 MiB</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">Chromium 集群内存</div><div class="kpi-val rose" id="m4CrRam">0 MiB</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">节省物理内存</div><div class="kpi-val emerald" id="m4SavedRam">0 MiB</div></div>
+            <div class="kpi-box"><div class="kpi-lbl">单页端到端谁胜出</div><div class="kpi-val gold" id="m4Winner">-</div></div>
+          </div>
+          <div id="m4FleetNote" class="ok-banner"></div>
+          <div class="card-title" style="font-size: 12px; margin-top: 2px;">Apple M5 Max 真机验真总结：何时选它 vs 何时会翻车</div>
+          <div class="stack-grid">
+            <div class="stack-item"><div class="stack-k">1. 极速冷启与内存 (强项)</div><div class="stack-v">43.3 ms 启动、83.2 MiB RSS、10.44 MiB 单文件，16 并发可省 3.45 GiB 内存。</div></div>
+            <div class="stack-item"><div class="stack-k">2. 现代静态/中等 JS 页 (能打)</div><div class="stack-v">CSS Grid/Flex/ShadowDOM/SVG/Canvas2D 与中文排印 crisp，直接跑通 Lab 62 (151.7 ms)。</div></div>
+            <div class="stack-item"><div class="stack-k">3. 彩色 Emoji &amp; 长串折行 (缺陷)</div><div class="stack-v">0.0.16 实机截图丢弃彩色 Emoji 🐾📄⚡，且无空格 JSON 会溢出默认容器。</div></div>
+            <div class="stack-item"><div class="stack-k">4. file:// 与 WebCrypto (边界)</div><div class="stack-v">Seatbelt 直接 400 拒收 file://；WebCrypto 仅含 getRandomValues，缺 subtle。</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title emerald">11:00 极客街早报雷达：8 条硬核新货（含本机实测 Bald 12.14ms &amp; Dot 恒重码核验）</div>
+        </div>
+        <div id="m4RadarGrid" class="radar-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="engine.js"></script>
+  <script>
+    (function () {
+      const TB = window.TinyBrowserLab;
+
+      // Topbar module switching
+      document.querySelectorAll(".nav-btn[data-mod]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("mod-" + btn.dataset.mod).classList.add("active");
+        });
+      });
+
+      // ---------------- Module 1 State & Render ----------------
+      let currentPreset = "torture";
+      let quirksOn = false;
+      let selectedNodeId = null;
+      let lastPipeline = null;
+
+      const srcEl = document.getElementById("m1Source");
+      const cvEl = document.getElementById("m1Canvas");
+      const ctx = cvEl.getContext("2d");
+
+      function drawRoundedRect(x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function renderM1() {
+        const res = TB.runBrowserPipeline(srcEl.value, {
+          viewportW: cvEl.width,
+          tinybrowserQuirks: quirksOn,
+        });
+        lastPipeline = res;
+
+        document.getElementById("m1KpiNodes").textContent = `${res.dom.tokenCount} / ${res.dom.nodeCount}`;
+        document.getElementById("m1KpiBoxes").textContent = `${res.layout.boxes.length} / ${res.paintList.length}`;
+        document.getElementById("m1KpiTime").textContent = `${res.elapsedMs.toFixed(2)} ms`;
+        document.getElementById("m1KpiWarns").textContent = `${res.layout.warnings.length} 条`;
+
+        const banner = document.getElementById("m1Banner");
+        if (quirksOn && res.layout.warnings.length > 0) {
+          banner.className = "warn-banner";
+          banner.textContent = "0.0.16 真实复现命中：" + res.layout.warnings.map((w) => w.detail).join(" | ");
+        } else if (quirksOn) {
+          banner.className = "ok-banner";
+          banner.textContent = "0.0.16 真实行为模拟已开启：当前源码未触发 Emoji 丢失或无空格溢出。";
+        } else {
+          banner.className = "ok-banner";
+          banner.textContent = "标准光栅对照模式：支持彩色 Emoji 与长文本自动折行。";
+        }
+
+        // Paint onto Canvas
+        ctx.clearRect(0, 0, cvEl.width, cvEl.height);
+        ctx.fillStyle = "#070b14";
+        ctx.fillRect(0, 0, cvEl.width, cvEl.height);
+
+        for (const cmd of res.paintList) {
+          if (cmd.op === "FillRect") {
+            ctx.fillStyle = cmd.color;
+            drawRoundedRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius);
+            ctx.fill();
+          } else if (cmd.op === "DrawLinearGradient") {
+            const g = ctx.createLinearGradient(cmd.x, cmd.y, cmd.x + cmd.w, cmd.y + cmd.h);
+            g.addColorStop(0, cmd.stops[0] || "#0ea5e9");
+            g.addColorStop(1, cmd.stops[1] || "#ec4899");
+            ctx.fillStyle = g;
+            drawRoundedRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius);
+            ctx.fill();
+          } else if (cmd.op === "StrokeRect") {
+            ctx.strokeStyle = cmd.color;
+            ctx.lineWidth = Math.max(1, cmd.width || 1.5);
+            drawRoundedRect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius);
+            ctx.stroke();
+          } else if (cmd.op === "DrawCanvas2D") {
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(cmd.x, cmd.y, cmd.w, cmd.h);
+            ctx.fillStyle = "#38bdf8";
+            ctx.beginPath(); ctx.arc(cmd.x + 34, cmd.y + cmd.h / 2, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#fbbf24";
+            ctx.fillRect(cmd.x + 70, cmd.y + 12, 36, Math.max(16, cmd.h - 24));
+            ctx.fillStyle = "#f8fafc"; ctx.font = "11px sans-serif";
+            ctx.fillText("Canvas2D", cmd.x + 116, cmd.y + cmd.h / 2 + 4);
+          } else if (cmd.op === "DrawUsvgVector") {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(cmd.x, cmd.y, cmd.w, cmd.h);
+            const g = ctx.createLinearGradient(cmd.x, cmd.y, cmd.x + 65, cmd.y + 50);
+            g.addColorStop(0, "#38bdf8"); g.addColorStop(1, "#ec4899");
+            ctx.fillStyle = g;
+            drawRoundedRect(cmd.x + 8, cmd.y + 8, 56, Math.max(20, cmd.h - 16), 8);
+            ctx.fill();
+            ctx.fillStyle = "#fbbf24";
+            ctx.beginPath(); ctx.arc(cmd.x + 102, cmd.y + cmd.h / 2, 18, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#34d399";
+            ctx.beginPath(); ctx.moveTo(cmd.x + 132, cmd.y + cmd.h - 10); ctx.lineTo(cmd.x + 150, cmd.y + 10); ctx.lineTo(cmd.x + 168, cmd.y + cmd.h - 10); ctx.closePath(); ctx.fill();
+          } else if (cmd.op === "DrawTextRuns") {
+            ctx.fillStyle = cmd.color;
+            ctx.font = `600 ${cmd.fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`;
+            const lineH = Math.round(cmd.fontSize * 1.45);
+            cmd.lines.forEach((ln, idx) => {
+              ctx.fillText(ln, cmd.x, cmd.y + cmd.fontSize + idx * lineH);
+            });
+            if (cmd.overflowed) {
+              ctx.strokeStyle = "#fb7185";
+              ctx.setLineDash([4, 3]);
+              ctx.strokeRect(cmd.x, cmd.y, cmd.w, cmd.h);
+              ctx.setLineDash([]);
+            }
+          }
+        }
+
+        // Highlight selected box
+        if (selectedNodeId !== null) {
+          const sel = res.layout.boxes.find((b) => b.nodeId === selectedNodeId);
+          if (sel) {
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sel.x, sel.y, sel.w, sel.h);
+          }
+        }
+
+        // Render DOM tree list
+        const treeEl = document.getElementById("m1DomTree");
+        treeEl.innerHTML = "";
+        const boxById = new Map(res.layout.boxes.map((b) => [b.nodeId, b]));
+        function appendDomRow(node, depth) {
+          if (node.type === "element" && node.tag === "style") return;
+          if (node.type !== "document") {
+            const row = document.createElement("div");
+            row.className = "dom-row" + (node.id === selectedNodeId ? " selected" : "");
+            row.style.paddingLeft = `${6 + depth * 12}px`;
+            const b = boxById.get(node.id);
+            const dim = b ? `${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.w)}×${Math.round(b.h)}` : "";
+            if (node.type === "text") {
+              const txt = node.text.length > 36 ? node.text.slice(0, 36) + "…" : node.text;
+              row.innerHTML = `<span style="color:#cbd5e1;">"${txt}"</span><span class="dom-dim">${dim}</span>`;
+            } else {
+              const idAttr = node.attrs.id ? `#${node.attrs.id}` : "";
+              const clsAttr = node.attrs.class ? `.${node.attrs.class.split(/\s+/).join(".")}` : "";
+              row.innerHTML = `<span class="dom-tag">&lt;${node.tag}&gt;</span><span class="dom-attr">${idAttr}${clsAttr}</span><span class="dom-dim">${dim}</span>`;
+            }
+            row.addEventListener("click", () => {
+              selectedNodeId = node.id;
+              renderM1();
+            });
+            treeEl.appendChild(row);
+          }
+          for (const ch of node.children || []) appendDomRow(ch, depth + (node.type === "document" ? 0 : 1));
+        }
+        appendDomRow(res.dom.root, 0);
+
+        // Update Trace box
+        const traceEl = document.getElementById("m1Trace");
+        const selBox = res.layout.boxes.find((b) => b.nodeId === selectedNodeId) || res.layout.boxes[0];
+        if (selBox) {
+          document.getElementById("m1SelInfo").textContent = `节点 #${selBox.nodeId} <${selBox.tag}>`;
+          traceEl.textContent = JSON.stringify({
+            nodeId: selBox.nodeId,
+            tag: selBox.tag,
+            layoutBox: { x: Math.round(selBox.x), y: Math.round(selBox.y), w: Math.round(selBox.w), h: Math.round(selBox.h) },
+            specificityTrace: selBox.trace,
+            computedStyle: selBox.style,
+          }, null, 2);
+        }
+      }
+
+      document.querySelectorAll("#m1Presets .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          document.querySelectorAll("#m1Presets .chip").forEach((c) => c.classList.remove("active"));
+          ch.classList.add("active");
+          currentPreset = ch.dataset.preset;
+          srcEl.value = TB.PRESET_PAGES[currentPreset].html;
+          selectedNodeId = null;
+          renderM1();
+        });
+      });
+
+      const qBtn = document.getElementById("m1BtnQuirks");
+      qBtn.addEventListener("click", () => {
+        quirksOn = !quirksOn;
+        qBtn.classList.toggle("active", quirksOn);
+        qBtn.textContent = quirksOn ? "0.0.16 真实行为模拟：开" : "0.0.16 真实行为模拟：关";
+        renderM1();
+      });
+
+      srcEl.addEventListener("input", () => {
+        selectedNodeId = null;
+        renderM1();
+      });
+
+      cvEl.addEventListener("click", (ev) => {
+        if (!lastPipeline) return;
+        const rect = cvEl.getBoundingClientRect();
+        const cx = ((ev.clientX - rect.left) * cvEl.width) / rect.width;
+        const cy = ((ev.clientY - rect.top) * cvEl.height) / rect.height;
+        const hits = lastPipeline.layout.boxes.filter((b) => cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h);
+        if (hits.length) {
+          selectedNodeId = hits[hits.length - 1].nodeId;
+          renderM1();
+        }
+      });
+
+      srcEl.value = TB.PRESET_PAGES.torture.html;
+      renderM1();
+
+      // ---------------- Module 2 Protocol & WIT ----------------
+      function runM2Cmd(cmd) {
+        let out;
+        if (cmd === "webdriver_navigate_http") {
+          out = TB.simulateMuxRequest("webdriver_navigate", { url: "http://127.0.0.1:8080/torture.html" });
+        } else if (cmd === "webdriver_navigate_file") {
+          out = TB.simulateMuxRequest("webdriver_navigate", { url: "file:///etc/passwd" });
+        } else if (cmd === "cdp_eval") {
+          out = TB.simulateMuxRequest("cdp_eval", { expr: document.getElementById("m2ExprInput").value });
+        } else if (cmd === "cdp_ax") {
+          out = TB.simulateMuxRequest("cdp_ax", {}, lastPipeline);
+        } else {
+          out = TB.simulateMuxRequest(cmd);
+        }
+        document.getElementById("m2MuxOut").textContent = JSON.stringify(out, null, 2);
+      }
+
+      document.querySelectorAll("#m2CmdRow .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          document.querySelectorAll("#m2CmdRow .chip").forEach((c) => c.classList.remove("active"));
+          ch.classList.add("active");
+          runM2Cmd(ch.dataset.cmd);
+        });
+      });
+      document.getElementById("m2RunEval").addEventListener("click", () => runM2Cmd("cdp_eval"));
+      runM2Cmd("webdriver_new_session");
+
+      function updateWit() {
+        const res = TB.simulateWitFetchHop({
+          pageUrl: document.getElementById("m2PageUrl").value,
+          reqUrl: document.getElementById("m2ReqUrl").value,
+          method: document.getElementById("m2Method").value,
+          cookie: document.getElementById("m2Cookie").value,
+        });
+        document.getElementById("m2WitOut").textContent = JSON.stringify(res, null, 2);
+      }
+      ["m2PageUrl", "m2ReqUrl", "m2Method", "m2Cookie"].forEach((id) => {
+        document.getElementById(id).addEventListener("input", updateWit);
+        document.getElementById(id).addEventListener("change", updateWit);
+      });
+      updateWit();
+
+      const stackEl = document.getElementById("m2StackGrid");
+      TB.ENGINE_INFO.stack.forEach((s) => {
+        const div = document.createElement("div");
+        div.className = "stack-item";
+        div.innerHTML = `<div class="stack-k">${s.layer}</div><div class="stack-v">${s.impl}</div>`;
+        stackEl.appendChild(div);
+      });
+
+      // ---------------- Module 3 WPT Anatomy ----------------
+      let wptMode = "all";
+      let wptSort = "subtests";
+      const wptSearchEl = document.getElementById("m3Search");
+
+      function renderM3() {
+        const view = TB.computeWptView(wptMode, wptSearchEl.value, wptSort);
+        document.getElementById("m3KpiRate").textContent = `${view.headlinePct.toFixed(2)}%`;
+        document.getElementById("m3KpiSub").textContent = wptMode === "files"
+          ? `${view.totPassFiles.toLocaleString()} / ${view.totFiles.toLocaleString()} 文件`
+          : `${view.totPass.toLocaleString()} / ${view.totSub.toLocaleString()}`;
+        document.getElementById("m3KpiUnrep").textContent = view.totUnrep.toLocaleString();
+
+        const listEl = document.getElementById("m3List");
+        listEl.innerHTML = "";
+        view.areas.forEach((a) => {
+          const pct = wptMode === "files" ? a.filePct : a.passPct;
+          const unrepPct = wptMode === "files" ? 0 : Number(((100 * a.subtestUnreported) / a.subtests).toFixed(1));
+          const row = document.createElement("div");
+          row.className = "wpt-row";
+          row.innerHTML = `
+            <div class="wpt-head">
+              <span class="wpt-name">${a.area} <span style="color:var(--emerald);">(${pct}%)</span></span>
+              <span class="wpt-nums">${wptMode === "files" ? `${a.passFiles.toLocaleString()}/${a.files.toLocaleString()} 文件` : `${a.subtestPass.toLocaleString()}/${a.subtests.toLocaleString()} 子测试 · unrep=${a.subtestUnreported.toLocaleString()}`}</span>
+            </div>
+            <div class="wpt-bar-bg">
+              <div class="wpt-bar-pass" style="width:${Math.min(100, pct)}%"></div>
+              <div class="wpt-bar-unrep" style="width:${Math.min(100 - pct, unrepPct)}%"></div>
+            </div>
+            <div class="card-sub">${a.note}</div>
+          `;
+          listEl.appendChild(row);
+        });
+      }
+
+      document.querySelectorAll("#m3Modes .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          document.querySelectorAll("#m3Modes .chip").forEach((c) => c.classList.remove("active"));
+          ch.classList.add("active");
+          wptMode = ch.dataset.mode;
+          renderM3();
+        });
+      });
+      document.querySelectorAll("#m3Sorts .chip").forEach((ch) => {
+        ch.addEventListener("click", () => {
+          document.querySelectorAll("#m3Sorts .chip").forEach((c) => c.classList.remove("active"));
+          ch.classList.add("active");
+          wptSort = ch.dataset.sort;
+          renderM3();
+        });
+      });
+      wptSearchEl.addEventListener("input", renderM3);
+      renderM3();
+
+      // ---------------- Module 4 Benchmarks & Radar ----------------
+      const benchEl = document.getElementById("m4BenchList");
+      TB.M5_BENCHMARKS.forEach((b) => {
+        const mx = Math.max(b.tbVal, b.crVal);
+        const wTb = Math.max(4, Math.round((100 * b.tbVal) / mx));
+        const wCr = Math.max(4, Math.round((100 * b.crVal) / mx));
+        const row = document.createElement("div");
+        row.className = "bench-row";
+        row.innerHTML = `
+          <div class="bench-top"><strong>${b.label}</strong><span style="color:var(--gold);font-family:var(--mono);font-size:10.5px;">${b.ratio}</span></div>
+          <div class="bench-bars"><span>tinybrowser</span><div class="bar-track"><div class="bar-fill-tb" style="width:${wTb}%"></div></div><span>${b.tbLabel}</span></div>
+          <div class="bench-bars"><span>Chromium</span><div class="bar-track"><div class="bar-fill-cr" style="width:${wCr}%"></div></div><span>${b.crLabel}</span></div>
+        `;
+        benchEl.appendChild(row);
+      });
+
+      const wSlider = document.getElementById("m4Workers");
+      const hSlider = document.getElementById("m4Heavy");
+      function renderFleet() {
+        const w = Number(wSlider.value);
+        const h = Number(hSlider.value);
+        document.getElementById("m4WorkersVal").textContent = String(w);
+        document.getElementById("m4HeavyVal").textContent = `${h}%`;
+        const f = TB.simulateAgentFleet(w, h);
+        document.getElementById("m4TbRam").textContent = `${f.tbRamMiB} MiB`;
+        document.getElementById("m4CrRam").textContent = `${f.crRamMiB} MiB`;
+        document.getElementById("m4SavedRam").textContent = `${f.ramSavedMiB} MiB`;
+        document.getElementById("m4Winner").textContent = f.shortTaskWinner;
+        document.getElementById("m4FleetNote").textContent = `单页冷启+计算总耗时估算：tinybrowser ${f.tb1PageTotalMs} ms vs Chromium ${f.cr1PageTotalMs} ms（16 核并发抓静态/轻量页面时 tinybrowser 省下 ${(f.ramSavedMiB/1024).toFixed(2)} GiB 内存）。`;
+      }
+      wSlider.addEventListener("input", renderFleet);
+      hSlider.addEventListener("input", renderFleet);
+      renderFleet();
+
+      const radarEl = document.getElementById("m4RadarGrid");
+      TB.RADAR_ITEMS.forEach((it) => {
+        const card = document.createElement("div");
+        card.className = "radar-card";
+        card.innerHTML = `
+          <div class="radar-tag">${it.tag}</div>
+          <div class="radar-title">${it.title}</div>
+          <div class="radar-detail">${it.detail}</div>
+          <a class="radar-link" href="${it.url}" target="_blank" rel="noopener">${it.url} ↗</a>
+        `;
+        radarEl.appendChild(card);
+      });
+    })();
+  </script>
+</body>
+</html>

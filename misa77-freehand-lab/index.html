@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 69: misa77 v0.9.0 × FreeHand × Warpspec Metal × DuckPGQ 实验室</title>
+  <style>
+    :root {
+      --bg: #050814;
+      --panel: #0b1222;
+      --card: #111c33;
+      --border: rgba(56, 189, 248, 0.24);
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --gold: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --cyan: #22d3ee;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body {
+      background: radial-gradient(circle at 18% 0%, #1c1038 0%, #070d1c 52%, #03050a 100%);
+      color: var(--text); min-height: 100vh; display: flex; flex-direction: column; overflow-x: hidden;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: rgba(5, 8, 20, 0.96); backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 30; flex-wrap: wrap;
+    }
+    .top-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; overflow: hidden; }
+    .top-right { display: flex; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap; }
+    .lab-title {
+      font-size: 13px; font-weight: 800; letter-spacing: 0.1px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fbbf24);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .lab-pill {
+      font-size: 9.5px; font-family: var(--mono); color: var(--emerald);
+      background: rgba(52, 211, 153, 0.14); border: 1px solid rgba(52, 211, 153, 0.36);
+      padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn {
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.92);
+      color: var(--text); cursor: pointer; text-decoration: none; transition: all 0.14s ease;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--sky); color: var(--sky); }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(52, 211, 153, 0.24));
+      border-color: var(--sky); color: #fff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+    }
+
+    main {
+      flex: 1; padding: 12px 16px 22px; max-width: 1420px; width: 100%; margin: 0 auto;
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .mod-panel { display: none; flex-direction: column; gap: 11px; }
+    .mod-panel.active { display: flex; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: stretch; }
+    .grid-asym { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .grid-2, .grid-asym { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .card-title { font-size: 13px; font-weight: 800; color: var(--sky); display: flex; align-items: center; gap: 6px; }
+    .card-title.emerald { color: var(--emerald); }
+    .card-title.gold { color: var(--gold); }
+    .card-title.rose { color: var(--rose); }
+    .card-title.violet { color: var(--violet); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-box {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px; padding: 8px 10px;
+    }
+    .kpi-lbl { font-size: 10px; color: var(--muted); }
+    .kpi-val { font-size: 15px; font-weight: 800; font-family: var(--mono); color: #fff; margin-top: 2px; }
+    .kpi-sub { font-size: 10px; color: var(--emerald); margin-top: 1px; font-family: var(--mono); }
+
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .chip {
+      padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;
+      border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(17, 28, 51, 0.85);
+      color: var(--text); cursor: pointer; font-family: var(--mono); transition: all 0.12s;
+    }
+    .chip:hover { border-color: var(--sky); color: var(--sky); }
+    .chip.active { background: rgba(56, 189, 248, 0.2); border-color: var(--sky); color: #fff; }
+    .chip.emerald.active { background: rgba(52, 211, 153, 0.2); border-color: var(--emerald); color: #ecfdf5; }
+    .chip.gold.active { background: rgba(251, 191, 36, 0.2); border-color: var(--gold); color: #fef3c7; }
+    .chip.rose.active { background: rgba(251, 113, 133, 0.2); border-color: var(--rose); color: #ffe4e6; }
+
+    canvas { width: 100%; border-radius: 9px; background: #040812; border: 1px solid rgba(148, 163, 184, 0.16); display: block; }
+    .mono-box {
+      background: #040812; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px;
+      padding: 8px 10px; font-family: var(--mono); font-size: 10.8px; line-height: 1.5;
+      color: #cbd5e1; white-space: pre-wrap; max-height: 220px; overflow-y: auto;
+    }
+    .info-box {
+      background: rgba(17, 28, 51, 0.85); border-left: 3px solid var(--sky);
+      border-radius: 8px; padding: 8px 11px; font-size: 11.4px; line-height: 1.55; color: #e2e8f0;
+    }
+    .info-box.emerald { border-left-color: var(--emerald); }
+    .info-box.gold { border-left-color: var(--gold); }
+    .info-box.rose { border-left-color: var(--rose); }
+    .info-box.violet { border-left-color: var(--violet); }
+
+    textarea, input[type="text"] {
+      width: 100%; background: #040812; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px; padding: 7px 10px; font-family: var(--mono); font-size: 11px;
+    }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+    table.tbl th, table.tbl td { padding: 5px 7px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); text-align: left; }
+    table.tbl th { color: var(--muted); font-size: 10px; }
+    .badge-pass { color: var(--emerald); font-weight: 800; }
+    .badge-drop { color: var(--rose); font-weight: 800; }
+    .badge-warn { color: var(--gold); font-weight: 800; }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    @media (max-width: 980px) { .radar-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 640px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-card {
+      background: var(--card); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px;
+      padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .radar-hd { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; color: var(--sky); gap: 6px; }
+    .radar-tag { font-size: 9.5px; font-family: var(--mono); color: var(--gold); background: rgba(251, 191, 36, 0.14); padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+    .radar-desc { font-size: 10.8px; color: #cbd5e1; line-height: 1.48; }
+    .slider-row { display: flex; align-items: center; gap: 10px; font-size: 11px; font-family: var(--mono); color: #cbd5e1; }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--sky); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <div class="lab-title">⚡🧠 Lab 69: misa77 v0.9.0 × Microsoft FreeHand × Warpspec Metal × DuckPGQ</div>
+      <span class="lab-pill">APPLE M5 MAX 实测 · 25.95 GB/s 解压 · 27.9亿状态/s Metal</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">1. misa77 极速解压</button>
+      <button class="nav-btn" data-mod="m2">2. FreeHand 极简 Harness</button>
+      <button class="nav-btn" data-mod="m3">3. Warpspec Metal TLA+</button>
+      <button class="nav-btn" data-mod="m4">4. DuckPGQ 踩踏 &amp; 18:00 雷达</button>
+      <a class="nav-btn" href="../index.html">🏠 猫窝主页</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- MODULE 1: misa77 v0.9.0 -->
+    <section class="mod-panel active" id="mod-m1">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max 峰值纯解压吞吐</div>
+          <div class="kpi-val" id="m1KpiPeakDec">29,181 MB/s</div>
+          <div class="kpi-sub" id="m1KpiPeakSub">misa77 -2 (NEON ASM)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">L3 对比 zstd -3 / Apple LZ4</div>
+          <div class="kpi-val" id="m1KpiVsZstd">12.6× / 3.68×</div>
+          <div class="kpi-sub" id="m1KpiVsSub">5.34 MB 站首页 22.8 GB/s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">game_struct -13 极限压缩</div>
+          <div class="kpi-val" id="m1KpiGameRatio">1.30% (77:1)</div>
+          <div class="kpi-sub">786 KB → 10,219 B @ 10.36 GB/s</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">30,297 次畸形流 Fuzzing</div>
+          <div class="kpi-val" id="m1KpiFuzz">0 越界 / 0 崩溃</div>
+          <div class="kpi-sub">拒绝 26,202 坏包 · Canary 全完好</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🚀 Apple M5 Max 原生 C++20/NEON 实测对比：misa77 vs Apple libcompression vs zstd 1.5.7</div>
+            <div class="chip-row" id="m1CorpusBtns"></div>
+          </div>
+          <canvas id="cvM1Pareto" width="700" height="270"></canvas>
+          <div style="overflow-x:auto; max-height: 220px; overflow-y:auto;">
+            <table class="tbl" id="m1BenchTable"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">🔬 Light 格式 32B 向量窗 &amp; 零重叠拷贝实时解剖</div>
+          </div>
+          <div class="info-box emerald">
+            为什么 <code>misa77</code> 能飙到 23–29 GB/s？关键在 <code>format.h</code> 两条铁律：
+            <strong>① <code>min_dis = 33 &gt; vector_width(32)</code></strong>，让手写 <code>aarch64_neon.S</code> 32B 向量复制绝不与写入目的地址重叠，彻底消灭小距循环分支；
+            <strong>② <code>literal_suffix = 32</code></strong>，流尾强制保留 ≥32 B 纯字面量当硬件越界预读/写垫背区，去掉内层逐字节边界判断！
+          </div>
+          <label style="font-size:11px; color:var(--muted); font-family:var(--mono);">测试样本（要求 &gt; 32 B 以触发 Light 哈希窗；可自由修改看匹配实时变化）：</label>
+          <textarea id="m1TextInput" rows="4">misa77_neon_fast_copy_32B_window::decompressor_loop(min_dis=33, literal_suffix=32); misa77_neon_fast_copy_32B_window::decompressor_loop(min_dis=33, literal_suffix=32); trailing_32B_safe_padding_area_for_unconditional_simd!</textarea>
+          <div class="slider-row">
+            <span>最小匹配 min_match: <strong id="m1MinMatchVal">4</strong> B</span>
+            <input type="range" id="m1MinMatchSlider" min="4" max="8" value="4" />
+          </div>
+          <div class="mono-box" id="m1ProbeBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 2: Microsoft FreeHand -->
+    <section class="mod-panel" id="mod-m2">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">11 项旗舰基准全胜均值</div>
+          <div class="kpi-val" id="m2KpiGain">+5.1 pt (63.2%)</div>
+          <div class="kpi-sub">11/11 最高分 · 17–62% 更快</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">单任务平均费用降幅</div>
+          <div class="kpi-val" id="m2KpiCostCut">-49% ($3.23)</div>
+          <div class="kpi-sub">OSWorld Claude $7.49 → $2.09</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">FreeHand prompt.md 实测</div>
+          <div class="kpi-val" id="m2KpiPrompt">202 词 / 1,152 B</div>
+          <div class="kpi-sub">仅 1 个 bash 工具 · 无规则/无沙盒</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">transcript.json 自剪枝实测</div>
+          <div class="kpi-val" id="m2KpiEdit">50.6 KB → 314 B</div>
+          <div class="kpi-sub">坏格式安全退回 last_good.json</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title gold">📉 「拐杖 vs 牢笼 (Crutch vs Cage)」长任务经济学实时模拟器</div>
+          </div>
+          <div class="slider-row">
+            <span>长命令实际耗时: <strong id="m2JobSecVal">600</strong> s</span>
+            <input type="range" id="m2JobSecSlider" min="60" max="1500" step="30" value="600" />
+          </div>
+          <div class="slider-row">
+            <span>传统固定超时阈值: <strong id="m2TimeoutVal">30</strong> s</span>
+            <input type="range" id="m2TimeoutSlider" min="10" max="120" step="5" value="30" />
+          </div>
+          <div class="slider-row">
+            <span>待读取文档页数: <strong id="m2PagesVal">78</strong> 页</span>
+            <input type="range" id="m2PagesSlider" min="10" max="150" step="2" value="78" />
+          </div>
+          <canvas id="cvM2Cost" width="700" height="225"></canvas>
+          <div class="info-box gold" id="m2SimVerdict"></div>
+          <table class="tbl" id="m2ReversalTable"></table>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title violet">🔍 论文四大真实对照案例 &amp; 202 词原版 Prompt 剖析</div>
+          </div>
+          <div class="chip-row" id="m2CaseBtns"></div>
+          <div class="info-box violet" id="m2CaseDetail"></div>
+          <label style="font-size:11px; color:var(--muted); font-family:var(--mono);">microsoft/FreeHand/src/freehand/prompt.md 原文 (实测 202 words)：</label>
+          <div class="mono-box" id="m2PromptBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 3: Warpspec Metal GPU -->
+    <section class="mod-panel" id="mod-m3">
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">M5 Max Metal (Paxos a4)</div>
+          <div class="kpi-val" id="m3KpiMetal">0.107 s (内核 72.5 ms)</div>
+          <div class="kpi-sub">2,118 万独特 / 2.99 亿生成状态</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Metal 峰值生成速率</div>
+          <div class="kpi-val" id="m3KpiSpeedup">27.90 亿 states/s</div>
+          <div class="kpi-sub">比 18核 CPU 快 8.9× · 比 TLC 快 944×</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">动态位打包紧凑度</div>
+          <div class="kpi-val" id="m3KpiStateSize">3 words (24 B)</div>
+          <div class="kpi-sub" id="m3KpiSlots">48 action slots</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">红队实测：反例 &amp; 溢出护栏</div>
+          <div class="kpi-val" id="m3KpiTrace">exit=12 / exit=75</div>
+          <div class="kpi-sub">5步锁死 Trace · 拒静默整数回绕</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🧩 tla-gpu-gen 位域打包编译器：[u64; W] 实时布局与 Two-Phase 解耦</div>
+            <button class="chip gold" id="m3SoundBtn">🔔 状态机并发律动</button>
+          </div>
+          <div class="chip-row" id="m3PresetBtns">
+            <button class="chip active" data-p="rm2">Paxos RM=2, A=3 (3w / 24B)</button>
+            <button class="chip" data-p="rm3">Paxos RM=3, A=3 (5w / 40B)</button>
+            <button class="chip" data-p="rm4">Paxos RM=4, A=4 (7w / 56B)</button>
+          </div>
+          <div class="slider-row">
+            <span>资源管理器 RM: <strong id="m3RmVal">2</strong></span>
+            <input type="range" id="m3RmSlider" min="1" max="4" value="2" />
+            <span>Acceptor A: <strong id="m3AccVal">3</strong></span>
+            <input type="range" id="m3AccSlider" min="2" max="5" value="3" />
+            <span>Bal 上界: <strong id="m3BalVal">1</strong></span>
+            <input type="range" id="m3BalSlider" min="1" max="2" value="1" />
+          </div>
+          <canvas id="cvM3Bits" width="700" height="240"></canvas>
+          <div class="info-box" id="m3LayoutInfo"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title emerald">⚡ Apple M5 Max (Metal &amp; 18-Core Cranelift) 实跑全表</div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="tbl" id="m3BenchTable"></table>
+          </div>
+          <div class="info-box rose">
+            <strong>红队抓出的真限制与诚实行为：</strong>
+            ① 跑 <code>EWD998 N=4</code> 时，<code>tla-gpu-gen</code> 给未设下界的 <code>counter</code> 只留到 <code>-28</code>，深度 21（1.34 亿状态）时精确拦住并返回 <code>exit=75 encoding_overflow</code>；
+            ② 含 <code>StateConstraint</code> 的模型（会裁剪不变量检查边界）<code>--gpu</code> 直接诚实拒绝并提示改跑 <code>--cpu</code>；
+            ③ 删掉 <code>Lock.tla</code> 中 <code>~lock</code> 后，Metal GPU 秒级报 <code>exit=12</code> 并回放 5 步最短 TLC Trace：<code>Request(p1) → Acquire(p1) → Request(p2) → Acquire(p2)</code>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULE 4: DuckPGQ Sandbox & 18:00 Radar -->
+    <section class="mod-panel" id="mod-m4">
+      <div class="grid-asym">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title rose">💥 DuckDB DuckPGQ Ephemeral Raw-Rowid CSR 内存踩踏靶场</div>
+            <div class="chip-row">
+              <button class="chip" id="m4BtnInsert">1. BEGIN; INSERT(4)</button>
+              <button class="chip" id="m4BtnDelete">2. DELETE id=2</button>
+              <button class="chip" id="m4BtnVacuum">3. VACUUM Person</button>
+              <button class="chip rose" id="m4BtnQuery">4. ANY SHORTEST 查询</button>
+              <button class="chip emerald" id="m4BtnReset">↺ 重置表与句柄</button>
+            </div>
+          </div>
+          <canvas id="cvM4Csr" width="700" height="215"></canvas>
+          <div class="info-box rose" id="m4DuckLog"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-title">🏗️ 为什么原生 CSR（LadybugDB）不会踩这颗雷？</div>
+          </div>
+          <div class="info-box">
+            <strong>DuckPGQ 缺陷根因：</strong>定长 <code>MATCH</code> 被改写成普通 SQL Join，享有 MVCC 快照隔离；但一旦触发变长路径 / <code>ANY SHORTEST</code>，它每次现扫描全表用 DuckDB 裸存储 <code>rowid</code> 直接索引 C 数组 <code>csr-&gt;v[src+2]</code>！<br>
+            • 未提交事务行拿到 <code>rowid ≈ 2^55</code> → <strong>直接段错误打死进程</strong>；<br>
+            • 提交 <code>DELETE</code> 留出空洞 <code>{0, 2}</code>（<code>count=2</code>）→ 访问位置 <code>2</code> 越界抛出 <code>FATAL: database invalidated</code>，连 <code>VACUUM</code> 都重排不了 rowid！<br>
+            • 甚至两段 <code>UNION ALL</code> 路径查询因硬编码 <code>CSR ID = 0</code> 也会双倍追加翻车。
+          </div>
+          <table class="tbl">
+            <thead><tr><th>事务探针场景</th><th>DuckPGQ (临时 raw-rowid CSR)</th><th>LadybugDB (持久列存 CSR)</th></tr></thead>
+            <tbody>
+              <tr><td>事务内 INSERT + 路径查询</td><td class="badge-drop">SIGSEGV 进程崩溃 (2^55 rowid)</td><td class="badge-pass">MVCC 快照正确返回</td></tr>
+              <tr><td>DELETE 顶点后继续查询</td><td class="badge-drop">永久 INTERNAL Error (VACUUM 无效)</td><td class="badge-pass">立即可查且无空洞越界</td></tr>
+              <tr><td>UNION ALL 双路径查询</td><td class="badge-drop">硬编码 CSR ID=0 抛错</td><td class="badge-pass">正常隔离执行</td></tr>
+              <tr><td>未提交边 element_id()</td><td class="badge-warn">泄漏 ≈2^55 临时行号</td><td class="badge-pass">稳定逻辑节点 ID</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title gold">📡 周六 18:00 极客街夜班全扫雷达 (HN / Show HN / Lobsters / HF)</div>
+        </div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      MISA77_CORPUS_META,
+      MISA77_BENCH,
+      MISA77_FUZZ_AUDIT,
+      inspectMisaLightMechanics,
+      FREEHAND_PROMPT_ORIGINAL,
+      FREEHAND_RESULTS,
+      simulateHarnessCost,
+      WARPSPEC_BENCH,
+      compilePaxosBitLayout,
+      createDuckPgqModel,
+      stepDuckPgqModel,
+      RADAR_1800,
+    } from "./engine.js";
+
+    const state = {
+      mod: "m1",
+      corpus: "site_index.html",
+      minMatch: 4,
+      jobSec: 600,
+      timeoutSec: 30,
+      pages: 78,
+      caseId: "ctr_opt",
+      rm: 2,
+      acc: 3,
+      bal: 1,
+      duck: createDuckPgqModel(),
+    };
+
+    function switchMod(id) {
+      state.mod = id;
+      document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => b.classList.toggle("active", b.dataset.mod === id));
+      document.querySelectorAll(".mod-panel").forEach((p) => p.classList.toggle("active", p.id === `mod-${id}`));
+      if (id === "m1") renderM1();
+      if (id === "m2") renderM2();
+      if (id === "m3") renderM3();
+      if (id === "m4") renderM4();
+    }
+    document.querySelectorAll(".nav-btn[data-mod]").forEach((b) => {
+      b.addEventListener("click", () => switchMod(b.dataset.mod));
+    });
+
+    // ---------------- M1 ----------------
+    function renderM1() {
+      const btnRow = document.getElementById("m1CorpusBtns");
+      btnRow.innerHTML = MISA77_CORPUS_META.map((c) =>
+        `<button class="chip ${c.id === state.corpus ? "active" : ""}" data-cid="${c.id}">${c.id}</button>`
+      ).join("");
+      btnRow.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+        state.corpus = b.dataset.cid;
+        renderM1();
+      }));
+
+      const rows = MISA77_BENCH.filter((r) => r.corpus === state.corpus);
+      const misaTop = rows.filter((r) => r.family.startsWith("misa")).reduce((a, b) => (b.decMbs > a.decMbs ? b : a));
+      const misa3 = rows.find((r) => r.codec === "misa77 -3");
+      const z3 = rows.find((r) => r.codec === "zstd 1.5.7 -3");
+      const alz4 = rows.find((r) => r.codec === "apple_lz4");
+      document.getElementById("m1KpiPeakDec").textContent = `${Math.round(misaTop.decMbs).toLocaleString()} MB/s`;
+      document.getElementById("m1KpiPeakSub").textContent = `${misaTop.codec} (${misaTop.ratio.toFixed(1)}% 体积)`;
+      document.getElementById("m1KpiVsZstd").textContent = `${(misa3.decMbs / z3.decMbs).toFixed(1)}× / ${(misa3.decMbs / alz4.decMbs).toFixed(2)}×`;
+      document.getElementById("m1KpiVsSub").textContent = state.corpus === "game_struct.bin"
+        ? "注: Apple LZ4 未能压缩此流退化为纯 memcpy"
+        : `misa77 -3 (${Math.round(misa3.decMbs).toLocaleString()} MB/s) vs zstd-3 / LZ4`;
+
+      const cv = document.getElementById("cvM1Pareto");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+      const pad = { l: 56, r: 22, t: 28, b: 36 };
+      const plotRows = rows.filter((r) => !(r.corpus === "game_struct.bin" && r.codec === "apple_lz4"));
+      const maxDec = Math.max(...plotRows.map((r) => r.decMbs), 26000);
+      const mapX = (ratio) => pad.l + (Math.min(100, ratio) / 100) * (W - pad.l - pad.r);
+      const mapY = (dec) => H - pad.b - (dec / maxDec) * (H - pad.t - pad.b);
+
+      ctx.strokeStyle = "rgba(148,163,184,0.14)"; ctx.lineWidth = 1;
+      for (let g = 0; g <= 4; g++) {
+        const y = pad.t + (g / 4) * (H - pad.t - pad.b);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        const val = ((4 - g) / 4) * (maxDec / 1000);
+        ctx.fillStyle = "#64748b"; ctx.font = "10px monospace";
+        ctx.fillText(`${val.toFixed(0)} GB/s`, 6, y + 3);
+      }
+      for (let p = 0; p <= 100; p += 20) {
+        const x = mapX(p);
+        ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, H - pad.b); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.fillText(`${p}%`, x - 8, H - 14);
+      }
+      ctx.fillStyle = "#cbd5e1"; ctx.font = "11px monospace";
+      ctx.fillText(`压缩后体积比例 (% 越小越省) · ${state.corpus}`, W / 2 - 140, H - 3);
+      ctx.fillText("↖ 越靠近左上角 = 体积更小且解压更快", pad.l, 16);
+
+      const palette = { "misa-lz": "#34d399", "misa-heavy": "#fbbf24", "misa-ec": "#38bdf8", apple: "#a78bfa", zstd: "#fb7185" };
+      plotRows.forEach((r, idx) => {
+        const x = mapX(r.ratio), y = mapY(r.decMbs);
+        ctx.fillStyle = palette[r.family] || "#fff";
+        ctx.beginPath(); ctx.arc(x, y, r.family.startsWith("misa") ? 6.5 : 5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#040812"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = "#e2e8f0"; ctx.font = "9.5px monospace";
+        const tag = r.codec.replace("zstd 1.5.7 ", "z").replace("misa77 ", "m").replace("apple_", "a_");
+        let dy = 3;
+        if (r.codec === "misa77 -2") dy = 11;
+        else if (r.codec === "misa77 -3") dy = -5;
+        else if (r.family === "zstd") dy = (idx % 2 === 0) ? -6 : 11;
+        else if (r.codec === "misa77 -12") dy = 12;
+        else if (r.codec === "misa77 -13") dy = -6;
+        ctx.fillText(tag, Math.min(W - 58, x + 7), y + dy);
+      });
+
+      const tbl = document.getElementById("m1BenchTable");
+      tbl.innerHTML = `<thead><tr><th>编解码器</th><th>压缩体积</th><th>比率</th><th>压缩 MB/s</th><th>解压 MB/s</th></tr></thead><tbody>` +
+        rows.map((r) => `<tr>
+          <td style="color:${palette[r.family] || '#fff'};font-weight:700;">${r.codec}</td>
+          <td>${r.comp.toLocaleString()} B</td>
+          <td>${r.ratio.toFixed(2)}%</td>
+          <td>${r.compMbs.toFixed(1)}</td>
+          <td style="font-weight:800;color:#fff;">${r.decMbs.toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+        </tr>`).join("") + `</tbody>`;
+
+      renderM1Probe();
+    }
+
+    function renderM1Probe() {
+      const txt = document.getElementById("m1TextInput").value;
+      const res = inspectMisaLightMechanics(txt, state.minMatch);
+      document.getElementById("m1ProbeBox").textContent =
+        `[模式] ${res.mode}\n` +
+        `[输入] ${res.inputBytes} B | [预估流体积] ${res.estimatedStreamBytes} B | [尾垫背 literal_suffix] ${res.literalSuffixBytes} B (>=32 B)\n` +
+        `[6B+8B 头字节 Hex] ${res.containerHex}\n` +
+        `[LZ77 命中] ${res.matches} 处 | [避开重叠自写分支] ${res.overlapBranchesAvoided} 次 (因 dist>=33 > 32B)\n` +
+        `[前几个 Token] ${res.tokens.length ? res.tokens.map((t) => `@${t.pos}(lit=${t.litPrefix},dist=${t.dist},len=${t.len})`).join(" ") : "(无 >=33 距离命中)"}` +
+        `\n[红队 Fuzzing 汇总] ${MISA77_FUZZ_AUDIT.totalCases} 坏包 -> 拒收 ${MISA77_FUZZ_AUDIT.rejected} / Canary越界 ${MISA77_FUZZ_AUDIT.canaryViolations}`;
+    }
+
+    document.getElementById("m1TextInput").addEventListener("input", renderM1Probe);
+    document.getElementById("m1MinMatchSlider").addEventListener("input", (e) => {
+      state.minMatch = Number(e.target.value);
+      document.getElementById("m1MinMatchVal").textContent = state.minMatch;
+      renderM1Probe();
+    });
+
+    // ---------------- M2 ----------------
+    function renderM2() {
+      const fh = simulateHarnessCost({ jobSeconds: state.jobSec, harnessTimeoutSec: state.timeoutSec, filePages: state.pages, mode: "freehand" });
+      const cg = simulateHarnessCost({ jobSeconds: state.jobSec, harnessTimeoutSec: state.timeoutSec, filePages: state.pages, mode: "cage" });
+
+      const cv = document.getElementById("cvM2Cost");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+      const metrics = [
+        { label: `API 调用总次数 (轮询 ${cg.pollTurns} vs ${fh.pollTurns})`, cage: cg.totalTurns, free: fh.totalTurns, unit: "次" },
+        { label: `上下文单轮文档注入 (全读 vs grep)`, cage: cg.docTokensInCtx / 1000, free: fh.docTokensInCtx / 1000, unit: "K tok" },
+        { label: `累计输入重发总 Token`, cage: cg.totalInputTokens / 1000, free: fh.totalInputTokens / 1000, unit: "K tok" },
+        { label: `模拟美元账单 (GPT-6-astra 定价)`, cage: cg.costUsd, free: fh.costUsd, unit: "$" },
+      ];
+      metrics.forEach((m, idx) => {
+        const y = 18 + idx * 50;
+        const maxV = Math.max(m.cage, m.free, 1);
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "11px monospace";
+        ctx.fillText(m.label, 12, y + 10);
+        const barX = 258, barMaxW = W - 405;
+        const cw = Math.max(4, (m.cage / maxV) * barMaxW);
+        const fw = Math.max(4, (m.free / maxV) * barMaxW);
+        ctx.fillStyle = "#fb7185"; ctx.fillRect(barX, y, cw, 13);
+        ctx.fillStyle = "#34d399"; ctx.fillRect(barX, y + 16, fw, 13);
+        ctx.fillStyle = "#fda4af"; ctx.fillText(`牢笼 ${m.cage.toFixed(1)} ${m.unit}`, barX + cw + 6, y + 10);
+        ctx.fillStyle = "#6ee7b7"; ctx.fillText(`FreeHand ${m.free.toFixed(1)} ${m.unit}`, barX + fw + 6, y + 26);
+      });
+
+      const pct = cg.costUsd > 0 ? Math.round((1 - fh.costUsd / cg.costUsd) * 100) : 0;
+      document.getElementById("m2SimVerdict").innerHTML =
+        `<strong>模拟结账：</strong>固定 ${state.timeoutSec}s 牢笼需 <strong>${cg.totalTurns} 轮</strong>（$${cg.costUsd.toFixed(2)}），而 FreeHand 自设超时 + 落盘 <code>grep</code> 仅 <strong>${fh.totalTurns} 轮</strong>（$${fh.costUsd.toFixed(2)}，节省 <strong>${pct}%</strong>）！` +
+        `<br><strong>反转警示：</strong>下表是论文在弱模型上的真实反转——弱模型离开预设工具立刻跌 5.1–6.7 分：`;
+
+      document.getElementById("m2ReversalTable").innerHTML =
+        `<thead><tr><th>较弱模型 (Lower-Tier)</th><th>FreeHand</th><th>第一方 Harness</th><th>差距</th></tr></thead><tbody>` +
+        FREEHAND_RESULTS.lowerTierReversal.map((r) => `<tr>
+          <td>${r.model}</td><td>${r.fhScore}%</td><td>${r.baseName} (${r.baseScore}%)</td>
+          <td class="badge-drop">${r.delta.toFixed(1)} pt (反被超越)</td>
+        </tr>`).join("") + `</tbody>`;
+
+      const cRow = document.getElementById("m2CaseBtns");
+      cRow.innerHTML = FREEHAND_RESULTS.fourCases.map((c) =>
+        `<button class="chip ${c.id === state.caseId ? "active" : ""}" data-id="${c.id}">${c.id}</button>`
+      ).join("");
+      cRow.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+        state.caseId = b.dataset.id;
+        renderM2();
+      }));
+      const cur = FREEHAND_RESULTS.fourCases.find((c) => c.id === state.caseId) || FREEHAND_RESULTS.fourCases[0];
+      document.getElementById("m2CaseDetail").innerHTML =
+        `<strong>${cur.title}</strong><br>• ❌ 预设牢笼：${cur.cage}<br>• ✅ FreeHand：${cur.free}`;
+
+      document.getElementById("m2PromptBox").textContent =
+        FREEHAND_PROMPT_ORIGINAL +
+        `\n\n--- 本机源码实测验证 (agent.py) ---\n` +
+        `• valid transcript edit: ${FREEHAND_RESULTS.localProbe.validEditItems} items, ${FREEHAND_RESULTS.localProbe.validEditBytesBefore} B -> ${FREEHAND_RESULTS.localProbe.validEditBytesAfter} B\n` +
+        `• corrupt edit recovery: ${FREEHAND_RESULTS.localProbe.corruptEditRecoveryNote}`;
+    }
+
+    document.getElementById("m2JobSecSlider").addEventListener("input", (e) => { state.jobSec = Number(e.target.value); document.getElementById("m2JobSecVal").textContent = state.jobSec; renderM2(); });
+    document.getElementById("m2TimeoutSlider").addEventListener("input", (e) => { state.timeoutSec = Number(e.target.value); document.getElementById("m2TimeoutVal").textContent = state.timeoutSec; renderM2(); });
+    document.getElementById("m2PagesSlider").addEventListener("input", (e) => { state.pages = Number(e.target.value); document.getElementById("m2PagesVal").textContent = state.pages; renderM2(); });
+
+    // ---------------- M3 ----------------
+    function renderM3() {
+      const lay = compilePaxosBitLayout(state.rm, state.acc, state.bal);
+      document.getElementById("m3KpiStateSize").textContent = `${lay.words} words (${lay.stateBytes} B)`;
+      document.getElementById("m3KpiSlots").textContent = `${lay.actionSlots} action slots (mask ${lay.maskWords}×u64)`;
+
+      const cv = document.getElementById("cvM3Bits");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+      const rowH = Math.min(34, Math.floor((H - 42) / Math.max(1, lay.words)));
+      const padL = 74, barW = W - padL - 22;
+      for (let w = 0; w < lay.words; w++) {
+        const y = 26 + w * (rowH + 6);
+        ctx.fillStyle = "#94a3b8"; ctx.font = "10.5px monospace";
+        ctx.fillText(`word ${w}`, 12, y + rowH * 0.62);
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(padL, y, barW, rowH);
+        ctx.strokeStyle = "rgba(148,163,184,0.22)"; ctx.strokeRect(padL, y, barW, rowH);
+      }
+
+      lay.fields.forEach((f) => {
+        const y = 26 + f.word * (rowH + 6);
+        const x = padL + (f.bit / 64) * barW;
+        const w = Math.max(2, (f.bits / 64) * barW);
+        let col = "#38bdf8";
+        if (f.name.startsWith("rmState")) col = "#fbbf24";
+        else if (f.name.includes(".bal")) col = "#34d399";
+        else if (f.name.includes(".val")) col = "#a78bfa";
+        else if (f.name.includes(".mbal")) col = "#fb7185";
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y + 2, w - 0.8, rowH - 4);
+      });
+      ctx.fillStyle = "#e2e8f0"; ctx.font = "10.5px monospace";
+      ctx.fillText(`PaxosCommit (RM=${lay.rm}, A=${lay.acc}, Bal≤${lay.maxBal}): ${lay.totalMsgs} 消息 bitset + 全部状态 -> ${lay.usedBits}/${lay.capacityBits} bits`, padL, 16);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("图例: 蓝=msgs bitset | 黄=rmState | 绿=aState.bal | 紫=aState.val | 红=aState.mbal", padL, H - 6);
+
+      document.getElementById("m3LayoutInfo").innerHTML =
+        `<strong>位压缩收益：</strong>消除全部堆内存与指针树，状态等价 <code>[u64; ${lay.words}]</code>（${lay.stateBytes} B），加消息只是一条 <code>OR</code> 指令；` +
+        `并且用 <code>enabled_mask</code> 两阶段发射代替 28 分支内联插入，直接把 GPU Warp I-Cache 停顿从 <strong>95% 压到极低，实测提速 26.9×</strong>！`;
+
+      document.getElementById("m3BenchTable").innerHTML =
+        `<thead><tr><th>TLA+ 模型</th><th>不同状态</th><th>CPU / Metal GPU</th><th>结果</th></tr></thead><tbody>` +
+        WARPSPEC_BENCH.map((b) => `<tr>
+          <td>${b.spec}</td>
+          <td>${b.distinct.toLocaleString()}</td>
+          <td>${b.cpuSec ? b.cpuSec + "s" : "-"} / <strong style="color:var(--emerald)">${b.metalSec ? b.metalSec + "s" : "拒跑"}</strong></td>
+          <td style="font-size:10px;">${b.status}</td>
+        </tr>`).join("") + `</tbody>`;
+    }
+
+    document.querySelectorAll("#m3PresetBtns button").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("#m3PresetBtns button").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      if (b.dataset.p === "rm2") { state.rm = 2; state.acc = 3; state.bal = 1; }
+      if (b.dataset.p === "rm3") { state.rm = 3; state.acc = 3; state.bal = 1; }
+      if (b.dataset.p === "rm4") { state.rm = 4; state.acc = 4; state.bal = 1; }
+      document.getElementById("m3RmSlider").value = state.rm; document.getElementById("m3RmVal").textContent = state.rm;
+      document.getElementById("m3AccSlider").value = state.acc; document.getElementById("m3AccVal").textContent = state.acc;
+      document.getElementById("m3BalSlider").value = state.bal; document.getElementById("m3BalVal").textContent = state.bal;
+      renderM3();
+    }));
+    ["Rm", "Acc", "Bal"].forEach((k) => {
+      const key = k.toLowerCase();
+      document.getElementById(`m3${k}Slider`).addEventListener("input", (e) => {
+        state[key] = Number(e.target.value);
+        document.getElementById(`m3${k}Val`).textContent = state[key];
+        renderM3();
+      });
+    });
+    document.getElementById("m3SoundBtn").addEventListener("click", () => {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ac = new AudioCtx();
+        const lay = compilePaxosBitLayout(state.rm, state.acc, state.bal);
+        const now = ac.currentTime;
+        for (let i = 0; i < Math.min(8, lay.words + 3); i++) {
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = i % 2 === 0 ? "sine" : "triangle";
+          osc.frequency.value = 261.63 * (1 + (i * 0.25));
+          gain.gain.setValueAtTime(0.001, now + i * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.07, now + i * 0.06 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.28);
+          osc.connect(gain); gain.connect(ac.destination);
+          osc.start(now + i * 0.06); osc.stop(now + i * 0.06 + 0.3);
+        }
+      } catch {}
+    });
+
+    // ---------------- M4 ----------------
+    function renderM4() {
+      const d = state.duck;
+      const cnt = d.rows.length;
+      const cv = document.getElementById("cvM4Csr");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px monospace";
+      ctx.fillText(`表 Person 当前行数 count = ${cnt}  |  句柄状态: ${d.handleDead ? "💀 FATAL INVALIDATED" : "🟢 ALIVE"}`, 16, 20);
+
+      // Draw allocated CSR array [0 .. cnt-1]
+      const slotW = 120, slotH = 44, startX = 18, slotY = 44;
+      ctx.fillStyle = "#38bdf8"; ctx.fillText(`DuckPGQ 分配的 CSR 数组 csr->v[0 .. ${cnt - 1}]：`, startX, slotY - 8);
+      for (let i = 0; i < cnt; i++) {
+        const x = startX + i * (slotW + 12);
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(x, slotY, slotW, slotH);
+        ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.5; ctx.strokeRect(x, slotY, slotW, slotH);
+        ctx.fillStyle = "#e2e8f0"; ctx.fillText(`slot[${i}]`, x + 8, slotY + 18);
+        ctx.fillStyle = "#64748b"; ctx.fillText(`合法边界内`, x + 8, slotY + 34);
+      }
+
+      // Draw actual rows and their raw rowid mapping arrows
+      const rowY = 132;
+      ctx.fillStyle = "#fbbf24"; ctx.fillText("真实存储行及其原始 rowid 写入目标：", startX, rowY - 10);
+      d.rows.forEach((r, idx) => {
+        const rx = startX + idx * 170;
+        const oob = r.rowid >= cnt;
+        ctx.fillStyle = oob ? "rgba(251,113,133,0.18)" : "#111c33";
+        ctx.fillRect(rx, rowY, 158, 56);
+        ctx.strokeStyle = oob ? "#fb7185" : "#38bdf8";
+        ctx.strokeRect(rx, rowY, 158, 56);
+        ctx.fillStyle = "#fff"; ctx.font = "10.5px monospace";
+        ctx.fillText(`id=${r.id} ${r.name.slice(0, 12)}`, rx + 8, rowY + 18);
+        ctx.fillStyle = oob ? "#fb7185" : "#34d399";
+        ctx.fillText(`rowid=${r.rowid > 1e9 ? "~2^55" : r.rowid} ${oob ? "⚠️越界!" : "✓"}`, rx + 8, rowY + 38);
+      });
+
+      const logBox = document.getElementById("m4DuckLog");
+      logBox.textContent = d.lastEvent;
+      logBox.className = "info-box " + (d.handleDead ? "rose" : "emerald");
+
+      document.getElementById("m4RadarGrid").innerHTML = RADAR_1800.map((r) => `
+        <div class="radar-card">
+          <div class="radar-hd"><span>${r.rank} · ${r.title}</span><span class="radar-tag">${r.tag}</span></div>
+          <div class="radar-desc">${r.detail}</div>
+        </div>
+      `).join("");
+    }
+
+    [["Insert", "begin_insert"], ["Delete", "delete_2"], ["Vacuum", "vacuum"], ["Query", "query_shortest"], ["Reset", "reset"]].forEach(([btn, op]) => {
+      document.getElementById(`m4Btn${btn}`).addEventListener("click", () => {
+        state.duck = stepDuckPgqModel(state.duck, op);
+        renderM4();
+      });
+    });
+
+    // Initial render
+    renderM1();
+  </script>
+</body>
+</html>

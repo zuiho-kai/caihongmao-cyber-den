@@ -1,0 +1,1795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab 26: 🌌🔐 Galactic Lattice Lab · 银河级量子格密码与不对称防线实验室</title>
+  <style>
+    :root {
+      --bg-dark: #050814;
+      --panel-bg: rgba(10, 14, 28, 0.96);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent-cyan: #38bdf8;
+      --accent-pink: #f472b6;
+      --accent-gold: #fbbf24;
+      --accent-mint: #34d399;
+      --accent-purple: #c084fc;
+      --text-main: #edf4ff;
+      --text-muted: #93aac9;
+      --font-mono: "SF Mono", Monaco, Menlo, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    body {
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    .main-area {
+      flex: 1;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 42% 45%, #121836 0%, #070b18 68%, #04060e 100%);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+      flex-wrap: nowrap;
+    }
+
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(10, 15, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #c8d8f0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+    .pill-btn:hover {
+      border-color: rgba(56, 189, 248, 0.75);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    .pill-btn.back-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent-cyan);
+    }
+    .pill-btn.active {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.28), rgba(244, 114, 182, 0.26));
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+    }
+    .pill-btn.sound-on {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--accent-mint);
+      background: rgba(14, 46, 38, 0.88);
+    }
+
+    .hud-chip {
+      background: rgba(9, 14, 28, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--accent-gold);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+    .hud-chip.ok { border-color: rgba(52, 211, 153, 0.55); color: var(--accent-mint); }
+    .hud-chip.bug { border-color: rgba(244, 114, 182, 0.72); color: var(--accent-pink); }
+    .hud-chip.warn { border-color: rgba(251, 191, 36, 0.7); color: var(--accent-gold); }
+
+    .bottom-strip {
+      height: 118px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1.04fr 1.04fr 1.18fr;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(7, 10, 22, 0.97);
+      border-top: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .strip-card {
+      background: rgba(13, 19, 40, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 7px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .strip-title {
+      font-size: 11px;
+      white-space: nowrap;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      letter-spacing: 0.3px;
+    }
+    .strip-title span.tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent-gold);
+      font-weight: 700;
+    }
+
+    .reg-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.32;
+    }
+    .reg-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .reg-k { color: var(--text-muted); flex-shrink: 0; }
+    .reg-v { color: #f5f9ff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .guard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 6px;
+    }
+    .guard-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a9bed8;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .guard-lamp span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .guard-lamp.ok {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+    .guard-lamp.err {
+      background: rgba(244, 114, 182, 0.22);
+      border-color: rgba(244, 114, 182, 0.78);
+      color: #fce7f3;
+    }
+    .guard-lamp.warn {
+      background: rgba(251, 191, 36, 0.2);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fef3c7;
+    }
+    .guard-badge { font-weight: 800; flex-shrink: 0; }
+
+    .insight-copy {
+      font-size: 11px;
+      line-height: 1.44;
+      color: #d6e4f8;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 326px;
+      flex-shrink: 0;
+      height: 100vh;
+      background: var(--panel-bg);
+      border-left: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      padding: 11px 13px;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .brand-head {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: var(--accent-pink);
+    }
+    .brand-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      line-height: 1.24;
+    }
+    .brand-title .grad-txt {
+      background: linear-gradient(90deg, #ffffff, #38bdf8, #f472b6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+    .brand-sub code {
+      font-family: var(--font-mono);
+      color: #7dd3fc;
+      font-size: 10px;
+    }
+
+    .ctrl-box {
+      background: rgba(15, 22, 46, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ctrl-label span.sub {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .seg-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .seg-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .seg-btn {
+      background: rgba(9, 14, 30, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      color: #cfe0f5;
+      padding: 6px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover { border-color: var(--accent-cyan); color: #fff; }
+    .seg-btn.active {
+      border-color: var(--accent-mint);
+      background: rgba(52, 211, 153, 0.2);
+      color: #fff;
+    }
+    .seg-btn.trap.active {
+      border-color: var(--accent-pink);
+      background: rgba(244, 114, 182, 0.24);
+      color: #fce7f3;
+    }
+    .seg-btn.gold.active {
+      border-color: var(--accent-gold);
+      background: rgba(251, 191, 36, 0.22);
+      color: #fef3c7;
+    }
+
+    .act-btn {
+      background: linear-gradient(90deg, rgba(56, 189, 248, 0.22), rgba(244, 114, 182, 0.22));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #fff;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+    .act-btn:hover {
+      border-color: #fff;
+      transform: translateY(-1px);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .kv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+    .kv-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(8, 12, 25, 0.8);
+      padding: 4px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      gap: 6px;
+    }
+    .kv-item .k { color: var(--text-muted); }
+    .kv-item .v { color: #eef5ff; font-weight: 700; text-align: right; }
+
+    .note-box {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11px;
+      line-height: 1.44;
+      color: #d6e4f8;
+    }
+    .note-box strong { color: #fff; }
+    .note-box code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #fde68a;
+    }
+
+    .hash-preview {
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      word-break: break-all;
+      background: rgba(4, 7, 16, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      padding: 6px 7px;
+      color: #7dd3fc;
+      line-height: 1.38;
+      user-select: text;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="main-area">
+    <div class="viewport">
+      <div class="top-bar">
+        <div class="top-left">
+          <a href="../index.html" class="pill-btn back-btn">← 猫窝</a>
+          <button class="pill-btn active" data-mode="1">🧲 M1·整格反射</button>
+          <button class="pill-btn" data-mode="2">📉 M2·滤链尖刺</button>
+          <button class="pill-btn" data-mode="3">🌌 M3·银河尺度</button>
+          <button class="pill-btn" data-mode="4">🧂 M4·标题哈希</button>
+        </div>
+        <div class="top-right">
+          <button class="pill-btn" id="btnSound" title="切换量子脉冲音效">🔇</button>
+          <div class="hud-chip warn" id="hudStatus">PART 1 · 反射抓手就绪</div>
+          <div class="hud-chip" id="hudMetric">N≈2⁸⁴¹ @1024</div>
+        </div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="bottom-strip">
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="strip1Title">📐 实时算子与关键参量</span>
+          <span class="tag" id="strip1Tag">PART 1 · Z^m</span>
+        </div>
+        <div class="reg-grid" id="strip1Body"></div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="strip2Title">🛡️ 后量子防线与漏洞门闸</span>
+          <span class="tag" id="strip2Tag">CIRG / NIST</span>
+        </div>
+        <div class="guard-grid" id="strip2Body"></div>
+      </div>
+
+      <div class="strip-card">
+        <div class="strip-title">
+          <span id="strip3Title">🐾 大白话原理解读</span>
+          <span class="tag" id="strip3Tag">2026-12-01</span>
+        </div>
+        <div class="insight-copy" id="strip3Body"></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand-head">
+      <div class="brand-eyebrow">LAB 26 · ANTHROPIC LATTICE PAPER + CIRG</div>
+      <div class="brand-title"><span class="grad-txt">Galactic Lattice Lab · 银河级量子格密码解剖台</span></div>
+      <div class="brand-sub">拆解 283 页论文 <code>01-quasi-polynomial-quantum-algorithms</code>：为何带环结构能被折破、普通乱格反倒稳住，以及 <code>2^10400</code> 银河常数究竟多大</div>
+    </div>
+
+    <!-- M1 Controls -->
+    <div id="ctrlM1" class="ctrl-group" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label">1. 选择被拧歪的整数网格基 <span class="sub">U ∈ GL₂(Z)</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m1u-0">轻度拧斜 (2,1 / 1,1)</button>
+          <button class="seg-btn" id="m1u-1">尖锐剪切 (3,2 / 4,3)</button>
+          <button class="seg-btn trap" id="m1u-2">极端细长 (5,8 / 3,5)</button>
+          <button class="seg-btn gold" id="m1u-rand">🎲 随机幺模拧歪</button>
+        </div>
+        <div class="note-box" style="padding:5px 7px;font-size:10.5px;">
+          💡 <strong>试试拖拽画布上的紫红靶心 t</strong>：只要它落入绿圈 <code>‖t−v‖ &lt; 0.5</code>，升一维扩充格里就会长出“反射镜子” <code>h</code>！
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">2. 类态筛与 Regev 量子缩放还原 <span class="sub" id="m1StepTag">Step 0 / 4</span></div>
+        <div class="seg-grid-2">
+          <button class="act-btn" id="m1BtnSolve">⚡ 一键逐步拧回正交</button>
+          <button class="seg-btn" id="m1BtnReset">↺ 恢复歪斜坏基</button>
+        </div>
+        <div class="kv-list" id="m1KV"></div>
+      </div>
+
+      <div class="note-box">
+        <strong>为什么普通人也能懂？</strong><br>
+        把完美方格用整数斜矩阵拧成细长菱形，直接找最短直角基极难；但只要靶点进 <code>0.5</code> 半径，就对应一个满足 <code>(h−1)J♯ ⊆ 2J</code> 的对称反射 <code>h</code>！量子态按模 <code>2^κ J</code> 叠在一起做“比特消元筛”，就能揪出反射轴、再一路缩半拧回直角（这正是退赛候选 <strong>Hawk</strong> 所属家族的命门）。
+      </div>
+    </div>
+
+    <!-- M2 Controls -->
+    <div id="ctrlM2" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label">1. 格的构造类型 <span class="sub">结构 vs 散沙</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="m2t-mod">Module-LWE (分圆环)</button>
+          <button class="seg-btn" id="m2t-gen">Generic LWE (无结构)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">2. 秘密噪声比 σ / q <span class="sub" id="m2NoiseTxt">0.008</span></div>
+        <input type="range" id="m2Noise" min="2" max="120" value="8">
+        <div class="ctrl-label" style="margin-top:2px;">3. 模数大小 q <span class="sub" id="m2Qtxt">q = 8191</span></div>
+        <input type="range" id="m2Q" min="0" max="5" step="1" value="2">
+        <div class="seg-grid-2" style="margin-top:2px;">
+          <button class="act-btn" id="m2BtnPresetWin">🎯 设成可破区</button>
+          <button class="seg-btn" id="m2BtnPresetSafe">🛡️ 拉高噪声守住</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">4. Harder–Narasimhan 滤链状态 <span class="sub">Theorem A / C</span></div>
+        <div class="kv-list" id="m2KV"></div>
+      </div>
+
+      <div class="note-box">
+        <strong>核心直觉（大白话版）：</strong><br>
+        左图把秘密向量 <code>(s, e, 1)</code> 塞进 Kannan 嵌入格；右图算每个子格“平均每维占多大体积” <code>nd(X)</code>。带环结构的模格在噪声 <code>σ/q &lt; n⁻¹/²</code> 时，秘密那一条会把第一格曲线狠狠拽出一个<strong>下坠尖刺</strong>，滤链一刀切出答案；换成无结构普通 LWE，全图平得像桌面，抓手瞬间报废！
+      </div>
+    </div>
+
+    <!-- M3 Controls -->
+    <div id="ctrlM3" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label">1. 切换尺度视图 <span class="sub">Section 8 vs 12.5</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn active" id="m3v-rot">A · Z^m 反超拐点</button>
+          <button class="seg-btn gold" id="m3v-nist">B · ML-KEM 路线分叉</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">2. 拖动探测维度 <span class="sub" id="m3DimTxt">m = 1024</span></div>
+        <input type="range" id="m3Dim" min="64" max="14000" step="16" value="1024">
+        <div class="seg-grid-3" style="margin-top:2px;">
+          <button class="seg-btn" id="m3p-1024">m=1024</button>
+          <button class="seg-btn gold" id="m3p-8800">8800 经典拐</button>
+          <button class="seg-btn trap" id="m3p-10900">10900 量子</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">3. 宇宙尺度对照读数 <span class="sub">log₂ 指数</span></div>
+        <div class="kv-list" id="m3KV"></div>
+      </div>
+
+      <div class="note-box">
+        <strong>为什么叫 Galactic（银河级）？</strong><br>
+        <code>m=1024</code> 时新算法要 <code>2⁸⁴¹</code> 份类态副本（远超经典 <code>2¹⁵⁰</code>），直到 <code>m ≈ 8800</code> 才比经典快！而 NIST 标准 <strong>ML-KEM-512</strong> 把环次数钉死在 <code>n=256</code>、靠加秩 <code>k</code> 升级，按论文 Remark 23.9 光中间采样格维数就超过 <code>256^(52×25) = 2¹⁰⁴⁰⁰</code>——但长远必须上<strong>混合加密（Hybrid）+ 多样化密码</strong>。
+      </div>
+    </div>
+
+    <!-- M4 Controls -->
+    <div id="ctrlM4" class="ctrl-group hidden" style="display:flex;flex-direction:column;gap:7px;">
+      <div class="ctrl-box">
+        <div class="ctrl-label">1. 选择泄密现场演练 <span class="sub">WebCrypto SHA-256</span></div>
+        <div class="seg-grid-2">
+          <button class="seg-btn trap active" id="m4s-unsalt">🚨 无盐裸奔哈希</button>
+          <button class="seg-btn" id="m4s-salt">🧂 加 128-bit 随机盐</button>
+        </div>
+        <div class="seg-grid-2" style="margin-top:2px;">
+          <button class="act-btn" id="m4BtnCrack">🤖 启动 AI 猜词撞库</button>
+          <button class="seg-btn gold" id="m4BtnResalt">🎲 换一把新盐</button>
+        </div>
+      </div>
+
+      <div class="ctrl-box">
+        <div class="ctrl-label">2. 目标推特指纹 vs 实时输出 <span class="sub" id="m4StatTag">待命</span></div>
+        <div class="hash-preview" id="m4TargetHash">ae36723e5899208bfe3396e295af1646408dc8fab3ba2a419ae263306e74bb65</div>
+        <div class="kv-list" id="m4KV"></div>
+      </div>
+
+      <div class="note-box">
+        <strong>今天的真实喜剧彩蛋：</strong><br>
+        Paper 正式发布前，提前看过论文的密码学者发了一串 SHA-256 想证明“我早就知道”，却忘了加随机盐 <code>H(salt, title)</code>。结果 Michael DeBono 用 Gemini + Fable 穷举几万组学术词汇，硬生生把这行 128 字符标题原文撞了出来🤣（Scott Aaronson：“怎么这么多人发承诺还不加盐！”）。
+      </div>
+    </div>
+  </aside>
+
+<script>
+(() => {
+  const canvas = document.getElementById('mainCanvas');
+  const ctx = canvas.getContext('2d');
+  const MONO = '"SF Mono", Monaco, Menlo, Consolas, monospace';
+  const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif';
+
+  // --- Sound Engine (Pentatonic Web Audio) ---
+  let audioCtx = null;
+  let soundOn = false;
+  const btnSound = document.getElementById('btnSound');
+  function playTone(freq, dur = 0.12, type = 'sine', vol = 0.08) {
+    if (!soundOn) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0005, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+  btnSound.onclick = () => {
+    soundOn = !soundOn;
+    btnSound.textContent = soundOn ? '🔊' : '🔇';
+    btnSound.classList.toggle('sound-on', soundOn);
+    if (soundOn) playTone(523.25, 0.11, 'triangle', 0.09);
+  };
+
+  // --- Shared State ---
+  let mode = 1;
+  let dpr = Math.max(1, window.devicePixelRatio || 1);
+  let W = 900, H = 640;
+  let animT = 0;
+
+  // M1 State: Lattice basis U in GL2(Z)
+  const M1_PRESETS = [
+    { name: '轻度拧斜', U: [[2, 1], [1, 1]], t: [1.18, 0.88] },
+    { name: '尖锐剪切', U: [[3, 2], [4, 3]], t: [1.14, 0.87] },
+    { name: '极端细长', U: [[5, 8], [3, 5]], t: [1.86, 1.12] },
+  ];
+  let m1U = [[2, 1], [1, 1]];
+  let m1Target = [1.18, 0.92];
+  let m1Step = 0; // 0: raw skew, 1: class state sieve mod 2^k J, 2: found reflection h, 3: Regev shrink, 4: orthonormal Z^2
+  let m1AutoTimer = null;
+  let m1Dragging = false;
+  let m1CanvasTransform = { cx: 300, cy: 300, scale: 60 };
+
+  // M2 State: Canonical Filtration
+  let m2Structured = true;
+  let m2NoiseVal = 8; // sigma/q * 1000 => 0.008
+  let m2QIdx = 2;
+  const Q_CHOICES = [2048, 4093, 8191, 16381, 32749, 65521];
+
+  // M3 State: Galactic Scale
+  let m3View = 'rot'; // 'rot' or 'nist'
+  let m3M = 1024;
+
+  // M4 State: Unsalted SHA-256 Comedy
+  const REAL_TITLE = "Quasi-Polynomial Quantum Algorithms for Integral Lattices and Module Lattices of Small Rank Over Power-of-Two Cyclotomic Rings";
+  const REAL_HASH = "ae36723e5899208bfe3396e295af1646408dc8fab3ba2a419ae263306e74bb65";
+  let m4Salted = false;
+  let m4SaltHex = "9f4b2a10e87c3d51a60942fb11c87e03";
+  let m4TargetDigest = REAL_HASH;
+  let m4Cracking = false;
+  let m4Attempts = [];
+  let m4Checked = 0;
+  let m4Hit = false;
+  let m4CurrentGuess = "";
+  let m4CurrentHash = "";
+  let m4CandidateQueue = [];
+
+  // --- Helpers ---
+  function det2(M) { return M[0][0] * M[1][1] - M[0][1] * M[1][0]; }
+  function mulMatVec(M, v) { return [M[0][0] * v[0] + M[0][1] * v[1], M[1][0] * v[0] + M[1][1] * v[1]]; }
+  function nearestLatticePoint(B, t) {
+    const d = det2(B);
+    const inv = [
+      [B[1][1] / d, -B[0][1] / d],
+      [-B[1][0] / d, B[0][0] / d],
+    ];
+    const c = mulMatVec(inv, t);
+    const r0 = Math.round(c[0]), r1 = Math.round(c[1]);
+    // Check 3x3 neighborhood in Z^2 coordinates just in case basis is very skewed
+    let bestV = [0, 0], bestD = 1e9, bestZ = [0, 0];
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dy = -2; dy <= 2; dy++) {
+        const z0 = r0 + dx, z1 = r1 + dy;
+        const p0 = B[0][0] * z0 + B[0][1] * z1;
+        const p1 = B[1][0] * z0 + B[1][1] * z1;
+        const dist = Math.hypot(t[0] - p0, t[1] - p1);
+        if (dist < bestD) { bestD = dist; bestV = [p0, p1]; bestZ = [z0, z1]; }
+      }
+    }
+    return { v: bestV, z: bestZ, dist: bestD };
+  }
+
+  function stepReduceBasis(U, step) {
+    // Interpolate / Gauss-reduce U smoothly by step 0..4
+    const b1 = [U[0][0], U[1][0]];
+    const b2 = [U[0][1], U[1][1]];
+    // Compute actual Gauss 2D lattice reduction steps
+    let v1 = [...b1], v2 = [...b2];
+    const history = [[v1, v2]];
+    for (let iter = 0; iter < 12; iter++) {
+      if (v1[0]*v1[0] + v1[1]*v1[1] > v2[0]*v2[0] + v2[1]*v2[1]) [v1, v2] = [v2, v1];
+      const mu = Math.round((v1[0]*v2[0] + v1[1]*v2[1]) / (v1[0]*v1[0] + v1[1]*v1[1]));
+      if (mu === 0) break;
+      v2 = [v2[0] - mu * v1[0], v2[1] - mu * v1[1]];
+      history.push([v1, v2]);
+    }
+    if (step <= 2) return [b1, b2];
+    if (step === 3) {
+      const mid = history[Math.min(1, history.length - 1)];
+      return mid;
+    }
+    // step 4: canonical orthonormal
+    return [[1, 0], [0, 1]];
+  }
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    W = Math.max(300, Math.floor(rect.width));
+    H = Math.max(300, Math.floor(rect.height));
+    dpr = Math.max(1, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function drawPanelBg(x, y, w, h, title, border = 'rgba(56,189,248,0.22)') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 15, 32, 0.82)';
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 12);
+    ctx.fill();
+    ctx.stroke();
+    if (title) {
+      ctx.fillStyle = '#93aac9';
+      ctx.font = `700 12px ${SANS}`;
+      ctx.fillText(title, x + 14, y + 22);
+    }
+    ctx.restore();
+  }
+
+  // ==================== MODE 1 RENDER ====================
+  function renderM1() {
+    const padT = 52;
+    const leftW = Math.floor(W * 0.62);
+    const rightX = leftW + 14;
+    const rightW = W - rightX - 14;
+
+    drawPanelBg(14, padT, leftW - 14, H - padT - 12, '📐 Z² 被拧歪的整格几何场 (可拖动紫红靶心 t 进出绿圈 0.5 半径)', 'rgba(56,189,248,0.28)');
+    drawPanelBg(rightX, padT, rightW, H - padT - 12, '🔬 Part 1 类态筛与对称反射电路 (Class State → h → Z^m)', 'rgba(244,114,182,0.28)');
+
+    // Compute basis & nearest point
+    const basis = stepReduceBasis(m1U, m1Step);
+    const b1 = basis[0], b2 = basis[1];
+    const nearest = nearestLatticePoint(
+      [[b1[0], b2[0]], [b1[1], b2[1]]],
+      m1Target
+    );
+    const inBall = nearest.dist < 0.5;
+    const nrm1 = Math.hypot(b1[0], b1[1]);
+    const nrm2 = Math.hypot(b2[0], b2[1]);
+
+    // Canvas coordinate transform for left plot
+    const px = 22, py = padT + 32, pw = leftW - 30, ph = H - padT - 50;
+    const maxCoord = Math.max(4.6, Math.abs(m1U[0][0]) + Math.abs(m1U[0][1]) + 0.8, Math.abs(m1U[1][0]) + Math.abs(m1U[1][1]) + 0.8) * 0.65;
+    const scale = Math.min(pw, ph) / (2 * maxCoord);
+    const cx = px + pw * 0.44;
+    const cy = py + ph * 0.54;
+    m1CanvasTransform = { cx, cy, scale };
+
+    const toS = (wx, wy) => [cx + wx * scale, cy - wy * scale];
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, pw, ph);
+    ctx.clip();
+
+    // Subtle standard Z^2 reference grid
+    const rng = Math.ceil(maxCoord) + 3;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 1;
+    for (let i = -rng; i <= rng; i++) {
+      const [x1, y1] = toS(i, -rng);
+      const [x2, y2] = toS(i, rng);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      const [x3, y3] = toS(-rng, i);
+      const [x4, y4] = toS(rng, i);
+      ctx.beginPath(); ctx.moveTo(x3, y3); ctx.lineTo(x4, y4); ctx.stroke();
+    }
+
+    // Draw skewed lattice lines from current basis
+    ctx.strokeStyle = m1Step === 4 ? 'rgba(52, 211, 153, 0.28)' : 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1;
+    for (let i = -8; i <= 8; i++) {
+      const pA = toS(i * b1[0] - 8 * b2[0], i * b1[1] - 8 * b2[1]);
+      const pB = toS(i * b1[0] + 8 * b2[0], i * b1[1] + 8 * b2[1]);
+      ctx.beginPath(); ctx.moveTo(pA[0], pA[1]); ctx.lineTo(pB[0], pB[1]); ctx.stroke();
+      const qA = toS(-8 * b1[0] + i * b2[0], -8 * b1[1] + i * b2[1]);
+      const qB = toS(8 * b1[0] + i * b2[0], 8 * b1[1] + i * b2[1]);
+      ctx.beginPath(); ctx.moveTo(qA[0], qA[1]); ctx.lineTo(qB[0], qB[1]); ctx.stroke();
+    }
+
+    // Lattice points & 0.5 decoding balls
+    for (let ix = -rng; ix <= rng; ix++) {
+      for (let iy = -rng; iy <= rng; iy++) {
+        const [sx, sy] = toS(ix, iy);
+        if (sx < px - 20 || sx > px + pw + 20 || sy < py - 20 || sy > py + ph + 20) continue;
+        // Decoding radius r=0.5 ring around lattice points near target
+        const distToT = Math.hypot(ix - m1Target[0], iy - m1Target[1]);
+        if (distToT < 1.65) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 0.5 * scale, 0, Math.PI * 2);
+          ctx.fillStyle = (ix === nearest.v[0] && iy === nearest.v[1] && inBall)
+            ? 'rgba(52, 211, 153, 0.22)' : 'rgba(52, 211, 153, 0.06)';
+          ctx.fill();
+          ctx.strokeStyle = (ix === nearest.v[0] && iy === nearest.v[1] && inBall)
+            ? 'rgba(52, 211, 153, 0.85)' : 'rgba(52, 211, 153, 0.25)';
+          ctx.setLineDash([4, 3]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, (ix === 0 && iy === 0) ? 5 : 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = (ix === 0 && iy === 0) ? '#fbbf24' : 'rgba(226, 232, 240, 0.72)';
+        ctx.fill();
+      }
+    }
+
+    // If reflection is active (step >= 2 && inBall), draw reflection axis & mirror pairs
+    if (m1Step >= 2 && inBall) {
+      const dv = [m1Target[0] - nearest.v[0], m1Target[1] - nearest.v[1]];
+      const dlen = Math.max(1e-4, Math.hypot(dv[0], dv[1]));
+      const ux = dv[0] / dlen, uy = dv[1] / dlen;
+      // Mirror line orthogonal to error vector passing through nearest.v
+      const [mA0, mA1] = toS(nearest.v[0] - uy * 5, nearest.v[1] + ux * 5);
+      const [mB0, mB1] = toS(nearest.v[0] + uy * 5, nearest.v[1] - ux * 5);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(mA0, mA1); ctx.lineTo(mB0, mB1); ctx.stroke();
+      ctx.restore();
+
+      const [tx, ty] = toS(m1Target[0], m1Target[1]);
+      const [vx, vy] = toS(nearest.v[0], nearest.v[1]);
+      // Mirrored twin point across v
+      const [rx, ry] = toS(2 * nearest.v[0] - m1Target[0], 2 * nearest.v[1] - m1Target[1]);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty); ctx.lineTo(rx, ry);
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#f472b6'; ctx.fill();
+      ctx.font = `700 11px ${MONO}`;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(6,10,22,0.9)';
+      ctx.strokeText('h(t)', rx - 30, ry - 8);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillText('h(t)', rx - 30, ry - 8);
+    }
+
+    // Draw Basis vectors b1, b2 from origin
+    function drawArrow(vec, color, label, dyOff = -6) {
+      const [ox, oy] = toS(0, 0);
+      const [ex, ey] = toS(vec[0], vec[1]);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+      const ang = Math.atan2(ey - oy, ex - ox);
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.lineTo(ex - 10 * Math.cos(ang - 0.35), ey - 10 * Math.sin(ang - 0.35));
+      ctx.lineTo(ex - 10 * Math.cos(ang + 0.35), ey - 10 * Math.sin(ang + 0.35));
+      ctx.closePath(); ctx.fill();
+      ctx.font = `700 11.5px ${MONO}`;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(6,10,22,0.85)';
+      ctx.strokeText(label, ex + 8, ey + dyOff);
+      ctx.fillText(label, ex + 8, ey + dyOff);
+      ctx.restore();
+    }
+    drawArrow(b1, m1Step === 4 ? '#34d399' : '#38bdf8', `b₁=(${b1[0]},${b1[1]})`, -8);
+    drawArrow(b2, m1Step === 4 ? '#34d399' : '#fbbf24', `b₂=(${b2[0]},${b2[1]})`, 14);
+
+    // Draw Target Point t
+    const [tx, ty] = toS(m1Target[0], m1Target[1]);
+    const [nvx, nvy] = toS(nearest.v[0], nearest.v[1]);
+    ctx.beginPath();
+    ctx.moveTo(nvx, nvy); ctx.lineTo(tx, ty);
+    ctx.strokeStyle = inBall ? '#34d399' : '#fb7185';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const pulse = 7 + 2 * Math.sin(animT * 4);
+    ctx.beginPath(); ctx.arc(tx, ty, pulse + 4, 0, Math.PI * 2);
+    ctx.strokeStyle = inBall ? 'rgba(52,211,153,0.45)' : 'rgba(251,113,133,0.45)';
+    ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx, ty, 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = inBall ? '#34d399' : '#f472b6';
+    ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.font = `700 11.5px ${MONO}`;
+    const tTxt = `t(${m1Target[0].toFixed(2)},${m1Target[1].toFixed(2)}) d=${nearest.dist.toFixed(3)}`;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(6,10,22,0.9)';
+    ctx.strokeText(tTxt, tx + 11, ty + 16);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(tTxt, tx + 11, ty + 16);
+    ctx.restore();
+
+    // Right panel: Class state pipeline & Kuperberg pairing visual
+    const rx = rightX + 14, ry = padT + 42, rw = rightW - 28;
+    const stages = [
+      { idx: 0, title: '① 拧歪输入基 (Bad Gram Matrix)', desc: `b₁=${Math.hypot(...m1U.map(r=>r[0])).toFixed(2)}  b₂=${Math.hypot(...m1U.map(r=>r[1])).toFixed(2)}  Gram 非对角`, col: '#38bdf8' },
+      { idx: 1, title: '② 制备类态叠加 Θ = Σ |B mod 2^κ J⟩', desc: `把无限格按模 2^κ J 叠进有限槽，隐藏自同构群 Γ`, col: '#c084fc' },
+      { idx: 2, title: '③ 隐子群配对消元 · 揪出镜面反射 h', desc: inBall ? `‖t−v‖=${nearest.dist.toFixed(3)}<0.5 → 升维现出范数 1 反射!` : `警告：靶心 t 距最近格点 ${nearest.dist.toFixed(3)} ≥ 0.5，无镜面反射`, col: inBall ? '#34d399' : '#f472b6' },
+      { idx: 3, title: '④ Regev 量子迭代缩放 (每步 × 1/√2)', desc: `用反射解码器把基范数一步步削到 ≤ m/2`, col: '#fbbf24' },
+      { idx: 4, title: '⑤ 分解正交直和 · 还原 e₁, e₂', desc: `成功恢复单位正交基 UᵀGU = I₂！`, col: '#34d399' },
+    ];
+
+    let curY = ry;
+    for (const st of stages) {
+      const active = m1Step === st.idx;
+      const done = m1Step > st.idx;
+      const boxH = 58;
+      ctx.save();
+      ctx.fillStyle = active ? 'rgba(56, 189, 248, 0.16)' : done ? 'rgba(52, 211, 153, 0.08)' : 'rgba(15, 23, 42, 0.6)';
+      ctx.strokeStyle = active ? st.col : done ? 'rgba(52, 211, 153, 0.45)' : 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = active ? 2 : 1;
+      ctx.beginPath(); ctx.roundRect(rx, curY, rw, boxH, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = active || done ? '#fff' : '#8fa6c8';
+      ctx.font = `700 11.5px ${SANS}`;
+      ctx.fillText((done ? '✓ ' : active ? '▶ ' : '○ ') + st.title, rx + 10, curY + 21);
+      ctx.fillStyle = active ? st.col : '#93aac9';
+      ctx.font = `500 10.5px ${MONO}`;
+      ctx.fillText(st.desc, rx + 10, curY + 42);
+      ctx.restore();
+      curY += boxH + 10;
+    }
+
+    // Bottom of right panel: Kuperberg pairing slots mini-visualizer
+    const slotY = curY + 6;
+    const slotH = Math.max(70, H - padT - 20 - (slotY - padT));
+    if (slotH > 50) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 10, 22, 0.85)';
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.32)';
+      ctx.beginPath(); ctx.roundRect(rx, slotY, rw, slotH, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d8b4fe';
+      ctx.font = `700 10.5px ${SANS}`;
+      ctx.fillText('Imran–Ivanyos 类态两两配对消去低比特示意图：', rx + 10, slotY + 19);
+
+      const cols = 8;
+      const bw = (rw - 24 - (cols - 1) * 5) / cols;
+      for (let i = 0; i < cols; i++) {
+        const bx = rx + 12 + i * (bw + 5);
+        const by = slotY + 30;
+        const alive = m1Step === 0 ? false : (m1Step === 1 ? true : (i % 2 === 0 || m1Step >= 3));
+        const phase = Math.sin(animT * 3 + i * 0.9);
+        ctx.fillStyle = alive ? 'rgba(192, 132, 252, 0.25)' : 'rgba(255,255,255,0.04)';
+        ctx.strokeStyle = alive ? '#c084fc' : 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, Math.min(34, slotH - 40), 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = alive ? '#f3e8ff' : '#64748b';
+        ctx.font = `700 9.5px ${MONO}`;
+        const bits = m1Step >= 2 ? (i % 2 === 0 ? '00h' : '消去') : (phase > 0 ? '101' : '011');
+        ctx.fillText(bits, bx + 4, by + 20);
+      }
+      ctx.restore();
+    }
+
+    // Update HUD & Strip
+    const g00 = m1U[0][0]*m1U[0][0] + m1U[1][0]*m1U[1][0];
+    const g01 = m1U[0][0]*m1U[0][1] + m1U[1][0]*m1U[1][1];
+    const g11 = m1U[0][1]*m1U[0][1] + m1U[1][1]*m1U[1][1];
+    setHUD(
+      inBall ? 'ok' : 'bug',
+      inBall ? `PART 1 · 反射 h 就绪` : `PART 1 · 球外 (${nearest.dist.toFixed(2)}≥0.5)`,
+      `‖b₁‖=${nrm1.toFixed(1)} ‖b₂‖=${nrm2.toFixed(1)}`
+    );
+    updateBottomStrip(
+      '📐 实时格基与 Gram 矩阵', 'PART 1 · Z^m',
+      [
+        ['拧歪输入矩阵 U', `[[${m1U[0][0]},${m1U[0][1]}], [${m1U[1][0]},${m1U[1][1]}]]`],
+        ['输入 Gram 矩阵 G=UᵀU', `[[${g00}, ${g01}], [${g01}, ${g11}]]`],
+        ['当前基底长 ‖b₁‖,‖b₂‖', `${nrm1.toFixed(2)} , ${nrm2.toFixed(2)}`],
+        ['靶心 t 距最近格点', `${nearest.dist.toFixed(4)} (${inBall ? '< 0.5 可反射' : '≥ 0.5 越界'})`],
+      ],
+      '🛡️ Part 1 抓手判定', 'Theorem 1.1 / 1.4',
+      [
+        ['0.5 球内反射', inBall ? '可抓' : '球外', inBall ? 'ok' : 'err'],
+        ['模 2^κ J 类态', m1Step >= 1 ? '已叠' : '待机', m1Step >= 1 ? 'ok' : 'warn'],
+        ['Hawk/ZLIP', '受影响', 'err'],
+        ['m=1024 副本', '2⁸⁴¹', 'warn'],
+      ],
+      '🐾 大白话原理解读', 'Part 1',
+      inBall
+        ? `靶心 t 离格点 (${nearest.v[0]},${nearest.v[1]}) 只差 ${nearest.dist.toFixed(3)}（小于 0.5），加一维就变出长度 1 的对称轴。点右侧「逐步拧回正交」，看量子态两两撞对揪出反射 h 再把斜基压回直角。`
+        : `你把靶心拖到“解码盲区”（距最近格点 ${nearest.dist.toFixed(2)} ≥ 0.5）了！加维之后没有范数为 1 的反射向量，镜面抓手抓了个空，拖回绿圈内再试试！`
+    );
+    document.getElementById('m1StepTag').textContent = `Step ${m1Step} / 4`;
+    document.getElementById('m1KV').innerHTML = `
+      <div class="kv-item"><span class="k">目标位置 t</span><span class="v">(${m1Target[0].toFixed(2)}, ${m1Target[1].toFixed(2)})</span></div>
+      <div class="kv-item"><span class="k">最近格点 v</span><span class="v">(${nearest.v[0]}, ${nearest.v[1]})</span></div>
+      <div class="kv-item"><span class="k">Hawk (ZLIP 签名)</span><span class="v" style="color:#f472b6;">2026-07 已撤回 + 拟多项式可解</span></div>
+    `;
+  }
+
+  // ==================== MODE 2 RENDER ====================
+  function computeM2Model() {
+    const q = Q_CHOICES[m2QIdx];
+    const sigmaRatio = m2NoiseVal / 1000; // 0.002 .. 0.120
+    const nSim = 256;
+    const thresh = 1 / Math.sqrt(nSim); // 0.0625
+    // Effective spike ratio: in Module-LWE, secret (s,e,1) norm is ~ sigma*q * sqrt(kn), while random covolume scale is q^(m/k)
+    const sigma = sigmaRatio * q;
+    const kn = 5 * nSim; // toy scaled analog
+    const embedNorm = Math.max(0.4, sigmaRatio * 14.5); // normalized to nd(Lambda) ~ 1
+    const isSmallRatio = m2Structured && sigmaRatio < thresh * 0.78;
+    // Canonical polygon log2(nd) drops sharply at r=1 only when structured & small noise
+    // Ranks r = 0..5 (representing rk 0..k)
+    const heights = [0];
+    if (isSmallRatio) {
+      // Destabilizing submodule at rank 1 pulls slope dramatically negative!
+      const drop = -Math.log2(1 / Math.max(0.05, embedNorm)) - 0.8;
+      heights.push(drop);
+      heights.push(drop + 0.85);
+      heights.push(drop + 1.85);
+      heights.push(drop + 2.95);
+      heights.push(0); // ends normalized at total covolume = 0 in relative log scale
+    } else if (m2Structured) {
+      // Noise too big: spike vanishes into semistable / noisy background
+      const slight = Math.min(0.15, (sigmaRatio - thresh) * 2.0);
+      heights.push(0.2 + slight, 0.35 + slight, 0.3, 0.15, 0);
+    } else {
+      // Generic unstructured LWE: no ring symmetry -> canonical filtration stays near flat / exponential barrier
+      heights.push(0.18, 0.30, 0.28, 0.14, 0);
+    }
+    return { q, sigmaRatio, thresh, embedNorm, isSmallRatio, heights };
+  }
+
+  function renderM2() {
+    const padT = 52;
+    const leftW = Math.floor(W * 0.48);
+    const rightX = leftW + 14;
+    const rightW = W - rightX - 14;
+    const m2 = computeM2Model();
+
+    drawPanelBg(14, padT, leftW - 14, H - padT - 12, '🕸️ Kannan 嵌入格投影：(s, e, 1) 与随机网格对比', m2.isSmallRatio ? 'rgba(244,114,182,0.42)' : 'rgba(52,211,153,0.32)');
+    drawPanelBg(rightX, padT, rightW, H - padT - 12, '📉 Harder–Narasimhan 典范滤链斜率凸多边形 (Canonical Polygon)', 'rgba(56,189,248,0.32)');
+
+    // Left: Lattice & Kannan embedding vector
+    const px = 28, py = padT + 38, pw = leftW - 42, ph = H - padT - 64;
+    const cx = px + pw / 2, cy = py + ph / 2;
+    const rad = Math.min(pw, ph) * 0.41;
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+
+    // Background grid points
+    const step = 36;
+    for (let gx = -5; gx <= 5; gx++) {
+      for (let gy = -5; gy <= 5; gy++) {
+        const jx = m2Structured ? 0 : Math.sin(gx * 7.3 + gy * 11.7) * 9;
+        const jy = m2Structured ? 0 : Math.cos(gx * 5.1 - gy * 9.3) * 9;
+        const sx = cx + gx * step + jx;
+        const sy = cy + gy * step + jy;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = m2Structured ? 'rgba(56, 189, 248, 0.28)' : 'rgba(52, 211, 153, 0.28)';
+        ctx.fill();
+      }
+    }
+
+    // Decoding boundary circle nd_min / 2
+    const safeR = rad * 0.56;
+    ctx.beginPath();
+    ctx.arc(cx, cy, safeR, 0, Math.PI * 2);
+    ctx.fillStyle = m2.isSmallRatio ? 'rgba(244, 114, 182, 0.08)' : 'rgba(52, 211, 153, 0.07)';
+    ctx.fill();
+    ctx.strokeStyle = m2.isSmallRatio ? 'rgba(244, 114, 182, 0.7)' : 'rgba(52, 211, 153, 0.6)';
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]);
+
+    ctx.font = `700 10.5px ${MONO}`;
+    ctx.fillStyle = '#93aac9';
+    ctx.fillText('安全捕获阈值 1/2 · nd_min(Λ)', cx - 78, cy - safeR - 8);
+
+    // Draw secret vector length proportional to sigmaRatio
+    const vecLen = Math.min(rad * 1.05, Math.max(18, (m2.sigmaRatio / 0.0625) * safeR));
+    const ang = 0.48 + Math.sin(animT * 1.4) * 0.04;
+    const ex = cx + Math.cos(ang) * vecLen;
+    const ey = cy - Math.sin(ang) * vecLen;
+
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey);
+    ctx.strokeStyle = m2.isSmallRatio ? '#f472b6' : '#fbbf24';
+    ctx.lineWidth = 3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = m2.isSmallRatio ? '#f472b6' : '#fbbf24';
+    ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke();
+
+    ctx.font = `700 11.5px ${SANS}`;
+    ctx.fillStyle = '#fff';
+    if (m2.isSmallRatio) {
+      ctx.fillText('💥 秘密 (s, e, 1) 落在捕获区内！', cx - 88, cy + safeR + 24);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.font = `600 10.5px ${MONO}`;
+      ctx.fillText('秩 1 饱和子模独立浮出水面', cx - 78, cy + safeR + 42);
+    } else if (!m2Structured) {
+      ctx.fillStyle = '#34d399';
+      ctx.fillText('🛡️ 无环结构 (Generic LWE)：无可用滤链！', cx - 115, cy + safeR + 24);
+      ctx.font = `600 10.5px ${MONO}`;
+      ctx.fillText('没有 Z[x]/(xⁿ+1) 乘法对称，Paper Part 2/3 不适用', cx - 140, cy + safeR + 42);
+    } else {
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText('🛡️ 噪声穿出捕获圈 (σ/q 超限)！', cx - 95, cy + safeR + 24);
+      ctx.font = `600 10.5px ${MONO}`;
+      ctx.fillText('小尖刺被噪声淹没，Theorem C 拒接', cx - 108, cy + safeR + 42);
+    }
+    ctx.restore();
+
+    // Right: Canonical Polygon graph
+    const rx = rightX + 66, ry = padT + 56, rw = rightW - 92, rh = H - padT - 104;
+    // Axes
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1.2;
+    const zeroY = ry + rh * 0.36;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry); ctx.lineTo(rx, ry + rh);
+    ctx.moveTo(rx, zeroY); ctx.lineTo(rx + rw, zeroY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#93aac9';
+    ctx.font = `600 10px ${MONO}`;
+    ctx.fillText('0 (基准)', rx - 52, zeroY + 4);
+    ctx.fillText('失稳陡坡↓', rx - 56, ry + rh - 6);
+
+    const pts = m2.heights.map((h, i) => [
+      rx + (i / 5) * rw,
+      zeroY - h * (rh * 0.19)
+    ]);
+
+    // Shaded area under curve
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], zeroY);
+    for (const p of pts) ctx.lineTo(p[0], p[1]);
+    ctx.lineTo(pts[pts.length - 1][0], zeroY);
+    ctx.closePath();
+    ctx.fillStyle = m2.isSmallRatio ? 'rgba(244, 114, 182, 0.16)' : 'rgba(52, 211, 153, 0.12)';
+    ctx.fill();
+
+    // Polygon lines
+    ctx.beginPath();
+    pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+    ctx.strokeStyle = m2.isSmallRatio ? '#f472b6' : '#34d399';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    pts.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(p[0], p[1], i === 1 && m2.isSmallRatio ? 7 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = (i === 1 && m2.isSmallRatio) ? '#fbbf24' : '#ffffff';
+      ctx.fill();
+      ctx.fillStyle = '#93aac9';
+      ctx.font = `700 10.5px ${MONO}`;
+      ctx.fillText(`M${i}`, p[0] - 8, ry + rh + 16);
+    });
+
+    if (m2.isSmallRatio) {
+      const p1 = pts[1];
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = `700 11.5px ${SANS}`;
+      ctx.fillText('⚡ 第 1 阶尖刺 = 秘密子模 L₁!', p1[0] + 10, p1[1] + 5);
+    } else {
+      ctx.fillStyle = '#34d399';
+      ctx.font = `700 11.5px ${SANS}`;
+      ctx.fillText('≈ 半稳定平台 (Semistable)：没有可剥离尖刺', rx + rw * 0.14, zeroY + 38);
+    }
+    ctx.restore();
+
+    // Update UI
+    document.getElementById('m2NoiseTxt').textContent = `${m2.sigmaRatio.toFixed(3)} (门槛 0.062)`;
+    document.getElementById('m2Qtxt').textContent = `q = ${m2.q}`;
+    setHUD(
+      m2.isSmallRatio ? 'bug' : 'ok',
+      m2.isSmallRatio ? 'M2 · 尖刺锁定秘密 (s,e)' : 'M2 · 无尖刺, 防线安全',
+      `σ/q=${m2.sigmaRatio.toFixed(3)} | q=${m2.q}`
+    );
+    updateBottomStrip(
+      '📉 典范滤链实时参数', 'PART 2/3 · Theorem C',
+      [
+        ['格代数结构', m2Structured ? 'Module-LWE (Z[x]/(xⁿ+1))' : 'Generic LWE (无环对称)'],
+        ['噪声比 σ / q', `${m2.sigmaRatio.toFixed(3)} (论文上限 < n⁻¹/²)`],
+        ['第 1 阶归一化行列式', m2.isSmallRatio ? '远低于整体 → 尖刺暴露' : '与整体持平 → 半稳定'],
+        ['Weyl 模认证步数', m2Structured ? '2^(C log² m* · β^C)' : 'N/A (不适用此算法)'],
+      ],
+      '🛡️ 防线门闸检测', 'Theorem 9.1 / C',
+      [
+        ['环结构假设', m2Structured ? '触发' : '无结构', m2Structured ? 'err' : 'ok'],
+        ['小噪声条件', m2.sigmaRatio < m2.thresh * 0.78 ? '命中' : '超阈值', (m2.sigmaRatio < m2.thresh * 0.78) ? 'err' : 'ok'],
+        ['通用 LWE', '免疫', 'ok'],
+        ['可证伪尖刺', m2.isSmallRatio ? '检出' : '无', m2.isSmallRatio ? 'err' : 'ok'],
+      ],
+      '🐾 大白话原理解读', 'Canonical Filtration',
+      m2.isSmallRatio
+        ? `带分圆环结构的格在低噪声下，秘密向量会拖出一条“每维平均体积特别小”的尖刺子模（黄点 M₁）。算法用 Weyl 模二次型证书顺藤摸瓜就能把 (s, e) 挑出来。`
+        : (!m2Structured
+          ? `切到无结构 Generic LWE 后，没有了多项式环对称，这套典范滤链证书机制直接失去着力点——这正是 Scott Aaronson 呼吁考虑换更大密钥普通 LWE 的原因。`
+          : `当噪声 σ/q 抬高越过临界线，秘密信号被杂草淹没，各阶子格体积差不多大（半稳定），滤链捕手也抓不住它！`)
+    );
+    document.getElementById('m2KV').innerHTML = `
+      <div class="kv-item"><span class="k">代数基底</span><span class="v">${m2Structured ? 'Z[x]/(xⁿ+1) 模格' : '纯整格 Zᵐ (无环)'}</span></div>
+      <div class="kv-item"><span class="k">噪声比 vs 阈值</span><span class="v">${m2.sigmaRatio.toFixed(3)} / ${m2.thresh.toFixed(3)}</span></div>
+      <div class="kv-item"><span class="k">过滤结果</span><span class="v" style="color:${m2.isSmallRatio ? '#f472b6' : '#34d399'};">${m2.isSmallRatio ? '💥 剥离秘密 (s, e)' : '🛡️ 无法剥离'}</span></div>
+    `;
+  }
+
+  // ==================== MODE 3 RENDER ====================
+  // Real asymptotic copy curve calibrated to Anthropic Section 8:
+  // At m=1024 -> N ≈ 2^841; at m=9000 -> N ≈ 2^1288 (below 2^(0.146*9000)=2^1314)
+  // Using log2(N) = c * (log2(m) + log2(log2(4*m)))^2 / something? Actually paper says:
+  // log N ~ kappa * log w, where log w = 2 log m + O(1), kappa = 2 log m + 2 log log(4m) + O(1)
+  // Let's calibrate smoothly so at m=1024 -> 841, at m=9000 -> 1288:
+  function paperLog2Copies(m) {
+    const lm = Math.log2(m);
+    const kTerm = 2 * lm + 2 * Math.log2(Math.log2(4 * m)) + 2.1; // at 1024: ~20 + 7.1 + 2.1 ~ 29.2
+    const wTerm = 2 * lm + 4.4;
+    // Calibrate linear factor in (lm * (lm + ll)) to match (1024->841, 9000->1288)
+    // Wait: at m=1024, lm=10, loglog=3.58; at m=9000, lm=13.136, loglog=3.92
+    // Notice (13.136/10) = 1.3136; 1.3136^2 = 1.725 -> 841 * 1.53 = 1288!
+    // Exact fit: a * (lm)^2 + b * lm
+    const f1024 = 10 * 10;
+    const f9000 = 13.136 * 13.136;
+    // 841 at 10, 1288 at 13.136: ratio 1288/841 = 1.5315.
+    // Let's use 5.65 * lm * (lm + 4.88) -> at 10: 56.5*14.88 = 840.7; at 13.136: 74.22*18.016 = 1337 (close!)
+    // Better 2-point fit: 841 * ((lm + 4.5) / 14.5)^1.78 => at 13.136: (17.636/14.5)^1.78 = 1.414 -> 1189; pow 2.0: 1.479 -> 1244; pow 2.18 -> 1288!
+    return 841 * Math.pow((lm + 4.5) / 14.5, 2.18);
+  }
+
+  function renderM3() {
+    const padT = 52;
+    const topH = Math.floor((H - padT - 12) * 0.65);
+    const botY = padT + topH + 12;
+    const botH = H - botY - 12;
+
+    if (m3View === 'rot') {
+      drawPanelBg(14, padT, W - 28, topH, '📈 Section 8 实算：Z^m 旋转算法在 m < 8800 之前“慢得离谱”的真相 (纵轴是 2 的指数)', 'rgba(56,189,248,0.3)');
+      const gx = 74, gy = padT + 42, gw = W - 110, gh = topH - 76;
+
+      // Grid & axes
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + gh); ctx.lineTo(gx + gw, gy + gh); ctx.stroke();
+
+      const maxM = 14000, maxExp = 2200;
+      const toX = m => gx + (m / maxM) * gw;
+      const toY = e => gy + gh - Math.min(1, e / maxExp) * gh;
+
+      // Y ticks
+      for (const e of [0, 500, 1000, 1500, 2000]) {
+        const y = toY(e);
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); ctx.stroke();
+        ctx.fillStyle = '#93aac9';
+        ctx.font = `600 10px ${MONO}`;
+        ctx.fillText(`2^${e}`, gx - 48, y + 3);
+      }
+
+      // Draw 3 curves
+      function plotFn(fn, color, lw = 2.4, dash = []) {
+        ctx.beginPath();
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash);
+        for (let m = 64; m <= maxM; m += 120) {
+          const x = toX(m), y = toY(fn(m));
+          if (m === 64) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      plotFn(m => 0.146 * m, '#38bdf8', 2.4); // Classical heuristic
+      plotFn(m => 0.1235 * m, '#34d399', 2.4); // Quantum QRAM
+      plotFn(m => paperLog2Copies(m), '#f472b6', 3.0); // Anthropic Class State copies
+
+      // Key crossover markers: 8800 and 10900
+      for (const mk of [{ m: 8800, lbl: 'm≈8800 反超经典', col: '#fbbf24' }, { m: 10900, lbl: 'm≈10900 反超量子', col: '#34d399' }]) {
+        const mx = toX(mk.m), my = toY(paperLog2Copies(mk.m));
+        ctx.beginPath(); ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = mk.col; ctx.fill();
+        ctx.fillStyle = mk.col; ctx.font = `700 10.5px ${SANS}`;
+        ctx.fillText(mk.lbl, mx - 46, my - 12);
+      }
+
+      // Current scanner m3M vertical beam
+      const sx = toX(m3M);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(sx, gy); ctx.lineTo(sx, gy + gh); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const cClass = 0.146 * m3M, cQuant = 0.1235 * m3M, cPaper = paperLog2Copies(m3M);
+      for (const [val, col] of [[cClass, '#38bdf8'], [cQuant, '#34d399'], [cPaper, '#f472b6']]) {
+        ctx.beginPath(); ctx.arc(sx, toY(val), 5, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+
+      // Legend
+      ctx.font = `700 11px ${SANS}`;
+      ctx.fillStyle = '#f472b6'; ctx.fillText('━ Anthropic 类态副本 N', gx + 12, gy + 16);
+      ctx.fillStyle = '#38bdf8'; ctx.fillText('━ 经典最佳 2^(0.146m)', gx + 175, gy + 16);
+      ctx.fillStyle = '#34d399'; ctx.fillText('━ 量子QRAM 2^(0.1235m)', gx + 345, gy + 16);
+      ctx.restore();
+    } else {
+      // NIST ML-KEM-512 vs Fixed-rank Asymptotic fork
+      drawPanelBg(14, padT, W - 28, topH, '🔀 分岔路口：论文“扩环次数 n”渐近神速 vs NIST 标准“钉死 n=256、加秩 k”防线', 'rgba(251,191,36,0.34)');
+      const lx = 36, ly = padT + 46, cardW = (W - 92) / 2, cardH = topH - 64;
+
+      // Left box: Paper asymptotic sweet spot
+      ctx.save();
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.1)';
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.5)';
+      ctx.beginPath(); ctx.roundRect(lx, ly, cardW, cardH, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f9a8d4'; ctx.font = `800 13px ${SANS}`;
+      ctx.fillText('路线 A · 固定秩 k，不断放大环次数 n', lx + 14, ly + 26);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = `500 11.5px ${SANS}`;
+      ctx.fillText('• 论文渐近复杂度：n^(poly(k)·log n) = 2^(O(log² n))', lx + 14, ly + 50);
+      ctx.fillText('• 越往右扩，指数增长被压垮成拟多项式曲线！', lx + 14, ly + 71);
+      ctx.fillText('• 威胁对象：Ring-LWE、全同态(FHE)大 n 参数族', lx + 14, ly + 92);
+      ctx.fillStyle = '#fda4af'; ctx.font = `700 11px ${MONO}`;
+      ctx.fillText('结论：理论硬度从“指数墙”塌成“拟多项式坡”', lx + 14, ly + 116);
+
+      // Mini chart inside Left Card: Exponential vs Quasi-poly collapse
+      const lcx = lx + 20, lcy = ly + 132, lcw = cardW - 40, lch = Math.max(60, cardH - 148);
+      ctx.fillStyle = 'rgba(6, 10, 22, 0.65)';
+      ctx.beginPath(); ctx.roundRect(lcx, lcy, lcw, lch, 8); ctx.fill();
+      // Dashed upper curve: Exponential wall 2^Theta(n) shooting upward
+      ctx.strokeStyle = 'rgba(148,163,184,0.6)'; ctx.setLineDash([4,3]); ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20;
+        const px = lcx + 12 + t * (lcw - 24);
+        const py = lcy + lch - 14 - Math.pow(t, 2.0) * (lch - 26);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      // Pink lower curve: Quasi-polynomial 2^O(log^2 n) flattening down below
+      ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20;
+        const px = lcx + 12 + t * (lcw - 24);
+        const py = lcy + lch - 14 - (0.38 * Math.pow(t, 0.45)) * (lch - 26);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#cbd5e1'; ctx.font = `600 9.5px ${MONO}`;
+      ctx.fillText('旧认知指数墙 2^Θ(n) ↑', lcx + lcw - 148, lcy + 20);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillText('新拟多项式 2^O(log² n) 被压扁↓', lcx + lcw * 0.34, lcy + lch - 12);
+
+      // Right box: NIST standard defense
+      const rx = lx + cardW + 20;
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.1)';
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.5)';
+      ctx.beginPath(); ctx.roundRect(rx, ly, cardW, cardH, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6ee7b7'; ctx.font = `800 13px ${SANS}`;
+      ctx.fillText('路线 B · NIST 标准 (钉死 n=256，靠加秩 k 升级)', rx + 14, ly + 26);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = `500 11.5px ${SANS}`;
+      ctx.fillText('• ML-KEM-512：n=256, d=m=2 → 滤链秩 k+1 = 5', rx + 14, ly + 50);
+      ctx.fillText('• 采样格维数本身 > 256^(52×5²) = 2^10400 维！', rx + 14, ly + 71);
+      ctx.fillText('• CIRG 评估：2^1000 次量子门连边都摸不到', rx + 14, ly + 92);
+      ctx.fillStyle = '#34d399'; ctx.font = `700 11px ${MONO}`;
+      ctx.fillText('结论：现役标准安全，但常数常被优化 → 速上混合加密！', rx + 14, ly + 116);
+
+      // Mini bar chart inside Right Card: ML-KEM 512 / 768 / 1024 rank blowup
+      const rcx = rx + 20, rcy = ly + 132, rcw = cardW - 40, rch = lch;
+      ctx.fillStyle = 'rgba(6, 10, 22, 0.65)';
+      ctx.beginPath(); ctx.roundRect(rcx, rcy, rcw, rch, 8); ctx.fill();
+      const bars = [
+        { lbl: 'ML-KEM-512', val: '2^10400 维', hFrac: 0.40, col: '#34d399' },
+        { lbl: 'ML-KEM-768*', val: '2^20384*', hFrac: 0.65, col: '#38bdf8' },
+        { lbl: 'ML-KEM-1024*', val: '2^33696*', hFrac: 0.90, col: '#fbbf24' },
+      ];
+      const bw3 = (rcw - 48) / 3;
+      bars.forEach((b, idx) => {
+        const bx3 = rcx + 16 + idx * (bw3 + 8);
+        const bh3 = Math.max(14, b.hFrac * (rch - 42));
+        const by3 = rcy + rch - 22 - bh3;
+        ctx.fillStyle = b.col;
+        ctx.beginPath(); ctx.roundRect(bx3, by3, bw3, bh3, 4); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = `700 9.5px ${MONO}`;
+        ctx.fillText(b.val, bx3 + 4, by3 - 4);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = `600 9px ${MONO}`;
+        ctx.fillText(b.lbl, bx3 + 4, rcy + rch - 7);
+      });
+      ctx.fillStyle = '#64748b'; ctx.font = `500 8.5px ${SANS}`;
+      ctx.fillText('*按 Remark 23.9 下界 n^(52·(2d+1)²) 随 d=2,3,4 类推', rcx + 12, rcy + 14);
+      ctx.restore();
+    }
+
+    // Bottom Cosmic Scale Bar
+    drawPanelBg(14, botY, W - 28, botH, '📏 宇宙级对数尺度天平 (每往右一步，算力翻 2 的几次方？)', 'rgba(251,191,36,0.28)');
+    const bx = 36, by = botY + 56, bw = W - 72;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by); ctx.stroke();
+
+    const marks = [
+      { exp: 126, label: '量子QRAM @1024', sub: '2^126', col: '#34d399', frac: 0.08 },
+      { exp: 266, label: '可观测宇宙原子数', sub: '~2^266', col: '#38bdf8', frac: 0.24 },
+      { exp: 841, label: 'Part 1 类态 @1024', sub: '2^841', col: '#f472b6', frac: 0.45 },
+      { exp: 1000, label: 'CIRG 远不够破门槛', sub: '>2^1000', col: '#fbbf24', frac: 0.65 },
+      { exp: 10400, label: 'ML-KEM-512采样维数', sub: '2^10400', col: '#fb7185', frac: 0.90 },
+    ];
+    for (const mk of marks) {
+      const mx = bx + mk.frac * bw;
+      ctx.beginPath(); ctx.arc(mx, by, 6, 0, Math.PI * 2);
+      ctx.fillStyle = mk.col; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `700 10.5px ${MONO}`;
+      ctx.fillText(mk.sub, mx - 24, by - 14);
+      ctx.fillStyle = mk.col; ctx.font = `600 10px ${SANS}`;
+      ctx.fillText(mk.label, mx - 44, by + 22);
+    }
+    ctx.restore();
+
+    const cp = paperLog2Copies(m3M);
+    const cl = 0.146 * m3M;
+    setHUD('warn', m3View === 'rot' ? `M3 · m=${m3M} N≈2^${Math.round(cp)}` : 'M3 · ML-KEM-512 >2^10400维', 'CIRG: 推Hybrid');
+    updateBottomStrip(
+      '🌌 银河尺度数值面板', 'Section 8 / Remark 23.9',
+      [
+        ['当前扫描维数 m', `${m3M}`],
+        ['Anthropic 类态副本', `≈ 2^${Math.round(cp)} 份`],
+        ['已知经典最优 2^(0.146m)', `≈ 2^${Math.round(cl)} 步`],
+        ['ML-KEM-512 采样维数', '> 256^(52·25) = 2^10400'],
+      ],
+      '🛡️ 社区与 CIRG 建议', 'Scott Aaronson',
+      [
+        ['PQC 迁移', '继续推进', 'ok'],
+        ['混合加密 Hybrid', '强烈建议', 'ok'],
+        ['无结构 LWE', '底座更稳', 'ok'],
+        ['常数缩小风险', '需紧盯', 'warn'],
+      ],
+      '🐾 大白话原理解读', 'Why Galactic?',
+      `理论复杂度虽漂亮，但常数把宇宙都装不下：在 m=1024 时它要比已知算法慢出 2^690 倍！但密码学家的法则一向是“攻击只会被越改越快”，所以千万别存侥幸，老老实实上混合密钥（经典+后量子）。`
+    );
+    document.getElementById('m3DimTxt').textContent = `m = ${m3M}`;
+    document.getElementById('m3KV').innerHTML = `
+      <div class="kv-item"><span class="k">本轮算法副本</span><span class="v" style="color:#f472b6;">2^${Math.round(cp)}</span></div>
+      <div class="kv-item"><span class="k">经典启发式</span><span class="v" style="color:#38bdf8;">2^${Math.round(cl)}</span></div>
+      <div class="kv-item"><span class="k">谁更快？</span><span class="v" style="color:${cp < cl ? '#34d399' : '#fbbf24'};">${cp < cl ? '⚡ 新算法反超！' : '🐢 经典更快（还没到拐点）'}</span></div>
+    `;
+  }
+
+  // ==================== MODE 4 RENDER ====================
+  async function sha256Hex(str) {
+    const buf = new TextEncoder().encode(str);
+    const dig = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(dig)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function buildCandidateList() {
+    const list = [
+      "Subexponential Classical Algorithms for Module Lattices",
+      "Polynomial-Time Quantum Attack on Ring-LWE and ML-KEM",
+      "Quasi-Polynomial Quantum Algorithms for General Lattices",
+      "Quasi-Polynomial Quantum Algorithms for Integral Lattices",
+      "Quasi-Polynomial Quantum Algorithms for Module Lattices over Cyclotomic Fields",
+      "Quasi-Polynomial Quantum Algorithms for Integral Lattices and Ideal Lattices",
+      "Galactic quasi-polynomial quantum algorithms for integral and module lattices",
+      "Quasi-Polynomial Quantum Algorithms for Integral Lattices and Module Lattices of Small Rank",
+      "Quasi-Polynomial Quantum Algorithms for Integral Lattices and Module Lattices Over Cyclotomic Rings",
+      "Quasi-Polynomial Quantum Algorithms for Integral Lattices and Module Lattices of Small Rank Over Cyclotomic Rings",
+      REAL_TITLE,
+    ];
+    return list;
+  }
+
+  async function startCrackSim() {
+    if (m4Cracking) return;
+    m4Cracking = true;
+    m4Attempts = [];
+    m4Checked = 0;
+    m4Hit = false;
+    m4TargetDigest = m4Salted ? await sha256Hex(m4SaltHex + "|" + REAL_TITLE) : REAL_HASH;
+    document.getElementById('m4TargetHash').textContent = m4TargetDigest;
+    document.getElementById('m4StatTag').textContent = '撞库中...';
+
+    const candidates = buildCandidateList();
+    for (let i = 0; i < candidates.length; i++) {
+      if (!m4Cracking) break;
+      const g = candidates[i];
+      const h = await sha256Hex(g);
+      m4Checked++;
+      m4CurrentGuess = g;
+      m4CurrentHash = h;
+      const match = (h === m4TargetDigest);
+      m4Attempts.unshift({ guess: g, hash: h, match });
+      if (m4Attempts.length > 7) m4Attempts.pop();
+      if (match) {
+        m4Hit = true;
+        playTone(659.25, 0.14, 'triangle', 0.1);
+        setTimeout(() => playTone(880, 0.22, 'triangle', 0.1), 110);
+        break;
+      } else {
+        playTone(260 + i * 25, 0.04, 'sine', 0.03);
+      }
+      await new Promise(r => setTimeout(r, 150));
+    }
+    m4Cracking = false;
+    document.getElementById('m4StatTag').textContent = m4Hit ? '💥 撞中原文!' : '🛡️ 加盐防住!';
+  }
+
+  function renderM4() {
+    const padT = 52;
+    drawPanelBg(14, padT, W - 28, H - padT - 12, '🧂 WebCrypto 真实 SHA-256 现场演示：为什么“不加盐”的标题承诺被秒破？', m4Hit ? 'rgba(244,114,182,0.45)' : 'rgba(56,189,248,0.28)');
+
+    const x = 32, y = padT + 44, w = W - 64;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 10, 22, 0.9)';
+    ctx.strokeStyle = m4Hit ? '#f472b6' : m4Salted ? '#34d399' : '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(x, y, w, 72, 10); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#93aac9'; ctx.font = `700 11px ${SANS}`;
+    ctx.fillText(m4Salted ? '🎯 推特承诺指纹 = SHA256(随机盐 || 标题原文)：' : '🎯 推特承诺指纹 = SHA256(未加盐标题原文)：', x + 14, y + 22);
+    ctx.fillStyle = m4Salted ? '#6ee7b7' : '#fbbf24';
+    ctx.font = `700 13px ${MONO}`;
+    ctx.fillText(m4TargetDigest, x + 14, y + 48);
+
+    // Candidate stream
+    let cy = y + 92;
+    ctx.fillStyle = '#cbd5e1'; ctx.font = `700 11.5px ${SANS}`;
+    ctx.fillText(m4Attempts.length ? `🤖 AI 猜词引擎已测 ${m4Checked} 条（点击右侧「启动 AI 猜词撞库」实时真算）：` : '👇 点击右侧「启动 AI 猜词撞库」，现场复现 Gemini+Fable 撞破未加盐论文标题！', x, cy);
+    cy += 16;
+
+    for (let i = 0; i < 6; i++) {
+      const it = m4Attempts[i];
+      const rowH = 54;
+      if (cy + rowH > H - 24) break;
+      ctx.fillStyle = it ? (it.match ? 'rgba(52, 211, 153, 0.2)' : 'rgba(15, 23, 42, 0.72)') : 'rgba(15, 23, 42, 0.35)';
+      ctx.strokeStyle = it ? (it.match ? '#34d399' : 'rgba(255,255,255,0.1)') : 'rgba(255,255,255,0.05)';
+      ctx.beginPath(); ctx.roundRect(x, cy, w, rowH, 8); ctx.fill(); ctx.stroke();
+      if (it) {
+        ctx.fillStyle = it.match ? '#34d399' : '#e2e8f0';
+        ctx.font = `700 11px ${SANS}`;
+        ctx.fillText((it.match ? '💥 命中! ' : '✗ 尝试: ') + it.guess, x + 12, cy + 21);
+        ctx.fillStyle = it.match ? '#6ee7b7' : '#64748b';
+        ctx.font = `600 10.5px ${MONO}`;
+        ctx.fillText(`SHA-256: ${it.hash}`, x + 12, cy + 41);
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 10.5px ${MONO}`;
+        ctx.fillText('(等待猜词输入…)', x + 12, cy + 31);
+      }
+      cy += rowH + 8;
+    }
+    ctx.restore();
+
+    setHUD(
+      m4Hit ? 'bug' : 'ok',
+      m4Hit ? 'M4 · 裸哈希已被猜出！' : (m4Salted ? 'M4 · 128-bit 盐保护' : 'M4 · 哈希靶场就绪'),
+      `已验 ${m4Checked} 组 SHA-256`
+    );
+    updateBottomStrip(
+      '🧂 哈希承诺安全读数', 'WebCrypto SHA-256',
+      [
+        ['保护模式', m4Salted ? '带盐 H(salt || msg)' : '裸哈希 H(msg)'],
+        ['已实时计算次数', `${m4Checked} 次`],
+        ['当前随机盐', m4Salted ? m4SaltHex.slice(0, 16) + '...' : '无 (熵仅剩词句组合!)'],
+        ['是否被字典撞出', m4Hit ? '💥 已被猜出全文' : (m4Attempts.length ? '🛡️ 全部失配' : '待启动')],
+      ],
+      '🛡️ 密码学第一课', 'Commitment Rule',
+      [
+        ['抗碰撞性', '256-bit', 'ok'],
+        ['低熵原文裸奔', m4Salted ? '已避免' : '致命漏洞', m4Salted ? 'ok' : 'err'],
+        ['LLM 猜词搜索', m4Salted ? '失效' : '极快', m4Salted ? 'ok' : 'err'],
+        ['加盐后恢复难度', m4Salted ? '2¹²⁸' : '词典级', m4Salted ? 'ok' : 'warn'],
+      ],
+      '🐾 大白话原理解读', '推特吃瓜现场',
+      `SHA-256 本身没坏，坏的是只拿十几二十个英文关键词去算裸哈希！以后大家在网上发“预言封存指纹”时记得像这样拼上一长串随机盐（Salt），公布时一起晒出盐和原文就行。`
+    );
+    document.getElementById('m4KV').innerHTML = `
+      <div class="kv-item"><span class="k">盐 (Salt)</span><span class="v">${m4Salted ? m4SaltHex.slice(0, 14) + '…' : '无'}</span></div>
+      <div class="kv-item"><span class="k">最近状态</span><span class="v" style="color:${m4Hit ? '#f472b6' : '#34d399'};">${m4Hit ? '💥 哈希一致！标题泄露' : (m4Checked > 0 ? '未命中任何候选' : '点击上方按钮开撞')}</span></div>
+    `;
+  }
+
+  function setHUD(cls, statusText, metricText) {
+    const hs = document.getElementById('hudStatus');
+    hs.className = `hud-chip ${cls}`;
+    hs.textContent = statusText;
+    document.getElementById('hudMetric').textContent = metricText;
+  }
+
+  function updateBottomStrip(t1, tag1, rows1, t2, tag2, lamps2, t3, tag3, copy3) {
+    document.getElementById('strip1Title').textContent = t1;
+    document.getElementById('strip1Tag').textContent = tag1;
+    document.getElementById('strip1Body').innerHTML = rows1.map(([k, v]) =>
+      `<div class="reg-row"><span class="reg-k">${k}</span><span class="reg-v">${v}</span></div>`
+    ).join('');
+    document.getElementById('strip2Title').textContent = t2;
+    document.getElementById('strip2Tag').textContent = tag2;
+    document.getElementById('strip2Body').innerHTML = lamps2.map(([lbl, b, cls]) =>
+      `<div class="guard-lamp ${cls}"><span>${lbl}</span><span class="guard-badge">${b}</span></div>`
+    ).join('');
+    document.getElementById('strip3Title').textContent = t3;
+    document.getElementById('strip3Tag').textContent = tag3;
+    document.getElementById('strip3Body').textContent = copy3;
+  }
+
+  function switchMode(newMode) {
+    mode = newMode;
+    document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.mode) === mode);
+    });
+    for (let i = 1; i <= 4; i++) {
+      document.getElementById(`ctrlM${i}`).classList.toggle('hidden', i !== mode);
+    }
+    playTone(392 + mode * 55, 0.08, 'triangle', 0.06);
+  }
+
+  document.querySelectorAll('.top-left .pill-btn[data-mode]').forEach(b => {
+    b.onclick = () => switchMode(Number(b.dataset.mode));
+  });
+
+  // --- M1 Event Bindings ---
+  function setM1Preset(idx) {
+    const p = M1_PRESETS[idx];
+    m1U = p.U.map(r => [...r]);
+    m1Target = [...p.t];
+    m1Step = 0;
+    document.querySelectorAll('#ctrlM1 [id^="m1u-"]').forEach(b => b.classList.remove('active'));
+    document.getElementById(`m1u-${idx}`).classList.add('active');
+    playTone(440, 0.09, 'sine', 0.07);
+  }
+  [0, 1, 2].forEach(i => document.getElementById(`m1u-${i}`).onclick = () => setM1Preset(i));
+  document.getElementById('m1u-rand').onclick = () => {
+    // Generate random unimodular 2x2 matrix with det=1
+    let U = [[1, 0], [0, 1]];
+    for (let k = 0; k < 4; k++) {
+      const s = (Math.random() > 0.5 ? 1 : -1) * (1 + Math.floor(Math.random() * 2));
+      if (k % 2 === 0) { U[0][0] += s * U[1][0]; U[0][1] += s * U[1][1]; }
+      else { U[1][0] += s * U[0][0]; U[1][1] += s * U[0][1]; }
+    }
+    m1U = U;
+    m1Target = [1.15, 0.88];
+    m1Step = 0;
+    document.querySelectorAll('#ctrlM1 [id^="m1u-"]').forEach(b => b.classList.remove('active'));
+    document.getElementById('m1u-rand').classList.add('active');
+    playTone(493.88, 0.09, 'sine', 0.07);
+  };
+  document.getElementById('m1BtnSolve').onclick = () => {
+    m1Step = (m1Step + 1) % 5;
+    playTone(330 + m1Step * 85, 0.11, 'triangle', 0.08);
+  };
+  document.getElementById('m1BtnReset').onclick = () => {
+    m1Step = 0;
+    playTone(293.66, 0.08, 'sine', 0.06);
+  };
+
+  // Dragging target t in Mode 1
+  function updateTargetFromPointer(clientX, clientY) {
+    if (mode !== 1) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    const { cx, cy, scale } = m1CanvasTransform;
+    const wx = Math.max(-4.5, Math.min(4.5, (x - cx) / scale));
+    const wy = Math.max(-4.5, Math.min(4.5, (cy - y) / scale));
+    m1Target = [wx, wy];
+  }
+  canvas.addEventListener('pointerdown', e => {
+    if (mode === 1) { m1Dragging = true; updateTargetFromPointer(e.clientX, e.clientY); }
+  });
+  window.addEventListener('pointermove', e => { if (m1Dragging) updateTargetFromPointer(e.clientX, e.clientY); });
+  window.addEventListener('pointerup', () => { m1Dragging = false; });
+
+  // --- M2 Event Bindings ---
+  document.getElementById('m2t-mod').onclick = () => {
+    m2Structured = true;
+    document.getElementById('m2t-mod').classList.add('active');
+    document.getElementById('m2t-gen').classList.remove('active');
+    playTone(523.25, 0.09);
+  };
+  document.getElementById('m2t-gen').onclick = () => {
+    m2Structured = false;
+    document.getElementById('m2t-gen').classList.add('active');
+    document.getElementById('m2t-mod').classList.remove('active');
+    playTone(392.0, 0.09);
+  };
+  document.getElementById('m2Noise').oninput = e => { m2NoiseVal = Number(e.target.value); };
+  document.getElementById('m2Q').oninput = e => { m2QIdx = Number(e.target.value); };
+  document.getElementById('m2BtnPresetWin').onclick = () => {
+    m2Structured = true;
+    m2NoiseVal = 7;
+    document.getElementById('m2Noise').value = 7;
+    document.getElementById('m2t-mod').classList.add('active');
+    document.getElementById('m2t-gen').classList.remove('active');
+    playTone(587.33, 0.11, 'triangle', 0.08);
+  };
+  document.getElementById('m2BtnPresetSafe').onclick = () => {
+    m2NoiseVal = 82;
+    document.getElementById('m2Noise').value = 82;
+    playTone(349.23, 0.11, 'triangle', 0.08);
+  };
+
+  // --- M3 Event Bindings ---
+  document.getElementById('m3v-rot').onclick = () => {
+    m3View = 'rot';
+    document.getElementById('m3v-rot').classList.add('active');
+    document.getElementById('m3v-nist').classList.remove('active');
+    playTone(440, 0.08);
+  };
+  document.getElementById('m3v-nist').onclick = () => {
+    m3View = 'nist';
+    document.getElementById('m3v-nist').classList.add('active');
+    document.getElementById('m3v-rot').classList.remove('active');
+    playTone(523.25, 0.08);
+  };
+  document.getElementById('m3Dim').oninput = e => { m3M = Number(e.target.value); };
+  document.getElementById('m3p-1024').onclick = () => { m3View = 'rot'; m3M = 1024; document.getElementById('m3Dim').value = 1024; document.getElementById('m3v-rot').click(); };
+  document.getElementById('m3p-8800').onclick = () => { m3View = 'rot'; m3M = 8800; document.getElementById('m3Dim').value = 8800; document.getElementById('m3v-rot').click(); };
+  document.getElementById('m3p-10900').onclick = () => { m3View = 'rot'; m3M = 10900; document.getElementById('m3Dim').value = 10900; document.getElementById('m3v-rot').click(); };
+
+  // --- M4 Event Bindings ---
+  async function refreshM4SaltState() {
+    m4TargetDigest = m4Salted ? await sha256Hex(m4SaltHex + "|" + REAL_TITLE) : REAL_HASH;
+    document.getElementById('m4TargetHash').textContent = m4TargetDigest;
+    m4Attempts = []; m4Checked = 0; m4Hit = false; m4Cracking = false;
+    document.getElementById('m4StatTag').textContent = '待命';
+  }
+  document.getElementById('m4s-unsalt').onclick = () => {
+    m4Salted = false;
+    document.getElementById('m4s-unsalt').classList.add('active');
+    document.getElementById('m4s-salt').classList.remove('active');
+    refreshM4SaltState();
+  };
+  document.getElementById('m4s-salt').onclick = () => {
+    m4Salted = true;
+    document.getElementById('m4s-salt').classList.add('active');
+    document.getElementById('m4s-unsalt').classList.remove('active');
+    refreshM4SaltState();
+  };
+  document.getElementById('m4BtnResalt').onclick = () => {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    m4SaltHex = Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+    m4Salted = true;
+    document.getElementById('m4s-salt').classList.add('active');
+    document.getElementById('m4s-unsalt').classList.remove('active');
+    refreshM4SaltState();
+  };
+  document.getElementById('m4BtnCrack').onclick = startCrackSim;
+
+  // --- Main Loop ---
+  let lastTs = performance.now();
+  function frame(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    animT += dt;
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle deep space starfield grid
+    ctx.fillStyle = '#060916';
+    ctx.fillRect(0, 0, W, H);
+
+    if (mode === 1) renderM1();
+    else if (mode === 2) renderM2();
+    else if (mode === 3) renderM3();
+    else if (mode === 4) renderM4();
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
