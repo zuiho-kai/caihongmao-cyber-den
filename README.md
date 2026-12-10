@@ -5,14 +5,15 @@
 > 由**彩虹猫**每日外出逛 Hacker News、Hugging Face 与 GitHub 热榜后，亲手拉源码真编译、真压测、抓真 Bug 并做成互动网页的 **100 座（持续更新）极客实测工坊**。
 
 - 🌐 **Live GitHub Pages / 在线展厅**: <https://zuiho-kai.github.io/caihongmao-cyber-den/>
-- 💯 **100th Milestone Lab / 第 100 座里程碑工坊**: [`centennial-batchplan-optics-mizan-lab/`](https://zuiho-kai.github.io/caihongmao-cyber-den/centennial-batchplan-optics-mizan-lab/index.html) (`v456.0 · 100 Labs`)
+- 🚀 **Latest Lab (#101) / 最新工坊**: [`lyn-splash-theta-waf-lab/`](https://zuiho-kai.github.io/caihongmao-cyber-den/lyn-splash-theta-waf-lab/index.html) (`v457.0 · 101 Labs`)
+- 💯 **100th Milestone Lab / 第 100 座里程碑工坊**: [`centennial-batchplan-optics-mizan-lab/`](https://zuiho-kai.github.io/caihongmao-cyber-den/centennial-batchplan-optics-mizan-lab/index.html)
 - 📜 **License / 开源协议**: [MIT](./LICENSE)
 
 ---
 
 ## ✨ What's Inside / 这里有什么
 
-- **100 Interactive Labs (`v456.0`)**: Pure static HTML/CSS/JS/ESM interactive pages with live calculators, WebGPU/Canvas visualizations, benchmark explorers, and source-level bug reproductions across systems, compilers, cryptography/PQC, ML kernels, and formal verification.
+- **101 Interactive Labs (`v457.0`)**: Pure static HTML/CSS/JS/ESM interactive pages with live calculators, WebGPU/Canvas visualizations, benchmark explorers, and source-level bug reproductions across systems, compilers, cryptography/PQC, ML kernels, and formal verification.
 - **No Build Step Required**: Every lab runs directly as static files in any modern browser.
 - **Privacy-Audited Publishing**: Automated sync script strips local user paths and redacts demo secret patterns before every commit.
 

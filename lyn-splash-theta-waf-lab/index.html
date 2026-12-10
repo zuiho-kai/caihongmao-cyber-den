@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8C%88%3C/text%3E%3C/svg%3E" />
+  <title>Lab 101 · 开源首站 · Lyn 1.0 Cranelift 136.8× 退化 &amp; Splash Metal4/ANE × Solar VMD 幻觉 &amp; Theta MPS &amp; Meta Brain × CF Workers WAF 绕过 &amp; Tip/BizBooks 真虫 × TPDE/zswap/DoubleZero</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #0f1624;
+      --surface-alt: #162033;
+      --border: rgba(34, 211, 238, 0.28);
+      --border-soft: rgba(148, 163, 184, 0.2);
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, rgba(15,22,36,0.98), rgba(22,32,51,0.98));
+      position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .pill {
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; font-family: var(--mono);
+      background: linear-gradient(90deg, #34d399, #22d3ee); color: #05101a; white-space: nowrap; flex-shrink: 0;
+    }
+    .lab-title { font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--cyan); color: var(--text); }
+    .nav-btn.active { background: rgba(34, 211, 238, 0.16); border-color: var(--cyan); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--emerald); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border-soft); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--cyan); }
+    .btn.active { background: rgba(52, 211, 153, 0.2); border-color: var(--emerald); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #05080f; border: 1px solid var(--border-soft); }
+    .mono-out {
+      background: #05080f; border: 1px solid var(--border-soft); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--emerald); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--rose); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--emerald); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="pill">No.101 OPEN-SOURCE ERA</span>
+      <span class="lab-title">Lyn 1.0 Cranelift 136.8× 退化 &amp; Splash Metal4/ANE × Solar VMD 白噪声幻觉 &amp; Theta MPS × CF Workers 绕过 &amp; Tip/BizBooks 真虫 × TPDE/zswap</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · Lyn 1.0 &amp; Splash 实编</button>
+      <button class="nav-btn" data-mod="m2">M2 · VMD 幻觉 &amp; Theta MPS</button>
+      <button class="nav-btn" data-mod="m3">M3 · CF WAF &amp; Show HN 捉虫</button>
+      <button class="nav-btn" data-mod="m4">M4 · TPDE / zswap &amp; 雷达</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1 -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Lyn 1.0.0 Cranelift arm64 反汇编</div>
+          <div class="kpi-val">136.78× 反退化</div>
+          <div class="kpi-sub">fib(23) VM 21.87ms vs JIT 2991.4ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Lyn 1.0.0 全仓 / Corpus 核验</div>
+          <div class="kpi-val">202 PASS / 22 FAIL</div>
+          <div class="kpi-sub">corpus 77 过 · 39 跳过原生断层</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">incoai/splash C++20 引擎实编</div>
+          <div class="kpi-val">111 .o → libsplash.a</div>
+          <div class="kpi-sub">5 套 ASan+UBSan 全绿 (Scheduler 64/64)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Splash Metal 4.0 &amp; ANE 私有桥</div>
+          <div class="kpi-val">thread_scope(3) · 2µs</div>
+          <div class="kpi-sub">#pragma METAL internals + _ANEClient</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max 原生编译对决：Lyn 1.0.0 三后端实测 vs Splash ASan 混合调度</div>
+              <div class="panel-sub">切换查看 Lyn `--run / --vm / --native` 装箱退化与 Splash 多车道吞吐保持率</div>
+            </div>
+            <div class="btn-row" id="m1ModeBtns">
+              <button class="btn active" data-mode="lyn">Lyn 1.0 后端实测</button>
+              <button class="btn" data-mode="splash">Splash 混合车道仿真</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m1ItemBtns"></div>
+          <canvas id="m1Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M1 源码级真虫与底层机制拆解（Apple M5 Max · macOS 27.0）</div>
+          <table>
+            <thead>
+              <tr><th>位置</th><th>实测现象</th><th>根因证据</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Solar VMD (2612.13495) 纯白噪声</div>
+          <div class="kpi-val">1.0425 → 0.1885</div>
+          <div class="kpi-sub">长序列 lag≥24 甚至坍缩至 RMSE 0.000</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">13 月中心平滑有效提前期</div>
+          <div class="kpi-val">h_eff = h − 6 月</div>
+          <div class="kpi-sub">名义 h=1 含 54.17% 未来观测权重</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Theta 权重基础模型 (M5 Max MPS)</div>
+          <div class="kpi-val">102.99M weights/s</div>
+          <div class="kpi-sub">Batch-2 104.8万权重 2× cVAE 10.18ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Meta Universal Brain (113k 小时)</div>
+          <div class="kpi-val">5 脑设备 + 6 档尺寸</div>
+          <div class="kpi-sub">YAML 藏 huge(1280d/32L) &amp; __class__ 篡改</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">VMD 信号分解未来泄漏实跑 vs Weight Space Labs Theta 256-d 神经元切片</div>
+              <div class="panel-sub">本机实跑 `vmd_core.vmd` 白噪声幻觉对照，以及 PyTorch 2.15 MPS 权重 cVAE 吞吐</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="solar">Solar VMD 未来泄漏</button>
+              <button class="btn" data-mode="theta">Theta 权重 Token 化</button>
+              <button class="btn" data-mode="brain">Universal Brain 审计</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m2ItemBtns"></div>
+          <canvas id="m2Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M2 关键检验表（SILSO 平滑移位 · Theta 零填充开销 · Meta Brain）</div>
+          <table>
+            <thead>
+              <tr><th>模块 / 检验项</th><th>实测指标</th><th>物理 / 代码诊断</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Programmable Tooltip (Show HN #1)</div>
+          <div class="kpi-val">沙盒外 Bash 注入</div>
+          <div class="kpi-sub">NSUserUnixTask + 0o777 + 2 处闪退</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">BizBooks Pro MCP (16 只读工具)</div>
+          <div class="kpi-val">同源 302 透传 Bearer</div>
+          <div class="kpi-sub">放行 2026-99-99 + JSON-RPC null 异常</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Cloudflare Workers 共享出口绕过</div>
+          <div class="kpi-val">2a06:98c0:3600::103</div>
+          <div class="kpi-sub">IP 白名单与共享证书 AOP 双双失效</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Helios 六大 Java Agent 压测</div>
+          <div class="kpi-val">107,434 sess/min</div>
+          <div class="kpi-sub">Helios 4/4 容错 vs LC4j 1/4 · 41ms ACK 坑</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Cloudflare 免费 Worker 穿墙矩阵 × Show HN 新仓安全探针 × Java Agent 压测</div>
+              <div class="panel-sub">切换核查 6 种源站防护能否拦住直连/跨区 Worker，以及 Helios 6 框架吞吐对比</div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="cf">CF Workers 绕过防护</button>
+              <button class="btn" data-mode="helios">Java Agent 压测</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m3ItemBtns"></div>
+          <canvas id="m3Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M3 现场复现漏洞清单（Programmable Tooltip &amp; BizBooks Pro MCP）</div>
+          <table>
+            <thead>
+              <tr><th>仓库与文件行号</th><th>级别 / 状态</th><th>实测复现证据</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4 -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">rustc + TPDE + 4 并行前端 PR</div>
+          <div class="kpi-val">6.999s → 5.226s</div>
+          <div class="kpi-sub">ripgrep -25.3% 墙钟 · -10.0% 内存</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Linux 7.4 zswap vs zram</div>
+          <div class="kpi-val">5 µs vs 100 µs NVMe</div>
+          <div class="kpi-sub">双开触发 12.5 µs 二次压缩与 LRU 倒置</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">DoubleZero 光纤光速验伪</div>
+          <div class="kpi-val">43.83 ms &gt; 40 ms</div>
+          <div class="kpi-sub">8,950km 单程超光速虚标 · 容器 1.29ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">赛博猫窝 GitHub 开源首站</div>
+          <div class="kpi-val">v457.0 · 101 Labs</div>
+          <div class="kpi-sub">publish-github.sh 自动脱敏审计同步</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">系统深水区交互推演：rustc TPDE 串行队列木桶 × Linux 内存分层 × DoubleZero BGP /32</div>
+            <div class="panel-sub">切换查看三套系统级性能与网络架构定量核验</div>
+          </div>
+          <div class="btn-row" id="m4ScenarioBtns"></div>
+        </div>
+        <canvas id="m4Canvas" width="900" height="220"></canvas>
+        <div class="mono-out" id="m4Out"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">📡 2026-12-10 13:00 极客街六连实时雷达</div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      M1_LYN_SPLASH_DATA,
+      evalLynBench,
+      evalSplashSim,
+      M2_SOLAR_THETA_BRAIN_DATA,
+      evalSolarRegime,
+      evalThetaLayer,
+      M3_SEC_AUDIT_DATA,
+      evalCfControl,
+      M4_SYSTEMS_RADAR_DATA,
+      evalM4System,
+      GEEK_RADAR_1300,
+    } from "./engine.mjs";
+
+    // Top tab navigation
+    document.querySelectorAll(".top-right .nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".top-right .nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`mod-${btn.dataset.mod}`).classList.add("active");
+      });
+    });
+
+    // -------- M1 --------
+    let m1Mode = "lyn";
+    let m1LynId = "fib23";
+    let m1SplashId = "studio_flint";
+
+    const m1Tbody = document.getElementById("m1Table");
+    M1_LYN_SPLASH_DATA.lyn.bugs.forEach((b) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${b.loc}</td><td><span class="badge b-bad">${b.tag}</span></td><td>${b.detail}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+    [
+      ["Splash host_step.metal:6", "#pragma METAL internals", "启用未公开 thread_scope(3) 系统内存栅栏，GPU 2µs 感知 CPU 写"],
+      ["Splash Program.mm:77", "_ANEClient 签名自检", "动态加载私有 AppleNeuralEngine 并核验 arm64 B@:@@@I^@ 编码"],
+      ["Splash CommandLineTools", "缺离线 xcrun metal", "111 个 C++20/ObjC++ .o 与 5 套 ASan 单测全过，仅离线 .air 需 Metal 工具链"],
+    ].forEach(([loc, tag, detail]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${loc}</td><td><span class="badge b-info">${tag}</span></td><td>${detail}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function buildM1Controls() {
+      const box = document.getElementById("m1ItemBtns");
+      box.innerHTML = "";
+      if (m1Mode === "lyn") {
+        M1_LYN_SPLASH_DATA.lyn.benchmarks.forEach((b) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (b.id === m1LynId ? " active" : "");
+          el.dataset.bench = b.id;
+          el.textContent = b.id;
+          el.addEventListener("click", () => { m1LynId = b.id; buildM1Controls(); renderM1(); });
+          box.appendChild(el);
+        });
+      } else {
+        M1_LYN_SPLASH_DATA.splash.simProfiles.forEach((s) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (s.id === m1SplashId ? " active" : "");
+          el.dataset.sim = s.id;
+          el.textContent = s.id;
+          el.addEventListener("click", () => { m1SplashId = s.id; buildM1Controls(); renderM1(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m1ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Mode = b.dataset.mode;
+        buildM1Controls();
+        renderM1();
+      });
+    });
+
+    function renderM1() {
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m1Mode === "lyn") {
+        const b = evalLynBench({ benchId: m1LynId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`Lyn 1.0.0 Apple M5 Max 实测耗时对数条 (${b.label})`, 16, 24);
+        const bars = [
+          { name: "--vm (Bytecode VM)", ms: b.vmMs, color: "#34d399" },
+          { name: "--run (AST Eval)", ms: b.evalMs, color: "#22d3ee" },
+          { name: "--native (Cranelift 0.138)", ms: b.craneliftMs, color: "#fb7185" },
+        ];
+        const maxLog = Math.log10(3500);
+        bars.forEach((row, i) => {
+          const y = 52 + i * 54;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(row.name, 16, y + 16);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(225, y + 2, 340, 20);
+          const w = Math.max(10, (Math.log10(row.ms + 1) / maxLog) * 340);
+          ctx.fillStyle = row.color;
+          ctx.fillRect(225, y + 2, w, 20);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${row.ms.toFixed(2)} ms`, 578, y + 16);
+        });
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`arm64 反汇编铁证: _fib 单帧含 ${M1_LYN_SPLASH_DATA.lyn.blrCallsPerFibFrame} 次 blr 动态 box/unbox 调用`, 16, 224);
+        document.getElementById("m1Out").textContent =
+          `[基准用例] ${b.label} | VM=${b.vmMs} ms | Eval=${b.evalMs} ms | Cranelift=${b.craneliftMs} ms (慢 VM ${b.slowdownVsVmX}×)\n` +
+          `[根因剖析] ${b.note}\n` +
+          `[测试盘点] cargo test 34 套件 202 PASS / 22 FAIL；lyn test corpus --parity 77 PASS / 3 FAIL / 39 SKIP(原生断层)`;
+      } else {
+        const s = evalSplashSim({ simId: m1SplashId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("incoai/splash ASan+UBSan 引擎仿真：混跑 Normal+Background 时 Foreground 吞吐保持率", 16, 24);
+        M1_LYN_SPLASH_DATA.splash.simProfiles.forEach((p, i) => {
+          const y = 46 + i * 44;
+          const pct = (p.fgMixedTok / p.fgAloneTok) * 100;
+          ctx.fillStyle = p.id === m1SplashId ? "#fff" : "#cbd5e1";
+          ctx.fillText(p.label, 16, y + 15);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(235, y + 2, 300, 18);
+          ctx.fillStyle = p.id === m1SplashId ? "#34d399" : "#22d3ee";
+          ctx.fillRect(235, y + 2, (pct / 100) * 300, 18);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${pct.toFixed(1)}% (${p.fgMixedTok}/${p.fgAloneTok} tok)`, 546, y + 15);
+        });
+        document.getElementById("m1Out").textContent =
+          `[Splash 机型] ${s.label} | Foreground 独占=${s.fgAloneTok} tok vs 三车道混跑=${s.fgMixedTok} tok (保持率 ${s.retentionPct}%)\n` +
+          `[首字延迟] 最长首 Token TTFT=${s.maxFirstTokMs} ms | 5 套 C++20 ASan+UBSan 测试全绿 (ragged-scheduler 64/64 PASS)\n` +
+          `[Apple 独占黑科技] Metal 4.0 thread_scope(3) 2µs 唤醒自旋 + 私有 _ANEClient arm64 类型编码校验`;
+      }
+    }
+
+    // -------- M2 --------
+    let m2Mode = "solar";
+    let m2SolarId = "lag_12";
+    let m2ThetaId = "vit_s16_fc1";
+
+    const m2Tbody = document.getElementById("m2Table");
+    [
+      ["SILSO 13m 平滑 h=1", "h_eff = -5 月 (54.17% 未来)", "平滑核 w=[0.5,1..1,0.5]/12 跨 s+6，名义 h≤6 全在偷看未来"],
+      ["VMD 白噪声 (K=4, α=1000)", "RMSE 1.0425 → 0.1885 / 0.000", "全序列频域分解把未来相位渗入历史模态，因果滚动 VMD 为 1.216"],
+      ["Theta ViT-S/16 (1536×384)", "3,072 tok (省 384×)", "每神经元 256 权重切片 (25% 补零)，对比 LLM 文本权重省 384×"],
+      ["Theta 窄卷积 (64×27)", "64 tok (89.45% 补零)", "行宽远小于 256 时补零激增至 89.45%，实测揭示窄核编码短板"],
+      ["Universal Brain YAML/源码", "隐藏 huge 档 + __class__ 改写", "model_sizes.yaml 含 1280d/32L huge；on_device 原地改 __class__"],
+    ].forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td><span class="badge b-warn">${b}</span></td><td>${c}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function buildM2Controls() {
+      const box = document.getElementById("m2ItemBtns");
+      box.innerHTML = "";
+      if (m2Mode === "solar") {
+        M2_SOLAR_THETA_BRAIN_DATA.solarLeakage.regimes.forEach((r) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (r.id === m2SolarId ? " active" : "");
+          el.dataset.reg = r.id;
+          el.textContent = r.id;
+          el.addEventListener("click", () => { m2SolarId = r.id; buildM2Controls(); renderM2(); });
+          box.appendChild(el);
+        });
+      } else if (m2Mode === "theta") {
+        M2_SOLAR_THETA_BRAIN_DATA.thetaMps.layers.forEach((l) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (l.id === m2ThetaId ? " active" : "");
+          el.dataset.layer = l.id;
+          el.textContent = l.id;
+          el.addEventListener("click", () => { m2ThetaId = l.id; buildM2Controls(); renderM2(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        buildM2Controls();
+        renderM2();
+      });
+    });
+
+    function renderM2() {
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m2Mode === "solar") {
+        const r = evalSolarRegime({ regimeId: m2SolarId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("arXiv:2612.13495 信号分解未来泄漏：纯高斯白噪声 (真实下界 RMSE≈1.00) 假阳性坍缩", 16, 24);
+        M2_SOLAR_THETA_BRAIN_DATA.solarLeakage.regimes.forEach((item, i) => {
+          const y = 44 + i * 37;
+          ctx.fillStyle = item.id === m2SolarId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label.slice(0, 26), 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(250, y + 2, 280, 16);
+          const val = item.id === "ssn_m1" ? item.paperFullRmse : item.liveNoiseRmse;
+          ctx.fillStyle = val < 0.3 ? "#fb7185" : "#fbbf24";
+          ctx.fillRect(250, y + 2, Math.max(6, (val / 1.1) * 280), 16);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`本机=${val.toFixed(4)} | 论文长序列=${item.paperFullRmse.toFixed(3)}`, 540, y + 14);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前实验] ${r.label} -> 本机实跑 RMSE=${r.liveNoiseRmse} | 论文全长表 RMSE=${r.paperFullRmse} vs 诚实无分解=${r.honestRmse}\n` +
+          `[因果对照] 40 个滚动起点严格因果重跑 VMD (耗时 108.88 ms) RMSE=${M2_SOLAR_THETA_BRAIN_DATA.solarLeakage.causalVmdLag12Rmse}，虚假增益瞬间归零\n` +
+          `[单测核验] pytest 4 passed, 3 skipped (0.19s)，vmd_core 与 vmdpy 8 组参考误差 < 1e-9`;
+      } else if (m2Mode === "theta") {
+        const l = evalThetaLayer({ layerId: m2ThetaId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Weight Space Labs Theta：256 权重神经元切片压缩比 & 补零率 (M5 Max MPS 102.99M w/s)", 16, 24);
+        M2_SOLAR_THETA_BRAIN_DATA.thetaMps.layers.forEach((item, i) => {
+          const y = 48 + i * 44;
+          ctx.fillStyle = item.id === m2ThetaId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label, 16, y + 15);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(245, y + 2, 280, 18);
+          ctx.fillStyle = item.padPct > 50 ? "#fbbf24" : "#34d399";
+          ctx.fillRect(245, y + 2, (item.reductionX / 520) * 280, 18);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`省 ${item.reductionX}× | pad ${item.padPct}%`, 536, y + 15);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前层] ${l.label} | 原始权重=${l.rawWeights.toLocaleString()} -> Theta=${l.thetaTokens.toLocaleString()} tok (补零 ${l.padPct}%)\n` +
+          `[对比 LLM 直读] Weight Space Programming 需 ${l.llmWspTokens.toLocaleString()} 文本 token，Theta 缩短序列 ${l.reductionX}×\n` +
+          `[MPS 实测] Batch-2 (1,048,576 权重/步) 2× cVAE + LAPE + AdaLN 前向仅 10.181 ms (102.99M weights/s)`;
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Meta Universal Brain Model (113,000 小时 · 5 脑设备 · model_sizes.yaml 6 档编码器宽度)", 16, 24);
+        const dims = [
+          ["xtiny (6L)", 128],
+          ["tiny (12L)", 192],
+          ["small (12L)", 384],
+          ["base (12L)", 768],
+          ["large (24L)", 1024],
+          ["huge (32L · hidden)", 1280],
+        ];
+        dims.forEach(([name, d], i) => {
+          const y = 44 + i * 32;
+          ctx.fillStyle = name.includes("huge") ? "#fbbf24" : "#e2e8f0";
+          ctx.fillText(name, 16, y + 13);
+          ctx.fillStyle = name.includes("huge") ? "#fbbf24" : "#a78bfa";
+          ctx.fillRect(210, y + 1, (d / 1350) * 340, 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`dim=${d}`, 562, y + 13);
+        });
+        document.getElementById("m2Out").textContent =
+          `[跨设备统一] EEG(200Hz) / MEG(200Hz) / iEEG(500Hz) / fMRI(1Hz 91k CIFTI) / fNIRS(5Hz) 共享单一编码器，74 项 NeuralBench 夺冠\n` +
+          `[源码发现 1] configs/model_sizes.yaml 除 README 5 档外还藏有未公开 huge 档 (1280d, 32 层, 16 头)\n` +
+          `[源码发现 2] _no_triton.py 注入假模块兼容 macOS；checkpoints.py:118 原地改写 wrapped.__class__ 破坏标准 pickle`;
+      }
+    }
+
+    // -------- M3 --------
+    let m3Mode = "cf";
+    let m3CfId = "aop_shared";
+
+    const m3Tbody = document.getElementById("m3Table");
+    M3_SEC_AUDIT_DATA.programmableTooltip.bugs.forEach((b) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>Tip ${b.loc}</td><td><span class="badge b-bad">${b.severity}</span></td><td>${b.title}：${b.detail}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+    [
+      ["BizBooks client.mjs:27-38", "HIGH · 实测复现", "允许非回环明文 http:// 传 Bearer Key，且同源 302 重定向自动透传 Authorization"],
+      ["BizBooks mcp.mjs:95-98", "MEDIUM · 协议违例", "输入 null 抛 TypeError 到 stderr；原始值与 Batch 数组静默丢弃不回 -32600"],
+      ["BizBooks tools.mjs:17", "LOW · 校验宽松", "DATE 正则仅验 4-2-2 数字，实测放行 2026-99-99 非法日历日期"],
+    ].forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td><span class="badge b-warn">${b}</span></td><td>${c}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function buildM3Controls() {
+      const box = document.getElementById("m3ItemBtns");
+      box.innerHTML = "";
+      if (m3Mode === "cf") {
+        M3_SEC_AUDIT_DATA.cloudflareWafBypass.controls.forEach((c) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (c.id === m3CfId ? " active" : "");
+          el.dataset.ctrl = c.id;
+          el.textContent = c.id;
+          el.addEventListener("click", () => { m3CfId = c.id; buildM3Controls(); renderM3(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        buildM3Controls();
+        renderM3();
+      });
+    });
+
+    function renderM3() {
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m3Mode === "cf") {
+        const c = evalCfControl({ controlId: m3CfId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Profero 应急案例：免费 Cloudflare Worker (10万次/天) 借共享出站网段穿墙源站对比", 16, 24);
+        M3_SEC_AUDIT_DATA.cloudflareWafBypass.controls.forEach((item, i) => {
+          const y = 42 + i * 32;
+          ctx.fillStyle = item.id === m3CfId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label, 16, y + 13);
+          ctx.fillStyle = item.stopsDirect ? "#34d399" : "#fb7185";
+          ctx.fillRect(340, y + 1, 150, 14);
+          ctx.fillStyle = "#05080f";
+          ctx.fillText(item.stopsDirect ? "直连源站: BLOCK" : "直连源站: BYPASS", 348, y + 12);
+          ctx.fillStyle = item.stopsCrossZone ? "#34d399" : "#fbbf24";
+          ctx.fillRect(505, y + 1, 175, 14);
+          ctx.fillStyle = "#05080f";
+          ctx.fillText(item.stopsCrossZone ? "跨Zone共享IP: BLOCK" : "跨Zone共享IP: OPEN", 513, y + 12);
+        });
+        document.getElementById("m3Out").textContent =
+          `[防护策略] ${c.label} -> 直连源站拦截=${c.stopsDirect} | 跨 Zone Worker (${M3_SEC_AUDIT_DATA.cloudflareWafBypass.sharedWorkerIpv6}) 拦截=${c.stopsCrossZone}\n` +
+          `[实战定论] ${c.verdict}\n` +
+          `[Show HN 联动] Tip 沙盒外 Bash 命令注入 (SHELL_INJECTED_BY_SELECTION) 与 BizBooks 同源 302 透传均已本机实证`;
+      } else {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Helios 3.2.2 vs 5 大 Java AI Agent 框架 10 分钟 50 并发 Soak 吞吐 (sessions/min)", 16, 24);
+        M3_SEC_AUDIT_DATA.heliosJavaBench.frameworks.forEach((f, i) => {
+          const y = 42 + i * 32;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(f.name, 16, y + 13);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(195, y + 1, 290, 14);
+          ctx.fillStyle = f.faultsPassed === 4 ? "#34d399" : f.faultsPassed === 3 ? "#22d3ee" : "#fbbf24";
+          ctx.fillRect(195, y + 1, (f.soakPerMin / 110000) * 290, 14);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${f.soakPerMin.toLocaleString()}/m | 容错 ${f.faultsPassed}/4 | ${f.jarMiB} MiB`, 495, y + 13);
+        });
+        document.getElementById("m3Out").textContent =
+          `[榜首] Helios 3.2.2 达 107,434 sessions/min (2.51 ms CPU, 2.08 MiB 分配, 4/4 故障恢复全过, 仅 9 jars / 3.7 MiB)\n` +
+          `[臃肿与容错差] Google ADK 拖带 207 jars (194.2 MiB)；LangChain4j 虽快 (103,924/m) 但内置故障恢复仅过 1/4\n` +
+          `[基准隐藏坑] Linux 回环 HTTP 若不开 quickack 1，OkHttp 多段写撞上 Nagle + 延迟 ACK 会平白多出 41 ms/req 假延迟`;
+      }
+    }
+
+    // -------- M4 --------
+    let m4SysId = "tpde_rustc";
+    const m4Box = document.getElementById("m4ScenarioBtns");
+    M4_SYSTEMS_RADAR_DATA.scenarios.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.className = "btn" + (idx === 0 ? " active" : "");
+      b.dataset.sys = s.id;
+      b.textContent = s.label;
+      b.addEventListener("click", () => {
+        m4Box.querySelectorAll(".btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4SysId = s.id;
+        renderM4();
+      });
+      m4Box.appendChild(b);
+    });
+
+    function renderM4() {
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+      const s = evalM4System({ sysId: m4SysId });
+
+      ctx.fillStyle = "#22d3ee";
+      ctx.fillText(`[系统专题] ${s.label} — ${s.headline}`, 16, 26);
+
+      if (m4SysId === "tpde_rustc") {
+        const rows = [
+          ["main + LLVM (串行前端 IR)", 6.999, 495.3, "#94a3b8"],
+          ["4-PR 并行前端 + LLVM", 5.739, 550.7, "#22d3ee"],
+          ["4-PR 并行前端 + TPDE", 5.226, 445.9, "#34d399"],
+        ];
+        rows.forEach(([name, sec, mem, col], i) => {
+          const y = 52 + i * 48;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(name, 16, y + 16);
+          ctx.fillStyle = col;
+          ctx.fillRect(255, y + 2, (sec / 7.5) * 380, 20);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${sec} s | RSS ${mem} MiB`, 650, y + 16);
+        });
+      } else if (m4SysId === "linux_swap") {
+        const tiers = [
+          ["原生 RAM (未换出)", 0.1, "#34d399"],
+          ["zram / zswap RAM 池 (lz4/zstd)", 5.0, "#22d3ee"],
+          ["zswap + zram 双开误配 (二次压缩)", 12.5, "#fbbf24"],
+          ["NVMe SSD 溢出读回", 100.0, "#a78bfa"],
+          ["机械硬盘 HDD 寻道读回", 7500.0, "#fb7185"],
+        ];
+        tiers.forEach(([name, us, col], i) => {
+          const y = 46 + i * 33;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(name, 16, y + 13);
+          const w = Math.max(8, ((Math.log10(us) + 1.2) / 5.2) * 390);
+          ctx.fillStyle = col;
+          ctx.fillRect(270, y + 1, w, 15);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${us} µs`, 675, y + 13);
+        });
+      } else {
+        const delays = [
+          ["Docker 本地 cEOS GRE/BGP 实测 RTT", 1.29, "#34d399"],
+          ["DoubleZero 账本虚标 AMS↔LAX 延迟", 40.0, "#fb7185"],
+          ["8,950 km 石英光纤单程物理光速下界", 43.83, "#fbbf24"],
+        ];
+        delays.forEach(([name, ms, col], i) => {
+          const y = 54 + i * 48;
+          ctx.fillStyle = "#e2e8f0";
+          ctx.fillText(name, 16, y + 16);
+          ctx.fillStyle = col;
+          ctx.fillRect(305, y + 2, Math.max(12, (ms / 50) * 380), 20);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${ms} ms`, 700, y + 16);
+        });
+      }
+
+      document.getElementById("m4Out").textContent =
+        `[结论] ${s.headline}\n` +
+        `[指标 A] ${s.metricA}\n` +
+        `[指标 B] ${s.metricB} | ${s.note}`;
+    }
+
+    const rGrid = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_1300.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML =
+        `<div class="radar-meta">${r.source}</div>` +
+        `<div class="radar-title">${r.title}</div>` +
+        `<div class="radar-body">${r.detail}</div>` +
+        `<a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原文 →</a>`;
+      rGrid.appendChild(div);
+    });
+
+    buildM1Controls();
+    renderM1();
+    buildM2Controls();
+    renderM2();
+    buildM3Controls();
+    renderM3();
+    renderM4();
+  </script>
+</body>
+</html>
