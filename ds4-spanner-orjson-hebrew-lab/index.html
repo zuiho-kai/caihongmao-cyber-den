@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="../avatar.png" type="image/png" />
+  <title>Lab 103 · antirez/ds4 Metal 4 实测 &amp; Weave Router × Spanner 权重血统 &amp; Mind-the-Floor × orjson 5-CVE 哈希碰撞提权 &amp; GitLab 注入 × 无分支 32-bit 希伯来历</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --surface: #0f1624;
+      --surface-alt: #162033;
+      --border: rgba(34, 211, 238, 0.28);
+      --border-soft: rgba(148, 163, 184, 0.2);
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, rgba(15,22,36,0.98), rgba(22,32,51,0.98));
+      position: sticky; top: 0; z-index: 20;
+    }
+    .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .pill {
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; font-family: var(--mono);
+      background: linear-gradient(90deg, #34d399, #22d3ee); color: #05101a; white-space: nowrap; flex-shrink: 0;
+    }
+    .lab-title { font-size: 13.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .nav-btn {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted);
+      cursor: pointer; text-decoration: none; transition: border-color 0.14s, color 0.14s;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .nav-btn:hover { border-color: var(--cyan); color: var(--text); }
+    .nav-btn.active { background: rgba(34, 211, 238, 0.16); border-color: var(--cyan); color: #fff; }
+
+    main { max-width: 1380px; width: 100%; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .mod-panel { display: none; flex-direction: column; gap: 12px; }
+    .mod-panel.active { display: flex; }
+
+    .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border-soft); border-radius: 9px; padding: 10px 12px; }
+    .kpi-label { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 17px; font-weight: 700; font-family: var(--mono); color: #fff; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; color: var(--emerald); margin-top: 2px; font-family: var(--mono); }
+
+    .grid-asym { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 12px; align-items: stretch; }
+    @media (max-width: 960px) { .grid-asym { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px;
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+    .panel-sub { font-size: 11.5px; color: var(--muted); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 5px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--border-soft); background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .btn:hover { border-color: var(--cyan); }
+    .btn.active { background: rgba(52, 211, 153, 0.2); border-color: var(--emerald); color: #fff; }
+
+    canvas { width: 100%; display: block; border-radius: 8px; background: #05080f; border: 1px solid var(--border-soft); }
+    .mono-out {
+      background: #05080f; border: 1px solid var(--border-soft); border-radius: 8px; padding: 9px 11px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: #e2e8f0;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { text-align: left; padding: 5px 7px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    td { font-family: var(--mono); color: #e2e8f0; }
+
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10.5px; font-family: var(--mono); font-weight: 600; }
+    .b-ok { background: rgba(52, 211, 153, 0.16); color: var(--emerald); }
+    .b-warn { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+    .b-bad { background: rgba(251, 113, 133, 0.16); color: var(--rose); }
+    .b-info { background: rgba(34, 211, 238, 0.16); color: var(--cyan); }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    @media (max-width: 1020px) { .radar-grid { grid-template-columns: 1fr; } }
+    .radar-item { border-top: 2px solid var(--border); padding-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .radar-meta { font-size: 11px; font-family: var(--mono); color: var(--emerald); }
+    .radar-title { font-size: 13px; font-weight: 700; color: #fff; }
+    .radar-body { font-size: 12px; color: #cbd5e1; line-height: 1.5; flex: 1; }
+    .radar-link { font-size: 11.5px; color: var(--cyan); text-decoration: none; }
+    .radar-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-left">
+      <a class="nav-btn" href="../index.html">← 返回猫窝</a>
+      <span class="pill">No.103 OSS LAB</span>
+      <span class="lab-title">antirez/ds4 Metal 4 推理内核实编 × Spanner 权重血统 &amp; Mind-the-Floor × orjson 5-CVE 哈希碰撞提权 × 32-bit 无分支希伯来历</span>
+    </div>
+    <nav class="top-right">
+      <button class="nav-btn active" data-mod="m1">M1 · antirez/ds4 &amp; Weave</button>
+      <button class="nav-btn" data-mod="m2">M2 · Spanner / Floor / Fisher</button>
+      <button class="nav-btn" data-mod="m3">M3 · orjson 5-CVE &amp; GitLab</button>
+      <button class="nav-btn" data-mod="m4">M4 · 希伯来历 &amp; Rust 捉虫</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- M1 -->
+    <section id="mod-m1" class="mod-panel active">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">antirez/ds4 (DwarfStar) 原生构建</div>
+          <div class="kpi-val">20/20 CPU + 8/9 Metal</div>
+          <div class="kpi-sub">5 套原生二进制 + 2,165 万次 GPU 逐位校验</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">V4.1 Indexer 4-Key Metal 4 实测</div>
+          <div class="kpi-val">208 GB/s (2.31×)</div>
+          <div class="kpi-sub">104.8 万行 2.58 ms vs 标量 5.95 ms</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ds4 抓获 3 处真虫</div>
+          <div class="kpi-val">Anchor 断裂 &amp; CORS *</div>
+          <div class="kpi-sub">moe_half.m:49 崩溃 + 8000 端口无鉴权跨域</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">weave-os/router Go 1.27.2 实测</div>
+          <div class="kpi-val">96/97 包 PASS</div>
+          <div class="kpi-sub">抓出旧 x/tools 拒识 Go 1.27 export v5</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Apple M5 Max Metal 4 推理内核实跑：Salvatore Sanfilippo `antirez/ds4` × `weave-os/router`</div>
+              <div class="panel-sub">切换查看 DeepSeek V4.1 / Qwen4 Metal 4 张量内核精度与吞吐，以及 Go 1.27 导出数据兼容诊断</div>
+            </div>
+            <div class="btn-row" id="m1ModeBtns">
+              <button class="btn active" data-mode="ds4">ds4 Metal 4 内核套件</button>
+              <button class="btn" data-mode="weave">Weave Router Go 1.27 审计</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m1ItemBtns"></div>
+          <canvas id="m1Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m1Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M1 源码级真虫与兼容性取证（AppleClang 21.0 · Metal 4 · Go 1.27.2）</div>
+          <table>
+            <thead>
+              <tr><th>代码位置</th><th>风险级别</th><th>M5 Max 本机复现证据</th></tr>
+            </thead>
+            <tbody id="m1Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M2 -->
+    <section id="mod-m2" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Spanner (2611.41556) 神经元洗牌</div>
+          <div class="kpi-val">D = 0.031° (GCD 1.0)</div>
+          <div class="kpi-sub">朴素 L2 误飙至 1.414 · Spanner 一眼识破换壳</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Mind the Floor (2612.11940)</div>
+          <div class="kpi-val">盲猜拿走 79% 分数</div>
+          <div class="kpi-sub">不看视频整段返回击败 11/12 款开源 Video-LLM</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Riemannian-Fisher (2612.09279)</div>
+          <div class="kpi-val">det 1.0 vs 欧氏 0.0</div>
+          <div class="kpi-sub">SO(64) 正交误差 7e-6 vs 6.59 · 降损 15.6%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HF 双仓打包与契约真虫</div>
+          <div class="kpi-val">pandas/wandb + 11 FAIL</div>
+          <div class="kpi-sub">顶层急切导入阻断测试 · KFAC 2× 缩放失配</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">PyTorch 2.15.0 MPS 三连实跑：Spanner 权重血统测地角 × 视频基准零画面下界 × SO(64) 黎曼合并</div>
+              <div class="panel-sub">切换查看三篇当日 HF 热榜论文在 M5 Max MPS 上的定量复现与源码捉虫结果</div>
+            </div>
+            <div class="btn-row" id="m2ModeBtns">
+              <button class="btn active" data-mode="spanner">Spanner 权重血统鉴定</button>
+              <button class="btn" data-mode="floor">Mind-the-Floor 零视频下界</button>
+              <button class="btn" data-mode="fisher">SO(64) 黎曼 Fisher 合并</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m2ItemBtns"></div>
+          <canvas id="m2Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m2Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M2 关键检验与代码捉虫表（MPS GPU · SpatialRT 4/4 PASS · floorcheck SHA-256 核验）</div>
+          <table>
+            <thead>
+              <tr><th>论文与检验点</th><th>本机实测值</th><th>物理机理与代码缺陷</th></tr>
+            </thead>
+            <tbody id="m2Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M3 -->
+    <section id="mod-m3" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">orjson 5 大未修高危 CVE 实证</div>
+          <div class="kpi-val">0x19b19e5427af313f</div>
+          <div class="kpi-sub">无种子 xxh3_64 碰撞将普通键篡改为 admin</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">NumPy 序列化堆越界写根因</div>
+          <div class="kpi-val">4B 二进制 → 24B 文本</div>
+          <div class="kpi-sub">meteorjson 改 29 个 Rust 文件彻底封堵</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">GitLab 19.2+ 隐藏提示词注入</div>
+          <div class="kpi-val">display:none 无开关</div>
+          <div class="kpi-sub">强制全球自托管 Agent 读 gitlab.com 未锁定 HEAD</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">GitHub Sponsors 手续费反转事故</div>
+          <div class="kpi-val">$1,000 → 仅到账 $60</div>
+          <div class="kpi-sub">6% 机构费与本金写反 · 0% 个人赞助变 $0</div>
+        </div>
+      </div>
+
+      <div class="grid-asym">
+        <div class="panel">
+          <div class="panel-hd">
+            <div>
+              <div class="panel-title">Trail of Bits × OpenAI `orjson` 零日级未修漏洞 Rust 复现 × GitLab 注入 × GitHub 赞助吞款账本</div>
+              <div class="panel-sub">切换查看 `KEY_MAP` 64-bit `xxh3` 碰撞伪造 JWT / NumPy 越界写，以及 GitHub Sponsors 6%/0% 反转公式</div>
+            </div>
+            <div class="btn-row" id="m3ModeBtns">
+              <button class="btn active" data-mode="orjson">orjson 5-CVE &amp; GitLab 注入</button>
+              <button class="btn" data-mode="sponsors">GitHub Sponsors 吞款账本</button>
+            </div>
+          </div>
+          <div class="btn-row" id="m3ItemBtns"></div>
+          <canvas id="m3Canvas" width="740" height="240"></canvas>
+          <div class="mono-out" id="m3Out"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">M3 源码级漏洞对比（`orjson 3.13.0` vs `trailofbits/meteorjson 3.13.0` · 29 文件 Diff）</div>
+          <table>
+            <thead>
+              <tr><th>漏洞面 / 事件</th><th>影响半径</th><th>源码根因与缓解验证</th></tr>
+            </thead>
+            <tbody id="m3Table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- M4 -->
+    <section id="mod-m4" class="mod-panel">
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">Ben Joffe 32-bit 无分支希伯来历</div>
+          <div class="kpi-val">17.67 ns (56.6M/s)</div>
+          <div class="kpi-sub">全 int32 精确 · 比 glibc 公历 (30.7ns) 快 1.74×</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">ARM64 机器码体积 &amp; ICU 闰月虫</div>
+          <div class="kpi-val">832 B · ICU 84 错</div>
+          <div class="kpi-sub">比 hdate 小 7.15× · add_months 16,384 例 0 错</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Fohlen/llmutils 0.7.0 (70 PASS)</div>
+          <div class="kpi-val">2 处 SSE 帧解析真虫</div>
+          <div class="kpi-sub">JSON 数组静默吞包 (rc=0) + 多行 SSE 崩溃</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">hyperion-zero-vste 0.2.0 审计</div>
+          <div class="kpi-val">-0.0 拒认 &amp; 伪签名</div>
+          <div class="kpi-sub">IEEE 相等矩阵验签失败 · 明文 SHA-256 任意重封</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-hd">
+          <div>
+            <div class="panel-title">Apple M5 Max 2,000 万次历法标量对决 (`-O3 -mcpu=native`) × Show HN 双 Rust 项目实战捉虫</div>
+            <div class="panel-sub">切换查看 689,472 年周期无分支希伯来历 vs ICU/公历吞吐与代码尺寸，以及 `llmutils` / `hyperion-zero-vste` 四处现场 Bug</div>
+          </div>
+          <div class="btn-row" id="m4ModeBtns">
+            <button class="btn active" data-mode="hebrew">32-bit 无分支希伯来历 vs 公历</button>
+            <button class="btn" data-mode="rustbugs">Show HN Rust 双仓 4 虫实证</button>
+          </div>
+        </div>
+        <div class="btn-row" id="m4ItemBtns"></div>
+        <canvas id="m4Canvas" width="900" height="230"></canvas>
+        <div class="mono-out" id="m4Out"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">📡 2026-12-11 09:00 周五早间极客街六连实时雷达</div>
+        <div class="radar-grid" id="m4RadarGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      M1_DS4_WEAVE_DATA,
+      evalDs4Kernel,
+      M2_SPANNER_FLOOR_FISHER_DATA,
+      evalSpannerCase,
+      evalVideoFloor,
+      evalRiemannianMethod,
+      M3_ORJSON_GITLAB_SPONSORS_DATA,
+      evalOrjsonVector,
+      evalSponsorsCase,
+      M4_HEBREW_LLMUTILS_VSTE_DATA,
+      evalHebrewAlg,
+      evalRustFinding,
+      GEEK_RADAR_0900,
+    } from "./engine.mjs";
+
+    document.querySelectorAll(".top-right .nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".top-right .nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".mod-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`mod-${btn.dataset.mod}`).classList.add("active");
+      });
+    });
+
+    // -------- M1 --------
+    let m1Mode = "ds4";
+    let m1KernelId = "v41_indexer";
+
+    const m1Tbody = document.getElementById("m1Table");
+    M1_DS4_WEAVE_DATA.ds4.bugs.forEach((b) => {
+      const tr = document.createElement("tr");
+      const cls = b.severity.startsWith("HIGH") ? "b-bad" : "b-warn";
+      tr.innerHTML = `<td>${b.loc}</td><td><span class="badge ${cls}">${b.severity}</span></td><td>${b.detail}</td>`;
+      m1Tbody.appendChild(tr);
+    });
+
+    function buildM1Controls() {
+      const box = document.getElementById("m1ItemBtns");
+      box.innerHTML = "";
+      if (m1Mode === "ds4") {
+        M1_DS4_WEAVE_DATA.ds4.kernels.forEach((k) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (k.id === m1KernelId ? " active" : "");
+          el.dataset.kernel = k.id;
+          el.textContent = k.id;
+          el.addEventListener("click", () => { m1KernelId = k.id; buildM1Controls(); renderM1(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m1ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m1ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m1Mode = b.dataset.mode;
+        buildM1Controls();
+        renderM1();
+      });
+    });
+
+    function renderM1() {
+      const canvas = document.getElementById("m1Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m1Mode === "ds4") {
+        const k = evalDs4Kernel({ kernelId: m1KernelId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("antirez/ds4 (DwarfStar) — Apple M5 Max (128 GiB · Metal 4 Tensor API) 实编内核验收矩阵", 16, 22);
+        M1_DS4_WEAVE_DATA.ds4.kernels.forEach((item, i) => {
+          const y = 38 + i * 38;
+          const isFail = item.status.startsWith("FAIL");
+          ctx.fillStyle = item.id === m1KernelId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label.slice(0, 34), 16, y + 14);
+          ctx.fillStyle = "rgba(148,163,184,0.14)";
+          ctx.fillRect(290, y + 2, 230, 15);
+          const w = isFail ? 230 : Math.max(24, (Math.log10(item.comparisons + 10) / 7.4) * 230);
+          ctx.fillStyle = isFail ? "#fb7185" : "#34d399";
+          ctx.fillRect(290, y + 2, w, 15);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${item.status} (${item.ms} ms)`, 530, y + 14);
+        });
+        document.getElementById("m1Out").textContent =
+          `[当前内核] ${k.label} | 状态=${k.status} | 耗时=${k.ms} ms | 校验点=${k.comparisons.toLocaleString()}\n` +
+          `[实测结论] ${k.verdict}\n` +
+          `[全仓汇总] 5 套原生二进制零警告产出；20/20 套 CPU/RDMA/Vision/Sampling 单测全绿 (含 layer_pack 97/97, mgpu 114/114, eval 142/142)`;
+      } else {
+        const w = M1_DS4_WEAVE_DATA.weaveRouter;
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`weave-os/router (${w.goVersion}) — 97 个 internal Go 包全量测试与 AST 棘轮断层`, 16, 26);
+        ctx.fillStyle = "#34d399";
+        ctx.fillRect(16, 56, 650, 34);
+        ctx.fillStyle = "#05080f";
+        ctx.fillText("96 / 97 Go Packages PASS (planner, policy, sessionpin, switchpolicy, server, translate, sse...)", 26, 78);
+        ctx.fillStyle = "#fb7185";
+        ctx.fillRect(16, 112, 650, 34);
+        ctx.fillStyle = "#05080f";
+        ctx.fillText("1 / 97 FAIL: internal/architecture (18/18 AST Ratchet Tests — export data v5 > max supported v4)", 26, 134);
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillText("根因：go.mod 锁定的旧版 golang.org/x/tools/go/packages 无法解码 Go 1.27 编译器新版导出格式 v5", 16, 188);
+        document.getElementById("m1Out").textContent =
+          `[Go 实测] ${w.repo} 在 ${w.goVersion} 下跑通 ${w.okPackages}/${w.totalTestedPackages} 个内部包 (HMM 分类策略、会话钉扎、流式转换全绿)\n` +
+          `[唯一翻车] ${w.failedPkgName} 共 ${w.failedTestsCount} 项架构守卫测试报错: cannot decode "cmp"/"slices", export data version 5 is greater than maximum supported version 4`;
+      }
+    }
+
+    // -------- M2 --------
+    let m2Mode = "spanner";
+    let m2CaseId = "swiglu_perm";
+    let m2BenchId = "anet_captions";
+    let m2MethodId = "riem_fisher";
+
+    const m2Tbody = document.getElementById("m2Table");
+    [
+      ["Spanner 2048 维神经元洗牌", "D=0.031° vs L2=1.414", "SwiGLU 隐藏层随机置换输出严格不变，朴素权重差误判异源，Spanner 广义决定系数 GCD=1.0"],
+      ["Spanner 急切导入缺陷", "load.py:21 pandas", "__init__.py 无条件拉起 pandas，补轻量桩后 59 项纯张量单测在 M5 Max 通过"],
+      ["Mind-the-Floor 盲猜地板", "ActivityNet 34.6 mIoU", "不看视频直接返回 [0,1] 击败 11/12 款开源 Video-LLM；Kinetics-GEBD 9 等分追平强监督"],
+      ["Riemannian-Fisher SO(64)", "orth=7e-6 | det=1.0", "朴素欧氏合并致 det 坍缩至 0.0 (orth=6.59)；Fisher 测地线保正交且降损 15.6%"],
+      ["Riemannian-Fisher 11 处单测失配", "9 PASS / 11 FAIL", "src/merging.py:9 硬绑 wandb/matplotlib，且删除 compute_Pt、改 plain→standard、KFAC 差 2× 系数"],
+    ].forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td><span class="badge b-info">${b}</span></td><td>${c}</td>`;
+      m2Tbody.appendChild(tr);
+    });
+
+    function buildM2Controls() {
+      const box = document.getElementById("m2ItemBtns");
+      box.innerHTML = "";
+      if (m2Mode === "spanner") {
+        M2_SPANNER_FLOOR_FISHER_DATA.spanner.cases.forEach((c) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (c.id === m2CaseId ? " active" : "");
+          el.dataset.caseid = c.id;
+          el.textContent = c.id;
+          el.addEventListener("click", () => { m2CaseId = c.id; buildM2Controls(); renderM2(); });
+          box.appendChild(el);
+        });
+      } else if (m2Mode === "floor") {
+        M2_SPANNER_FLOOR_FISHER_DATA.mindTheFloor.benchmarks.forEach((b) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (b.id === m2BenchId ? " active" : "");
+          el.dataset.bench = b.id;
+          el.textContent = b.id;
+          el.addEventListener("click", () => { m2BenchId = b.id; buildM2Controls(); renderM2(); });
+          box.appendChild(el);
+        });
+      } else {
+        M2_SPANNER_FLOOR_FISHER_DATA.riemannianFisher.methods.forEach((m) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (m.id === m2MethodId ? " active" : "");
+          el.dataset.method = m.id;
+          el.textContent = m.id;
+          el.addEventListener("click", () => { m2MethodId = m.id; buildM2Controls(); renderM2(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m2ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m2ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m2Mode = b.dataset.mode;
+        buildM2Controls();
+        renderM2();
+      });
+    });
+
+    function renderM2() {
+      const canvas = document.getElementById("m2Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m2Mode === "spanner") {
+        const c = evalSpannerCase({ caseId: m2CaseId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Spanner (2611.41556) M5 Max MPS：Spanner 测地角 (绿, 越低越同源) vs 朴素 Frobenius 权重差 (红)", 16, 22);
+        M2_SPANNER_FLOOR_FISHER_DATA.spanner.cases.forEach((item, i) => {
+          const y = 38 + i * 38;
+          ctx.fillStyle = item.id === m2CaseId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label.slice(0, 22), 16, y + 14);
+          const wDeg = Math.max(4, (item.spannerDeg / 75) * 230);
+          const wFrob = Math.max(4, (item.frobRel / 1.5) * 230);
+          ctx.fillStyle = "#34d399";
+          ctx.fillRect(265, y + 1, wDeg, 7);
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(265, y + 10, wFrob, 7);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`D=${item.spannerDeg.toFixed(2)}° | Frob=${item.frobRel.toFixed(3)}`, 510, y + 14);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前样本] ${c.label} -> Yanai GCD=${c.yanaiGcd} | Spanner 血统角 D=${c.spannerDeg}° | 朴素相对 L2=${c.frobRel}\n` +
+          `[血统判据] ${c.note}\n` +
+          `[仓库捉虫] ${M2_SPANNER_FLOOR_FISHER_DATA.spanner.eagerBug}`;
+      } else if (m2Mode === "floor") {
+        const b = evalVideoFloor({ benchId: m2BenchId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Mind the Floor (2612.11940) — 零视频盲猜得分占当前已发表最高分 (SOTA) 的百分比", 16, 22);
+        M2_SPANNER_FLOOR_FISHER_DATA.mindTheFloor.benchmarks.forEach((item, i) => {
+          const y = 42 + i * 44;
+          ctx.fillStyle = item.id === m2BenchId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label, 16, y + 15);
+          ctx.fillStyle = "rgba(148,163,184,0.16)";
+          ctx.fillRect(255, y + 2, 280, 16);
+          ctx.fillStyle = item.sharePct > 90 ? "#fb7185" : "#fbbf24";
+          ctx.fillRect(255, y + 2, (item.sharePct / 100) * 280, 16);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`盲猜占 SOTA ${item.sharePct}% (${item.floorScore} / ${item.sotaScore})`, 545, y + 15);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前基准] ${b.label} | 零视频盲猜策略：${b.strategy} -> 盲猜=${b.floorScore} vs SOTA=${b.sotaScore} (占比 ${b.sharePct}%)\n` +
+          `[评测真相] ${b.note}\n` +
+          `[本机核验] floorcheck 与测试集 19 passed (0.67s)，预注册文件 PREREGISTRATION_v2 SHA-256 哈希校验 OK；同场 SpatialRT 4/4 PASS`;
+      } else {
+        const m = evalRiemannianMethod({ methodId: m2MethodId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Fisher-Weighted Riemannian Merging (2612.09279) M5 Max MPS：SO(64) 正交破坏度 ||RᵀR-I||_F 与流形损失", 16, 22);
+        M2_SPANNER_FLOOR_FISHER_DATA.riemannianFisher.methods.forEach((item, i) => {
+          const y = 42 + i * 44;
+          ctx.fillStyle = item.id === m2MethodId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label.slice(0, 24), 16, y + 15);
+          const isOrth = item.orthErr < 0.001;
+          ctx.fillStyle = isOrth ? "#34d399" : "#fb7185";
+          const w = isOrth ? 18 : (item.orthErr / 7.0) * 240;
+          ctx.fillRect(285, y + 2, w, 15);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`orth_err=${item.orthErr} | det=${item.det} | loss=${item.manifoldLoss}`, 535, y + 15);
+        });
+        document.getElementById("m2Out").textContent =
+          `[当前算法] ${m.label} -> ||RᵀR - I||_F = ${m.orthErr} | det(R) = ${m.det} | Fisher 流形损失 = ${m.manifoldLoss}\n` +
+          `[流形几何] ${m.note}\n` +
+          `[单测捉虫] 剥离 wandb/matplotlib 顶层硬依赖后跑出 9 passed / 11 failed：compute_Pt 缺失、mode='plain' 废弃、KFAC 矩阵差 2.0× 因子`;
+      }
+    }
+
+    // -------- M3 --------
+    let m3Mode = "orjson";
+    let m3VecId = "xxh3_jwt_cache";
+    let m3SpId = "org_1000";
+
+    const m3Tbody = document.getElementById("m3Table");
+    [
+      ["orjson KEY_MAP 哈希碰撞", "日下载 800 万 · 2 万包", "cache.rs:20 仅用无种子 xxh3_64 索引不验原键，0x19b19e5427af313f 跨请求伪造 admin=True"],
+      ["orjson NumPy 缓冲越界写", "5 个未修高危 CVE", "f32 二进制 4B 展开成 24B 科学计数法写穿堆缓冲；维护者失联 103 天，meteorjson 改 29 文件修复"],
+      ["GitLab 19.2+ 隐藏 DOM 注入", "KDE / GNOME / 全自托管", "div.gl-hidden 强制 Agent 拉取 gitlab.com 未锁定 ref=HEAD 脚本，无开关且不检查 Duo 禁用状态"],
+      ["GitHub Sponsors 费率字段写反", "OpenFreeMap 2.19 亿月活", "6% 机构费与 94% 本金互换 ($1,000 仅发 $60)；0% 个人赞助直接结算 $0.00 (吞掉 $4,200+)"],
+    ].forEach(([a, b, c]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${a}</td><td><span class="badge b-bad">${b}</span></td><td>${c}</td>`;
+      m3Tbody.appendChild(tr);
+    });
+
+    function buildM3Controls() {
+      const box = document.getElementById("m3ItemBtns");
+      box.innerHTML = "";
+      if (m3Mode === "orjson") {
+        M3_ORJSON_GITLAB_SPONSORS_DATA.orjson.vectors.forEach((v) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (v.id === m3VecId ? " active" : "");
+          el.dataset.vec = v.id;
+          el.textContent = v.id;
+          el.addEventListener("click", () => { m3VecId = v.id; buildM3Controls(); renderM3(); });
+          box.appendChild(el);
+        });
+      } else {
+        M3_ORJSON_GITLAB_SPONSORS_DATA.sponsorsSwap.cases.forEach((c) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (c.id === m3SpId ? " active" : "");
+          el.dataset.sp = c.id;
+          el.textContent = c.id;
+          el.addEventListener("click", () => { m3SpId = c.id; buildM3Controls(); renderM3(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m3ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m3ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m3Mode = b.dataset.mode;
+        buildM3Controls();
+        renderM3();
+      });
+    });
+
+    function renderM3() {
+      const canvas = document.getElementById("m3Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m3Mode === "orjson") {
+        const v = evalOrjsonVector({ vectorId: m3VecId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("Rust 实跑复现：orjson <=3.13.0 (5 CVEs 未修) vs trailofbits/meteorjson & GitLab 19.2+ 注入", 16, 22);
+        M3_ORJSON_GITLAB_SPONSORS_DATA.orjson.vectors.forEach((item, i) => {
+          const y = 44 + i * 60;
+          ctx.fillStyle = item.id === m3VecId ? "#fff" : "#cbd5e1";
+          ctx.fillText(`${item.label} [${item.metric}]`, 16, y + 13);
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(16, y + 21, 335, 22);
+          ctx.fillStyle = "#05080f";
+          ctx.fillText(`未修态: ${item.preResult.slice(0, 32)}`, 24, y + 36);
+          ctx.fillStyle = "#34d399";
+          ctx.fillRect(365, y + 21, 355, 22);
+          ctx.fillStyle = "#05080f";
+          ctx.fillText(`修复态: ${item.postResult.slice(0, 34)}`, 373, y + 36);
+        });
+        document.getElementById("m3Out").textContent =
+          `[当前向量] ${v.label} | 核心指标：${v.metric}\n` +
+          `[攻击机理] ${v.detail}\n` +
+          `[修复核验] ${v.fix} (涉及 CVE: ${M3_ORJSON_GITLAB_SPONSORS_DATA.orjson.cves.join(", ")})`;
+      } else {
+        const c = evalSponsorsCase({ caseId: m3SpId });
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText("GitHub Sponsors 单次赞助结算反转 Bug：作者实收金额 (绿) vs 被误记为平台手续费吞掉金额 (红)", 16, 22);
+        M3_ORJSON_GITLAB_SPONSORS_DATA.sponsorsSwap.cases.forEach((item, i) => {
+          const y = 42 + i * 46;
+          ctx.fillStyle = item.id === m3SpId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label, 16, y + 15);
+          const tot = item.expectedPayout;
+          const wGot = (item.actualPayout / 4200) * 300;
+          const wLost = (item.githubKept / 4200) * 300;
+          ctx.fillStyle = "#34d399";
+          ctx.fillRect(280, y + 2, Math.max(item.actualPayout > 0 ? 6 : 0, wGot), 16);
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(280 + Math.max(item.actualPayout > 0 ? 6 : 0, wGot), y + 2, Math.max(12, wLost), 16);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`应得 $${tot} -> 实到 $${item.actualPayout} | 被吞 $${item.githubKept}`, 535, y + 15);
+        });
+        document.getElementById("m3Out").textContent =
+          `[账单条目] ${c.label} | 赞助人实付=$${c.donorPaid} | 开发者应得=$${c.expectedPayout} | 实际打款=$${c.actualPayout} | 平台错扣=$${c.githubKept}\n` +
+          `[荒诞根因] ${c.note}`;
+      }
+    }
+
+    // -------- M4 --------
+    let m4Mode = "hebrew";
+    let m4AlgId = "hebrew_benjoffe_32bit";
+    let m4FindId = "llmutils_array_drop";
+
+    function buildM4Controls() {
+      const box = document.getElementById("m4ItemBtns");
+      box.innerHTML = "";
+      if (m4Mode === "hebrew") {
+        M4_HEBREW_LLMUTILS_VSTE_DATA.hebrew.algorithms.forEach((a) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (a.id === m4AlgId ? " active" : "");
+          el.dataset.alg = a.id;
+          el.textContent = a.id.replace("hebrew_", "heb:").replace("greg_", "greg:");
+          el.addEventListener("click", () => { m4AlgId = a.id; buildM4Controls(); renderM4(); });
+          box.appendChild(el);
+        });
+      } else {
+        M4_HEBREW_LLMUTILS_VSTE_DATA.rustShowHnAudit.findings.forEach((f) => {
+          const el = document.createElement("button");
+          el.className = "btn" + (f.id === m4FindId ? " active" : "");
+          el.dataset.finding = f.id;
+          el.textContent = f.id;
+          el.addEventListener("click", () => { m4FindId = f.id; buildM4Controls(); renderM4(); });
+          box.appendChild(el);
+        });
+      }
+    }
+
+    document.querySelectorAll("#m4ModeBtns .btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#m4ModeBtns .btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        m4Mode = b.dataset.mode;
+        buildM4Controls();
+        renderM4();
+      });
+    });
+
+    function renderM4() {
+      const canvas = document.getElementById("m4Canvas");
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "12px monospace";
+
+      if (m4Mode === "hebrew") {
+        const a = evalHebrewAlg({ algId: m4AlgId });
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillText("Apple M5 Max (AppleClang 21 -O3) 2,000 万次标量依赖链实测：吞吐 (M dates/s) & ARM64 机器码体积", 16, 20);
+        M4_HEBREW_LLMUTILS_VSTE_DATA.hebrew.algorithms.forEach((item, i) => {
+          const y = 32 + i * 24;
+          const isGreg = item.id.startsWith("greg_");
+          ctx.fillStyle = item.id === m4AlgId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.label.slice(0, 26), 16, y + 13);
+          const w = (item.mDatesPerSec / 95) * 340;
+          ctx.fillStyle = item.id === "hebrew_benjoffe_32bit" ? "#34d399" : isGreg ? "#a78bfa" : "#22d3ee";
+          ctx.fillRect(300, y + 2, Math.min(350, w), 13);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(`${item.nsPerDate.toFixed(2)} ns (${item.mDatesPerSec}M/s) | ${item.arm64Bytes} B`, 662, y + 13);
+        });
+        document.getElementById("m4Out").textContent =
+          `[当前算法] ${a.label} | 单次延迟=${a.nsPerDate} ns | 吞吐=${a.mDatesPerSec}M dates/s | ARM64 .o __text=${a.arm64Bytes} B | 全 int32 无溢出=${a.fullInt32}\n` +
+          `[实测亮点] ${a.note}`;
+      } else {
+        const f = evalRustFinding({ findingId: m4FindId });
+        ctx.fillStyle = "#22d3ee";
+        ctx.fillText("Show HN 今日双 Rust 热仓实战捉虫：Fohlen/llmutils 0.7.0 (70 PASS) × hyperion-zero-vste 0.2.0", 16, 22);
+        M4_HEBREW_LLMUTILS_VSTE_DATA.rustShowHnAudit.findings.forEach((item, i) => {
+          const y = 42 + i * 44;
+          ctx.fillStyle = item.id === m4FindId ? "#fff" : "#cbd5e1";
+          ctx.fillText(item.target, 16, y + 15);
+          ctx.fillStyle = "#fb7185";
+          ctx.fillRect(425, y + 1, 450, 20);
+          ctx.fillStyle = "#05080f";
+          ctx.fillText(`REPRODUCED: ${item.verdict}`, 435, y + 15);
+        });
+        document.getElementById("m4Out").textContent =
+          `[审计目标] ${f.target} -> 本机复现结果：${f.verdict}\n` +
+          `[根因剖析] ${f.detail}`;
+      }
+    }
+
+    const rGrid = document.getElementById("m4RadarGrid");
+    GEEK_RADAR_0900.forEach((r) => {
+      const div = document.createElement("div");
+      div.className = "radar-item";
+      div.innerHTML =
+        `<div class="radar-meta">${r.source}</div>` +
+        `<div class="radar-title">${r.title}</div>` +
+        `<div class="radar-body">${r.detail}</div>` +
+        `<a class="radar-link" href="${r.url}" target="_blank" rel="noopener">查看原文 →</a>`;
+      rGrid.appendChild(div);
+    });
+
+    buildM1Controls();
+    renderM1();
+    buildM2Controls();
+    renderM2();
+    buildM3Controls();
+    renderM3();
+    buildM4Controls();
+    renderM4();
+  </script>
+</body>
+</html>
