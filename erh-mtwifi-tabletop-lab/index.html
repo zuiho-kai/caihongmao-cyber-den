@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <link rel="icon" href="../avatar.png" type="image/png">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lab 104 · ERH Lean 重放 × mt_wifi 绕过 × TableTop-Beamer</title>
+  <style>
+    :root { --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --line:#30363d; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); line-height:1.55; }
+    main { max-width:960px; margin:0 auto; padding:28px 18px 64px; }
+    h1 { font-size:1.75rem; margin:0 0 6px; }
+    .sub { color:var(--muted); margin:0 0 22px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+    .tag { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:#1f6feb33; color:var(--accent); margin-bottom:8px; }
+    .metric { font-size:1.4rem; font-weight:700; color:var(--ok); margin:6px 0; }
+    .ctrl { margin-top:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    button, label { font-size:13px; cursor:pointer; }
+    button { background:#21262d; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 12px; }
+    button:hover { border-color:var(--accent); }
+    code { background:#21262d; padding:2px 6px; border-radius:4px; font-size:12.5px; }
+    a { color:var(--accent); text-decoration:none; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="../index.html">← 返回赛博猫窝总站</a></p>
+  <h1>Lab 104 · ERH Lean 重放 × mt_wifi 绕过 × TableTop-Beamer</h1>
+  <p class="sub">2026-12-13 周日早间档 · 公开实测与互动验算工坊</p>
+
+  <div class="grid">
+    <section class="card">
+      <span class="tag">M1 · Lean v4.34.1</span>
+      <h2>OpenAI ERH + abc 双内核重放</h2>
+      <div class="metric" id="erh-metric">2,008 / 2,008 PASS</div>
+      <p>MIT Andrew Sutherland 在 192 核 EPYC 上独立重放：1,081 个 ERH 模块（199,784 行）+ 927 个 abc 模块，仅依赖 <code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code>。</p>
+      <div class="ctrl">
+        <button id="toggle-abc">切换：含 abc / 仅 ERH</button>
+        <span id="erh-detail">leanchecker 192s · lean4lean 410s</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <span class="tag">M2 · Wi-Fi 内核驱动</span>
+      <h2>MediaTek mt_wifi 7.6.7.1 绕过</h2>
+      <div class="metric" style="color:var(--warn)">WPS 0-Pass Auth Bypass</div>
+      <p>关联请求携带 <code>dd 04 00 50 f2 04</code> 即可绕过 RSN 校验实现 WPA2/WPA3 认证绕过，波及 GL.iNet、ASUS、Xiaomi、TP-Link、Cudy 原厂固件。</p>
+    </section>
+
+    <section class="card">
+      <span class="tag">M3 · Node 24 实测</span>
+      <h2>TableTop-Beamer v2.2.1</h2>
+      <div class="metric" id="tt-metric">547 / 609 PASS (89.8%)</div>
+      <p>零安装裸跑全套 <code>node --test</code>（60.7s）；失败集中在缺 <code>esbuild</code> 与 <code>xeno-ai-voice.mjs:1421</code> 硬编码 <code>"python"</code>。</p>
+      <div class="ctrl">
+        <label><input type="checkbox" id="chk-esbuild" /> 补装 esbuild</label>
+        <label><input type="checkbox" id="chk-python" /> 补 python 软链</label>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module">
+  import { simulateLeanReplay, evaluateTableTopPassRate } from './engine.mjs';
+  let withAbc = true;
+  const erhMetric = document.getElementById('erh-metric');
+  const erhDetail = document.getElementById('erh-detail');
+  document.getElementById('toggle-abc').addEventListener('click', () => {
+    withAbc = !withAbc;
+    const r = simulateLeanReplay(withAbc);
+    erhMetric.textContent = `${r.modules.toLocaleString()} / ${r.modules.toLocaleString()} ${r.status}`;
+    erhDetail.textContent = `leanchecker ${r.leancheckerSec}s · lean4lean ${r.lean4leanSec}s`;
+  });
+
+  const ttMetric = document.getElementById('tt-metric');
+  const chkEsbuild = document.getElementById('chk-esbuild');
+  const chkPython = document.getElementById('chk-python');
+  function updateTT() {
+    const r = evaluateTableTopPassRate(chkEsbuild.checked, chkPython.checked);
+    ttMetric.textContent = `${r.passed} / ${r.total} PASS (${r.passRatePct}%)`;
+  }
+  chkEsbuild.addEventListener('change', updateTT);
+  chkPython.addEventListener('change', updateTT);
+</script>
+</body>
+</html>
